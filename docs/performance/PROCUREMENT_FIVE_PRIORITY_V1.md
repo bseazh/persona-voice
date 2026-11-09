@@ -59,3 +59,7 @@
 - scripts/probe-procurement-evidence.py：可复现的两轮离线回放。
 
 下一步先恢复OpenViking实例，再在腾讯云对相同问题测冷查询、重复查询、不同参数追问各两轮；检查精简是否损失限定，记录工具返回→首文字→首音频→SDK输出的对应关系。手机端只在用户准备好并明确要求拨号后验收。
+
+## 部署核验
+
+提交5392609已通过GitHub Actions 42555810647发布。服务器Web/Agent均active；procurement_knowledge.py与qwen_realtime.py本地/服务器SHA-256一致。线上确认PROCUREMENT_FLOW_ENABLED=0，实验流程未启用。检索精简、精确缓存、结论先行及分段观测已发布；OpenViking欠费阻塞未解除，尚无成功检索的上线后端到端时延验收。
