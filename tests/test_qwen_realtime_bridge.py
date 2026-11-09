@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 import unittest
 import json
+import base64
 from unittest.mock import AsyncMock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'services/agent'))
@@ -9,6 +10,21 @@ from qwen_realtime import QwenSocket
 
 
 class BridgeTests(unittest.TestCase):
+    def test_first_text_and_audio_stats_ignore_cancelled_output(self):
+        events=[]
+        s=QwenSocket(None,lambda k,p:events.append((k,p)))
+        s.translate({'type':'response.created','response':{'id':'r'}})
+        for _ in range(2):
+            s.translate({'type':'response.audio_transcript.delta','response_id':'r','delta':'你好'})
+            s.translate({'type':'response.audio.delta','response_id':'r','delta':base64.b64encode(bytes(480)).decode()})
+        s.router.cancel()
+        s.translate({'type':'response.audio.delta','response_id':'r','delta':base64.b64encode(bytes(480)).decode()})
+        s.translate({'type':'response.done','response':{'id':'r','status':'cancelled'}})
+        self.assertEqual(sum(k=='wire_first_text' for k,p in events),1)
+        summary=next(p for k,p in events if k=='wire_audio_summary')
+        self.assertEqual(summary['frames'],2)
+        self.assertEqual(summary['audio_seconds'],.02)
+
     def test_invalid_turn_does_not_block_later_explicit_response(self):
         socket=QwenSocket(None,turn_mode='smart_turn_v2')
         socket.server_turn_pending=True

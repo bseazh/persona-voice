@@ -8,11 +8,20 @@ import unittest
 from unittest.mock import patch, AsyncMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'services/agent'))
-from procurement_knowledge import ProcurementKnowledge, normalize, retrieval_query
+from procurement_knowledge import ProcurementKnowledge, normalize, retrieval_query, focused_content
 
 SCOPE = 'viking://resources/procurement_demo'
 
 class EvidenceTest(unittest.TestCase):
+    def test_focus_preserves_source_version_conditions_and_whole_lines(self):
+        content='公开参考 Phoenix2100\n版本：2017\n来源：https://example.test\n- 筛筒长度6.45m，直径1.94m。\n- 料斗容量7m³。\n不是供应商承诺。'
+        result=focused_content(content,'Phoenix2100 筛筒长度 直径')
+        self.assertIn('直径1.94m',result)
+        self.assertIn('2017',result)
+        self.assertIn('不是供应商承诺',result)
+        self.assertNotIn('料斗',result)
+        self.assertEqual(focused_content(content,'Phoenix2100所有参数'),content)
+
     def test_compact_evidence_keeps_each_requested_model_and_skips_title(self):
         resources=[{'uri':SCOPE+'/TDS825/title','content':'TDS 825'},
             {'uri':SCOPE+'/procurement-expansion/tds820/spec','content':'TDS 820 '+('2000 mm '*40)},
@@ -48,6 +57,31 @@ class EvidenceTest(unittest.TestCase):
             normalize({'status':'error','result':{}},SCOPE)
 
 class MissingConfigTest(unittest.IsolatedAsyncioTestCase):
+    async def test_exact_cache_is_session_scoped_and_errors_not_cached(self):
+        c=ProcurementKnowledge()
+        c.search=AsyncMock(return_value={'status':'ok','request_id':'r','results':[]})
+        await c.invoke_tool('Phoenix1600')
+        await c.invoke_tool('Phoenix1600')
+        self.assertEqual(c.search.await_count,1)
+        await c.invoke_tool('Phoenix2100')
+        self.assertEqual(c.search.await_count,2)
+        self.assertEqual(ProcurementKnowledge().cache,{})
+        c.search=AsyncMock(return_value={'status':'unavailable','results':[]})
+        await c.invoke_tool('unknown')
+        await c.invoke_tool('unknown')
+        self.assertEqual(c.search.await_count,2)
+
+    async def test_cache_expiry_and_scope_change_force_search(self):
+        c=ProcurementKnowledge()
+        c.search=AsyncMock(return_value={'status':'ok','results':[]})
+        await c.cached_search('q')
+        key=next(iter(c.cache))
+        c.cache[key]=(0,c.cache[key][1])
+        await c.cached_search('q')
+        c.scope='viking://resources/other'
+        await c.cached_search('q')
+        self.assertEqual(c.search.await_count,3)
+
     async def test_tool_audits_exact_input_and_return_value(self):
         events=[]
         client=ProcurementKnowledge(lambda kind,payload:events.append((kind,payload)))

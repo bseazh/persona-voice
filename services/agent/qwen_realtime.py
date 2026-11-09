@@ -56,6 +56,8 @@ class QwenSocket:
         self.ready=collections.deque()
         self.on_transcript=None
         self.audio_response_id=None
+        self.text_response_id=None
+        self.audio_stats={}
 
     async def send_str(self, data):
         e=json.loads(data); t=e['type']
@@ -130,11 +132,33 @@ class QwenSocket:
             return []
         if self.audit and original=='response.function_call_arguments.done':
             self.audit('wire_tool_arguments_done',{'at':time.time(),'response_id':e.get('response_id'),'call_id':e.get('call_id')})
-        if original=='response.created':self.audio_response_id=None
+        if original=='response.created':
+            self.audio_response_id=None
+            self.text_response_id=None
+            self.audio_stats={}
+        valid_output=(e.get('response_id')==self.router.active and not self.router.muted and not self.router.cancelling)
+        if original in ('response.audio_transcript.delta','response.text.delta') and valid_output and e.get('delta') and self.text_response_id!=e.get('response_id'):
+            self.text_response_id=e['response_id']
+            if self.audit:self.audit('wire_first_text',{'at':time.time(),'response_id':self.text_response_id})
+        if original=='response.audio.delta' and valid_output:
+            now=time.time()
+            stats=self.audio_stats
+            if stats:
+                stats['max_gap_ms']=max(stats['max_gap_ms'],(now-stats['last_at'])*1000)
+            else:
+                stats.update(first_at=now,frames=0,bytes=0,max_gap_ms=0)
+            stats['last_at']=now
+            stats['frames']+=1
+            stats['bytes']+=len(base64.b64decode(e['delta']))
+        if original=='response.done' and self.audio_stats and e.get('response',{}).get('id')==self.router.active:
+            if self.audit:self.audit('wire_audio_summary',{'response_id':self.router.active,**self.audio_stats,
+                'audio_seconds':self.audio_stats['bytes']/48000,'status':e.get('response',{}).get('status')})
+            self.audio_stats={}
         if (self.audit and original=='response.audio.delta' and e.get('response_id')==self.router.active
                 and not self.router.muted and not self.router.cancelling and self.audio_response_id!=e.get('response_id')):
             self.audio_response_id=e.get('response_id')
-            self.audit('wire_first_audio',{'at':time.time(),'response_id':self.audio_response_id})
+            self.audit('wire_first_audio',{'at':time.time(),'response_id':self.audio_response_id,
+                'item_id':e.get('item_id')})
         if self.audit and original=='session.updated':
             self.audit('wire_session',{'tool_names':[x.get('name') for x in e.get('session',{}).get('tools',[])],
                 'turn_detection':e.get('session',{}).get('turn_detection')})
