@@ -19,6 +19,15 @@ managed_calls.LOCK = LOCK
 PENDING_UNTIL = 0.0
 ALLOWED = tuple(n for n in os.environ.get('PHONE_ALLOWED_NUMBERS', '').split(',') if n)
 CHANNEL = re.compile(r'^Local/[0-9]{11}@console-outbound-[0-9a-f]+;[12]$')
+DIAL_BACKEND = os.getenv('PHONE_DIAL_BACKEND', 'asterisk')
+
+
+def dial_backend():
+    """Call backend selection: asterisk SIM gateway (default) or aliyun SIP trunk."""
+    if DIAL_BACKEND == 'aliyun_sip':
+        import aliyun_calls
+        return aliyun_calls
+    return managed_calls
 
 
 def transcript():
@@ -120,9 +129,17 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     state = snapshot()
                 state.pop('_owned')
-                state['busy'] = state['busy'] or managed_calls.active()
-                state['actual_sim'] = 2
-                state['caller'] = os.getenv('PHONE_CALLER_NUMBER', '19221659824')
+                backend = dial_backend()
+                if DIAL_BACKEND == 'aliyun_sip':
+                    # No Asterisk gateway in the aliyun path; the trunk is always registered.
+                    state['gateway_online'] = True
+                    state['caller'] = os.getenv('PV_ALIYUN_SHOW_NUMBER', '')
+                else:
+                    state['busy'] = state['busy'] or backend.active()
+                    state['actual_sim'] = 2
+                    state['caller'] = os.getenv('PHONE_CALLER_NUMBER', '19221659824')
+                state['busy'] = state['busy'] or backend.active()
+                state['backend'] = DIAL_BACKEND
                 self.respond(200, state)
             elif self.path.startswith('/api/call?'):
                 call_id = parse_qs(urlsplit(self.path).query).get('id', [''])[0]
@@ -161,11 +178,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(number, str):
                     raise ValueError()
                 if body.get('request_id'):
-                    status, result = managed_calls.dial(number, body['request_id'], ALLOWED, snapshot)
+                    # Both backends share the (number, call_id, allowed, snapshot) contract.
+                    status, result = dial_backend().dial(number, body['request_id'], ALLOWED, snapshot)
                 else:
-                    status, result = (409, {'error': '工作台通话尚未结束'}) if managed_calls.active() else dial(number)
+                    status, result = (409, {'error': '工作台通话尚未结束'}) if managed_calls.active() or dial_backend().active() else dial(number)
             elif self.path == '/api/hangup':
-                status, result = managed_calls.hangup(body['request_id'], cli) if body.get('request_id') else hangup()
+                if body.get('request_id'):
+                    if DIAL_BACKEND == 'aliyun_sip':
+                        status, result = dial_backend().hang_up(body['request_id'])
+                    else:
+                        status, result = managed_calls.hangup(body['request_id'], cli)
+                else:
+                    status, result = hangup()
             else:
                 status, result = 404, {'error': 'Not found'}
             self.respond(status, result)
@@ -182,6 +206,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     managed_calls.start_monitor(cli)
+    if DIAL_BACKEND == 'aliyun_sip':
+        dial_backend().start_monitor()
     if len(os.environ.get('PHONE_CONSOLE_PASSWORD', '')) < 24 or not ALLOWED or any(not re.fullmatch(r'[0-9]{11}', n) for n in ALLOWED):
         raise SystemExit('Configure a strong password and explicit phone allowlist')
     logging.basicConfig(level=logging.INFO)
