@@ -339,7 +339,10 @@ class DualRetriever:
         self._prefetch_task = self._prefetch_text = None
         if task is None:
             return None
-        result = await task
+        try:
+            result = await asyncio.wait_for(task, timeout=1.5)
+        except (asyncio.TimeoutError, Exception):
+            return None  # A slow/failed prefetch must never add latency to the final retrieval.
         if result is None:
             return None
         chunks, partial_emb = result

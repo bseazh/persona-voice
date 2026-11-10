@@ -14,7 +14,7 @@ import uuid
 
 from livekit.agents import function_tool
 
-from local_retrieval import DualRetriever, PgStore, build_embedder
+from local_retrieval import DualRetriever, PgStore, build_embedder, tokenize
 from procurement_knowledge import INSTRUCTIONS, focused_content, retrieval_query
 
 DEFAULT_SCOPE = 'viking://resources/procurement_local'
@@ -36,6 +36,8 @@ class LocalDualKnowledge:
             self.store = PgStore(self.dsn)
             await self.store.connect()
             self.retriever = DualRetriever(self.store, build_embedder())
+            # jieba loads its dictionary lazily (~1s CPU); keep that off the realtime loop.
+            await asyncio.to_thread(tokenize, '检索预热')
             self.audit('knowledge.local.connected', {'dsn_host': self.dsn.split('@')[-1], 'at': time.time()})
 
     async def aclose(self):

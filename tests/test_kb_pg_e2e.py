@@ -40,6 +40,11 @@ async def db_ready():
 if not asyncio.run(db_ready()):
     raise unittest.SkipTest(f'Postgres+pgvector unreachable at {DSN}')
 
+# Guard against pointing KB_PG_DSN at production: this suite drops kb_chunks.
+_host = DSN.split('@')[-1].split('/')[0].split(':')[0]
+if _host not in ('localhost', '127.0.0.1', '::1') and os.getenv('KB_E2E_ALLOW_REMOTE') != '1':
+    raise unittest.SkipTest(f'refuse to run against non-local DSN host={_host} (set KB_E2E_ALLOW_REMOTE=1 to override)')
+
 
 async def apply_migrations(store):
     for path in sorted((ROOT / 'ops/pg').glob('*.sql')):

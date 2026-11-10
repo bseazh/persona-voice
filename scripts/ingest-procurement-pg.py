@@ -64,6 +64,8 @@ async def main_async(args):
         group, slug, title, text = doc_identity(path)
         chunks = split_chunks(text)
         uris = chunk_uris(scope, group, slug, chunks)
+        # Refresh in place: stale chunks from a longer previous revision must not linger.
+        await pool.execute('DELETE FROM kb_chunks WHERE uri LIKE $1', f'{scope}/{group}/{slug}/%')
         for uri, chunk in zip(uris, chunks):
             embedding = await embedder.embed(f'{title}\n{chunk}')
             await store.add_chunk(uri, title, chunk, embedding,

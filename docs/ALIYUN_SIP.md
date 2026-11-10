@@ -45,7 +45,8 @@ aliyun dyvmsapi smart-call \
 
 - 状态轮询 `query-call-detail-by-call-id`，provider 不可达时 fail closed（不会误判已结束）。
 - 同一 request_id 重试永不二次外呼；CLI 失败记 uncertain（与 Asterisk 后端语义一致）。
-- 挂断：smart-call 无直接挂断 API，`hang_up` 结束本地生命周期，实际挂断由回调驱动。
+- 状态轮询 `query-call-detail-by-call-id`（含 connected），未知 provider 状态记 failed、60s 未确认记 failed（aliyun_stale），provider 不可达 fail closed。
+- 挂断：smart-call 无直接挂断 API，`hang_up` 即时结束本地生命周期并释放线路（60s 兜底保证不卡死）。
 - `PV_ALIYUN_DRY_RUN=1` 时全链路只构造命令（E2E 可测，不产生真实呼叫与费用）。
 
 ## 媒体面接入

@@ -179,8 +179,6 @@ class BackendSelectionTest(unittest.TestCase):
         self.assertLessEqual(len(inspect.signature(aliyun_calls.dial).parameters), 4)
 
 
-if __name__ == '__main__':
-    unittest.main()
 
 
 @unittest.skipIf(not shutil.which(os.getenv('PV_ALIYUN_CLI', 'aliyun')), 'aliyun CLI 未安装')
@@ -206,3 +204,62 @@ class RealCliDryRunTest(IsolatedDbTest):
         }):
             response = aliyun_calls.configure_sip_exten()
             self.assertTrue(response is None or isinstance(response, dict))
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+
+class MonitorLifecycleRegressionTest(IsolatedDbTest):
+    """审查发现的 P1 回归：connected 轮询、挂断竞态、未知状态、60s 兜底。"""
+
+    def insert(self, state, reason, created_offset=0):
+        import managed_calls
+        import time as _time
+        now = _time.time() - created_offset
+        with managed_calls.connect() as db:
+            db.execute('INSERT INTO calls VALUES(?,?,?,?,?,?)',
+                       (CALL_ID, '13800000000', state, reason, now, now))
+
+    def test_connected_call_polls_to_ended(self):
+        self.insert('connected', 'provider:call-9')
+        with patch.dict(os.environ, {'PV_ALIYUN_DRY_RUN': '0'}), \
+             patch.object(aliyun_calls, 'run_cli', lambda *a, **k: {'state': 'finished'}):
+            aliyun_calls.monitor_once()
+        self.assertEqual(aliyun_calls.get(CALL_ID)['state'], 'ended')
+
+    def test_hangup_during_provider_query_never_resurrects(self):
+        self.insert('dialing', 'provider:call-9')
+        real_run = aliyun_calls.run_cli
+
+        def hangup_mid_query(*args, **kwargs):
+            aliyun_calls.hang_up(CALL_ID)          # 查询期间操作员挂断
+            return {'state': 'answered'}           # provider 说已接通
+
+        with patch.dict(os.environ, {'PV_ALIYUN_DRY_RUN': '0'}), \
+             patch.object(aliyun_calls, 'run_cli', hangup_mid_query):
+            aliyun_calls.monitor_once()
+        self.assertEqual(aliyun_calls.get(CALL_ID)['state'], 'ended')  # 不复活为 connected
+
+    def test_unknown_provider_state_fails_not_stuck(self):
+        self.insert('dialing', 'provider:call-9')
+        with patch.dict(os.environ, {'PV_ALIYUN_DRY_RUN': '0'}), \
+             patch.object(aliyun_calls, 'run_cli', lambda *a, **k: {'state': 'busy'}):
+            aliyun_calls.monitor_once()
+        record = aliyun_calls.get(CALL_ID)
+        self.assertEqual(record['state'], 'failed')
+        self.assertIn('unknown_state', record['reason'])
+
+    def test_uncertain_without_provider_id_times_out(self):
+        self.insert('uncertain', 'aliyun_result_unknown', created_offset=70)
+        with patch.dict(os.environ, {'PV_ALIYUN_DRY_RUN': '0'}):
+            aliyun_calls.monitor_once()
+        record = aliyun_calls.get(CALL_ID)
+        self.assertEqual(record['state'], 'failed')
+        self.assertEqual(record['reason'], 'aliyun_stale')
+
+    def test_dial_busy_when_active(self):
+        self.insert('dialing', 'provider:call-9')
+        with patch.dict(os.environ, {'PV_ALIYUN_DRY_RUN': '1'}):
+            status, body = aliyun_calls.dial('13800000001', CALL_ID[:-1] + '2', {'13800000001'})
+        self.assertEqual(status, 409)

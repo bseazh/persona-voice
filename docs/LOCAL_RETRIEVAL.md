@@ -36,10 +36,12 @@
 
 ```bash
 pip install -r services/agent/requirements-pg.txt        # asyncpg + jieba
-docker compose up -d                                     # 仓库自带 pgvector（15432）
+docker run -d --name persona-pg -p 15432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=persona_voice pgvector/pgvector:pg16
 python scripts/ingest-procurement-pg.py --init --recreate
 # .env: KB_BACKEND=auto
 ```
+
+注意：换 embedding 后端（如 openai 1024 维）须同步调整 `ops/pg/001_init.sql` 的 `vector(256)` 维度并 `--recreate` 重灌；常规重灌脚本会按文档清理旧分块（uri 前缀 DELETE），无需 --recreate。
 
 Schema 见 `ops/pg/`（001 建表 + 002 双路索引：tsv GIN / trgm GIN / HNSW）。
 embedding 默认 `hashing`（离线确定性，零网络依赖）；生产可设 `KB_EMBED_BACKEND=openai`

@@ -8,7 +8,6 @@ import asyncio
 import json
 import os
 import time
-import uuid
 
 from livekit.agents import function_tool
 
@@ -45,15 +44,13 @@ class AutoKnowledge:
         return outcome
 
     async def invoke_tool(self, query: str) -> str:
-        tool_id = uuid.uuid4().hex
-        self.audit('knowledge.tool_input', {'tool_id': tool_id, 'tool': 'search_procurement_knowledge',
-                                            'at': time.time(), 'input': {'query': query}})
+        """Delegates to the backends, which own the tool-boundary audit events."""
         output = await self.primary.invoke_tool(query)
         if json.loads(output).get('status') in self.FALLBACK_STATUS:
             cloud_output = await self.fallback.invoke_tool(query)
             if json.loads(cloud_output).get('status') == 'ok':
                 self.audit('knowledge.auto.cloud_fallback', {
-                    'at': time.time(), 'tool_id': tool_id, 'query': query})
+                    'at': time.time(), 'query': query})
                 return cloud_output
         return output
 
@@ -65,22 +62,23 @@ class AutoKnowledge:
 
 
 async def select_knowledge(audit=None):
-    """Async factory used by agent.py; returns None when the backend is unknown."""
+    """Async factory used by agent.py; never raises for backend problems -> falls back to cloud."""
     backend = os.getenv('KB_BACKEND') or 'openviking'
-    if backend == 'local_dual':
-        from procurement_knowledge_local import LocalDualKnowledge
-        knowledge = LocalDualKnowledge(audit=audit)
-        await knowledge.connect()
-        return knowledge
-    if backend == 'auto':
-        from procurement_knowledge_local import LocalDualKnowledge
-        local = LocalDualKnowledge(audit=audit)
+    audit = audit or (lambda *_: None)
+    if backend in ('local_dual', 'auto'):
+        local = None
         try:
+            from procurement_knowledge_local import LocalDualKnowledge  # needs requirements-pg.txt
+            local = LocalDualKnowledge(audit=audit)
             await local.connect()
-        except Exception:
-            audit('knowledge.auto.local_unavailable', {'at': time.time()})
+        except Exception as error:
+            audit('knowledge.auto.local_unavailable', {
+                'at': time.time(), 'backend': backend, 'error_type': type(error).__name__})
             return ProcurementKnowledge(audit=audit)
+        if backend == 'local_dual':
+            return local
         return AutoKnowledge(local, ProcurementKnowledge(audit=audit), audit=audit)
     if backend == 'openviking':
         return ProcurementKnowledge(audit=audit)
-    return None
+    audit('knowledge.backend.unknown_fallback_openviking', {'at': time.time(), 'backend': backend})
+    return ProcurementKnowledge(audit=audit)

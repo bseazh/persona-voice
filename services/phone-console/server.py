@@ -10,6 +10,7 @@ import re
 import subprocess
 import threading
 import time
+import uuid
 import managed_calls
 from urllib.parse import urlsplit, parse_qs
 
@@ -126,16 +127,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if self.path == '/api/status':
-                with LOCK:
-                    state = snapshot()
-                state.pop('_owned')
                 backend = dial_backend()
                 if DIAL_BACKEND == 'aliyun_sip':
-                    # No Asterisk gateway in the aliyun path; the trunk is always registered.
-                    state['gateway_online'] = True
-                    state['caller'] = os.getenv('PV_ALIYUN_SHOW_NUMBER', '')
+                    # No Asterisk dependency: trunk is provisioned out of band.
+                    state = {'gateway_online': True, 'console_call_active': False, 'pending': False,
+                             'numbers': ALLOWED, 'max_seconds': 300,
+                             'caller': os.getenv('PV_ALIYUN_SHOW_NUMBER', '')}
                 else:
-                    state['busy'] = state['busy'] or backend.active()
+                    with LOCK:
+                        state = snapshot()
+                    state.pop('_owned', None)
                     state['actual_sim'] = 2
                     state['caller'] = os.getenv('PHONE_CALLER_NUMBER', '19221659824')
                 state['busy'] = state['busy'] or backend.active()
@@ -180,14 +181,20 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get('request_id'):
                     # Both backends share the (number, call_id, allowed, snapshot) contract.
                     status, result = dial_backend().dial(number, body['request_id'], ALLOWED, snapshot)
+                elif DIAL_BACKEND == 'aliyun_sip':
+                    # Console UI path: synthesize the request id, same state machine.
+                    status, result = dial_backend().dial(number, str(uuid.uuid4()), ALLOWED)
                 else:
-                    status, result = (409, {'error': '工作台通话尚未结束'}) if managed_calls.active() or dial_backend().active() else dial(number)
+                    status, result = (409, {'error': '工作台通话尚未结束'}) if managed_calls.active() else dial(number)
             elif self.path == '/api/hangup':
                 if body.get('request_id'):
                     if DIAL_BACKEND == 'aliyun_sip':
                         status, result = dial_backend().hang_up(body['request_id'])
                     else:
                         status, result = managed_calls.hangup(body['request_id'], cli)
+                elif DIAL_BACKEND == 'aliyun_sip':
+                    active_id = dial_backend().active_call_id()
+                    status, result = dial_backend().hang_up(active_id) if active_id else (200, {'message': '当前没有通话'})
                 else:
                     status, result = hangup()
             else:

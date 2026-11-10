@@ -41,14 +41,23 @@ def parse_json(text):
     return None
 
 
+def _redact(command):
+    """Never leak secrets through exception messages: --password/--secret values -> ***."""
+    redacted = list(command)
+    for index, flag in enumerate(redacted):
+        if flag in ('--password', '--secret', '--exten-password') and index + 1 < len(redacted):
+            redacted[index + 1] = '***'
+    return shlex.join(redacted)
+
+
 def run_cli(product, api, params, binary='aliyun', dry_run=False, timeout=20.0):
     command = build_command(binary, product, api, params, dry_run=dry_run)
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, cwd='/')
     except subprocess.TimeoutExpired as error:
-        raise AliyunCliError(f'aliyun cli timeout: {shlex.join(command)}') from error
+        raise AliyunCliError(f'aliyun cli timeout: {_redact(command)}') from error
     if result.returncode != 0:
-        raise AliyunCliError(f'aliyun cli failed (rc={result.returncode}): {shlex.join(command)}\n'
+        raise AliyunCliError(f'aliyun cli failed (rc={result.returncode}): {_redact(command)}\n'
                              f'{result.stderr.strip() or result.stdout.strip()}',
                              returncode=result.returncode, stdout=result.stdout, stderr=result.stderr)
     return parse_json(result.stdout)

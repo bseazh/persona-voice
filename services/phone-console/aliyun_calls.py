@@ -17,7 +17,6 @@ from managed_calls import LOCK, active, connect, get, transition
 # Codec mask 5 = alaw,ulaw (G.711); jitt_buffer=1 enables RTP de-jitter.
 SIP_CODEC_ALAW_ULAW = 5
 BARGE_IN_MS = int(os.getenv('PV_ALIYUN_BARGE_IN_MS', '300'))  # 全双工打断：累计说话 300ms 即打断
-PHONE = re.compile(r'^1[0-9]{10}$')
 
 
 def smart_call_params(number, call_id):
@@ -70,6 +69,8 @@ def dial(number, call_id, allowed, snapshot=None):
             if previous['number'] != number:
                 return 409, {'error': '请求编号与号码不一致'}
             return 200, previous  # A retry can never originate a second call.
+        if active():
+            return 409, {'error': '线路忙，请等待当前电话结束'}
         now = time.time()
         with connect() as db:
             db.execute('INSERT INTO calls VALUES(?,?,?,?,?,?)', (call_id, number, 'queued', 'submitted', now, now))
@@ -91,6 +92,15 @@ def dial(number, call_id, allowed, snapshot=None):
         return 202, get(call_id)
 
 
+def active_call_id():
+    """First active call id, for console UI paths that carry no request id."""
+    with LOCK, connect() as db:
+        row = db.execute(
+            "SELECT id FROM calls WHERE state IN ('queued','dialing','connected','uncertain') "
+            'ORDER BY created DESC LIMIT 1').fetchone()
+        return row['id'] if row else None
+
+
 def hang_up(call_id):
     """smart-call has no hangup API; callback-driven end marks the lifecycle here."""
     with LOCK:
@@ -107,7 +117,7 @@ def monitor_once():
     """Poll aliyun call detail for active calls; provider errors never imply ended."""
     with LOCK, connect() as db:
         pending = db.execute(
-            "SELECT * FROM calls WHERE state IN ('queued','dialing','uncertain')").fetchall()
+            "SELECT * FROM calls WHERE state IN ('queued','dialing','connected','uncertain')").fetchall()
     for record in pending:
         if record['state'] == 'queued' and time.time() - record['created'] > 20:
             with LOCK, connect() as db:
@@ -115,12 +125,20 @@ def monitor_once():
             continue
         if record['state'] == 'queued':
             continue
+        if time.time() - record['created'] > 60:
+            # Ringing/submit never confirmed (or uncertain without a provider id):
+            # free the line instead of blocking forever.
+            with LOCK, connect() as db:
+                transition(db, record['id'], 'failed', 'aliyun_stale')
+            continue
         if dry_run_enabled():
             # Dry runs never reach a provider; complete the lifecycle locally.
             with LOCK, connect() as db:
                 transition(db, record['id'], 'ended', 'dry_run_complete')
             continue
         provider_id = (record['reason'] or '').removeprefix('provider:')
+        if not provider_id or provider_id.startswith('aliyun_') or record['reason'] == 'hangup_requested':
+            continue  # Nothing provider-side to correlate for this record.
         try:
             detail = run_cli('dyvmsapi', 'query-call-detail-by-call-id',
                              {'call_id': provider_id, 'callee_number': record['number'], 'task_id': record['id']},
@@ -129,9 +147,19 @@ def monitor_once():
         except AliyunCliError:
             continue  # Fail closed: an unavailable provider is not an ended call.
         state = (extract_field(detail, ('state', 'Status', 'call_state')) or '').lower()
-        mapped = {'connected': 'connected', 'answered': 'connected',
+        mapped = {'connected': 'connected', 'answered': 'connected', 'ringing': 'dialing',
                   'ended': 'ended', 'finished': 'ended', 'failed': 'failed'}.get(state)
-        if mapped and mapped != record['state']:
+        if mapped is None:
+            # Unknown provider state: never leave a record active on guesses.
+            with LOCK, connect() as db:
+                transition(db, record['id'], 'failed', 'aliyun_unknown_state:' + state[:24])
+            continue
+        with LOCK, connect() as db:
+            current = db.execute('SELECT state FROM calls WHERE id=?', (record['id'],)).fetchone()
+        # Re-read under LOCK: hang_up may have ended this call while the provider answered.
+        if not current or current['state'] not in ('queued', 'dialing', 'connected', 'uncertain'):
+            continue
+        if mapped != current['state']:
             with LOCK, connect() as db:
                 transition(db, record['id'], mapped, 'aliyun_' + state)
 
