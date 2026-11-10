@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -180,3 +181,28 @@ class BackendSelectionTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipIf(not shutil.which(os.getenv('PV_ALIYUN_CLI', 'aliyun')), 'aliyun CLI 未安装')
+class RealCliDryRunTest(IsolatedDbTest):
+    """Real `aliyun dyvmsapi --cli-dry-run`: full command construction, no API call, no credentials."""
+
+    def test_real_smart_call_dry_run_dial_to_ended(self):
+        with patch.dict(os.environ, {
+            'PV_ALIYUN_DRY_RUN': '1', 'PV_ALIYUN_ENTERPRISE_ID': '1100000123',
+            'PV_ALIYUN_SHOW_NUMBER': '50000000000', 'PV_ALIYUN_VOICE_CODE': 'vc-e2e',
+        }):
+            status, record = aliyun_calls.dial('13800000000', CALL_ID, {'13800000000'})
+            self.assertEqual(status, 202)
+            self.assertEqual(record['state'], 'dialing')
+            aliyun_calls.monitor_once()
+            self.assertEqual(aliyun_calls.get(CALL_ID)['state'], 'ended')
+
+    def test_real_configure_sip_exten_dry_run(self):
+        with patch.dict(os.environ, {
+            'PV_ALIYUN_DRY_RUN': '1', 'PV_ALIYUN_ENTERPRISE_ID': '1100000123',
+            'PV_ALIYUN_EXTEN_NUMBER': '8001', 'PV_ALIYUN_EXTEN_PASSWORD': 'x' * 12,
+            'PV_ALIYUN_AREA_CODE': '021', 'PV_ALIYUN_EXTEN_TYPE': '1',
+        }):
+            response = aliyun_calls.configure_sip_exten()
+            self.assertTrue(response is None or isinstance(response, dict))

@@ -14,7 +14,7 @@
 
 ## 当前架构
 
-下图展示当前部署、音频流向与调试通道；商业 SIP 中继为未来方案，尚未接入。USB / ADB 只用于配置和排障，不承载实际通话音频。
+下图展示当前部署、音频流向与调试通道；商业 SIP 出口已支持**阿里云 SIP 方案**（`PHONE_DIAL_BACKEND=aliyun_sip`，经 aliyun CLI 配置 SIP 话机与智能外呼，见 [docs/ALIYUN_SIP.md](docs/ALIYUN_SIP.md)），与安卓 SIM 网关并存可切换。知识库工具新增本地双路检索后端（pgsql 关键词 + PGVector 向量 + RRF 重排；`KB_BACKEND=auto` 本地优先云端兜底，见 [docs/LOCAL_RETRIEVAL.md](docs/LOCAL_RETRIEVAL.md)）。USB / ADB 只用于配置和排障，不承载实际通话音频。
 
 ```mermaid
 flowchart TB

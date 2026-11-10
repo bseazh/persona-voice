@@ -136,9 +136,10 @@ async def persona_voice(ctx: JobContext) -> None:
         controller.attach()
     knowledge=None
     if business_instructions and route=='qwen-realtime':
-        from procurement_knowledge import ProcurementKnowledge
-        knowledge=ProcurementKnowledge(audit=journal.emit)
-        ctx.add_shutdown_callback(knowledge.aclose)
+        from knowledge_router import select_knowledge
+        knowledge=await select_knowledge(audit=journal.emit)
+        if knowledge is not None and hasattr(knowledge, 'aclose'):
+            ctx.add_shutdown_callback(knowledge.aclose)
     assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime') else ConsultationAssistant(controller,business_instructions) if controller else PersonaAssistant()
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
