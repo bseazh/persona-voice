@@ -78,10 +78,19 @@ python scripts/probe-local-knowledge.py "Phoenix 2100 的筛筒长度是多少"
 
 ## 阶段 C：阿里云 SIP 真实外呼（产生通话费用；需真实凭证与可接听手机）
 
-前置（阿里云控制台一次性）：
-1. 开通语音服务（dyvmsapi）并购买外呼显号；
-2. 开通 Clink 呼叫中心拿到企业 ID；
-3. 准备智能外呼放音文件（控制台审核通过的 voice-code）。
+前置（阿里云控制台一次性）。**账号现状已用 CLI 实测（2026-11-12，主账号 1521244022606970）**：
+
+| 检查项 | 现状 | 待办 |
+|---|---|---|
+| AK 凭证（aliyun configure） | ✅ 有效，cn-hangzhou | 无 |
+| dyvmsapi API 权限 | ✅ 调用通过（Code OK） | 无 |
+| 外呼显号（服务实例/号码） | ❌ list-service-instance-for-page 为空 | 控制台购买（需企业资质+付款） |
+| 话术模板/放音文件（voice-code） | ❌ query-robotv2-all-list 为空 | 控制台创建并过审 |
+| 呼叫中心实例（enterprise-id） | ❌ CCC ServiceUnavailable（产品未开通） | 开通智能联络中心/CCC 并建实例 |
+| 智能外呼 ASR 服务 | ❓ 控制台开关，CLI 无对应 API | 概览页手动开通 |
+
+待办四项都需要在阿里云控制台完成（资质审核 + 付费），CLI/API 无法代办。
+
 
 填写 `.env`（去掉占位）：
 
