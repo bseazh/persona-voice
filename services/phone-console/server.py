@@ -130,8 +130,8 @@ class Handler(BaseHTTPRequestHandler):
                 backend = dial_backend()
                 if DIAL_BACKEND == 'aliyun_sip':
                     # No Asterisk dependency: trunk is provisioned out of band.
-                    state = {'gateway_online': True, 'console_call_active': False, 'pending': False,
-                             'numbers': ALLOWED, 'max_seconds': 300,
+                    state = {'gateway_online': True, 'busy': False, 'console_call_active': False,
+                             'pending': False, 'numbers': ALLOWED, 'max_seconds': 300,
                              'caller': os.getenv('PV_ALIYUN_SHOW_NUMBER', '')}
                 else:
                     with LOCK:
