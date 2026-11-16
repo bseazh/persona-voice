@@ -20,6 +20,7 @@ from realtime_control import ResponseRouter
 
 MODEL = 'qwen-audio-3.1-realtime-flash'
 URL = 'wss://ws-kc0oqyijpss62nix.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime'
+REALTIME_VOICE = os.getenv('QWEN_REALTIME_VOICE', 'loongbella')
 EVENTS = {
     'response.audio.delta':'response.output_audio.delta',
     'response.audio.done':'response.output_audio.done',
@@ -219,7 +220,7 @@ class QwenRealtime(realtime.RealtimeModel):
             raise ValueError('QWEN_TURN_MODE must be server_vad or smart_turn_v2')
         self.transport=QwenTransport(audit,self.turn_mode)
         self.key=key or os.environ['DASHSCOPE_API_KEY']
-        super().__init__(model=MODEL,voice='longanqian',
+        super().__init__(model=MODEL,voice=REALTIME_VOICE,
             api_key=self.key,base_url=URL,
             http_session=self.transport,
             turn_detection=TurnDetection(type='server_vad',threshold=.5,silence_duration_ms=500),
@@ -242,7 +243,7 @@ class QwenRealtime(realtime.RealtimeModel):
             async with self.transport.client.ws_connect(URL+'?model='+MODEL,
                     headers={'Authorization':'Bearer '+self.key}) as ws:
                 await ws.send_json({'type':'session.update','session':{
-                    'modalities':['text','audio'],'voice':'longanqian','turn_detection':None,
+                    'modalities':['text','audio'],'voice':REALTIME_VOICE,'turn_detection':None,
                     'instructions':'你是中文AI助手。对话已结束。只说一句简短告别，不提问、不解释、不调用工具。'}})
                 await ws.send_json({'type':'conversation.item.create','item':{
                     'type':'message','role':'user','content':[{'type':'input_text','text':
