@@ -150,21 +150,25 @@ export async function session(id: string) {
 export async function llm(messages: { role: string; content: string }[]) {
   if (!process.env.DEEPSEEK_API_KEY)
     throw new UserError("DeepSeek 凭据尚未配置", 503);
-  const response = await fetch("https://api.deepseek.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
-      "Content-Type": "application/json",
+  const response = await fetch(
+    (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com/v1") +
+      "/chat/completions",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: process.env.LLM_MODEL || "deepseek-chat",
+        messages,
+        response_format: { type: "json_object" },
+        max_tokens: 3000,
+        temperature: 0.3,
+      }),
+      signal: AbortSignal.timeout(60000),
     },
-    body: JSON.stringify({
-      model: process.env.LLM_MODEL || "deepseek-chat",
-      messages,
-      response_format: { type: "json_object" },
-      max_tokens: 3000,
-      temperature: 0.3,
-    }),
-    signal: AbortSignal.timeout(60000),
-  });
+  );
   if (!response.ok)
     throw new UserError(
       `DeepSeek 调用失败（${response.status}），请检查凭据、额度或稍后重试`,
