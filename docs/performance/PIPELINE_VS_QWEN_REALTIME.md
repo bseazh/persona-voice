@@ -1,6 +1,6 @@
 # 路线对比：ASR + DeepSeek + TTS 与 Qwen 原生实时语音
 
-更新：2026-11-05。此文汇总已有测试，不代表本轮新增拨号或更改生产参数。
+历史比较范围：2026-11-05 的流水线与千问实验；不覆盖后续 MiMo/百度/豆包费用结果。此文汇总已有测试，不代表本轮新增拨号或更改生产参数。
 
 ## 结论
 
@@ -124,12 +124,11 @@
 
 完整报告与脱敏计时 JSON 均在 [docs/performance](https://github.com/bseazh/persona-voice/tree/main/docs/performance)：
 
-- 基线：`baseline-newline-1.md`、`baseline-newline-2.md`。
-- 本地收尾：`ASR_LOCAL_FAST_V1.md`、`asr-local-fast-v1-1.md`、`asr-local-fast-v1-2.md`。
-- TTS：`TTS_DUPLEX_V1.md`、`tts-duplex-v1-1.md`、`tts-duplex-v1-2.md`。
-- 提前生成：`preflight-v1-1.md`、`preflight-v1-2.md`、`PREFLIGHT_REVIEW_AND_NEXT.md`。
-- 停说门控：`VAD_GATED_PREFLIGHT_V2.md`、`vad-gated-v2-1.md`、`vad-gated-v2-2.md`。
-- 实时电话：[QWEN_DUPLEX_PHONE_V1_1.md](https://github.com/bseazh/persona-voice/blob/main/docs/performance/QWEN_DUPLEX_PHONE_V1_1.md)。
-- 挂断修复：[QWEN_DUPLEX_GOODBYE_FIX.md](https://github.com/bseazh/persona-voice/blob/main/docs/performance/QWEN_DUPLEX_GOODBYE_FIX.md)。
+- [基线与 ASR 收尾](HISTORY_PIPELINE.md#01-baseline)。
+- [TTS 核心测试](TTS_TESTS.md)。
+- [提前生成 v1](HISTORY_PIPELINE.md#04-preemptive)。
+- [停说门控 v2](HISTORY_PIPELINE.md#vad-gated-preflight-v2)。
+- 实时电话：[QWEN_DUPLEX_PHONE_V1_1.md](HISTORY_QWEN.md#qwen-duplex-phone-v1-1)。
+- 挂断修复：[QWEN_DUPLEX_GOODBYE_FIX.md](HISTORY_QWEN.md#qwen-duplex-goodbye-fix)。
 
 本表旧路线样本量、均值和最大值已从各 `*-timings.json` 的非中断、具有 e2e_latency 的助手记录复算核对。原始私人对话及 API 密钥不发布；失败记录保留。后续在本对比 Issue 追加同口径对照，不覆盖原阶段 Issue 的历史。

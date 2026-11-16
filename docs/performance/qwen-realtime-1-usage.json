@@ -1,0 +1,94 @@
+{
+  "session_id": "0e41ed43-01ec-42ec-9d32-7190aa50e83c",
+  "source_file": "BigApple输出/latency-benchmark/qwen-duplex-phone-v1-1.json",
+  "source_sha256": "766da08f9c3e8020147d27dffa56e54f155c23d26cd4c084d77152cc659a2f01",
+  "scope": "SDK RealtimeModelMetrics.total_tokens; not itemized provider billing",
+  "metrics": [
+    {
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 0
+    },
+    {
+      "request_id": "resp_ACnCCAHgn6iLDDpJ33N65",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 423
+    },
+    {
+      "request_id": "resp_ACnCATuXy21dkiUpQbJR6",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 347
+    },
+    {
+      "request_id": "resp_ACnCHMG6PV1Sdk5XUIK2K",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 0
+    },
+    {
+      "request_id": "resp_ACnCPd2qiirJu61fliaVH",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 557
+    },
+    {
+      "request_id": "resp_ACnCEIJLboRkrSgC4vF9M",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 624
+    },
+    {
+      "request_id": "resp_ACnCQzdfYYAQlHW8xbSWn",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 0
+    },
+    {
+      "request_id": "resp_ACnCCLCZ8fa3rzHzbXCrX",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 777
+    },
+    {
+      "request_id": "resp_ACnCXYtf2RM5Sf6926Mq7",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 857
+    },
+    {
+      "request_id": "resp_ACnCV5pg9UcBaol59Daok",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 0
+    },
+    {
+      "request_id": "resp_ACnCYvBnYlRhSrKhnPLCp",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 0
+    },
+    {
+      "request_id": "resp_ACnCQIhUZnCzRrhG9pDdF",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 0
+    },
+    {
+      "request_id": "resp_ACnCQxTpv5wo72YFxMr5D",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 0
+    },
+    {
+      "request_id": "resp_ACnCCeA3EMhr39PMkx1Fd",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 1066
+    },
+    {
+      "request_id": "resp_ACnCJAh72opIfH81Vk2Jp",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 1033
+    },
+    {
+      "request_id": "resp_ACnCQb3yiq4CegQKkkeEe",
+      "type": "RealtimeModelMetrics",
+      "total_tokens": 1029
+    }
+  ],
+  "recorded_total_tokens": 6713,
+  "zero_metric_count": 7,
+  "limitations": [
+    "No input/output/audio/text split persisted",
+    "Zero metric does not prove zero provider charge",
+    "No independent invoice reconciliation"
+  ]
+}

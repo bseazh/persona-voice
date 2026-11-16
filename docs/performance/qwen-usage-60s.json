@@ -1,0 +1,448 @@
+{
+  "input_seconds": 60,
+  "utterances": 3,
+  "fixture_seconds": 7.5698125,
+  "phone_call": false,
+  "realtime": {
+    "model": "qwen-audio-3.1-realtime-flash",
+    "responses": [
+      {
+        "id": "resp_Lx2ENZ2PrWsdKXu7ez2ty",
+        "status": "completed",
+        "usage": {
+          "total_tokens": 140,
+          "input_tokens": 77,
+          "output_tokens": 63,
+          "input_tokens_details": {
+            "text_tokens": 28,
+            "audio_tokens": 49
+          },
+          "output_tokens_details": {
+            "text_tokens": 13,
+            "audio_tokens": 50
+          }
+        }
+      },
+      {
+        "id": "resp_Lx2EQTsFJQ8WFcy7MEJhb",
+        "status": "completed",
+        "usage": {
+          "total_tokens": 213,
+          "input_tokens": 151,
+          "output_tokens": 62,
+          "input_tokens_details": {
+            "text_tokens": 52,
+            "audio_tokens": 99
+          },
+          "output_tokens_details": {
+            "text_tokens": 13,
+            "audio_tokens": 49
+          }
+        }
+      },
+      {
+        "id": "resp_Lx2EXBYoVBv9wV7TeFlDM",
+        "status": "completed",
+        "usage": {
+          "total_tokens": 320,
+          "input_tokens": 225,
+          "output_tokens": 95,
+          "input_tokens_details": {
+            "text_tokens": 76,
+            "audio_tokens": 149
+          },
+          "output_tokens_details": {
+            "text_tokens": 19,
+            "audio_tokens": 76
+          }
+        }
+      }
+    ],
+    "output_bytes": 672000,
+    "texts": [
+      "收到，您的作息时间规律且健康。祝您好梦！",
+      "收到，您的作息时间规律且健康。祝您好梦！",
+      "您好，已收到您的语音测试信息。您的作息非常规律，祝您生活愉快！"
+    ],
+    "input_window_seconds": 60.00055739469826
+  },
+  "asr": {
+    "model": "qwen-audio-3.1-asr-flash-streaming",
+    "usage_events": [
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 8,
+          "input_tokens": 99,
+          "output_tokens": 21,
+          "total_tokens": 120
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 28,
+          "input_tokens": 203,
+          "output_tokens": 42,
+          "total_tokens": 245
+        }
+      },
+      {
+        "event": "result-generated",
+        "usage": {
+          "duration": 48,
+          "input_tokens": 307,
+          "output_tokens": 63,
+          "total_tokens": 370
+        }
+      },
+      {
+        "event": "task-finished",
+        "usage": {
+          "duration": 48,
+          "input_tokens": 307,
+          "output_tokens": 63,
+          "total_tokens": 370
+        }
+      }
+    ],
+    "request_id": "435c3f88204746518940ab9a52c49482",
+    "usage": {
+      "duration": 48,
+      "input_tokens": 307,
+      "output_tokens": 63,
+      "total_tokens": 370
+    },
+    "input_window_seconds": 60.048581728711724
+  },
+  "tts": [
+    {
+      "model": "qwen-audio-3.1-tts-flash",
+      "text": "收到，您的作息时间规律且健康。祝您好梦！",
+      "usage_events": [
+        {
+          "event": "result-generated",
+          "usage": {
+            "input_tokens": 20,
+            "output_tokens": 51,
+            "total_tokens": 71,
+            "characters": 37
+          }
+        },
+        {
+          "event": "task-finished",
+          "usage": {
+            "input_tokens": 20,
+            "output_tokens": 51,
+            "total_tokens": 71,
+            "characters": 37
+          }
+        }
+      ],
+      "output_bytes": 198240,
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 51,
+        "total_tokens": 71,
+        "characters": 37
+      }
+    },
+    {
+      "model": "qwen-audio-3.1-tts-flash",
+      "text": "收到，您的作息时间规律且健康。祝您好梦！",
+      "usage_events": [
+        {
+          "event": "result-generated",
+          "usage": {
+            "input_tokens": 20,
+            "output_tokens": 52,
+            "total_tokens": 72,
+            "characters": 37
+          }
+        },
+        {
+          "event": "task-finished",
+          "usage": {
+            "input_tokens": 20,
+            "output_tokens": 52,
+            "total_tokens": 72,
+            "characters": 37
+          }
+        }
+      ],
+      "output_bytes": 202080,
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 52,
+        "total_tokens": 72,
+        "characters": 37
+      }
+    },
+    {
+      "model": "qwen-audio-3.1-tts-flash",
+      "text": "您好，已收到您的语音测试信息。您的作息非常规律，祝您生活愉快！",
+      "usage_events": [
+        {
+          "event": "result-generated",
+          "usage": {
+            "input_tokens": 31,
+            "output_tokens": 76,
+            "total_tokens": 107,
+            "characters": 58
+          }
+        },
+        {
+          "event": "task-finished",
+          "usage": {
+            "input_tokens": 31,
+            "output_tokens": 76,
+            "total_tokens": 107,
+            "characters": 58
+          }
+        }
+      ],
+      "output_bytes": 294240,
+      "usage": {
+        "input_tokens": 31,
+        "output_tokens": 76,
+        "total_tokens": 107,
+        "characters": 58
+      }
+    }
+  ],
+  "completed": true
+}

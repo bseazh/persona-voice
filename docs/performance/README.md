@@ -1,48 +1,41 @@
-# 电话时延：基线与四项优化
+# 测试证据索引
 
-这是持续更新的 GitHub 验收档案。用户确认所需的是 Issues，不是 Excel；以 GitHub Issue 时间线和仓库 Markdown 为正式记录，不再维护工作簿。每次测试后立即追加结果评论，不等两通全部完成；两通有效测试完成后再补阶段对比总结。
+整理：2026-11-05。日常执行看 [核心测试](../CORE_TESTS.md)，排障看 [链路 Q&A](../QA.md)，计量定义看 [时延协议](../CORE_TESTS.md#latency-protocol)。本目录保存历史证据，不以早期计划中的“尚未实施”覆盖后续实测。
 
-- [每次测试的 Issue 评论模板](TEST_RESULT_TEMPLATE.md)
-- [01 基线：当前链路耗时](01-baseline.md)
-- [02 识别收尾：停顿与最终转录](02-asr.md)
-- [03 TTS：双向流与首音频](03-tts.md)
-- [04 提前生成：等待重叠与取消](04-preemptive.md)
-- [05 简短发言：时延与咨询质量](05-concise.md)
-- [脱敏原始测量](measurements.json)
-- [测试协议与指标定义](../LATENCY_BENCHMARK.md)
-- [最新调整：自由对话与识别收尾排查](FREE_CHAT_ASR_PLAN.md)：新测试取消健康问卷；TTS 按供应商、模型、音色分组记录。
+## 优先保留的 TTS 测试
 
-## GitHub Issues
+- [千问双向流式实现及独立实测](TTS_TESTS.md#tts-duplex-v1)。
+- [电话第 1 通](TTS_TESTS.md#tts-duplex-v1-1)：5 个完整回复，均值 2.910 秒。
+- [电话第 2 通](TTS_TESTS.md#tts-duplex-v1-2)：3 个完整回复，均值 2.537 秒，样本偏少。
+- 两份对应 `tts-duplex-v1-*-timings.json` 原样保留。上述均值是 SDK 计时，不是手机听筒端到端时延。
 
-|阶段|Issue|当前状态|
+MiMo 的独立合成、取消恢复和房间验证见 [供应商历史](HISTORY_PROVIDERS.md#mimo-pipeline-release)，后续真实电话用量看 MiMo Token 文档。
+
+## 目前已经发生的实验
+
+|阶段|已有结果|原始历史入口|
 |---|---|---|
-|01 基线|[#1](https://github.com/bseazh/persona-voice/issues/1)|新线路一通7轮完整计时＋一通短样本；仍缺第二通足量基线，三次新尝试均已发布评论|
-|02 识别收尾|[#2](https://github.com/bseazh/persona-voice/issues/2)|已按用户要求先优化后测试两通，未见收益，恢复baseline；7轮和4轮样本已留存|
-|03 TTS 双向流|[#3](https://github.com/bseazh/persona-voice/issues/3)|duplex-v1已部署，两通均值2.910/2.537秒，第二通3轮样本偏少，保留实现待听感反馈|
-|04 提前生成|[#4](https://github.com/bseazh/persona-voice/issues/4)|待上一阶段完成|
-|05 简短发言|[#5](https://github.com/bseazh/persona-voice/issues/5)|待上一阶段完成|
+|基线|7 轮均值 2.879 秒；另有短样本及未接通尝试|[流水线档案](HISTORY_PIPELINE.md#01-baseline)|
+|ASR 收尾缩短|两通均值 3.032 / 3.347 秒，未见稳定收益，回退|[流水线档案](HISTORY_PIPELINE.md#02-asr)|
+|TTS 双向流式|两通均值 2.910 / 2.537 秒|上方两个独立报告|
+|提前生成 v1|两通 2.378 / 2.855 秒，收益不稳定|[流水线档案](HISTORY_PIPELINE.md#04-preemptive)|
+|停说门控 v2|两通 3.601 / 2.820 秒|[第一通](HISTORY_PIPELINE.md#vad-gated-v2-1)、[第二通](HISTORY_PIPELINE.md#vad-gated-v2-2)|
+|简短发言专项|没有独立专项实测|[历史计划](HISTORY_PIPELINE.md#05-concise)|
+|千问原生实时|一通 7 轮平均 0.904 秒，计时起点不同；该通告别挂断失败|[千问电话](HISTORY_QWEN.md#qwen-duplex-phone-v1-1)|
+|MiMo、百度、豆包|各自协议/房间/电话验证层级不同，费用档案含最新电话记录|下方四家独立档案|
 
-## 当前实际结果
+不同阶段的问题、样本量与时钟边界未完全一致，不据此计算因果提速百分比。完整分析见 [流水线与千问比较](PIPELINE_VS_QWEN_REALTIME.md)。
 
-历史基线：一通7个完整回复，均值2.879秒；另一通仅1个非中断完整回复，3.550秒，另记录两次中断。详情见 [基线结果](01-baseline.md)。安卓允许名单遗漏已修复。随后用户要求先优化再测，实施local-fast-v1并完成两通自由对话测试：7轮均值3.032秒、4轮均值3.347秒，未显示收益，决定恢复baseline。不存在两通足量的同题自由对话优化前对照，不能作因果结论。
+## 四家独立消耗档案
 
-2026-11-05 旧线路尝试两次，均 `phone_not_connected`，各有 0 个有效轮次。拨号等待约 34.37 秒，仅表示未接通等待，不能当作 AI 响应延迟。没有测得 ASR、LLM、TTS 分段耗时及占比。
+[小米](../Mimo_token.md) · [百度](../baidu_token.md) · [火山豆包](../volcengine_token.md) · [千问](../qwen_token.md)。千问保留已记录 SDK 数值，但分类 usage 和金额仍缺测。
 
-用户随后调整主被叫并更换 SIM，软件仍使用 SIM 2（逻辑槽位 1）；手机系统显示中国移动卡，完整号码被系统隐藏。新线路必须重新完成两通基线，实际主叫以接听手机来电显示为准。完整号码与私人转录不写入本档案。
+## 合并后的历史
 
-## 每轮必须回答的问题
+- [链路搭建与流水线实验](HISTORY_PIPELINE.md)：早期 Q&A 原证据、基线、ASR、提前生成、结束重复与方案调研。
+- [千问实时路线](HISTORY_QWEN.md)：可行性、控制器、房间、电话、告别修复和旧使用说明。
+- [豆包/MiMo/百度接入](HISTORY_PROVIDERS.md)：接口协议、失败修复、房间和电话接入记录。
 
-1. 优化前卡在哪里？给出两通有效测试的会话 ID、逐轮时间和异常。
-2. 本轮具体改了什么？为什么？保留参数与代码版本。
-3. 优化后两次分别怎样？给出分段时间、占比、总等待、打断及听感。
-4. 比前一阶段改善还是退步？不能量化时标记“待测”，说明原因；决定保留或回滚。
+原文件名在对应合并档案中有目录和固定锚点，版本、会话 ID、失败结果保留。`*-timings.json`、`*-usage.json`、`measurements.json`、`issues.json` 等仍在原位置，避免破坏费用复算。私人原始转录只在忽略目录中保存。
 
-基线两通；每项优化增加两通，前值引用紧邻上一阶段的两通，共至少 10 通有效电话。失败尝试单列且不覆盖。每通至少 5 轮，固定模板与网络环境，包含停顿、插话、结束语。
-
-## 如何维护
-
-每个阶段一个 Issue。每次测试使用模板追加 Markdown 评论，附唯一会话 ID、代码版本、配置、逐轮耗时、异常及人工反馈。失败拨号也要提交，标明无有效样本。不得覆盖前一次结果；修正数据应追加更正说明。两通完成后补优化前后差值、比例及保留/回滚决策，检查后关闭阶段 Issue。
-
-`scripts/benchmark-phone.cjs` 保存私人原始事件，`scripts/report-phone-latency.py` 生成本地逐轮 Markdown 报告；提交前只提取白名单计时字段到本目录，禁止提交 API Key、管理员密码或完整健康转录。GitHub 提交失败时必须标记“待同步”，保留会话 ID 并核对有无重复评论，不得声称已发布。
-
-当前完成本地收尾实验并回退；TTS双向流式已实现并测试两通。提前生成与简短发言优化尚未实施。SDK计时持续保留，两个语音结束流程测试和两个TTS适配器测试通过。
+历史 GitHub Issues #1～#8 的原评论不更改；本地档案不是新的线上验收。后续每次验证按 [结果模板](../CORE_TESTS.md#result-template) 追加脱敏证据，有发布授权时再同步 GitHub。已移除针对首次建 Issue 的一次性发布脚本。
