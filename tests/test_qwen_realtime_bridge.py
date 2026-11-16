@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 import unittest
@@ -55,7 +56,7 @@ class ModeTests(unittest.IsolatedAsyncioTestCase):
                        {'instructions':'test'}, {'audio':{'input':{'turn_detection':None}}}):
             await socket.send_str(json.dumps({'type':'session.update','session':source}))
         sent=[json.loads(c.args[0])['session'] for c in ws.send_str.call_args_list]
-        self.assertEqual(sent[0]['turn_detection'],{'type':'smart_turn_v2','threshold':.5})
+        self.assertEqual(sent[0]['turn_detection'],{'type':'smart_turn_v2','threshold':float(os.getenv('QWEN_TURN_THRESHOLD','0.35'))})
         self.assertNotIn('turn_detection',sent[1])
         self.assertIsNone(sent[2]['turn_detection'])
 

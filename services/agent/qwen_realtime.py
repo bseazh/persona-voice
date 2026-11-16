@@ -70,7 +70,8 @@ class QwenSocket:
             turn=e['session'].get('turn_detection')
             if turn is not None and self.turn_mode=='smart_turn_v2':
                 # Keep provider-specific modes out of the OpenAI SDK schema.
-                e['session']['turn_detection']={'type':'smart_turn_v2','threshold':turn.get('threshold',.5)}
+                # Lower threshold: quicker to treat trailing audio as end-of-turn.
+                e['session']['turn_detection']={'type':'smart_turn_v2','threshold':float(os.getenv('QWEN_TURN_THRESHOLD','0.35'))}
         elif t=='input_audio_buffer.append':
             pcm=base64.b64decode(e['audio'])
             frame=rtc.AudioFrame(data=pcm,sample_rate=24000,num_channels=1,samples_per_channel=len(pcm)//2)
