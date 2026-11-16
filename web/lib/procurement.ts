@@ -54,24 +54,25 @@ export function groundedProcurementReport(raw: unknown, project: Record<string,s
   const p = raw as { observations?: {kind: string; source: string; quote: string}[]; suggestions?: string[] };
   if (!p || !Array.isArray(p.observations) || !Array.isArray(p.suggestions)) throw Error('采购报告证据格式无效');
   const labels: Record<string,string> = {project:'采购方项目原文',user:'对方原话（不自动视为承诺）',assistant:'助手发言（非供应商确认）'};
-  const evidence = p.observations.slice(0,6).map(o => {
-    if (!o || !labels[o.kind] || typeof o.source !== 'string' || typeof o.quote !== 'string' || !o.quote.trim()) throw Error('采购报告证据格式无效');
+  // Unverifiable entries are dropped, not fatal: a faster model may mis-cite
+  // ids or echo forbidden phrasing, and a partial grounded report beats none.
+  const evidence = p.observations.slice(0,12).map(o => {
+    if (!o || !labels[o.kind] || typeof o.source !== 'string' || typeof o.quote !== 'string' || !o.quote.trim()) return null;
     const message = messages.find(m => m.id === o.source && m.role === o.kind);
     const source = o.kind === 'project' && Object.hasOwn(projectFields,o.source) ? project[o.source] : message && !message.interrupted ? message.text : '';
-    if (!source) throw Error('采购报告来源无法核对');
+    if (!source) return null;
     // Providers sometimes paraphrase despite the verbatim instruction. Never
     // publish that paraphrase: render the source itself and record the fallback.
     if (!source.includes(o.quote)) return {...o,quote:source.slice(0,180),source_excerpt_fallback:true};
     return {...o,quote:o.quote.slice(0,180),source_excerpt_fallback:false};
-  });
+  }).filter((o): o is NonNullable<typeof o> => o !== null).slice(0,6);
   // Recommendations have no authority to introduce a number or a promised action.
   const sourceText = [...Object.values(project),...messages.filter(m=>!m.interrupted).map(m=>m.text)].join('\n');
   const quantities = (text: string) => (text.match(/\d+(?:\.\d+)?(?:\s*(?:毫米|厘米|千瓦|万元|小时|吨|米|天|月|年|日|元|台|套|个|kW|mm|Nm|%))?|[一二三四五六七八九十百千万两]+(?:吨|天|月|年|日|小时|万元)/g) || []).map(n=>n.replace(/\s/g,''));
   const knownNumbers = new Set(quantities(sourceText));
-  const suggestions = p.suggestions.slice(0,3).map(s => {
-    if (typeof s !== 'string' || s.length > 100 || /已同意|已承诺|将提供|待提供|责任方|截止/.test(s) || quantities(s).some(n=>!knownNumbers.has(n))) throw Error('采购报告建议含未核验数值或承诺');
-    return '建议（未形成双方承诺）：' + s;
-  });
+  const suggestions = p.suggestions.slice(0,6).filter(s =>
+    typeof s === 'string' && s.length <= 100 && !/已同意|已承诺|将提供|待提供|责任方|截止/.test(s) && !quantities(s).some(n=>!knownNumbers.has(n))
+  ).slice(0,3).map(s => '建议（未形成双方承诺）：' + s);
   return {
     summary: evidence.map(o => `${labels[o.kind]}：“${o.quote}”`).join('\n') || '本次没有可核验的内容摘录。',
     next_steps: suggestions,

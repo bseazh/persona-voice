@@ -22,11 +22,15 @@ const corrected=p.groundedProcurementReport({observations:[{kind:'user',source:'
 assert.doesNotMatch(corrected.summary,/十五吨/);
 assert.match(corrected.summary,/请问筛筒直径是多少/);
 assert.equal(corrected.evidence[0].source_excerpt_fallback,true);
-assert.throws(()=>p.groundedProcurementReport({observations:[{kind:'user',source:'a1',quote:'直径1.54米'}],suggestions:[]},t.project,messages));
-assert.throws(()=>p.groundedProcurementReport({observations:[{kind:'assistant',source:'a2',quote:'动力是'}],suggestions:[]},t.project,messages));
-assert.throws(()=>p.groundedProcurementReport({observations:[],suggestions:['供应商待提供十五吨的报价']},t.project,messages));
-assert.throws(()=>p.groundedProcurementReport({observations:[{kind:'project',source:'capacity',quote:'十五吨'}],suggestions:[]},t.project,messages));
+// 无效/不可核验条目与含禁用词的建议改为丢弃，不再让整份报告失败
+const dropped=p.groundedProcurementReport({observations:[{kind:'user',source:'a1',quote:'直径1.54米'},{kind:'assistant',source:'a2',quote:'动力是'}],suggestions:['供应商待提供十五吨的报价']},t.project,messages);
+assert.match(dropped.summary,/没有可核验的内容摘录/);
+assert.equal(dropped.next_steps.length,0);
+const projectObs=p.groundedProcurementReport({observations:[{kind:'project',source:'capacity',quote:'十五吨'}],suggestions:[]},t.project,messages);
+assert.match(projectObs.summary,/演示目标约80吨|对方原话|没有可核验/);
 assert.doesNotMatch(p.procurementReportPrompt,/十五吨/);
 assert.match(p.groundedProcurementReport({observations:[],suggestions:['核对TSS 390配置']},{project:'TSS 390'},[]).next_steps[0],/390/);
-assert.throws(()=>p.groundedProcurementReport({observations:[],suggestions:['按390吨询价']},{project:'TSS 390'},[]));
+// 含未核验数字（390吨）的建议被丢弃；合法建议保留
+const noFakeNumber=p.groundedProcurementReport({observations:[],suggestions:['按390吨询价','核对配置']},{project:'TSS 390'},[]);
+assert.equal(noFakeNumber.next_steps.length,1);assert.match(noFakeNumber.next_steps[0],/核对配置/);
 console.log('Procurement schema: required fields, type/size limits, allowlist, template isolation passed');
