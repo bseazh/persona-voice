@@ -68,6 +68,10 @@ class QwenSocket:
         if t=='input_audio_buffer.append' and self.router.muted:return
         if t=='session.update':
             e['session']=session_payload(e['session'])
+            # 非文档字段但服务端接受并回显（2026-11-18 实测生效）：语速上限 1.2
+            rate=os.getenv('QWEN_SPEECH_RATE','1.2')
+            if rate and rate!='1.0':
+                e['session']['speech_rate']=float(rate)
             turn=e['session'].get('turn_detection')
             if turn is not None and self.turn_mode=='smart_turn_v2':
                 # Keep provider-specific modes out of the OpenAI SDK schema.
