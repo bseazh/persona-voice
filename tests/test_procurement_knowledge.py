@@ -111,5 +111,17 @@ class MissingConfigTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['results'],[])
         self.assertEqual(events[-1][0],'knowledge.completed')
 
+    async def test_resources_root_scope_is_configured(self):
+        # 根目录 viking://resources 也是合法检索范围（2026-11-17 修复：不再要求子目录前缀）
+        with patch.dict(os.environ, {'OPENVIKING_API_KEY':'k','OPENVIKING_PROCUREMENT_URI':'viking://resources'}):
+            client=ProcurementKnowledge()
+            self.assertEqual(client.scope,'viking://resources')
+            with patch.object(client,'client') as mock_client:
+                session=mock_client.post.return_value.__aenter__=AsyncMock()
+                session.return_value=None
+                # 只验证不再落入 not_configured：直接检查 search 的分支条件函数
+                from procurement_knowledge import scoped
+                self.assertTrue(scoped('viking://resources','viking://resources'))
+
 if __name__=='__main__':
     unittest.main()

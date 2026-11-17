@@ -153,7 +153,7 @@ class ProcurementKnowledge:
             'retrieval_query': expanded, 'scope': self.scope, 'at': time.time()})
         outcome = {'status': 'not_configured', 'results': []}
         try:
-            if self.key and self.scope.startswith('viking://resources/') and scoped(self.scope, self.scope):
+            if self.key and scoped(self.scope, 'viking://resources') and scoped(self.scope, self.scope):
                 headers = {'Authorization': 'Bearer '+self.key}
                 if self.agent_id:
                     headers['X-OpenViking-Agent'] = self.agent_id
