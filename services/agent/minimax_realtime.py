@@ -23,6 +23,15 @@ from openai.types.beta.realtime.session import InputAudioTranscription
 
 MODEL = 'abab6.5s-chat'
 URL = 'wss://api.minimax.chat/ws/v1/realtime'
+# MiniMax keeps the beta event names (response.audio.delta 等)；SDK 只认 GA 名。
+EVENTS = {
+    'response.audio.delta': 'response.output_audio.delta',
+    'response.audio.done': 'response.output_audio.done',
+    'response.audio_transcript.delta': 'response.output_audio_transcript.delta',
+    'response.audio_transcript.done': 'response.output_audio_transcript.done',
+    'response.text.delta': 'response.output_text.delta',
+    'response.text.done': 'response.output_text.done',
+}
 VOICE = os.getenv('MINIMAX_VOICE', 'Chinese (Mandarin)_Reliable_Executive')
 SPEED = os.getenv('MINIMAX_SPEED', '1.2')
 # Silence endpointing: speech marks the buffer "dirty"; this much silence
@@ -101,7 +110,14 @@ class MinimaxSocket:
         await self.ws.send_str(json.dumps(e))
 
     async def receive(self):
-        return await self.ws.receive()
+        # MiniMax emits legacy (beta) event names; the SDK normalizes those only
+        # for Azure, so rename here or every audio frame is silently dropped.
+        msg = await self.ws.receive()
+        if msg.type != aiohttp.WSMsgType.TEXT:
+            return msg
+        e = json.loads(msg.data)
+        e['type'] = EVENTS.get(e['type'], e['type'])
+        return aiohttp.WSMessage(aiohttp.WSMsgType.TEXT, json.dumps(e), '')
 
     async def close(self):
         await self.ws.close()

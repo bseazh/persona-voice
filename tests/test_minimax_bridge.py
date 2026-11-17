@@ -56,6 +56,19 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('turn_detection', sent[0]['session'])
         self.assertIn('语速', sent[0]['session']['instructions'])
 
+    async def test_receive_renames_legacy_audio_events(self):
+        socket, _ = await self._socket()
+        socket.ws.receive = AsyncMock(side_effect=[
+            __import__('aiohttp').WSMessage(__import__('aiohttp').WSMsgType.TEXT,
+                json.dumps({'type': 'response.audio.delta', 'delta': base64.b64encode(b'x'*300).decode()}), ''),
+            __import__('aiohttp').WSMessage(__import__('aiohttp').WSMsgType.TEXT,
+                json.dumps({'type': 'response.audio.done'}), ''),
+        ])
+        msg = await socket.receive()
+        self.assertEqual(json.loads(msg.data)['type'], 'response.output_audio.delta')
+        msg = await socket.receive()
+        self.assertEqual(json.loads(msg.data)['type'], 'response.output_audio.done')
+
     async def test_silence_after_speech_commits_and_requests_reply(self):
         socket, sent = await self._socket()
         loud = base64.b64encode(b'\x18\x02' * 480).decode()   # ~600 RMS
