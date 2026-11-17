@@ -2,7 +2,7 @@
 
 自建 LiveKit 中文语音 AI，支持浏览器语音和安卓 SIM 电话。当前服务器在腾讯云；运营商商业 SIP 线路尚未接入。
 
-正式工作台：https://phone.hehaizhao.site/consult （独立管理员登录）。基础语音页：https://phone.hehaizhao.site/ （访问码）。
+正式工作台：https://phone.hehaizhao.site/consult （独立管理员登录）；根路径自动跳转工作台（旧基础语音页已下线）。
 
 ## 先看这几份文档
 
@@ -61,7 +61,7 @@ npm ci
 node --env-file=../.env node_modules/next/dist/bin/next dev --turbopack
 ```
 
-基础语音页使用 `.env` 的访问码和模型凭据；正式 `/consult` 还需要数据库及独立后台配置，见工作台手册。远程麦克风访问需要 HTTPS。
+正式 `/consult` 需要数据库及独立管理员配置，见工作台手册；远程麦克风访问需要 HTTPS。
 
 ## 验证与发布
 
@@ -83,7 +83,7 @@ npm run build
 ## 目录与维护
 
 - `services/agent/`：AI 与模型适配；`services/phone-console/`：私有电话控制。
-- `web/`：基础语音页、正式工作台及 API。
+- `web/`：正式工作台及 API。
 - `scripts/`、`tests/`：运维、核心验证、费用复算与离线回归。
 - `docs/`、`ops/`：核心说明和部署；历史实验集中在三个 `HISTORY_*.md`。
 - `BigApple输出/`、`data/`：被 Git 忽略的私人证据和运行数据，不公开转录、Key 或密码。
