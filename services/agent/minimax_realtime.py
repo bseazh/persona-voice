@@ -74,6 +74,9 @@ class MinimaxSocket:
         self.has_server_items = False
         self.seen_items = set()
         self.ready = collections.deque()
+        self.active_response_id = None
+        self.barge_in = False
+        self.dropped_ids = set()
 
     async def send_json(self, payload):
         await self.ws.send_json(payload)
@@ -97,6 +100,15 @@ class MinimaxSocket:
                 self.last_voice = now
                 self.silence_since = None
                 self.pending_commit = True
+                if self.active_response_id and not self.barge_in:
+                    # No server VAD and no response.cancel on this API: fake a
+                    # barge-in by muting the AI's remaining audio frames while
+                    # the caller is speaking (they stop hearing it immediately).
+                    self.barge_in = True
+                    self.dropped_ids.add(self.active_response_id)
+                    if self.audit:
+                        self.audit('minimax_barge_in', {'at': time.time(),
+                            'response_id': self.active_response_id})
             elif self.pending_commit:
                 self.silence_since = self.silence_since or now
                 if now - self.silence_since >= SILENCE_COMMIT_S:
@@ -136,17 +148,29 @@ class MinimaxSocket:
                 return msg
             e = json.loads(msg.data)
             e['type'] = EVENTS.get(e['type'], e['type'])
-            if e['type'] in ('response.created', 'response.done'):
+            rid = e.get('response_id') or (e.get('response') or {}).get('id')
+            if e['type'] == 'response.created':
                 self.seen_items.clear()
+                if rid not in self.dropped_ids:
+                    # A genuinely new response: user speech is over, unmute.
+                    self.active_response_id = rid
+                    self.barge_in = False
+            elif e['type'] == 'response.done':
+                self.seen_items.clear()
+                self.dropped_ids.discard(rid)
+                if self.active_response_id == rid:
+                    self.active_response_id = None
             item_id = e.get('item_id')
             if (e['type'] in ('response.output_audio.delta', 'response.output_audio_transcript.delta')
                     and item_id and item_id not in self.seen_items):
                 self.seen_items.add(item_id)
                 self.ready.append({'type': 'response.output_item.added',
-                                   'response_id': e.get('response_id'), 'output_index': 0,
+                                   'response_id': rid, 'output_index': 0,
                                    'item': {'id': item_id, 'object': 'realtime.item',
                                             'type': 'message', 'status': 'in_progress',
                                             'role': 'assistant', 'content': []}})
+            if e['type'] == 'response.output_audio.delta' and rid in self.dropped_ids:
+                continue  # muted by barge-in; server keeps generating until done
             self.ready.append(e)
         e = self.ready.popleft()
         return aiohttp.WSMessage(aiohttp.WSMsgType.TEXT, json.dumps(e), '')

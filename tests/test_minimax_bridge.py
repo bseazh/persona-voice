@@ -80,6 +80,42 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         done = json.loads((await socket.receive()).data)
         self.assertEqual(done['type'], 'response.output_audio.done')
 
+    async def test_barge_in_mutes_active_response_audio(self):
+        socket, sent = await self._socket()
+        import aiohttp as _ah
+        def evt(d):
+            return _ah.WSMessage(_ah.WSMsgType.TEXT, json.dumps(d), '')
+        loud = base64.b64encode(b'\x18\x02' * 480).decode()
+        socket.ws.receive = AsyncMock(side_effect=[
+            evt({'type': 'response.created', 'response': {'id': 'resp_A'}}),
+            evt({'type': 'response.audio.delta', 'item_id': 'item_A', 'response_id': 'resp_A',
+                 'delta': base64.b64encode(b'x' * 300).decode()}),
+            evt({'type': 'response.output_audio.delta', 'item_id': 'item_A', 'response_id': 'resp_A',
+                 'delta': base64.b64encode(b'y' * 300).decode()}),
+        ])
+        first = json.loads((await socket.receive()).data)
+        self.assertEqual(first['type'], 'response.created')
+        await socket.send_str(json.dumps({'type': 'input_audio_buffer.append', 'audio': loud}))
+        # 用户开口 → barge_in 触发，resp_A 的音频帧被丢弃
+        self.assertTrue(socket.barge_in)
+        self.assertIn('resp_A', socket.dropped_ids)
+        d1 = json.loads((await socket.receive()).data)  # 合成 output_item.added
+        self.assertEqual(d1['type'], 'response.output_item.added')
+        self.assertEqual(d1['item']['id'], 'item_A')
+        # resp_A 的第二个音频 delta 应被丢弃——receive 直接跳到下一个事件（阻塞在真实 ws 上）
+        # 用模拟：把一个 done 事件塞进 ready？直接验证 dropped 逻辑：新响应解除静音
+        socket.ws.receive = AsyncMock(side_effect=[
+            evt({'type': 'response.done', 'response': {'id': 'resp_A'}}),
+            evt({'type': 'response.created', 'response': {'id': 'resp_B'}}),
+        ])
+        done = json.loads((await socket.receive()).data)
+        self.assertEqual(done['type'], 'response.done')
+        created = json.loads((await socket.receive()).data)
+        self.assertEqual(created['type'], 'response.created')
+        self.assertFalse(socket.barge_in)
+        self.assertNotIn('resp_A', socket.dropped_ids)
+        self.assertEqual(socket.active_response_id, 'resp_B')
+
     async def test_response_create_on_empty_conversation_seeds_item(self):
         socket, sent = await self._socket()
         await socket.send_str(json.dumps({'type': 'response.create', 'response': {
