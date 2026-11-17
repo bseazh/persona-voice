@@ -23,7 +23,7 @@ from openai.types.beta.realtime.session import InputAudioTranscription
 
 MODEL = 'abab6.5s-chat'
 URL = 'wss://api.minimax.chat/ws/v1/realtime'
-VOICE = os.getenv('MINIMAX_VOICE', 'female-yujie')
+VOICE = os.getenv('MINIMAX_VOICE', 'Chinese (Mandarin)_Reliable_Executive')
 SPEED = os.getenv('MINIMAX_SPEED', '1.2')
 # Silence endpointing: speech marks the buffer "dirty"; this much silence
 # after speech commits it and asks for a reply. Mirrors a 500–700ms pause.
