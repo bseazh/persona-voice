@@ -56,18 +56,38 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('turn_detection', sent[0]['session'])
         self.assertIn('语速', sent[0]['session']['instructions'])
 
-    async def test_receive_renames_legacy_audio_events(self):
+    async def test_receive_renames_and_synthesizes_item_added(self):
         socket, _ = await self._socket()
+        delta = {'type': 'response.audio.delta', 'item_id': 'item_1',
+                 'response_id': 'resp_1', 'delta': base64.b64encode(b'x' * 300).decode()}
         socket.ws.receive = AsyncMock(side_effect=[
             __import__('aiohttp').WSMessage(__import__('aiohttp').WSMsgType.TEXT,
-                json.dumps({'type': 'response.audio.delta', 'delta': base64.b64encode(b'x'*300).decode()}), ''),
+                json.dumps({'type': 'response.created', 'response': {'id': 'resp_1'}}), ''),
             __import__('aiohttp').WSMessage(__import__('aiohttp').WSMsgType.TEXT,
-                json.dumps({'type': 'response.audio.done'}), ''),
+                json.dumps(delta), ''),
+            __import__('aiohttp').WSMessage(__import__('aiohttp').WSMsgType.TEXT,
+                json.dumps({'type': 'response.audio.done', 'item_id': 'item_1'}), ''),
         ])
-        msg = await socket.receive()
-        self.assertEqual(json.loads(msg.data)['type'], 'response.output_audio.delta')
-        msg = await socket.receive()
-        self.assertEqual(json.loads(msg.data)['type'], 'response.output_audio.done')
+        first = json.loads((await socket.receive()).data)
+        self.assertEqual(first['type'], 'response.created')
+        added = json.loads((await socket.receive()).data)
+        self.assertEqual(added['type'], 'response.output_item.added')
+        self.assertEqual(added['item']['id'], 'item_1')
+        self.assertEqual(added['item']['role'], 'assistant')
+        renamed = json.loads((await socket.receive()).data)
+        self.assertEqual(renamed['type'], 'response.output_audio.delta')
+        # 第二个 delta 不再重复合成
+        done = json.loads((await socket.receive()).data)
+        self.assertEqual(done['type'], 'response.output_audio.done')
+
+    async def test_response_create_on_empty_conversation_seeds_item(self):
+        socket, sent = await self._socket()
+        await socket.send_str(json.dumps({'type': 'response.create', 'response': {
+            'instructions': '请简短开场。'}}))
+        kinds = [e['type'] for e in sent]
+        self.assertEqual(kinds[0], 'conversation.item.create')
+        self.assertEqual(kinds[1], 'response.create')
+        self.assertIn('请简短开场', sent[0]['item']['content'][0]['text'])
 
     async def test_silence_after_speech_commits_and_requests_reply(self):
         socket, sent = await self._socket()

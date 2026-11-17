@@ -12,6 +12,7 @@ on 2026-11-17, scripts/probe-minimax-realtime.py):
 """
 import asyncio
 import base64
+import collections
 import json
 import math
 import os
@@ -70,6 +71,9 @@ class MinimaxSocket:
         self.last_voice = 0.0
         self.silence_since = None
         self.pending_commit = False
+        self.has_server_items = False
+        self.seen_items = set()
+        self.ready = collections.deque()
 
     async def send_json(self, payload):
         await self.ws.send_json(payload)
@@ -83,6 +87,7 @@ class MinimaxSocket:
             item = e.get('item') or {}
             item.setdefault('status', 'completed')
             e['item'] = item
+            self.has_server_items = True
         elif t == 'input_audio_buffer.append':
             audio = base64.b64decode(e.get('audio') or '')
             now = time.monotonic()
@@ -100,6 +105,7 @@ class MinimaxSocket:
                     self.last_voice = now
                     await self.send_json({'type': 'input_audio_buffer.commit'})
                     await self.send_json({'type': 'response.create'})
+                    self.has_server_items = True
                     if self.audit:
                         self.audit('minimax_auto_commit', {'at': time.time()})
                     # Buffer is cleared server-side on commit; reset tracking.
@@ -107,16 +113,42 @@ class MinimaxSocket:
             elif now - self.last_voice >= IDLE_CLEAR_S:
                 self.last_voice = now
                 await self.send_json({'type': 'input_audio_buffer.clear'})
-        await self.ws.send_str(json.dumps(e))
+        elif t == 'response.create' and not self.has_server_items:
+            # MiniMax rejects response.create with an empty conversation
+            # (2013 no context items); seed the turn with the instructions,
+            # mirroring the Qwen bridge's opening reply workaround.
+            text = (e.get('response') or {}).get('instructions') or '请按系统要求简短开场。'
+            self.has_server_items = True
+            await self.send_json({'type': 'conversation.item.create', 'item': {
+                'type': 'message', 'status': 'completed', 'role': 'user',
+                'content': [{'type': 'input_text', 'text': text[:500]}]}})
+        await self.ws.send_str(json.dumps(e, ensure_ascii=False))
 
     async def receive(self):
         # MiniMax emits legacy (beta) event names; the SDK normalizes those only
         # for Azure, so rename here or every audio frame is silently dropped.
-        msg = await self.ws.receive()
-        if msg.type != aiohttp.WSMsgType.TEXT:
-            return msg
-        e = json.loads(msg.data)
-        e['type'] = EVENTS.get(e['type'], e['type'])
+        # It also never emits response.output_item.added, but the SDK keys audio
+        # and transcript deltas by an item registered through that event — so
+        # synthesize one before the first delta of each new assistant item.
+        while not self.ready:
+            msg = await self.ws.receive()
+            if msg.type != aiohttp.WSMsgType.TEXT:
+                return msg
+            e = json.loads(msg.data)
+            e['type'] = EVENTS.get(e['type'], e['type'])
+            if e['type'] in ('response.created', 'response.done'):
+                self.seen_items.clear()
+            item_id = e.get('item_id')
+            if (e['type'] in ('response.output_audio.delta', 'response.output_audio_transcript.delta')
+                    and item_id and item_id not in self.seen_items):
+                self.seen_items.add(item_id)
+                self.ready.append({'type': 'response.output_item.added',
+                                   'response_id': e.get('response_id'), 'output_index': 0,
+                                   'item': {'id': item_id, 'object': 'realtime.item',
+                                            'type': 'message', 'status': 'in_progress',
+                                            'role': 'assistant', 'content': []}})
+            self.ready.append(e)
+        e = self.ready.popleft()
         return aiohttp.WSMessage(aiohttp.WSMsgType.TEXT, json.dumps(e), '')
 
     async def close(self):
