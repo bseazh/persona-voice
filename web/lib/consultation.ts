@@ -611,7 +611,7 @@ export async function doubaoSettings(secret = false) {
 }
 export async function routeSpeechSettings(route: VoiceRoute, secret = false) {
   if (route === "baidu-realtime") return { configured: existsSync("/home/ubuntu/Project/persona-voice/data/baidu.env"), voice: "8003" };
-  if (route === "minimax-realtime") return { configured: !!process.env.MINIMAX_API_KEY, voice: process.env.MINIMAX_VOICE || "female-yujie" };
+  if (route === "minimax-realtime") return { configured: !!process.env.MINIMAX_API_KEY, voice: process.env.MINIMAX_VOICE || "female-yujie", ...(secret ? { key: process.env.MINIMAX_API_KEY } : {}) };
   if (route === "pipeline-mimo-all") return { configured: !!process.env.MIMO_API_KEY,
     ...(secret ? { key: process.env.MIMO_API_KEY } : {}) };
   if (route === "doubao-realtime") return doubaoSettings(secret);
