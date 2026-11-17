@@ -330,7 +330,7 @@ export async function POST(req: NextRequest) {
       let selected = template as object;
       if (b.template === procurementId) {
         try { selected = procurementTemplate(b.project); } catch(e) { throw new UserError((e as Error).message); }
-        if (!["pipeline","qwen-realtime"].includes(route)) throw new UserError("采购模板目前支持千问流水线或 Qwen 全双工");
+        if (!["pipeline","qwen-realtime","minimax-realtime"].includes(route)) throw new UserError("采购模板目前支持千问流水线、Qwen 全双工或 MiniMax 端到端");
       }
       if (
         !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(
@@ -473,7 +473,7 @@ export async function POST(req: NextRequest) {
       let selected = template as object;
       if (b.template === procurementId) {
         try { selected = procurementTemplate(b.project); } catch(e) { throw new UserError((e as Error).message); }
-        if (mode === "voice" && !["pipeline","qwen-realtime"].includes(route)) throw new UserError("采购模板目前支持千问流水线或 Qwen 全双工");
+        if (mode === "voice" && !["pipeline","qwen-realtime","minimax-realtime"].includes(route)) throw new UserError("采购模板目前支持千问流水线、Qwen 全双工或 MiniMax 端到端");
       }
       if (mode === "voice") {
         const speech = await routeSpeechSettings(route);
