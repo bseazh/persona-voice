@@ -103,4 +103,4 @@ jobs:
             "bash /home/ubuntu/Project/persona-voice/scripts/deploy-server.sh '${GITHUB_SHA}'"
 
       - name: Verify public HTTPS endpoint
-        run: curl --fail --show-error --silent --retry 8 --retry-delay 3 https://phone.hehaizhao.site/api/token
+        run: curl --fail --show-error --silent --retry 8 --retry-delay 3 https://phone.hehaizhao.site/consult

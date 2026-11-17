@@ -40,7 +40,6 @@
 
 |入口|验证范围|外部影响|
 |---|---|---|
-|`scripts/smoke-realtime.py`|基础 LiveKit 往返、识别、回复和打断|新建房间、调用模型，不拨号|
 |`scripts/validate-live-voice.cjs`|正式工作台 WebRTC、问答、结束及导出|保存标记测试会话、调用模型，不拨号|
 |`scripts/probe-qwen-room.py`|多路线真实房间、自然/后台结束|调用模型，不拨号；名字虽含 qwen，也支持豆包/MiMo/百度|
 |`scripts/validate-phone-bridge.py`|服务器内部 SIP、会话关联与归档|服务器 Asterisk/模型联调，不拨 SIM|
