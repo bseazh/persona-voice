@@ -1,0 +1,75 @@
+import asyncio
+import base64
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services' / 'agent'))
+os.environ.setdefault('MINIMAX_API_KEY', 'test-key')
+from minimax_realtime import MinimaxSocket, MinimaxTransport, session_payload  # noqa: E402
+
+
+class SessionPayloadTests(unittest.TestCase):
+    def test_keeps_supported_fields_and_appends_speed_instruction(self):
+        out = session_payload({'modalities': ['text', 'audio'], 'instructions': '小禾。',
+                               'voice': 'female-yujie', 'turn_detection': {'type': 'server_vad'},
+                               'tool_choice': 'auto', 'temperature': 0.8})
+        self.assertNotIn('turn_detection', out)
+        self.assertNotIn('tool_choice', out)
+        self.assertIn('语速', out['instructions'])
+        self.assertEqual(out['voice'], 'female-yujie')
+
+
+class TransportTests(unittest.IsolatedAsyncioTestCase):
+    async def _socket(self):
+        sent = []
+
+        class FakeWS:
+            async def send_json(self, payload):
+                sent.append(payload)
+            async def send_str(self, data):
+                sent.append(json.loads(data))
+            async def receive(self):
+                return AsyncMock()
+            async def close(self):
+                return None
+
+        transport = MinimaxTransport()
+        socket = MinimaxSocket(FakeWS())
+        return socket, sent
+
+    async def test_item_create_injects_status(self):
+        socket, sent = await self._socket()
+        await socket.send_str(json.dumps({'type': 'conversation.item.create', 'item': {
+            'type': 'message', 'role': 'user',
+            'content': [{'type': 'input_text', 'text': '你好'}]}}))
+        self.assertEqual(sent[0]['item']['status'], 'completed')
+
+    async def test_session_update_prunes_unsupported(self):
+        socket, sent = await self._socket()
+        await socket.send_str(json.dumps({'type': 'session.update', 'session': {
+            'modalities': ['text', 'audio'], 'turn_detection': {'type': 'server_vad'},
+            'instructions': '小禾。'}}))
+        self.assertNotIn('turn_detection', sent[0]['session'])
+        self.assertIn('语速', sent[0]['session']['instructions'])
+
+    async def test_silence_after_speech_commits_and_requests_reply(self):
+        socket, sent = await self._socket()
+        loud = base64.b64encode(b'\x18\x02' * 480).decode()   # ~600 RMS
+        quiet = base64.b64encode(b'\x01\x00' * 480).decode()  # near silence
+        await socket.send_str(json.dumps({'type': 'input_audio_buffer.append', 'audio': loud}))
+        await socket.send_str(json.dumps({'type': 'input_audio_buffer.append', 'audio': loud}))
+        for _ in range(24):  # ~0.96s of silence exceeds the 0.6s commit window
+            await asyncio.sleep(0.04)
+            await socket.send_str(json.dumps({'type': 'input_audio_buffer.append', 'audio': quiet}))
+        kinds = [e['type'] for e in sent]
+        self.assertIn('input_audio_buffer.commit', kinds)
+        self.assertIn('response.create', kinds)
+        self.assertLess(kinds.index('input_audio_buffer.commit'), kinds.index('response.create'))
+
+
+if __name__ == '__main__':
+    unittest.main()

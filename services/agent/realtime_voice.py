@@ -61,6 +61,14 @@ class RealtimeController(VoiceController):
                 'endpoint':'agent_room_output_not_handset','measurement_version':3,
                 'turn_boundary':'provider_transcription_completed',
                 'separate_asr_llm_tts_metrics':False,'preemptive_generation':False}
+        if self.route=='minimax-realtime':
+            return {'stage':'minimax-realtime-v1','route':self.route,'model':self.model.model,
+                'voice':self.model.voice,'input_sample_rate':16000,
+                'output_sample_rate':24000,'turn_mode':'client_silence_commit',
+                'endpoint':'agent_room_output_not_handset','measurement_version':3,
+                'phone_wrapup_reserve_seconds':40 if self.phone_deadline is not None else None,
+                'wire_phase_timestamps':True,
+                'separate_asr_llm_tts_metrics':False,'preemptive_generation':False}
         return {'stage':'qwen-duplex-v1','route':'qwen-realtime',
             'model':MODEL,'voice':REALTIME_VOICE,'input_sample_rate':16000,
             'output_sample_rate':24000,'turn_mode':self.model.turn_mode,

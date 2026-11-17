@@ -120,6 +120,10 @@ export async function phoneReadiness(route: VoiceRoute = "pipeline") {
       id: "realtime", label: "豆包 Seeduplex 实时语音",
       ok: !!(speech.configured && speech.test?.ok),
       detail: "需先保存豆包 Key 并通过连接与音频测试；真实识别和电话体验另行验收",
+    }] : route === "minimax-realtime" ? [{
+      id: "realtime", label: "MiniMax 端到端实时语音（试用）",
+      ok: !!process.env.MINIMAX_API_KEY,
+      detail: "服务端凭据已配置；MiniMax 双向实时对话，语速经提示词加快",
     }] : route === "qwen-realtime" ? [{
       id: "realtime", label: "Qwen 原生实时语音",
       ok: !!speech.configured,

@@ -17,6 +17,7 @@ from consultation_voice import VoiceJournal, VoiceController, ConsultationAssist
 from turn_profile import turn_profile
 from preflight import preflight_enabled
 from qwen_realtime import QwenRealtime
+from minimax_realtime import MinimaxRealtime
 from realtime_voice import RealtimeAssistant, RealtimeController
 from doubao_realtime import DoubaoRealtime
 from baidu_realtime import BaiduRealtime
@@ -78,9 +79,9 @@ async def persona_voice(ctx: JobContext) -> None:
             await journal.close()
             raise
     speech_to_text=None
-    if route in ('qwen-realtime','doubao-realtime','baidu-realtime'):
+    if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime'):
         model=(BaiduRealtime(audit=journal.emit if journal else None) if route=='baidu-realtime' else DoubaoRealtime(key=speech['key'],voice=speech['voice'],audit=journal.emit if journal else None)
-               if route in ('doubao-realtime','baidu-realtime') else QwenRealtime(key=speech.get('key'),audit=journal.emit if journal else None))
+               if route in ('doubao-realtime','baidu-realtime') else MinimaxRealtime(audit=journal.emit if journal else None) if route=='minimax-realtime' else QwenRealtime(key=speech.get('key'),audit=journal.emit if journal else None))
         session=AgentSession(llm=model)
         ctx.add_shutdown_callback(model.aclose)
     elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all'):
@@ -135,11 +136,11 @@ async def persona_voice(ctx: JobContext) -> None:
             controller.update_phone_deadline(configuration.get('phone_remaining_seconds'))
         controller.attach()
     knowledge=None
-    if business_instructions and route=='qwen-realtime':
+    if business_instructions and route in ('qwen-realtime','minimax-realtime'):
         from procurement_knowledge import ProcurementKnowledge
         knowledge=ProcurementKnowledge(audit=journal.emit)
         ctx.add_shutdown_callback(knowledge.aclose)
-    assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime') else ConsultationAssistant(controller,business_instructions) if controller else PersonaAssistant()
+    assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime') else ConsultationAssistant(controller,business_instructions) if controller else PersonaAssistant()
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.
