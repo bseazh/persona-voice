@@ -4,6 +4,15 @@
 
 正式工作台：https://phone.hehaizhao.site/consult （独立管理员登录）；根路径自动跳转工作台（旧基础语音页已下线）。
 
+## 2026-11-18 更新摘要
+
+- **LLM 切换**：DeepSeek 官方（欠费）→ 阿里云百炼 `qwen-flash`（OpenAI 兼容端点），文字咨询与电话报告均生效；工作台 LLM 端点支持 `DEEPSEEK_BASE_URL` 环境变量。
+- **克隆音色上线**：用户本人声音经声音复刻 API 克隆（plus/flash 双绑定），Qwen 全双工默认使用克隆音色；语速 `QWEN_SPEECH_RATE`（默认 1.1，实测 1.2 偏快）；情绪增强/中文锁定/采购领域热词已接入会话配置。调优全过程见 [实时语音自然度调优记录](docs/实时语音自然度调优记录.md)。
+- **口语化与日志**：三处提示词加入真人电话人设与语气词/停顿规则（修正此前"逐字强调"反效果）；新增审计事件 `qwen_user_transcript` / `qwen_spoken_text` / `qwen_spoken_response`（记录用户转写、AI 说出口的原文与逐轮 token 用量）。
+- **知识库重建**：OpenViking 迁至新账号企业版库，7 份厂商资料重导入；采购模板支持**任意型号自动查库核对 + 工况匹配评估 + 供应商反问固定口径 8 问**；检索实测 0.25–0.42s。
+- **MiniMax 端到端实验路线**：新增 `minimax-realtime`（OpenAI Realtime 风格协议，自定义传输修补 item.status/事件改名/客户端静音提交与丢帧式打断）。平台限制：无 response.cancel、模型固定 abab6.5s-chat，保留为实验备选，详见 [MiniMax API 文档存档](docs/minimax-api/)。
+- **文档与清理**：新增 [采购通话问题卡](docs/采购通话问题卡.md)、[Token 费用报价单](docs/Token费用报价单.md)、[Qwen API 文档库](docs/qwen-api/)（16 页）、调优记录；删除旧基础语音页与 7 个一次性脚本，根路径 308 跳转工作台。
+
 ## 先看这几份文档
 
 费用选型先看 [四家 Token 与每分钟费用总表](docs/TOKEN_COSTS.md)，包含模型、单价、套餐及采集方法。
@@ -16,6 +25,7 @@
 |百度 Lite/Pro 与独立 TTS 预算|[百度 Token](docs/baidu_token.md)|
 |字节火山豆包用量与费用|[火山 Token](docs/volcengine_token.md)|
 |千问用量、已有证据与缺测项|[千问 Token](docs/qwen_token.md)|
+|Qwen 语音对话/克隆 API 文档（本地存档）|[Qwen API 文档库](docs/qwen-api/)|
 
 以上是日常保留的六个核心入口。四家文档的计费单位、模型和采集口径不同，不直接拿总 Token 或每分钟数字排序。
 
@@ -31,7 +41,7 @@
 
 USB/ADB 用于配置与排障，不传通话音频。电话目前固定配置 SIM 2（逻辑槽位 1），受号码白名单、单通互斥与时长限制保护。实际主叫由实体 SIM 决定，不能靠 Caller ID 任意更换。
 
-默认路线为千问 ASR → DeepSeek → 千问 TTS；另保留 MiMo 流水线、千问/豆包/百度原生实时路线。当前代码中的六条路线、凭据来源与使用边界见 [路线说明](docs/OPERATIONS.md)。MiMo Pro 费用预算不代表线上 LLM 已从 DeepSeek 切换。
+默认路线为千问 ASR → LLM（现经百炼 qwen-flash）→ 千问 TTS；另保留 MiMo 流水线、千问/豆包/百度原生实时路线，以及 2026-11-18 新增的 **MiniMax 端到端实验路线（`minimax-realtime`，试用）**。当前代码中的七条路线、凭据来源与使用边界见 [路线说明](docs/OPERATIONS.md)。电话报告与文字咨询由 qwen-flash 生成。
 
 ## 操作与部署
 
@@ -87,5 +97,6 @@ npm run build
 - `scripts/`、`tests/`：运维、核心验证、费用复算与离线回归。
 - `docs/`、`ops/`：核心说明和部署；历史实验集中在三个 `HISTORY_*.md`。
 - `BigApple输出/`、`data/`：被 Git 忽略的私人证据和运行数据，不公开转录、Key 或密码。
+- `docs/qwen-api/`、`docs/minimax-api/`：供应商语音 API 文档本地存档；`docs/采购通话问题卡.md` 为接听演示时的对照卡；`docs/Token费用报价单.md`、`docs/实时语音自然度调优记录.md` 为成本与调优记录；`scripts/archive/` 存放已归档的历史脚本。
 
 新增排障结论更新 Q&A，费用更新对应供应商文档，核心验收更新测试索引。不要为同一次测试再创建多个互相矛盾的“当前状态”说明。
