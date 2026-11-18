@@ -18,7 +18,7 @@ from livekit import rtc
 from livekit.plugins.openai import realtime
 from realtime_control import ResponseRouter
 
-MODEL = 'qwen-audio-3.1-realtime-flash'
+MODEL = os.getenv('QWEN_REALTIME_MODEL', 'qwen-audio-3.1-realtime-flash')
 URL = 'wss://ws-kc0oqyijpss62nix.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime'
 REALTIME_VOICE = os.getenv('QWEN_REALTIME_VOICE', 'loongbella')
 EVENTS = {
@@ -68,10 +68,17 @@ class QwenSocket:
         if t=='input_audio_buffer.append' and self.router.muted:return
         if t=='session.update':
             e['session']=session_payload(e['session'])
-            # 非文档字段但服务端接受并回显（2026-11-18 实测生效）：语速上限 1.2
-            rate=os.getenv('QWEN_SPEECH_RATE','1.2')
+            # 自然度配置（2026-11-18 实测）：speech_rate/enable_speech_emotion/
+            # output_audio.language 为服务端接受字段；热词提升领域词识别。
+            rate=os.getenv('QWEN_SPEECH_RATE','1.1')
             if rate and rate!='1.0':
                 e['session']['speech_rate']=float(rate)
+            e['session']['enable_speech_emotion']=True
+            e['session']['output_audio']={'language':'zh'}
+            e['session']['language']='zh'
+            e['session']['corpus']={'vocabulary':{
+                '滚筒筛':50,'筛筒':50,'含税':40,'建筑拆除废料':45,
+                'Phoenix':45,'试料':30,'预付款':30,'安装费':30}}
             turn=e['session'].get('turn_detection')
             if turn is not None and self.turn_mode=='smart_turn_v2':
                 # Keep provider-specific modes out of the OpenAI SDK schema.

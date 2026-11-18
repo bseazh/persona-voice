@@ -57,6 +57,8 @@ class ModeTests(unittest.IsolatedAsyncioTestCase):
             await socket.send_str(json.dumps({'type':'session.update','session':source}))
         sent=[json.loads(c.args[0])['session'] for c in ws.send_str.call_args_list]
         self.assertEqual(sent[0]['turn_detection'],{'type':'smart_turn_v2','threshold':float(os.getenv('QWEN_TURN_THRESHOLD','0.35'))})
+        self.assertTrue(sent[0]['enable_speech_emotion'])
+        self.assertEqual(sent[0]['output_audio'],{'language':'zh'})
         self.assertNotIn('turn_detection',sent[1])
         self.assertIsNone(sent[2]['turn_detection'])
 
