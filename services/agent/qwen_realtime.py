@@ -55,6 +55,9 @@ class QwenSocket:
         self.server_turn_pending=False
         self.router=ResponseRouter(audit)
         self.ready=collections.deque()
+        # 口语化日志：记录「用户说了什么(ASR) → AI 说出口的原文+用量」
+        self.spoken_text=''
+        self.user_text=''
         self.on_transcript=None
         self.audio_response_id=None
         self.text_response_id=None
@@ -134,6 +137,22 @@ class QwenSocket:
             self.ready.extend(self.translate(e))
         e=self.ready.popleft()
         e['type']=EVENTS.get(e['type'],e['type'])
+        # 口语化日志钩子：转写增量累计；response.done 落一条「说出口的原文+用量」
+        if e['type']=='response.output_audio_transcript.delta':
+            self.spoken_text+=e.get('delta') or ''
+        elif e['type']=='response.output_audio_transcript.done':
+            if self.audit and self.spoken_text.strip():
+                self.audit('qwen_spoken_text',{'at':time.time(),'text':self.spoken_text[:600]})
+        elif e['type']=='response.done':
+            usage=(e.get('response') or {}).get('usage') or {}
+            if self.audit:
+                self.audit('qwen_spoken_response',{'at':time.time(),
+                    'text':self.spoken_text[:600],'usage':usage})
+            self.spoken_text=''
+        elif e['type']=='conversation.item.input_audio_transcription.completed':
+            self.user_text=(e.get('transcript') or '')[:300]
+            if self.audit:
+                self.audit('qwen_user_transcript',{'at':time.time(),'text':self.user_text})
         return aiohttp.WSMessage(aiohttp.WSMsgType.TEXT,json.dumps(e),'')
 
     def translate(self,e):

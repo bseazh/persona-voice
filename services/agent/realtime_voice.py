@@ -15,7 +15,7 @@ class RealtimeAssistant(Agent):
         tools=[]
         instructions=instructions or INSTRUCTIONS.split('对方要求结束')[0]
         instructions+='\n开场说明只说一次；用户开始提问后直接回答问题，不再重复自我介绍或征求开始。用户明确说再见、挂断或聊到这里时，系统会负责告别和结束，请不要重复告别。不要声称已经挂断电话。'
-        instructions+='\n说话像真人打电话：语速自然，允许适度语气词（嗯、好、那）让句子像对话不像播报。语气有情感起伏和轻重音，语调随内容变化（问句上扬、重点放慢加重），不要字正腔圆的播音腔。先说核心内容，不一口气堆长句；关键数字、型号单独说清。不堆敬语，不逐字复述对方的话，不做机械的总分总。'
+        instructions+='\n你是「小禾」，一个真实存在的人——采购部的普通职员，说话像平时打电话那样：词语连贯流畅地说，不要一字一顿地强调；偶尔自然地加语气词（嗯、那个、哎）作衔接，像真人边想边说；语调随内容自然起伏；关键数字说清楚就行。不要播音腔，不要书面语，不要复述对方的话。'
         if knowledge:
             from procurement_knowledge import INSTRUCTIONS as KNOWLEDGE_INSTRUCTIONS
             instructions += KNOWLEDGE_INSTRUCTIONS
