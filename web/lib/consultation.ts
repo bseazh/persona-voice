@@ -612,21 +612,34 @@ export async function doubaoSettings(secret = false) {
 export async function routeSpeechSettings(route: VoiceRoute, secret = false) {
   if (route === "baidu-realtime") return { configured: existsSync("/home/ubuntu/Project/persona-voice/data/baidu.env"), voice: "8003" };
   if (route === "minimax-realtime") return { configured: !!process.env.MINIMAX_API_KEY, voice: process.env.MINIMAX_VOICE || "female-yujie", ...(secret ? { key: process.env.MINIMAX_API_KEY } : {}) };
+  if (route === "pipeline-minimax") {
+    // Qwen ASR fields flow through for the line checks and the agent's STT;
+    // `key` is the MiniMax key (the route's TTS credential), qwen key moves to stt_key.
+    const speech = await speechSettings(secret);
+    const minimaxKey = process.env.MINIMAX_API_KEY || "";
+    return {
+      ...speech,
+      configured: !!minimaxKey,
+      voice: process.env.MINIMAX_VOICE || "Chinese (Mandarin)_Reliable_Executive",
+      ...(secret ? { key: minimaxKey, stt_key: speech.key } : {}),
+    };
+  }
   if (route === "pipeline-mimo-all") return { configured: !!process.env.MIMO_API_KEY,
     ...(secret ? { key: process.env.MIMO_API_KEY } : {}) };
   if (route === "doubao-realtime") return doubaoSettings(secret);
   const speech = await speechSettings(secret);
   return route === "pipeline-mimo" ? { ...speech, mimo_configured: !!process.env.MIMO_API_KEY } : speech;
 }
-export type VoiceRoute = "pipeline" | "pipeline-mimo" | "pipeline-mimo-all" | "qwen-realtime" | "doubao-realtime" | "baidu-realtime" | "minimax-realtime";
+export type VoiceRoute = "pipeline" | "pipeline-mimo" | "pipeline-mimo-all" | "pipeline-minimax" | "qwen-realtime" | "doubao-realtime" | "baidu-realtime" | "minimax-realtime";
 export function voiceRoute(value: unknown): VoiceRoute {
   if (value === undefined || value === null || value === "pipeline") return "pipeline";
-  if (value === "qwen-realtime" || value === "doubao-realtime" || value === "pipeline-mimo" || value === "pipeline-mimo-all" || value === "baidu-realtime" || value === "minimax-realtime") return value;
+  if (value === "qwen-realtime" || value === "doubao-realtime" || value === "pipeline-mimo" || value === "pipeline-mimo-all" || value === "baidu-realtime" || value === "minimax-realtime" || value === "pipeline-minimax") return value;
   throw new UserError("未知语音路线");
 }
 export function speechReady(speech: Awaited<ReturnType<typeof speechSettings>>, route: VoiceRoute) {
   if (route === "baidu-realtime") return !!speech.configured;
   if (route === "minimax-realtime") return !!process.env.MINIMAX_API_KEY;
+  if (route === "pipeline-minimax") return !!(process.env.MINIMAX_API_KEY && speech.configured && speech.asr_test?.ok);
   if (route === "pipeline-mimo-all") return !!process.env.MIMO_API_KEY;
   if (route === "pipeline-mimo") return !!(speech.configured && speech.asr_test?.ok && process.env.MIMO_API_KEY);
   if (route === "doubao-realtime") return !!(speech.configured && speech.test?.ok);

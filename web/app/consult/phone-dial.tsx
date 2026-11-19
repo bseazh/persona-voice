@@ -112,6 +112,7 @@ export default function PhoneDial({
               <option value="pipeline">原路线 · ASR + DeepSeek + TTS</option>
               <option value="pipeline-mimo">新路线 · 千问 ASR + DeepSeek + MiMo TTS</option>
               <option value="pipeline-mimo-all">实验路线 · MiMo ASR + DeepSeek + MiMo TTS</option>
+              <option value="pipeline-minimax">新路线 · 千问 ASR + DeepSeek + MiniMax 流式 TTS</option>
               <option value="qwen-realtime">新路线 · Qwen 原生全双工（试用）</option>
               <option value="minimax-realtime">试用 · MiniMax 端到端全双工</option>
               <option value="doubao-realtime">新路线 · 豆包 Seeduplex 全双工（待验收）</option>

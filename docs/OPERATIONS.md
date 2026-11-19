@@ -19,11 +19,13 @@
 |`pipeline`（默认）|千问 ASR → DeepSeek → 千问 TTS|工作台千问加密配置 + 服务端 DeepSeek Key|
 |`pipeline-mimo`|千问 ASR → DeepSeek → MiMo TTS|千问配置 + DeepSeek Key + `MIMO_API_KEY`|
 |`pipeline-mimo-all`|MiMo ASR → DeepSeek → MiMo TTS|`MIMO_API_KEY` + DeepSeek Key|
+|`pipeline-minimax`|千问 ASR → DeepSeek → MiniMax bidi 流式 TTS|千问配置 + DeepSeek Key + 服务端 `MINIMAX_API_KEY`|
 |`qwen-realtime`|千问原生实时音频输入/输出|工作台千问配置|
 |`doubao-realtime`|豆包 Seeduplex 实时音频输入/输出|工作台独立豆包加密配置|
 |`baidu-realtime`|百度 Lite 实时音频输入/输出|服务器受保护的 `data/baidu.env`|
+|`minimax-realtime`（实验）|MiniMax S2S 全双工（abab6.5s-chat）|服务端 `MINIMAX_API_KEY`|
 
-MiMo 全语音路线的 LLM 仍是 DeepSeek，MiMo Pro 预算不表示已经换模型。原生实时普通回复不再拆成独立 ASR/LLM/TTS，归档报告另计。已有会话不热切换，供应商失败也不静默切换路线。
+MiMo 全语音路线的 LLM 仍是 DeepSeek，MiMo Pro 预算不表示已经换模型。原生实时普通回复不再拆成独立 ASR/LLM/TTS，归档报告另计。已有会话不热切换，供应商失败也不静默切换路线。`pipeline-minimax` 的设计对照、协议要点与红线执行见 [pipeline-minimax 路线说明](docs/minimax-pipeline-route.md)；语速基线 1.0（`MINIMAX_TTS_SPEED`），不读取 S2S 路线的 `MINIMAX_SPEED`。
 
 千问在“语音配置”保存 Key/业务空间，空空间使用官方默认入口；指定空间必须与 Key 匹配。配置保存后分别测试录音 ASR、TTS，再测试实时链路。工作台 Agent 使用后台保存配置，基础首页仍使用 `.env`。
 

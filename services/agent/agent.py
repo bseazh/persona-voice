@@ -18,6 +18,7 @@ from turn_profile import turn_profile
 from preflight import preflight_enabled
 from qwen_realtime import QwenRealtime
 from minimax_realtime import MinimaxRealtime
+from minimax_tts import MinimaxTTS
 from realtime_voice import RealtimeAssistant, RealtimeController
 from doubao_realtime import DoubaoRealtime
 from baidu_realtime import BaiduRealtime
@@ -84,13 +85,18 @@ async def persona_voice(ctx: JobContext) -> None:
                if route in ('doubao-realtime','baidu-realtime') else MinimaxRealtime(audit=journal.emit if journal else None) if route=='minimax-realtime' else QwenRealtime(key=speech.get('key'),audit=journal.emit if journal else None))
         session=AgentSession(llm=model)
         ctx.add_shutdown_callback(model.aclose)
-    elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all'):
+    elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all', 'pipeline-minimax'):
         profile = turn_profile()
-        synthesis = MiMoTTS(audit=journal.emit if journal else None) if route in ('pipeline-mimo','pipeline-mimo-all') else QwenTTS(**speech)
+        synthesis = (MiMoTTS(audit=journal.emit if journal else None) if route in ('pipeline-mimo','pipeline-mimo-all')
+                     else MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key')) if route == 'pipeline-minimax' else QwenTTS(**speech))
         ctx.add_shutdown_callback(synthesis.aclose)
         if route == 'pipeline-mimo-all':
             speech_to_text = MiMoSTT(audit=journal.emit if journal else None)
             ctx.add_shutdown_callback(speech_to_text.aclose)
+        elif route == 'pipeline-minimax':
+            # TTS key comes from open (MiniMax); ASR uses the saved Qwen key via stt_key.
+            speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None,
+                                              key=speech.get('stt_key'), workspace=speech.get('workspace')) if consultation else QwenSTT()
         else:
             speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None, **speech) if consultation or os.getenv('ASR_MODE', 'streaming') == 'streaming' else QwenSTT()
         session = AgentSession(
@@ -117,6 +123,22 @@ async def persona_voice(ctx: JobContext) -> None:
                                        "max_retries": 2, "max_speech_duration": 10.0},
             ),
         )
+        if journal and route == 'pipeline-minimax':
+            @session.on('conversation_item_added')
+            def turn_metrics(event):
+                # Per-turn latency (seconds) for the phone latency test; numbers
+                # only — no transcript text in audit payloads.
+                item = getattr(event, 'item', None)
+                metrics = getattr(item, 'metrics', None)
+                if getattr(item, 'role', None) != 'assistant' or not metrics:
+                    return
+                journal.emit('turn_latency', payload={
+                    key: round(value, 3) for key in (
+                        'e2e_latency', 'llm_node_ttft', 'llm_node_ttfs',
+                        'tts_node_ttfb', 'end_of_turn_delay',
+                        'transcription_delay', 'playback_latency',
+                    ) if isinstance((value := metrics.get(key)), (int, float))
+                })
     else:
         raise ValueError('Unsupported voice route')
 
@@ -136,11 +158,11 @@ async def persona_voice(ctx: JobContext) -> None:
             controller.update_phone_deadline(configuration.get('phone_remaining_seconds'))
         controller.attach()
     knowledge=None
-    if business_instructions and route in ('qwen-realtime','minimax-realtime'):
+    if business_instructions and route in ('qwen-realtime','minimax-realtime','pipeline-minimax'):
         from procurement_knowledge import ProcurementKnowledge
         knowledge=ProcurementKnowledge(audit=journal.emit)
         ctx.add_shutdown_callback(knowledge.aclose)
-    assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime') else ConsultationAssistant(controller,business_instructions) if controller else PersonaAssistant()
+    assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime') else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.
