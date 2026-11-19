@@ -154,7 +154,7 @@ class MinimaxTTS(tts.TTS):
         if self.audit is None:
             return
         try:
-            self.audit(event, **fields)
+            self.audit(event, payload=fields)
         except Exception:  # audit must never break the audio path
             logger.warning("minimax tts audit emit failed", exc_info=True)
 
