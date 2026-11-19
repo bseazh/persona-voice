@@ -18,6 +18,7 @@ from turn_profile import turn_profile
 from preflight import preflight_enabled
 from qwen_realtime import QwenRealtime
 from minimax_realtime import MinimaxRealtime
+from minimax_tts import MinimaxTTS
 from realtime_voice import RealtimeAssistant, RealtimeController
 from doubao_realtime import DoubaoRealtime
 from baidu_realtime import BaiduRealtime
@@ -84,9 +85,10 @@ async def persona_voice(ctx: JobContext) -> None:
                if route in ('doubao-realtime','baidu-realtime') else MinimaxRealtime(audit=journal.emit if journal else None) if route=='minimax-realtime' else QwenRealtime(key=speech.get('key'),audit=journal.emit if journal else None))
         session=AgentSession(llm=model)
         ctx.add_shutdown_callback(model.aclose)
-    elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all'):
+    elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all', 'pipeline-minimax'):
         profile = turn_profile()
-        synthesis = MiMoTTS(audit=journal.emit if journal else None) if route in ('pipeline-mimo','pipeline-mimo-all') else QwenTTS(**speech)
+        synthesis = (MiMoTTS(audit=journal.emit if journal else None) if route in ('pipeline-mimo','pipeline-mimo-all')
+                     else MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key')) if route == 'pipeline-minimax' else QwenTTS(**speech))
         ctx.add_shutdown_callback(synthesis.aclose)
         if route == 'pipeline-mimo-all':
             speech_to_text = MiMoSTT(audit=journal.emit if journal else None)

@@ -136,9 +136,9 @@ export async function phoneReadiness(route: VoiceRoute = "pipeline") {
     },
     {
       id: "tts",
-      label: route.startsWith("pipeline-mimo") ? "MiMo TTS" : "千问 TTS",
-      ok: route.startsWith("pipeline-mimo") ? !!process.env.MIMO_API_KEY : !!(speech.configured && speech.tts_test?.ok),
-      detail: route.startsWith("pipeline-mimo") ? "服务端 MiMo 凭据已配置；权限、额度与实时可用性在调用时验证" : "依据当前 Key 的最近合成测试",
+      label: route === "pipeline-minimax" ? "MiniMax TTS（bidi 流式）" : route.startsWith("pipeline-mimo") ? "MiMo TTS" : "千问 TTS",
+      ok: route === "pipeline-minimax" ? !!process.env.MINIMAX_API_KEY : route.startsWith("pipeline-mimo") ? !!process.env.MIMO_API_KEY : !!(speech.configured && speech.tts_test?.ok),
+      detail: route === "pipeline-minimax" ? "服务端 MiniMax 凭据已配置；bidi WebSocket 流式合成，首块时延在拨号时实测" : route.startsWith("pipeline-mimo") ? "服务端 MiMo 凭据已配置；权限、额度与实时可用性在调用时验证" : "依据当前 Key 的最近合成测试",
     },
     {
       id: "llm",

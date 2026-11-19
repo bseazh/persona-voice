@@ -1,0 +1,337 @@
+"""MiniMax bidi streaming TTS (t2a_v2_bidi) for the pipeline voice route.
+
+Ported from the production-verified chain in cv-engine
+(inference/plugins/tts/minimax_tts_plugin.py): LLM text chunks go out over a
+bidirectional WebSocket at any granularity, the server buffers sentences and
+streams hex PCM back. First audio block lands in 0.5-0.9s in production —
+REST round-trips are strictly forbidden on this route.
+
+Interruption (barge-in) contract with livekit-agents: AgentSession cancels
+this stream's task, which cancels the reader/sender tasks and closes the
+WebSocket — no further frames are pushed after cancellation (cancel + clear
+queue + clear buffer; the SDK owns the room-side buffer clear).
+
+Latency audit events (elapsed ms, no text content): tts_connect_ms,
+tts_first_chunk_ms, tts_bytes_total. Speech rate defaults to 1.0 (baseline;
+do not raise for the phone route).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import time
+import uuid
+
+import websockets
+from livekit.agents import APIConnectionError, DEFAULT_API_CONNECT_OPTIONS, tts
+
+logger = logging.getLogger("minimax-tts")
+
+DEFAULT_BIDI_WS_URL = "wss://api.minimax.cn/ws/v1/t2a_v2_bidi"
+DEFAULT_MODEL = "speech-2.8-hd"
+
+# Soft failures that keep the session open; do not tear the stream down.
+_BACKPRESSURE_STATUS = 2205  # too much queued text on the server: slow sending
+
+
+def _rate_limit() -> float:
+    raw = os.getenv("MINIMAX_TTS_SPEED", "1.0")
+    try:
+        value = float(raw)
+    except ValueError:
+        return 1.0
+    return max(0.5, min(2.0, value))
+
+
+class MinimaxTTS(tts.TTS):
+    """Streaming TTS via the MiniMax bidi WebSocket protocol."""
+
+    def __init__(self, *, audit=None, key=None) -> None:
+        super().__init__(
+            capabilities=tts.TTSCapabilities(streaming=True),
+            sample_rate=16000,
+            num_channels=1,
+        )
+        self.audit = audit
+        # Credentials stay server-side: env var or the dial-injected key only.
+        self.api_key = key or os.getenv("MINIMAX_API_KEY", "")
+        self.ws_url = os.getenv("MINIMAX_TTS_WS_URL", DEFAULT_BIDI_WS_URL)
+        self.tts_voice = os.getenv("MINIMAX_VOICE", "Chinese (Mandarin)_Reliable_Executive")
+        self.pcm_sample_rate = int(os.getenv("MINIMAX_TTS_SAMPLE_RATE", "16000"))
+        self.speech_rate = _rate_limit()
+        self.volume = 1.0
+        self.pitch = 0
+        self.language_boost = os.getenv("MINIMAX_TTS_LANG_BOOST", "auto")
+        self.connect_timeout = 10.0
+        self.start_timeout = 15.0
+
+    def _api_key(self) -> str:
+        if not self.api_key:
+            raise APIConnectionError("minimax tts api key missing")
+        return self.api_key
+
+    @property
+    def model(self):
+        return os.getenv("MINIMAX_TTS_MODEL", DEFAULT_MODEL)
+
+    @property
+    def sample_rate(self):
+        return self.pcm_sample_rate
+
+    @property
+    def provider(self):
+        return "MiniMax"
+
+    def synthesize(self, text, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
+        return MinimaxChunked(tts=self, input_text=text, conn_options=conn_options)
+
+    def stream(self, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
+        return MinimaxDuplex(tts=self, conn_options=conn_options)
+
+    def _voice_setting(self) -> dict:
+        # speed stays at the configured baseline (1.0 unless explicitly set).
+        return {
+            "voice_id": self.tts_voice,
+            "speed": self.speech_rate,
+            "vol": self.volume,
+            "pitch": self.pitch,
+        }
+
+    def _emit(self, event: str, **fields) -> None:
+        if self.audit is None:
+            return
+        try:
+            self.audit(event, **fields)
+        except Exception:  # audit must never break the audio path
+            logger.warning("minimax tts audit emit failed", exc_info=True)
+
+
+class MinimaxDuplex(tts.SynthesizeStream):
+    """LLM-token-fed streaming synthesis; one bidi WS per stream (per turn)."""
+
+    async def _run(self, output_emitter) -> None:
+        engine = self._tts
+        headers = {"Authorization": f"Bearer {engine._api_key()}"}
+        output_emitter.initialize(request_id=uuid.uuid4().hex, sample_rate=engine.pcm_sample_rate,
+                                  num_channels=1, mime_type="audio/pcm",
+                                  frame_size_ms=20, stream=True)
+
+        ws = None
+        reader = None
+        sender = None
+        started = asyncio.Event()
+        audio_q: asyncio.Queue = asyncio.Queue()
+        connect_ms = None
+        first_chunk_ms = None
+        run_started = time.monotonic()
+        total_bytes = 0
+
+        async def read_ws():
+            nonlocal total_bytes, first_chunk_ms
+            try:
+                while True:
+                    raw = await ws.recv()
+                    if isinstance(raw, bytes):
+                        continue
+                    event = json.loads(raw)
+                    status = (event.get("base_resp") or {}).get("status_code")
+                    if status == _BACKPRESSURE_STATUS:
+                        logger.warning("minimax tts backpressure (2205); continuing")
+                        continue
+                    if status not in (0, None):
+                        raise RuntimeError(
+                            f"minimax tts error {status}: "
+                            f"{(event.get('base_resp') or {}).get('status_msg')}"
+                        )
+                    name = event.get("event", "")
+                    if name == "task_started":
+                        started.set()
+                    elif name == "task_continued":
+                        audio_hex = (event.get("data") or {}).get("audio") or ""
+                        if audio_hex:
+                            pcm = bytes.fromhex(audio_hex)
+                            total_bytes += len(pcm)
+                            if first_chunk_ms is None:
+                                first_chunk_ms = (time.monotonic() - run_started) * 1000
+                            await audio_q.put(pcm)
+                    elif name == "task_finished":
+                        await audio_q.put(None)
+                        return
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                await audio_q.put(exc)
+
+        async def send_text():
+            await asyncio.wait_for(started.wait(), timeout=engine.start_timeout)
+            async for item in self._input_ch:
+                if isinstance(item, self._FlushSentinel):
+                    # Flush buffered text now without ending the session.
+                    await ws.send(json.dumps({"event": "task_flush"}))
+                    continue
+                if not item or not str(item).strip():
+                    continue
+                await ws.send(json.dumps({"event": "task_continue", "text": str(item)}))
+            await ws.send(json.dumps({"event": "task_finish"}))
+
+        try:
+            connect_started = time.monotonic()
+            ws = await _connect(engine.ws_url, headers, engine.connect_timeout)
+            connect_ms = (time.monotonic() - connect_started) * 1000
+            engine._emit("tts_connect_ms", ms=round(connect_ms, 1))
+            # The server greets with connected_success; the reader consumes it,
+            # so task_start can go out immediately (WS ordering).
+            await ws.send(json.dumps({
+                "event": "task_start",
+                "model": engine.model,
+                "voice_setting": engine._voice_setting(),
+                "audio_setting": {
+                    "sample_rate": engine.pcm_sample_rate,
+                    "format": "pcm",
+                    "channel": 1,
+                },
+                "language_boost": engine.language_boost,
+            }))
+            self._mark_started()
+            reader = asyncio.create_task(read_ws())
+            sender = asyncio.create_task(send_text())
+
+            finished = False
+            while True:
+                item = await audio_q.get()
+                if item is None:
+                    finished = True
+                    break
+                if isinstance(item, Exception):
+                    raise item
+                output_emitter.push(item)
+            if not finished:
+                raise APIConnectionError("minimax tts stream ended early")
+            output_emitter.end_segment()
+            engine._emit(
+                "tts_stream_done",
+                first_chunk_ms=round(first_chunk_ms, 1) if first_chunk_ms else None,
+                bytes=total_bytes,
+            )
+        except asyncio.CancelledError:
+            # Barge-in: stop producing frames immediately; the SDK clears the
+            # playback buffer. Audit the stop latency from our side.
+            engine._emit(
+                "tts_interrupted_ms",
+                ms=round((time.monotonic() - run_started) * 1000, 1),
+                first_chunk_ms=round(first_chunk_ms, 1) if first_chunk_ms else None,
+                bytes=total_bytes,
+            )
+            raise
+        except APIConnectionError:
+            raise
+        except Exception as exc:
+            # Cause preserved (protocol status/transport errors), never the transcript.
+            raise APIConnectionError(f"minimax tts stream failed ({type(exc).__name__})") from exc
+        finally:
+            for task in (reader, sender):
+                if task is not None and not task.done():
+                    task.cancel()
+            for task in (reader, sender):
+                if task is not None:
+                    await asyncio.gather(task, return_exceptions=True)
+            if ws is not None:
+                await ws.close()
+
+
+class MinimaxChunked(tts.ChunkedStream):
+    """Single-text synthesis (non-streaming fallback, same bidi transport)."""
+
+    async def _run(self, output_emitter) -> None:
+        engine = self._tts
+        headers = {"Authorization": f"Bearer {engine._api_key()}"}
+        output_emitter.initialize(request_id=uuid.uuid4().hex, sample_rate=engine.pcm_sample_rate,
+                                  num_channels=1, mime_type="audio/pcm", frame_size_ms=20)
+        ws = await _connect(engine.ws_url, headers, engine.connect_timeout)
+        reader = None
+        try:
+            await ws.send(json.dumps({
+                "event": "task_start",
+                "model": engine.model,
+                "voice_setting": engine._voice_setting(),
+                "audio_setting": {
+                    "sample_rate": engine.pcm_sample_rate,
+                    "format": "pcm",
+                    "channel": 1,
+                },
+                "language_boost": engine.language_boost,
+            }))
+            queue: asyncio.Queue = asyncio.Queue()
+
+            async def read_ws():
+                try:
+                    while True:
+                        raw = await ws.recv()
+                        if isinstance(raw, bytes):
+                            continue
+                        event = json.loads(raw)
+                        status = (event.get("base_resp") or {}).get("status_code")
+                        if status == _BACKPRESSURE_STATUS:
+                            continue
+                        if status not in (0, None):
+                            raise RuntimeError(f"minimax tts error {status}")
+                        name = event.get("event", "")
+                        if name == "task_continued":
+                            audio_hex = (event.get("data") or {}).get("audio") or ""
+                            if audio_hex:
+                                await queue.put(bytes.fromhex(audio_hex))
+                        elif name == "task_finished":
+                            await queue.put(None)
+                            return
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    await queue.put(exc)
+
+            reader = asyncio.create_task(read_ws())
+            await ws.send(json.dumps({"event": "task_continue", "text": self._input_text}))
+            await ws.send(json.dumps({"event": "task_finish"}))
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                if isinstance(item, Exception):
+                    raise item
+                output_emitter.push(item)
+        except asyncio.CancelledError:
+            raise
+        except APIConnectionError:
+            raise
+        except Exception as exc:
+            raise APIConnectionError(f"minimax tts synthesis failed ({type(exc).__name__})") from exc
+        finally:
+            if reader is not None and not reader.done():
+                reader.cancel()
+                await asyncio.gather(reader, return_exceptions=True)
+            await ws.close()
+
+
+async def _connect(url: str, headers: dict, timeout: float):
+    """Connect with brief backoff; rapid successive connects occasionally reset."""
+    last_exc = None
+    for attempt in range(3):
+        try:
+            try:
+                # proxy=None: never route the domestic MiniMax endpoint through
+                # a local proxy from env (cv-engine lesson: hijacked handshakes).
+                return await asyncio.wait_for(
+                    websockets.connect(url, additional_headers=headers, proxy=None),
+                    timeout,
+                )
+            except TypeError:  # websockets < 14: no proxy/additional_headers kwarg
+                return await asyncio.wait_for(
+                    websockets.connect(url, extra_headers=headers), timeout
+                )
+        except (OSError, asyncio.TimeoutError, websockets.WebSocketException) as exc:
+            last_exc = exc
+            if attempt == 2:
+                break
+            await asyncio.sleep(0.6 * (attempt + 1))
+    raise APIConnectionError(f"minimax tts connect failed: {type(last_exc).__name__}") from None
