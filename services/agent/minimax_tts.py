@@ -47,8 +47,9 @@ DEFAULT_MODEL = "speech-2.8-hd"
 
 _BACKPRESSURE_STATUS = 2205  # soft: too much queued text, keep the session
 _RATE_LIMIT_STATUS = 1002    # RPM: soft per-event, resend after backoff
-_SEND_RETRY_MAX = 5
-_SEND_RETRY_BACKOFF_S = 1.2
+_SEND_RETRY_MAX = 6
+_SEND_RETRY_BACKOFF_S = 2.0
+_START_RETRY_MAX = 4
 
 
 def _rate_limit() -> float:
@@ -134,9 +135,23 @@ class SharedSession:
             self._rate_limited = False
             self._reader = asyncio.create_task(self._read_ws())
             # The server greets with connected_success; the reader consumes it,
-            # so task_start can go out immediately (WS ordering).
-            await self._ws.send(json.dumps(self._engine._task_start_payload()))
-            await asyncio.wait_for(self._started.wait(), timeout=self._engine.start_timeout)
+            # so task_start can go out immediately (WS ordering). A 1002 on
+            # task_start is retried through the rate-limit window instead of
+            # failing the turn (a fresh connection also costs quota).
+            for attempt in range(_START_RETRY_MAX + 1):
+                self._started.clear()
+                if self._rate_limited:
+                    self._rate_limited = False
+                    await asyncio.sleep(_SEND_RETRY_BACKOFF_S * (attempt + 1) * 2)
+                await self._ws.send(json.dumps(self._engine._task_start_payload()))
+                try:
+                    await asyncio.wait_for(self._started.wait(), timeout=6)
+                    return
+                except asyncio.TimeoutError:
+                    if attempt == _START_RETRY_MAX:
+                        raise
+                    if not self._rate_limited and self._dead is not None:
+                        raise
 
     async def _read_ws(self) -> None:
         try:
@@ -206,6 +221,8 @@ class SharedSession:
                 await self.ensure()
             if self._rate_limited:
                 self._rate_limited = False
+                self._engine._emit("tts_rate_limit_backoff_s",
+                                   s=round(_SEND_RETRY_BACKOFF_S * (attempt + 1), 1))
                 await asyncio.sleep(_SEND_RETRY_BACKOFF_S * (attempt + 1))
             try:
                 await self._ws.send(json.dumps({"event": "task_continue", "text": text}))
