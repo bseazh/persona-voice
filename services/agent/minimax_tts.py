@@ -30,10 +30,17 @@ import os
 import time
 import uuid
 
+import re
+
 import websockets
 from livekit.agents import APIConnectionError, DEFAULT_API_CONNECT_OPTIONS, tts
 
 logger = logging.getLogger("minimax-tts")
+
+# Batch LLM tokens into sentence-ish chunks: each task_continue counts toward
+# the account RPM ceiling, and token-level chunks hit 1002 mid-call.
+_SENTENCE_SPLIT = re.compile(r"[，。！？；,.!?;:\n]")
+_BATCH_MIN_CHARS = 12
 
 DEFAULT_BIDI_WS_URL = "wss://api.minimax.cn/ws/v1/t2a_v2_bidi"
 DEFAULT_MODEL = "speech-2.8-hd"
@@ -99,6 +106,7 @@ class SharedSession:
         self._flushed = asyncio.Event()
         self._canceled = asyncio.Event()
         self._dead = None  # exception that killed the session
+        self._rate_limited = False
         self._sink = None
         self._lock = asyncio.Lock()
 
@@ -123,6 +131,7 @@ class SharedSession:
             self._flushed = asyncio.Event()
             self._canceled = asyncio.Event()
             self._dead = None
+            self._rate_limited = False
             self._reader = asyncio.create_task(self._read_ws())
             # The server greets with connected_success; the reader consumes it,
             # so task_start can go out immediately (WS ordering).
@@ -141,10 +150,13 @@ class SharedSession:
                     logger.warning("minimax tts backpressure (2205); continuing")
                     continue
                 if status == _RATE_LIMIT_STATUS:
-                    # Soft per-event failure: the sender backs off and resends.
-                    logger.warning("minimax tts rate limited (1002); will resend")
-                    self._dead = APIConnectionError("minimax tts rate limited (1002)")
-                    return
+                    # Soft failure: docs only guarantee the session stays open
+                    # for 2205, but empirically 1002 events do not close the
+                    # WS either. Flag it; continue_text backs off and resends.
+                    # Only a closed transport (recv raising below) is fatal.
+                    logger.warning("minimax tts rate limited (1002); backoff+resend")
+                    self._rate_limited = True
+                    continue
                 if status not in (0, None):
                     self._dead = RuntimeError(
                         f"minimax tts error {status}: "
@@ -184,24 +196,32 @@ class SharedSession:
         self._sink = sink
 
     async def continue_text(self, text: str) -> None:
-        delay = 0.0
+        """Send one batch of text; backoff+resend the SAME text on 1002.
+
+        The 1002 event does not close the session (verified against real API
+        and docs); killing it here is what aborted calls mid-conversation.
+        """
         for attempt in range(_SEND_RETRY_MAX + 1):
             if self._dead is not None or self._ws is None:
-                raise APIConnectionError(
-                    f"minimax tts session dead ({type(self._dead).__name__})"
-                ) from (self._dead or None)
+                await self.ensure()
+            if self._rate_limited:
+                self._rate_limited = False
+                await asyncio.sleep(_SEND_RETRY_BACKOFF_S * (attempt + 1))
             try:
                 await self._ws.send(json.dumps({"event": "task_continue", "text": text}))
-                return
             except asyncio.CancelledError:
                 raise
             except Exception:
-                pass
-            if attempt == _SEND_RETRY_MAX:
-                raise APIConnectionError("minimax tts task_continue failed")
-            delay = _SEND_RETRY_BACKOFF_S * (attempt + 1)
-            await asyncio.sleep(delay)
-            await self.ensure()  # reopen after the server rate-limit window
+                if attempt == _SEND_RETRY_MAX:
+                    raise APIConnectionError("minimax tts task_continue failed") from None
+                await asyncio.sleep(_SEND_RETRY_BACKOFF_S * (attempt + 1))
+                await self.ensure()
+                continue
+            await asyncio.sleep(0.25)  # let a 1002 reply for THIS chunk arrive
+            if self._rate_limited:
+                continue  # resend the same text after backoff
+            return
+        raise APIConnectionError("minimax tts task_continue rate limited") from None
 
     async def flush(self) -> None:
         """Push buffered text out now; the session stays open for the next turn."""
@@ -359,13 +379,27 @@ class MinimaxDuplex(tts.SynthesizeStream):
             session.set_sink(counting)
 
             sent_any = False
+            batch = ""
             async for item in self._input_ch:
                 if isinstance(item, self._FlushSentinel):
+                    if batch.strip():
+                        await session.continue_text(batch)
+                        batch = ""
+                        sent_any = True
                     await session.flush()
                     continue
                 if not item or not str(item).strip():
                     continue
-                await session.continue_text(str(item))
+                batch += str(item)
+                # Same trigger as QwenDuplex: short buffer + sentence
+                # punctuation, so the server-side sentence buffer is fed at
+                # the pace it would synthesize at anyway.
+                if len(batch) >= _BATCH_MIN_CHARS and _SENTENCE_SPLIT.search(batch):
+                    await session.continue_text(batch)
+                    batch = ""
+                    sent_any = True
+            if batch.strip():
+                await session.continue_text(batch)
                 sent_any = True
             if sent_any:
                 # Flush the reply tail now; the session stays open for the
