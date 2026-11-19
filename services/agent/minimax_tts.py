@@ -40,6 +40,24 @@ _BACKPRESSURE_STATUS = 2205  # soft: too much queued text, keep the session
 _RATE_LIMIT_STATUS = 1002    # RPM exhausted: retryable before first frame
 _RATE_LIMIT_BACKOFF_S = 6.0
 
+# Barge-in must not wait on the WS close handshake: close in the background
+# (bounded by close_timeout) while the stream returns immediately. Keep strong
+# references so the runtime does not garbage-collect pending close tasks.
+_PENDING_CLOSES: set[asyncio.Task] = set()
+
+
+async def _close_quietly(ws) -> None:
+    try:
+        await ws.close()
+    except Exception:
+        pass
+
+
+def _close_in_background(ws) -> None:
+    task = asyncio.create_task(_close_quietly(ws))
+    _PENDING_CLOSES.add(task)
+    task.add_done_callback(_PENDING_CLOSES.discard)
+
 
 def _rate_limit() -> float:
     raw = os.getenv("MINIMAX_TTS_SPEED", "1.0")
@@ -298,7 +316,7 @@ class MinimaxDuplex(tts.SynthesizeStream):
                 if task is not None:
                     await asyncio.gather(task, return_exceptions=True)
             if ws is not None:
-                await ws.close()
+                _close_in_background(ws)
 
 
 class MinimaxChunked(tts.ChunkedStream):
@@ -367,7 +385,7 @@ class MinimaxChunked(tts.ChunkedStream):
             if reader is not None and not reader.done():
                 reader.cancel()
                 await asyncio.gather(reader, return_exceptions=True)
-            await ws.close()
+            _close_in_background(ws)
 
 
 async def _connect(url: str, headers: dict, timeout: float,

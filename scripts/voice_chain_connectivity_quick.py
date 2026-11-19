@@ -511,7 +511,7 @@ async def cmd_vad(rounds: int, levels_ms: list[int]) -> None:
         collector = asyncio.create_task(collect_events())
         for off in range(0, len(wave) - frame_samples + 1, frame_samples):
             frame = AudioFrame.create(SAMPLE_RATE, 1, frame_samples)
-            frame.data[:] = wave[off:off + frame_samples].tobytes()
+            frame.data.cast("h")[:] = wave[off:off + frame_samples]
             stream.push_frame(frame)
             await asyncio.sleep(0)  # let the event loop drain pushes
         await stream.end_input()

@@ -134,6 +134,7 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(start['language_boost'], 'auto')
         self.assertTrue(any(m['event'] == 'task_continue' for m in server.sent))
         self.assertTrue(any(m['event'] == 'task_finish' for m in server.sent))
+        await asyncio.sleep(0.05)  # background close completes on a later tick
         self.assertTrue(server.closed)
 
     async def test_hex_audio_pushed_and_flush_sentinel(self):
