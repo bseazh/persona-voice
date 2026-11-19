@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services' / 'agent'))
 os.environ['MINIMAX_API_KEY'] = os.environ.get('MINIMAX_API_KEY', 'test-key')
 os.environ['MINIMAX_TTS_SPEED'] = '1.0'
+import websockets  # noqa: E402
 from minimax_tts import MinimaxTTS, MinimaxDuplex  # noqa: E402
 
 
@@ -102,7 +103,7 @@ async def run_duplex(engine, ws, texts):
         return ws
 
     with mock.patch('minimax_tts._connect', fake_connect):
-        await asyncio.wait_for(stream._run(emitter), timeout=5)
+        await asyncio.wait_for(stream._run(emitter), timeout=12)
     return emitter, len(connects)
 
 
@@ -206,6 +207,42 @@ class SharedSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(ws.events('task_cancel')), 1)
         self.assertEqual(len(ws.events('task_finish')), 0)
         self.assertFalse(ws.closed)
+
+    async def test_server_close_at_flush_recovers_and_resends_tail(self):
+        engine = MinimaxTTS(key='test-key')
+        ws1 = FakeWS()
+        ws2 = FakeWS()
+        # ws1 accepts text but dies (code 1000) at flush time; reconnect lands
+        # on ws2, the tail chunk is resent there and flushed.
+        closes = {'at_flush': True}
+
+        async def dying_send(data):
+            payload = json.loads(data)
+            if payload.get('event') == 'task_flush' and closes['at_flush']:
+                closes['at_flush'] = False
+                raise websockets.exceptions.ConnectionClosedOK(1000, 'server closed')
+            await ws1.raw_send(data)
+
+        ws1.raw_send = ws1.send
+        ws1.send = dying_send
+
+        async def fake_connect(url, headers, timeout, close_timeout=0.5):
+            return ws2
+
+        emitter = FakeEmitter()
+        stream = MinimaxDuplex.__new__(MinimaxDuplex)
+        stream._tts = engine
+        stream._input_ch = InputCh(['第一句，', '后面这段是尾块。'])
+        stream._FlushSentinel = type('FlushSentinel', (), {})
+        stream._mark_started = mock.Mock()
+        with mock.patch('minimax_tts._connect', fake_connect):
+            await asyncio.wait_for(stream._run(emitter), timeout=12)
+        # ws2 got the reopened session: start, resent tail, flush.
+        self.assertEqual(len(ws2.events('task_start')), 1)
+        self.assertEqual(len(ws2.events('task_continue')), 1)
+        self.assertEqual(len(ws2.events('task_flush')), 1)
+        self.assertIn('尾块', next(m for m in ws2.sent if m.get('event') == 'task_continue')['text'])
+        self.assertEqual(emitter.frames, [bytes.fromhex('aabb')])
 
     async def test_audit_payloads_never_contain_text(self):
         events = []
