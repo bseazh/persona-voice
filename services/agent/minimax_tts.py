@@ -182,6 +182,9 @@ class MinimaxDuplex(tts.SynthesizeStream):
                                   sample_rate=engine.pcm_sample_rate,
                                   num_channels=1, mime_type="audio/pcm",
                                   frame_size_ms=20, stream=True)
+        # stream=True emitters raise "start_segment() must be called before
+        # pushing audio data" — one segment per turn, matching QwenDuplex.
+        output_emitter.start_segment(segment_id=uuid.uuid4().hex)
 
         attempt = 0
         while True:

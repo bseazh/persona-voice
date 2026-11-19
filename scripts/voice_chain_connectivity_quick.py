@@ -162,7 +162,11 @@ def split_sentences(text: str) -> list[str]:
 
 # ------------------------------------------------------------ TTS (plugin code)
 class _Emitter:
-    """Records push timings; drives the real MinimaxDuplex._run code path."""
+    """Records push timings; drives the real MinimaxDuplex._run code path.
+
+    Mirrors the SDK emitter contract: with stream=True, pushing audio before
+    start_segment() must raise (that is exactly the production failure mode).
+    """
 
     def __init__(self) -> None:
         self.first_push_ms: float | None = None
@@ -172,12 +176,19 @@ class _Emitter:
         self.stopped_at: float | None = None
         self.last_push_at: float | None = None
         self._t0 = time.monotonic()
+        self._streaming = False
+        self._segment_open = False
 
     def initialize(self, **kwargs) -> None:  # noqa: ANN003
-        pass
+        self._streaming = bool(kwargs.get("stream"))
+        self._segment_open = not self._streaming
 
     def start_segment(self, segment_id=None) -> None:
-        pass
+        self._segment_open = True
+
+    def push(self, frame: bytes) -> None:
+        if not self._segment_open:
+            raise RuntimeError("start_segment() must be called before pushing audio data")
 
     def push(self, frame: bytes) -> None:
         now = time.monotonic()

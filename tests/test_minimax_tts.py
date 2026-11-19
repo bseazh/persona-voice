@@ -18,18 +18,22 @@ class FakeEmitter:
         self.frames = []
         self.initialized = None
         self.segments = 0
+        self._segment_open = False
 
     def initialize(self, **kwargs):
         self.initialized = kwargs
+        self._segment_open = not kwargs.get("stream")
 
     def push(self, frame):
+        if not self._segment_open:
+            raise RuntimeError("start_segment() must be called before pushing audio data")
         self.frames.append(frame)
 
     def end_segment(self):
         self.segments += 1
 
     def start_segment(self, segment_id=None):
-        pass
+        self._segment_open = True
 
 
 class FakeWS:
