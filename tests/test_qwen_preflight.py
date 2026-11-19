@@ -14,10 +14,13 @@ from qwen_streaming_stt import QwenStreamingSTT
 
 
 class Provider:
+    """Mirrors the real DashScope behaviour: stop() flushes the pending
+    sentence-final immediately (measured ~0.3s on 2026-11-19)."""
     request_id = 'test-request'
     def __init__(self):
         self.items = queue.Queue()
         self.started = False
+        self.final_text = '这是供应商确认的正式最终文字。'
     def start(self): self.started = True
     def send_audio_frame(self, data): pass
     def results(self):
@@ -25,8 +28,10 @@ class Provider:
             item = self.items.get(timeout=3)
             if item is None: return
             yield item
-    def stop(self): self.items.put(None)
-    def close(self): self.stop()
+    def stop(self):
+        self.text(self.final_text, final=True)
+        self.items.put(None)
+    def close(self): self.items.put(None)
     def text(self, text, final=False):
         self.items.put(SimpleNamespace(get_sentence=lambda: {'text':text},
                                        is_sentence_end=lambda:final))
@@ -61,7 +66,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(.05)
                 hints=[e for e in events if e.type==stt.SpeechEventType.PREFLIGHT_TRANSCRIPT]
                 self.assertEqual(len(hints),1 if enabled else 0)
-                provider.text('这是供应商确认的正式最终文字。',final=True)
+                # The flush at VAD end-of-speech triggers provider.stop(),
+                # which delivers the pending final; no manual final needed.
                 await asyncio.sleep(.05)
                 stream.end_input()
                 await asyncio.wait_for(task,3)
