@@ -262,10 +262,25 @@ async def chain_once(run_id: int) -> dict:
     }
 
 
-async def cmd_chain(runs: int) -> None:
+async def chain_with_retry(run_id: int, max_retries: int = 3) -> dict:
+    """MiniMax 1002 (RPM) is expected when runs are back-to-back; wait it out."""
+    for attempt in range(max_retries + 1):
+        try:
+            return await chain_once(run_id)
+        except RuntimeError as exc:
+            if "1002" not in str(exc) or attempt == max_retries:
+                raise
+            wait_s = 25.0
+            print(f"[chain {run_id}] rate limited (1002), retrying in {wait_s}s "
+                  f"({attempt + 1}/{max_retries})")
+            await asyncio.sleep(wait_s)
+    raise RuntimeError("unreachable")
+
+
+async def cmd_chain(runs: int, gap_s: float = 8.0) -> None:
     results = []
     for i in range(runs):
-        row = await chain_once(i + 1)
+        row = await chain_with_retry(i + 1)
         results.append(row)
         print(
             f"[chain {i + 1}/{runs}] llm_first={row['llm_first_chunk_ms']}ms "
@@ -275,7 +290,7 @@ async def cmd_chain(runs: int) -> None:
             f"e2e_upper={row['e2e_upper_ms']}ms "
             f"audio={row['audio_seconds']}s"
         )
-        await asyncio.sleep(0.4)
+        await asyncio.sleep(gap_s)
 
     def dist(key: str) -> dict:
         values = [r[key] for r in results if r.get(key) is not None]
@@ -338,7 +353,12 @@ async def interrupt_once(run_id: int) -> dict:
     stream._mark_started = lambda: None
 
     async def wait_first_audio_then_cancel(task):
+        deadline = time.monotonic() + 40
         while emitter.first_push_ms is None:
+            if time.monotonic() > deadline:
+                raise RuntimeError("no first audio within 40s (possibly rate limited)")
+            if task.done():
+                raise RuntimeError("tts task ended before first audio")
             await asyncio.sleep(0.005)
         await asyncio.sleep(0.15)  # let some audio flow
         cancel_t = time.monotonic()
@@ -349,7 +369,13 @@ async def interrupt_once(run_id: int) -> dict:
         return cancel_t, done_t
 
     task = asyncio.create_task(stream._run(emitter))
-    cancel_t, done_t = await wait_first_audio_then_cancel(task)
+    try:
+        cancel_t, done_t = await wait_first_audio_then_cancel(task)
+    except Exception as exc:
+        task.cancel()
+        with contextlib.suppress(BaseException):
+            await task
+        return {"run": run_id, "skipped": True, "reason": type(exc).__name__}
 
     # residual frames pushed after cancellation must be zero
     last_push = emitter.last_push_at
@@ -370,11 +396,24 @@ async def interrupt_once(run_id: int) -> dict:
     return row
 
 
-async def cmd_interrupt(runs: int) -> None:
-    rows = [await interrupt_once(i + 1) for i in range(runs)]
+async def cmd_interrupt(runs: int, gap_s: float = 6.0) -> None:
+    rows = []
+    i = 0
+    valid = 0
+    while valid < runs and i < runs * 3:
+        i += 1
+        row = await interrupt_once(i)
+        if row.get("skipped"):
+            print(f"[interrupt {row['run']}] skipped: {row.get('reason')}")
+            await asyncio.sleep(20.0)
+            continue
+        valid += 1
+        rows.append(row)
+        if valid < runs:
+            await asyncio.sleep(gap_s)
     stops = [r["stop_playback_ms"] for r in rows]
     summary = {
-        "runs": runs,
+        "runs": len(rows),
         "stop_playback_ms": {
             "p50": round(percentile(stops, 0.5), 1),
             "p90": round(percentile(stops, 0.9), 1),

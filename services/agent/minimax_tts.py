@@ -11,9 +11,13 @@ this stream's task, which cancels the reader/sender tasks and closes the
 WebSocket — no further frames are pushed after cancellation (cancel + clear
 queue + clear buffer; the SDK owns the room-side buffer clear).
 
+Rate limits (1002 RPM) are retried once inside the same turn, but only when
+no audio frame has been pushed yet — restarting audible speech is worse than
+failing the turn.
+
 Latency audit events (elapsed ms, no text content): tts_connect_ms,
-tts_first_chunk_ms, tts_bytes_total. Speech rate defaults to 1.0 (baseline;
-do not raise for the phone route).
+tts_stream_done, tts_interrupted_ms, tts_rate_limited_retry. Speech rate
+defaults to 1.0 (baseline; do not raise for the phone route).
 """
 from __future__ import annotations
 
@@ -32,8 +36,9 @@ logger = logging.getLogger("minimax-tts")
 DEFAULT_BIDI_WS_URL = "wss://api.minimax.cn/ws/v1/t2a_v2_bidi"
 DEFAULT_MODEL = "speech-2.8-hd"
 
-# Soft failures that keep the session open; do not tear the stream down.
-_BACKPRESSURE_STATUS = 2205  # too much queued text on the server: slow sending
+_BACKPRESSURE_STATUS = 2205  # soft: too much queued text, keep the session
+_RATE_LIMIT_STATUS = 1002    # RPM exhausted: retryable before first frame
+_RATE_LIMIT_BACKOFF_S = 6.0
 
 
 def _rate_limit() -> float:
@@ -43,6 +48,31 @@ def _rate_limit() -> float:
     except ValueError:
         return 1.0
     return max(0.5, min(2.0, value))
+
+
+class _RateLimited(Exception):
+    pass
+
+
+class _CountingEmitter:
+    """Delegates to the SDK emitter while tracking whether audio was pushed."""
+
+    def __init__(self, inner) -> None:  # noqa: ANN001
+        self._inner = inner
+        self.pushed = 0
+
+    def initialize(self, **kwargs) -> None:  # noqa: ANN003
+        self._inner.initialize(**kwargs)
+
+    def start_segment(self, segment_id=None) -> None:
+        self._inner.start_segment(segment_id=segment_id)
+
+    def push(self, frame: bytes) -> None:
+        self.pushed += 1
+        self._inner.push(frame)
+
+    def end_segment(self) -> None:
+        self._inner.end_segment()
 
 
 class MinimaxTTS(tts.TTS):
@@ -107,26 +137,75 @@ class MinimaxTTS(tts.TTS):
         except Exception:  # audit must never break the audio path
             logger.warning("minimax tts audit emit failed", exc_info=True)
 
+    def _task_start_payload(self) -> dict:
+        return {
+            "event": "task_start",
+            "model": self.model,
+            "voice_setting": self._voice_setting(),
+            "audio_setting": {
+                "sample_rate": self.pcm_sample_rate,
+                "format": "pcm",
+                "channel": 1,
+            },
+            "language_boost": self.language_boost,
+        }
+
 
 class MinimaxDuplex(tts.SynthesizeStream):
-    """LLM-token-fed streaming synthesis; one bidi WS per stream (per turn)."""
+    """LLM-token-fed streaming synthesis; one bidi WS per attempt (per turn)."""
 
     async def _run(self, output_emitter) -> None:
         engine = self._tts
-        headers = {"Authorization": f"Bearer {engine._api_key()}"}
-        output_emitter.initialize(request_id=uuid.uuid4().hex, sample_rate=engine.pcm_sample_rate,
+        started = time.monotonic()
+        output_emitter.initialize(request_id=uuid.uuid4().hex,
+                                  sample_rate=engine.pcm_sample_rate,
                                   num_channels=1, mime_type="audio/pcm",
                                   frame_size_ms=20, stream=True)
 
+        attempt = 0
+        while True:
+            attempt += 1
+            counting = _CountingEmitter(output_emitter)
+            try:
+                await self._pump(engine, counting)
+                return
+            except _RateLimited:
+                if counting.pushed or attempt >= 2:
+                    raise APIConnectionError(
+                        f"minimax tts rate limited after {counting.pushed} frames"
+                    ) from None
+                # Nothing audible yet — safe to restart the turn once.
+                engine._emit("tts_rate_limited_retry",
+                             backoff_s=_RATE_LIMIT_BACKOFF_S, attempt=attempt)
+                await asyncio.sleep(_RATE_LIMIT_BACKOFF_S)
+            except asyncio.CancelledError:
+                # Barge-in: stop producing frames immediately; the SDK clears
+                # the playback buffer. Audit the stop from our side.
+                engine._emit(
+                    "tts_interrupted_ms",
+                    ms=round((time.monotonic() - started) * 1000, 1),
+                    frames=counting.pushed,
+                )
+                raise
+            except APIConnectionError:
+                raise
+            except Exception as exc:
+                # Cause preserved as type name (protocol/transport), never transcript.
+                raise APIConnectionError(
+                    f"minimax tts stream failed ({type(exc).__name__})"
+                ) from exc
+
+    async def _pump(self, engine, emitter) -> None:
+        """One WebSocket session: task_start -> task_continue* -> task_finish."""
+        headers = {"Authorization": f"Bearer {engine._api_key()}"}
         ws = None
         reader = None
         sender = None
-        started = asyncio.Event()
-        audio_q: asyncio.Queue = asyncio.Queue()
-        connect_ms = None
+        started_at = time.monotonic()
         first_chunk_ms = None
-        run_started = time.monotonic()
         total_bytes = 0
+        audio_q: asyncio.Queue = asyncio.Queue()
+        started = asyncio.Event()
 
         async def read_ws():
             nonlocal total_bytes, first_chunk_ms
@@ -140,6 +219,11 @@ class MinimaxDuplex(tts.SynthesizeStream):
                     if status == _BACKPRESSURE_STATUS:
                         logger.warning("minimax tts backpressure (2205); continuing")
                         continue
+                    if status == _RATE_LIMIT_STATUS:
+                        raise _RateLimited(
+                            f"minimax tts error {status}: "
+                            f"{(event.get('base_resp') or {}).get('status_msg')}"
+                        )
                     if status not in (0, None):
                         raise RuntimeError(
                             f"minimax tts error {status}: "
@@ -154,7 +238,7 @@ class MinimaxDuplex(tts.SynthesizeStream):
                             pcm = bytes.fromhex(audio_hex)
                             total_bytes += len(pcm)
                             if first_chunk_ms is None:
-                                first_chunk_ms = (time.monotonic() - run_started) * 1000
+                                first_chunk_ms = (time.monotonic() - started_at) * 1000
                             await audio_q.put(pcm)
                     elif name == "task_finished":
                         await audio_q.put(None)
@@ -179,57 +263,29 @@ class MinimaxDuplex(tts.SynthesizeStream):
         try:
             connect_started = time.monotonic()
             ws = await _connect(engine.ws_url, headers, engine.connect_timeout)
-            connect_ms = (time.monotonic() - connect_started) * 1000
-            engine._emit("tts_connect_ms", ms=round(connect_ms, 1))
+            engine._emit("tts_connect_ms",
+                         ms=round((time.monotonic() - connect_started) * 1000, 1))
             # The server greets with connected_success; the reader consumes it,
             # so task_start can go out immediately (WS ordering).
-            await ws.send(json.dumps({
-                "event": "task_start",
-                "model": engine.model,
-                "voice_setting": engine._voice_setting(),
-                "audio_setting": {
-                    "sample_rate": engine.pcm_sample_rate,
-                    "format": "pcm",
-                    "channel": 1,
-                },
-                "language_boost": engine.language_boost,
-            }))
+            await ws.send(json.dumps(engine._task_start_payload()))
             self._mark_started()
             reader = asyncio.create_task(read_ws())
             sender = asyncio.create_task(send_text())
 
-            finished = False
             while True:
                 item = await audio_q.get()
                 if item is None:
-                    finished = True
                     break
                 if isinstance(item, Exception):
                     raise item
-                output_emitter.push(item)
-            if not finished:
-                raise APIConnectionError("minimax tts stream ended early")
-            output_emitter.end_segment()
+                emitter.push(item)
+            emitter.end_segment()
             engine._emit(
                 "tts_stream_done",
                 first_chunk_ms=round(first_chunk_ms, 1) if first_chunk_ms else None,
                 bytes=total_bytes,
+                frames=emitter.pushed,
             )
-        except asyncio.CancelledError:
-            # Barge-in: stop producing frames immediately; the SDK clears the
-            # playback buffer. Audit the stop latency from our side.
-            engine._emit(
-                "tts_interrupted_ms",
-                ms=round((time.monotonic() - run_started) * 1000, 1),
-                first_chunk_ms=round(first_chunk_ms, 1) if first_chunk_ms else None,
-                bytes=total_bytes,
-            )
-            raise
-        except APIConnectionError:
-            raise
-        except Exception as exc:
-            # Cause preserved (protocol status/transport errors), never the transcript.
-            raise APIConnectionError(f"minimax tts stream failed ({type(exc).__name__})") from exc
         finally:
             for task in (reader, sender):
                 if task is not None and not task.done():
@@ -247,22 +303,14 @@ class MinimaxChunked(tts.ChunkedStream):
     async def _run(self, output_emitter) -> None:
         engine = self._tts
         headers = {"Authorization": f"Bearer {engine._api_key()}"}
-        output_emitter.initialize(request_id=uuid.uuid4().hex, sample_rate=engine.pcm_sample_rate,
-                                  num_channels=1, mime_type="audio/pcm", frame_size_ms=20)
+        output_emitter.initialize(request_id=uuid.uuid4().hex,
+                                  sample_rate=engine.pcm_sample_rate,
+                                  num_channels=1, mime_type="audio/pcm",
+                                  frame_size_ms=20)
         ws = await _connect(engine.ws_url, headers, engine.connect_timeout)
         reader = None
         try:
-            await ws.send(json.dumps({
-                "event": "task_start",
-                "model": engine.model,
-                "voice_setting": engine._voice_setting(),
-                "audio_setting": {
-                    "sample_rate": engine.pcm_sample_rate,
-                    "format": "pcm",
-                    "channel": 1,
-                },
-                "language_boost": engine.language_boost,
-            }))
+            await ws.send(json.dumps(engine._task_start_payload()))
             queue: asyncio.Queue = asyncio.Queue()
 
             async def read_ws():
@@ -275,6 +323,8 @@ class MinimaxChunked(tts.ChunkedStream):
                         status = (event.get("base_resp") or {}).get("status_code")
                         if status == _BACKPRESSURE_STATUS:
                             continue
+                        if status == _RATE_LIMIT_STATUS:
+                            raise _RateLimited(f"minimax tts error {status}: rate limit")
                         if status not in (0, None):
                             raise RuntimeError(f"minimax tts error {status}")
                         name = event.get("event", "")
@@ -305,7 +355,9 @@ class MinimaxChunked(tts.ChunkedStream):
         except APIConnectionError:
             raise
         except Exception as exc:
-            raise APIConnectionError(f"minimax tts synthesis failed ({type(exc).__name__})") from exc
+            raise APIConnectionError(
+                f"minimax tts synthesis failed ({type(exc).__name__})"
+            ) from exc
         finally:
             if reader is not None and not reader.done():
                 reader.cancel()

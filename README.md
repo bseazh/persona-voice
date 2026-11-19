@@ -4,6 +4,11 @@
 
 正式工作台：https://phone.hehaizhao.site/consult （独立管理员登录）；根路径自动跳转工作台（旧基础语音页已下线）。
 
+## 2026-11-19 更新摘要（Worktree_Minimax）
+
+- **新路线 `pipeline-minimax`**：千问流式 ASR → LLM（qwen-flash）→ **MiniMax bidi 流式 TTS**（`wss://api.minimax.cn/ws/v1/t2a_v2_bidi`，speech-2.8-hd，16k mono PCM）。与 11-18 的 S2S 实验路线不同：TTS 只管合成、LLM 独立（模板遵循与主路线同级）、打断走 SDK barge-in 真取消（cancel + 清队列 + 清缓冲，协议 `task_cancel` 亦可用）。设计对照与红线执行见 [pipeline-minimax 路线说明](docs/minimax-pipeline-route.md)。
+- **免浏览器验收**：`scripts/voice_chain_connectivity_quick.py` 三件套——文字链路时延分布（LLM 首块/TTS 首块/可播放首块，20 次）、打断停播延迟（10 次，目标 ≤500ms）、VAD 三档（1200/1600/2000ms）抢话率与接话延迟曲线。实测数据见 [性能文档索引](docs/performance/)。
+
 ## 2026-11-18 更新摘要
 
 - **LLM 切换**：DeepSeek 官方（欠费）→ 阿里云百炼 `qwen-flash`（OpenAI 兼容端点），文字咨询与电话报告均生效；工作台 LLM 端点支持 `DEEPSEEK_BASE_URL` 环境变量。
@@ -41,7 +46,7 @@
 
 USB/ADB 用于配置与排障，不传通话音频。电话目前固定配置 SIM 2（逻辑槽位 1），受号码白名单、单通互斥与时长限制保护。实际主叫由实体 SIM 决定，不能靠 Caller ID 任意更换。
 
-默认路线为千问 ASR → LLM（现经百炼 qwen-flash）→ 千问 TTS；另保留 MiMo 流水线、千问/豆包/百度原生实时路线，以及 2026-11-18 新增的 **MiniMax 端到端实验路线（`minimax-realtime`，试用）**。当前代码中的七条路线、凭据来源与使用边界见 [路线说明](docs/OPERATIONS.md)。电话报告与文字咨询由 qwen-flash 生成。
+默认路线为千问 ASR → LLM（现经百炼 qwen-flash）→ 千问 TTS；另保留 MiMo 流水线、千问/豆包/百度原生实时路线、2026-11-18 的 **MiniMax 端到端实验路线（`minimax-realtime`，试用）**，以及 2026-11-19 的 **`pipeline-minimax`（千问 ASR + LLM + MiniMax bidi 流式 TTS）**。当前代码中的七条路线、凭据来源与使用边界见 [路线说明](docs/OPERATIONS.md)。电话报告与文字咨询由 qwen-flash 生成。
 
 ## 操作与部署
 
