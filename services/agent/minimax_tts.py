@@ -243,12 +243,29 @@ class SharedSession:
             return
         raise APIConnectionError("minimax tts task_continue rate limited") from None
 
-    async def flush(self) -> None:
-        """Push buffered text out now; the session stays open for the next turn."""
+    async def flush(self, resend_text: str | None = None) -> None:
+        """Push buffered text out now; the session stays open for the next turn.
+
+        After a 1002 the server sometimes closes the WS with code 1000; text
+        sent on the dead socket is lost. Reopen, resend the pending chunk and
+        re-flush instead of failing the turn (a raise here ends the call).
+        """
         if self._ws is None:
+            if resend_text:
+                await self.ensure()
+                await self.continue_text(resend_text)
             return
         self._flushed = asyncio.Event()
-        await self._ws.send(json.dumps({"event": "task_flush"}))
+        try:
+            await self._ws.send(json.dumps({"event": "task_flush"}))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await self.ensure()
+            if resend_text:
+                await self.continue_text(resend_text)
+            self._flushed = asyncio.Event()
+            await self._ws.send(json.dumps({"event": "task_flush"}))
         with _SuppressTimeout():
             await asyncio.wait_for(self._flushed.wait(), timeout=3.0)
 
@@ -400,14 +417,16 @@ class MinimaxDuplex(tts.SynthesizeStream):
 
             sent_any = False
             batch = ""
+            last_chunk = None
             first_flush_done = False
             async for item in self._input_ch:
                 if isinstance(item, self._FlushSentinel):
                     if batch.strip():
                         await session.continue_text(batch)
-                        batch = ""
+                        last_chunk, batch = batch, ""
                         sent_any = True
-                    await session.flush()
+                    await session.flush(resend_text=last_chunk)
+                    last_chunk = None
                     continue
                 if not item or not str(item).strip():
                     continue
@@ -418,20 +437,21 @@ class MinimaxDuplex(tts.SynthesizeStream):
                     # internally, so audio pacing is unaffected by the change.
                     if len(batch) >= 6 and _SENTENCE_SPLIT.search(batch):
                         await session.continue_text(batch)
-                        batch = ""
+                        last_chunk, batch = batch, ""
                         first_flush_done = True
                         sent_any = True
                 elif len(batch) >= _TAIL_FLUSH_CHARS:
                     await session.continue_text(batch)
-                    batch = ""
+                    last_chunk, batch = batch, ""
                     sent_any = True
             if batch.strip():
                 await session.continue_text(batch)
+                last_chunk, batch = batch, ""
                 sent_any = True
             if sent_any:
                 # Flush the reply tail now; the session stays open for the
                 # next reply (task_finish only happens at call teardown).
-                await session.flush()
+                await session.flush(resend_text=last_chunk)
             self._mark_started()
             # Give the flushed tail a beat to drain into this segment (the
             # SDK paces turns, so overlap with the next reply is rare).
