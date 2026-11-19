@@ -96,6 +96,9 @@ class MinimaxTTS(tts.TTS):
         self.language_boost = os.getenv("MINIMAX_TTS_LANG_BOOST", "auto")
         self.connect_timeout = 10.0
         self.start_timeout = 15.0
+        # Bound the close handshake so barge-in cancels finish fast instead of
+        # stalling in the websockets default 10s close_timeout.
+        self.close_timeout = float(os.getenv("MINIMAX_TTS_CLOSE_TIMEOUT", "0.5"))
 
     def _api_key(self) -> str:
         if not self.api_key:
@@ -207,7 +210,7 @@ class MinimaxDuplex(tts.SynthesizeStream):
         audio_q: asyncio.Queue = asyncio.Queue()
         started = asyncio.Event()
 
-        async def read_ws():
+        async def read_ws():  # noqa: E501
             nonlocal total_bytes, first_chunk_ms
             try:
                 while True:
@@ -262,7 +265,8 @@ class MinimaxDuplex(tts.SynthesizeStream):
 
         try:
             connect_started = time.monotonic()
-            ws = await _connect(engine.ws_url, headers, engine.connect_timeout)
+            ws = await _connect(engine.ws_url, headers, engine.connect_timeout,
+                                engine.close_timeout)
             engine._emit("tts_connect_ms",
                          ms=round((time.monotonic() - connect_started) * 1000, 1))
             # The server greets with connected_success; the reader consumes it,
@@ -307,7 +311,8 @@ class MinimaxChunked(tts.ChunkedStream):
                                   sample_rate=engine.pcm_sample_rate,
                                   num_channels=1, mime_type="audio/pcm",
                                   frame_size_ms=20)
-        ws = await _connect(engine.ws_url, headers, engine.connect_timeout)
+        ws = await _connect(engine.ws_url, headers, engine.connect_timeout,
+                            engine.close_timeout)
         reader = None
         try:
             await ws.send(json.dumps(engine._task_start_payload()))
@@ -365,7 +370,8 @@ class MinimaxChunked(tts.ChunkedStream):
             await ws.close()
 
 
-async def _connect(url: str, headers: dict, timeout: float):
+async def _connect(url: str, headers: dict, timeout: float,
+                   close_timeout: float = 0.5):
     """Connect with brief backoff; rapid successive connects occasionally reset."""
     last_exc = None
     for attempt in range(3):
@@ -374,7 +380,8 @@ async def _connect(url: str, headers: dict, timeout: float):
                 # proxy=None: never route the domestic MiniMax endpoint through
                 # a local proxy from env (cv-engine lesson: hijacked handshakes).
                 return await asyncio.wait_for(
-                    websockets.connect(url, additional_headers=headers, proxy=None),
+                    websockets.connect(url, additional_headers=headers, proxy=None,
+                                       close_timeout=close_timeout),
                     timeout,
                 )
             except TypeError:  # websockets < 14: no proxy/additional_headers kwarg

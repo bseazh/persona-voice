@@ -262,22 +262,27 @@ async def chain_once(run_id: int) -> dict:
     }
 
 
-async def chain_with_retry(run_id: int, max_retries: int = 3) -> dict:
-    """MiniMax 1002 (RPM) is expected when runs are back-to-back; wait it out."""
+async def chain_with_retry(run_id: int, max_retries: int = 4) -> dict:
+    """MiniMax 1002 (RPM) is expected when runs are back-to-back; wait it out.
+
+    The livekit APIConnectionError from the plugin (or a bare RuntimeError)
+    both carry the 1002 status; retrying redoes the whole run from the LLM.
+    """
     for attempt in range(max_retries + 1):
         try:
             return await chain_once(run_id)
-        except RuntimeError as exc:
-            if "1002" not in str(exc) or attempt == max_retries:
+        except Exception as exc:  # noqa: BLE001 - retry only on rate-limit marker
+            marker = "1002" in str(exc) or "rate limit" in str(exc).lower()
+            if not marker or attempt == max_retries:
                 raise
-            wait_s = 25.0
+            wait_s = 30.0
             print(f"[chain {run_id}] rate limited (1002), retrying in {wait_s}s "
                   f"({attempt + 1}/{max_retries})")
             await asyncio.sleep(wait_s)
     raise RuntimeError("unreachable")
 
 
-async def cmd_chain(runs: int, gap_s: float = 8.0) -> None:
+async def cmd_chain(runs: int, gap_s: float = 15.0) -> None:
     results = []
     for i in range(runs):
         row = await chain_with_retry(i + 1)
@@ -396,7 +401,7 @@ async def interrupt_once(run_id: int) -> dict:
     return row
 
 
-async def cmd_interrupt(runs: int, gap_s: float = 6.0) -> None:
+async def cmd_interrupt(runs: int, gap_s: float = 15.0) -> None:
     rows = []
     i = 0
     valid = 0
@@ -405,7 +410,7 @@ async def cmd_interrupt(runs: int, gap_s: float = 6.0) -> None:
         row = await interrupt_once(i)
         if row.get("skipped"):
             print(f"[interrupt {row['run']}] skipped: {row.get('reason')}")
-            await asyncio.sleep(20.0)
+            await asyncio.sleep(30.0)
             continue
         valid += 1
         rows.append(row)

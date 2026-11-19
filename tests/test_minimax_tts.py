@@ -90,7 +90,7 @@ async def run_duplex(engine, ws, texts):
     stream._FlushSentinel = type('FlushSentinel', (), {})
     stream._mark_started = mock.Mock()
 
-    async def fake_connect(url, headers, timeout):
+    async def fake_connect(url, headers, timeout, close_timeout=0.5):
         return ws
 
     with mock.patch('minimax_tts._connect', fake_connect):
