@@ -19,7 +19,7 @@ from preflight import preflight_enabled
 from qwen_realtime import QwenRealtime
 from minimax_realtime import MinimaxRealtime
 from minimax_tts import MinimaxTTS
-from realtime_voice import RealtimeAssistant, RealtimeController
+from realtime_voice import RealtimeAssistant, RealtimeController, SPOKEN_STYLE
 from doubao_realtime import DoubaoRealtime
 from baidu_realtime import BaiduRealtime
 
@@ -49,7 +49,7 @@ class PersonaAssistant(Agent):
 遇到不确定的信息要明确说明，不要编造。涉及医疗、法律或财务决策时只提供一般信息并提示咨询专业人士。
 当前没有实时搜索工具。对于最新型号、实时价格、新闻等时效性问题，先说明无法实时核实，不要把已有知识当作当前最新事实。
 你通过浏览器或电话提供实时语音对话。你是 AI 助手，不能代替用户执行真实预约、付款或发送消息。
-""".strip(),
+""".strip() + SPOKEN_STYLE,
         )
 
 
@@ -162,6 +162,8 @@ async def persona_voice(ctx: JobContext) -> None:
         from procurement_knowledge import ProcurementKnowledge
         knowledge=ProcurementKnowledge(audit=journal.emit)
         ctx.add_shutdown_callback(knowledge.aclose)
+    if route == 'pipeline-minimax' and business_instructions:
+        business_instructions += SPOKEN_STYLE
     assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime') else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
