@@ -156,39 +156,46 @@ class SharedSessionTests(unittest.IsolatedAsyncioTestCase):
         emitter, _ = await run_duplex(engine, ws, ['继续'])
         self.assertEqual(emitter.frames, [bytes.fromhex('aabb')])
 
-    async def test_rate_limit_1002_reopens_session_next_turn(self):
+    async def test_rate_limit_1002_backs_off_and_resends_same_session(self):
         engine = MinimaxTTS(key='test-key')
         ws = FakeWS()
-
+        # First task_continue gets 1002; the resent one goes through.
         original_send = ws.send
+        state = {'first_continue': True}
 
         async def send(data):
             payload = json.loads(data)
-            if payload.get('event') == 'task_start':
+            if payload.get('event') == 'task_continue' and state['first_continue']:
+                state['first_continue'] = False
                 await ws.inbox.put(json.dumps(
                     {'base_resp': {'status_code': 1002, 'status_msg': 'rate limit exceeded(RPM)'}}))
                 return
             await original_send(data)
 
         ws.send = send
-        with self.assertRaises(Exception):
-            await run_duplex(engine, ws, ['第一句'])
-        # Next turn: session reopens (fresh attempt), request goes through.
-        ws2 = FakeWS()
-
-        async def fake_connect(url, headers, timeout, close_timeout=0.5):
-            return ws2
-
-        emitter = FakeEmitter()
-        stream = MinimaxDuplex.__new__(MinimaxDuplex)
-        stream._tts = engine
-        stream._input_ch = InputCh(['第二句'])
-        stream._FlushSentinel = type('FlushSentinel', (), {})
-        stream._mark_started = mock.Mock()
-        with mock.patch('minimax_tts._connect', fake_connect):
-            await asyncio.wait_for(stream._run(emitter), timeout=5)
-        self.assertEqual(len(ws2.events('task_start')), 1)
+        emitter, _ = await run_duplex(engine, ws, ['第一句'])
+        # Same session survived: the rejected first send never reached the
+        # scripted server; the resend did and produced audio.
+        self.assertEqual(len(ws.events('task_start')), 1)
+        self.assertEqual(len(ws.events('task_continue')), 1)
+        self.assertEqual(len(ws.events('task_finish')), 0)
+        self.assertFalse(ws.closed)
         self.assertEqual(emitter.frames, [bytes.fromhex('aabb')])
+
+    async def test_sentence_batching_reduces_continue_events(self):
+        engine = MinimaxTTS(key='test-key')
+        ws = FakeWS()
+        # Many small tokens: batching must fold them into few continues.
+        tokens = ['您好', '，', '我是', '采购方的', '小禾', '。', '想了解', '滚筒筛', '，',
+                  '选型', '有建议', '吗', '？']
+        emitter, _ = await run_duplex(engine, ws, tokens)
+        continues = len(ws.events('task_continue'))
+        self.assertLessEqual(continues, 3)
+        joined = ''.join(m.get('text', '') for m in ws.sent if m.get('event') == 'task_continue')
+        self.assertIn('小禾', joined)
+        self.assertIn('滚筒筛', joined)
+        # The scripted server emits one audio block per accepted continue.
+        self.assertEqual(emitter.frames, [bytes.fromhex('aabb')] * continues)
 
     async def test_barge_in_cancels_without_killing_session(self):
         engine = MinimaxTTS(key='test-key')
