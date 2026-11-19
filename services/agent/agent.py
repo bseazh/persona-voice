@@ -93,6 +93,10 @@ async def persona_voice(ctx: JobContext) -> None:
         if route == 'pipeline-mimo-all':
             speech_to_text = MiMoSTT(audit=journal.emit if journal else None)
             ctx.add_shutdown_callback(speech_to_text.aclose)
+        elif route == 'pipeline-minimax':
+            # TTS key comes from open (MiniMax); ASR uses the saved Qwen key via stt_key.
+            speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None,
+                                              key=speech.get('stt_key'), workspace=speech.get('workspace')) if consultation else QwenSTT()
         else:
             speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None, **speech) if consultation or os.getenv('ASR_MODE', 'streaming') == 'streaming' else QwenSTT()
         session = AgentSession(

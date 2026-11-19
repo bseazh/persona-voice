@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
           ...found.rows[0],
           phone_remaining_seconds: found.rows[0].mode === 'phone' ? await phoneRemaining(found.rows[0].id) : null,
           business_instructions: found.rows[0].template?.id === procurementId ? procurementInstructions(found.rows[0].template.project) : null,
-          speech: { key: speech.key, workspace: speech.workspace, voice: speech.voice },
+          speech: { key: speech.key, stt_key: speech.stt_key, workspace: speech.workspace, voice: speech.voice },
         },
         { headers: { "Cache-Control": "no-store" } },
       );
