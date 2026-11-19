@@ -20,6 +20,7 @@ class QwenStreamingSTT(QwenSTT):
         self.audit = audit
         self._preflights = set()
         self._speaking = None
+        self._active_stream = None
         self._capabilities = stt.STTCapabilities(streaming=True, interim_results=True)
 
     def stream(self, *, language=None, conn_options=DEFAULT_API_CONNECT_OPTIONS):
@@ -29,6 +30,16 @@ class QwenStreamingSTT(QwenSTT):
         self._speaking = speaking
         for preflight in tuple(self._preflights):
             preflight.set_speaking(speaking)
+        if not speaking:
+            # VAD just declared the utterance over: force the ASR final now
+            # (~0.3s) instead of racing it against the turn decision (~0.9s).
+            # A stray flush with no open session is ignored by QwenStream.
+            stream = self._active_stream
+            if stream is not None:
+                try:
+                    stream.flush()
+                except Exception:
+                    logger.warning('asr_flush_on_vad_end_failed', exc_info=True)
         if self.audit:
             self.audit('asr_vad_boundary', {'at': time.time(), 'speaking': speaking})
 
@@ -53,6 +64,15 @@ class QwenStream(stt.RecognizeStream):
         # the final in ~0.3s (measured 2026-11-19). The new session for the next
         # turn opens lazily on its first audio frame, hiding the handshake while
         # the user is still speaking.
+        self._stt._active_stream = self
+        try:
+            await self._run_turns(client, model, emit_preflight)
+        finally:
+            if self._stt._active_stream is self:
+                self._stt._active_stream = None
+            await asyncio.to_thread(client.close)
+
+    async def _run_turns(self, client, model, emit_preflight):
         async for item in self._input_ch:
             if not isinstance(item, rtc.AudioFrame):
                 continue
