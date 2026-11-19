@@ -122,10 +122,15 @@ class VoiceJournal:
 
 
 class ConsultationAssistant(Agent):
-    def __init__(self, controller, instructions=None):
+    def __init__(self, controller, instructions=None, knowledge=None):
         if instructions:
             instructions += '\n对方明确要求结束或拒绝时必须调用finish_consultation，结束语只放farewell参数，不同时输出普通告别。不得声称已成交、已下单。'
-        super().__init__(instructions=instructions or INSTRUCTIONS)
+        tools=[]
+        if knowledge:
+            from procurement_knowledge import INSTRUCTIONS as KNOWLEDGE_INSTRUCTIONS
+            instructions = (instructions or INSTRUCTIONS) + KNOWLEDGE_INSTRUCTIONS
+            tools.append(knowledge.tool())
+        super().__init__(instructions=instructions or INSTRUCTIONS, tools=tools)
         self.controller=controller
 
     async def llm_node(self, chat_ctx, tools, model_settings):

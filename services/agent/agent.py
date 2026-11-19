@@ -158,11 +158,11 @@ async def persona_voice(ctx: JobContext) -> None:
             controller.update_phone_deadline(configuration.get('phone_remaining_seconds'))
         controller.attach()
     knowledge=None
-    if business_instructions and route in ('qwen-realtime','minimax-realtime'):
+    if business_instructions and route in ('qwen-realtime','minimax-realtime','pipeline-minimax'):
         from procurement_knowledge import ProcurementKnowledge
         knowledge=ProcurementKnowledge(audit=journal.emit)
         ctx.add_shutdown_callback(knowledge.aclose)
-    assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime') else ConsultationAssistant(controller,business_instructions) if controller else PersonaAssistant()
+    assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime') else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.
