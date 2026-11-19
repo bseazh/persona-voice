@@ -119,6 +119,22 @@ async def persona_voice(ctx: JobContext) -> None:
                                        "max_retries": 2, "max_speech_duration": 10.0},
             ),
         )
+        if journal and route == 'pipeline-minimax':
+            @session.on('conversation_item_added')
+            def turn_metrics(event):
+                # Per-turn latency (seconds) for the phone latency test; numbers
+                # only — no transcript text in audit payloads.
+                item = getattr(event, 'item', None)
+                metrics = getattr(item, 'metrics', None)
+                if getattr(item, 'role', None) != 'assistant' or not metrics:
+                    return
+                journal.emit('turn_latency', payload={
+                    key: round(value, 3) for key in (
+                        'e2e_latency', 'llm_node_ttft', 'llm_node_ttfs',
+                        'tts_node_ttfb', 'end_of_turn_delay',
+                        'transcription_delay', 'playback_latency',
+                    ) if isinstance((value := metrics.get(key)), (int, float))
+                })
     else:
         raise ValueError('Unsupported voice route')
 
