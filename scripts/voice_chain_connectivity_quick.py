@@ -484,7 +484,7 @@ async def cmd_vad(rounds: int, levels_ms: list[int]) -> None:
 
     vad = silero.VAD.load(
         min_speech_duration=0.08,
-        min_silence_duration=2.2,
+        min_silence_duration=max(levels_ms) / 1000 + 0.2,
         prefix_padding_duration=0.3,
         activation_threshold=0.35,
     )
@@ -498,23 +498,25 @@ async def cmd_vad(rounds: int, levels_ms: list[int]) -> None:
         true_end_b = (len(pcm_a) + len(pause) + len(pcm_b)) / SAMPLE_RATE
         return wave, true_end_a, true_end_b
 
-    async def run_once(wave) -> list[float]:
+    async def run_once(wave: np.ndarray, silence_s: float) -> list[float]:
+        # Events are timed by samples_index (audio-domain), never wall clock:
+        # we push faster than realtime, so wall time carries no meaning here.
         stream = vad.stream()
+        stream.update_options(min_silence_duration=silence_s)
         endpoint_times: list[float] = []
-        t0 = time.monotonic()
 
         async def collect_events():
             async for event in stream:
                 if event.type == VADEventType.END_OF_SPEECH:
-                    endpoint_times.append(time.monotonic() - t0)
+                    endpoint_times.append(event.samples_index / SAMPLE_RATE)
 
         collector = asyncio.create_task(collect_events())
         for off in range(0, len(wave) - frame_samples + 1, frame_samples):
             frame = AudioFrame.create(SAMPLE_RATE, 1, frame_samples)
-            frame.data.cast("h")[:] = wave[off:off + frame_samples]
+            frame.data[:] = wave[off:off + frame_samples]
             stream.push_frame(frame)
             await asyncio.sleep(0)  # let the event loop drain pushes
-        await stream.end_input()
+        stream.end_input()
         await collector
         return endpoint_times
 
@@ -525,7 +527,7 @@ async def cmd_vad(rounds: int, levels_ms: list[int]) -> None:
         for i in range(rounds):
             pause_s = pauses_s[i % len(pauses_s)]
             wave, true_end_a, true_end_b = build_wave(pause_s)
-            endpoint_times = await run_once(wave)
+            endpoint_times = await run_once(wave, level_ms / 1000.0)
 
             mid_endpoints = [t for t in endpoint_times if t < true_end_b]
             # A mid-turn endpoint after phrase A truly ended (and before phrase
