@@ -5,13 +5,17 @@ PROFILES = {
     'baseline': {'vad_silence': 0.5, 'endpoint_min': 0.45, 'endpoint_max': 1.5},
     'local-fast-v1': {'vad_silence': 0.35, 'endpoint_min': 0.30, 'endpoint_max': 1.5},
     'phone-fast-v1': {'vad_silence': 0.30, 'endpoint_min': 0.25, 'endpoint_max': 1.2},
+    # Disfluent speakers pause mid-sentence ("呃…"): a 0.3s endpoint read those
+    # pauses as turn ends and the reply kept self-interrupting (2026-11-19).
+    'phone-balanced-v1': {'vad_silence': 0.45, 'endpoint_min': 0.40, 'endpoint_max': 1.2,
+                          'interruption_min': 0.6},
 }
 
 def turn_profile():
     # Two phone trials found no demonstrated benefit; keep the experiment opt-in.
     name = os.getenv('VOICE_TURN_PROFILE', 'baseline')
     if name not in PROFILES:
-        raise ValueError('VOICE_TURN_PROFILE must be baseline, local-fast-v1 or phone-fast-v1')
+        raise ValueError('VOICE_TURN_PROFILE must be baseline, local-fast-v1, phone-fast-v1 or phone-balanced-v1')
     profile = {'name': name, **PROFILES[name]}
     # Phone VAD sweep (1200/1600/2000ms acceptance levels) without code edits.
     override = os.getenv('VOICE_VAD_SILENCE_MS')

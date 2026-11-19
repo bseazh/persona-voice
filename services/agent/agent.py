@@ -118,7 +118,7 @@ async def persona_voice(ctx: JobContext) -> None:
             turn_handling=TurnHandlingOptions(
                 turn_detection="vad",
                 endpointing={"min_delay": profile['endpoint_min'], "max_delay": profile['endpoint_max']},
-                interruption={"enabled": True, "min_duration": 0.35},
+                interruption={"enabled": True, "min_duration": profile.get('interruption_min', 0.35)},
                 preemptive_generation={"enabled": preflight_enabled() and route != 'pipeline-mimo-all', "preemptive_tts": False,
                                        "max_retries": 2, "max_speech_duration": 10.0},
             ),
