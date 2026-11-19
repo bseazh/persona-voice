@@ -44,7 +44,7 @@ export async function phoneReadiness(route: VoiceRoute = "pipeline") {
     numbers: [] as string[],
     actual_sim: 2,
     caller: "19221659824",
-    max_seconds: 180,
+    max_seconds: 600,
   };
   let available = false,
     agent = false,
