@@ -6,18 +6,20 @@ bidirectional WebSocket at any granularity, the server buffers sentences and
 streams hex PCM back. First audio block lands in 0.5-0.9s in production —
 REST round-trips are strictly forbidden on this route.
 
-Interruption (barge-in) contract with livekit-agents: AgentSession cancels
-this stream's task, which cancels the reader/sender tasks and closes the
-WebSocket — no further frames are pushed after cancellation (cancel + clear
-queue + clear buffer; the SDK owns the room-side buffer clear).
+Session architecture (2026-11-19): ONE bidi WebSocket + one synthesis session
+per CALL, shared by all reply turns. Per-turn connections hit the account's
+~5-6 connections/minute 1002 RPM ceiling mid-conversation and killed calls.
+The bidi protocol's task_flush exists exactly for this: flush the tail at the
+end of each reply WITHOUT ending the session; task_cancel stops generation on
+barge-in; task_finish runs once when the call ends.
 
-Rate limits (1002 RPM) are retried once inside the same turn, but only when
-no audio frame has been pushed yet — restarting audible speech is worse than
-failing the turn.
+Interruption (barge-in) contract with livekit-agents: AgentSession cancels
+this stream's task; we task_cancel the shared session (generation stops, no
+further frames for the dead reply) and the SDK clears the playback buffer.
 
 Latency audit events (elapsed ms, no text content): tts_connect_ms,
-tts_stream_done, tts_interrupted_ms, tts_rate_limited_retry. Speech rate
-defaults to 1.0 (baseline; do not raise for the phone route).
+tts_stream_done, tts_interrupted_ms. Speech rate defaults to 1.0 (baseline;
+do not raise for the phone route).
 """
 from __future__ import annotations
 
@@ -37,26 +39,9 @@ DEFAULT_BIDI_WS_URL = "wss://api.minimax.cn/ws/v1/t2a_v2_bidi"
 DEFAULT_MODEL = "speech-2.8-hd"
 
 _BACKPRESSURE_STATUS = 2205  # soft: too much queued text, keep the session
-_RATE_LIMIT_STATUS = 1002    # RPM exhausted: retryable before first frame
-_RATE_LIMIT_BACKOFF_S = 6.0
-
-# Barge-in must not wait on the WS close handshake: close in the background
-# (bounded by close_timeout) while the stream returns immediately. Keep strong
-# references so the runtime does not garbage-collect pending close tasks.
-_PENDING_CLOSES: set[asyncio.Task] = set()
-
-
-async def _close_quietly(ws) -> None:
-    try:
-        await ws.close()
-    except Exception:
-        pass
-
-
-def _close_in_background(ws) -> None:
-    task = asyncio.create_task(_close_quietly(ws))
-    _PENDING_CLOSES.add(task)
-    task.add_done_callback(_PENDING_CLOSES.discard)
+_RATE_LIMIT_STATUS = 1002    # RPM: soft per-event, resend after backoff
+_SEND_RETRY_MAX = 5
+_SEND_RETRY_BACKOFF_S = 1.2
 
 
 def _rate_limit() -> float:
@@ -68,16 +53,13 @@ def _rate_limit() -> float:
     return max(0.5, min(2.0, value))
 
 
-class _RateLimited(Exception):
-    pass
-
-
 class _CountingEmitter:
     """Delegates to the SDK emitter while tracking whether audio was pushed."""
 
     def __init__(self, inner) -> None:  # noqa: ANN001
         self._inner = inner
         self.pushed = 0
+        self.bytes = 0
 
     def initialize(self, **kwargs) -> None:  # noqa: ANN003
         self._inner.initialize(**kwargs)
@@ -87,14 +69,175 @@ class _CountingEmitter:
 
     def push(self, frame: bytes) -> None:
         self.pushed += 1
+        self.bytes += len(frame)
         self._inner.push(frame)
 
     def end_segment(self) -> None:
         self._inner.end_segment()
 
 
+class _SuppressTimeout:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return isinstance(exc, asyncio.TimeoutError)
+
+
+class SharedSession:
+    """One bidi WS + one synthesis session per call, reused across turns.
+
+    Serialized by the SDK's reply flow (one reply at a time). Audio frames
+    from the server are routed to the sink registered by the active reply.
+    """
+
+    def __init__(self, engine: "MinimaxTTS") -> None:  # noqa: ANN001
+        self._engine = engine
+        self._ws = None
+        self._reader = None
+        self._started = asyncio.Event()
+        self._flushed = asyncio.Event()
+        self._canceled = asyncio.Event()
+        self._dead = None  # exception that killed the session
+        self._sink = None
+        self._lock = asyncio.Lock()
+
+    @property
+    def open(self) -> bool:
+        return self._ws is not None and self._dead is None
+
+    async def ensure(self) -> None:
+        async with self._lock:
+            if self.open:
+                return
+            if self._ws is not None:  # replace a dead session
+                await self._teardown_ws()
+            headers = {"Authorization": f"Bearer {self._engine._api_key()}"}
+            connect_started = time.monotonic()
+            self._ws = await _connect(self._engine.ws_url, headers,
+                                      self._engine.connect_timeout,
+                                      self._engine.close_timeout)
+            self._engine._emit("tts_connect_ms",
+                               ms=round((time.monotonic() - connect_started) * 1000, 1))
+            self._started = asyncio.Event()
+            self._flushed = asyncio.Event()
+            self._canceled = asyncio.Event()
+            self._dead = None
+            self._reader = asyncio.create_task(self._read_ws())
+            # The server greets with connected_success; the reader consumes it,
+            # so task_start can go out immediately (WS ordering).
+            await self._ws.send(json.dumps(self._engine._task_start_payload()))
+            await asyncio.wait_for(self._started.wait(), timeout=self._engine.start_timeout)
+
+    async def _read_ws(self) -> None:
+        try:
+            while True:
+                raw = await self._ws.recv()
+                if isinstance(raw, bytes):
+                    continue
+                event = json.loads(raw)
+                status = (event.get("base_resp") or {}).get("status_code")
+                if status == _BACKPRESSURE_STATUS:
+                    logger.warning("minimax tts backpressure (2205); continuing")
+                    continue
+                if status == _RATE_LIMIT_STATUS:
+                    # Soft per-event failure: the sender backs off and resends.
+                    logger.warning("minimax tts rate limited (1002); will resend")
+                    self._dead = APIConnectionError("minimax tts rate limited (1002)")
+                    return
+                if status not in (0, None):
+                    self._dead = RuntimeError(
+                        f"minimax tts error {status}: "
+                        f"{(event.get('base_resp') or {}).get('status_msg')}"
+                    )
+                    return
+                name = event.get("event", "")
+                if name == "task_started":
+                    self._started.set()
+                elif name == "task_continued":
+                    audio_hex = (event.get("data") or {}).get("audio") or ""
+                    if audio_hex and self._sink is not None:
+                        self._sink.push(bytes.fromhex(audio_hex))
+                elif name == "task_flushed":
+                    self._flushed.set()
+                elif name == "task_canceled":
+                    self._canceled.set()
+                elif name == "task_finished":
+                    await self._teardown_ws()
+                    return
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            if self._dead is None:
+                self._dead = exc
+
+    async def _teardown_ws(self) -> None:
+        if self._reader is not None and not self._reader.done():
+            self._reader.cancel()
+            await asyncio.gather(self._reader, return_exceptions=True)
+        self._reader = None
+        if self._ws is not None:
+            _close_in_background(self._ws)
+            self._ws = None
+
+    def set_sink(self, sink) -> None:  # noqa: ANN001
+        self._sink = sink
+
+    async def continue_text(self, text: str) -> None:
+        delay = 0.0
+        for attempt in range(_SEND_RETRY_MAX + 1):
+            if self._dead is not None or self._ws is None:
+                raise APIConnectionError(
+                    f"minimax tts session dead ({type(self._dead).__name__})"
+                ) from (self._dead or None)
+            try:
+                await self._ws.send(json.dumps({"event": "task_continue", "text": text}))
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+            if attempt == _SEND_RETRY_MAX:
+                raise APIConnectionError("minimax tts task_continue failed")
+            delay = _SEND_RETRY_BACKOFF_S * (attempt + 1)
+            await asyncio.sleep(delay)
+            await self.ensure()  # reopen after the server rate-limit window
+
+    async def flush(self) -> None:
+        """Push buffered text out now; the session stays open for the next turn."""
+        if self._ws is None:
+            return
+        self._flushed = asyncio.Event()
+        await self._ws.send(json.dumps({"event": "task_flush"}))
+        with _SuppressTimeout():
+            await asyncio.wait_for(self._flushed.wait(), timeout=3.0)
+
+    async def cancel(self) -> None:
+        """Stop generating the current (barge-in'd) turn; session stays open."""
+        if self._ws is None:
+            return
+        self._canceled = asyncio.Event()
+        try:
+            await self._ws.send(json.dumps({"event": "task_cancel"}))
+            with _SuppressTimeout():
+                await asyncio.wait_for(self._canceled.wait(), timeout=2.0)
+        except (asyncio.CancelledError, websockets.ConnectionClosed):
+            pass
+
+    async def finish(self) -> None:
+        """Call teardown: flush everything and close (server ends the session)."""
+        async with self._lock:
+            if self._ws is None:
+                return
+            try:
+                await self._ws.send(json.dumps({"event": "task_finish"}))
+            except Exception:
+                pass
+            await self._teardown_ws()
+
+
 class MinimaxTTS(tts.TTS):
-    """Streaming TTS via the MiniMax bidi WebSocket protocol."""
+    """Streaming TTS via the MiniMax bidi WebSocket protocol (shared session)."""
 
     def __init__(self, *, audit=None, key=None) -> None:
         super().__init__(
@@ -117,6 +260,7 @@ class MinimaxTTS(tts.TTS):
         # Bound the close handshake so barge-in cancels finish fast instead of
         # stalling in the websockets default 10s close_timeout.
         self.close_timeout = float(os.getenv("MINIMAX_TTS_CLOSE_TIMEOUT", "0.5"))
+        self._session = SharedSession(self)
 
     def _api_key(self) -> str:
         if not self.api_key:
@@ -140,6 +284,9 @@ class MinimaxTTS(tts.TTS):
 
     def stream(self, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
         return MinimaxDuplex(tts=self, conn_options=conn_options)
+
+    async def aclose(self) -> None:
+        await self._session.finish()
 
     def _voice_setting(self) -> dict:
         # speed stays at the configured baseline (1.0 unless explicitly set).
@@ -172,8 +319,27 @@ class MinimaxTTS(tts.TTS):
         }
 
 
+# Barge-in must not wait on the WS close handshake: close in the background
+# (bounded by close_timeout) while the stream returns immediately. Keep strong
+# references so the runtime does not garbage-collect pending close tasks.
+_PENDING_CLOSES: set[asyncio.Task] = set()
+
+
+async def _close_quietly(ws) -> None:
+    try:
+        await ws.close()
+    except Exception:
+        pass
+
+
+def _close_in_background(ws) -> None:
+    task = asyncio.create_task(_close_quietly(ws))
+    _PENDING_CLOSES.add(task)
+    task.add_done_callback(_PENDING_CLOSES.discard)
+
+
 class MinimaxDuplex(tts.SynthesizeStream):
-    """LLM-token-fed streaming synthesis; one bidi WS per attempt (per turn)."""
+    """One reply turn: text goes to the shared session, tail flushed at end."""
 
     async def _run(self, output_emitter) -> None:
         engine = self._tts
@@ -186,196 +352,74 @@ class MinimaxDuplex(tts.SynthesizeStream):
         # pushing audio data" — one segment per turn, matching QwenDuplex.
         output_emitter.start_segment(segment_id=uuid.uuid4().hex)
 
-        attempt = 0
-        while True:
-            attempt += 1
-            counting = _CountingEmitter(output_emitter)
-            try:
-                await self._pump(engine, counting)
-                return
-            except _RateLimited:
-                if counting.pushed or attempt >= 2:
-                    raise APIConnectionError(
-                        f"minimax tts rate limited after {counting.pushed} frames"
-                    ) from None
-                # Nothing audible yet — safe to restart the turn once.
-                engine._emit("tts_rate_limited_retry",
-                             backoff_s=_RATE_LIMIT_BACKOFF_S, attempt=attempt)
-                await asyncio.sleep(_RATE_LIMIT_BACKOFF_S)
-            except asyncio.CancelledError:
-                # Barge-in: stop producing frames immediately; the SDK clears
-                # the playback buffer. Audit the stop from our side.
-                engine._emit(
-                    "tts_interrupted_ms",
-                    ms=round((time.monotonic() - started) * 1000, 1),
-                    frames=counting.pushed,
-                )
-                raise
-            except APIConnectionError:
-                raise
-            except Exception as exc:
-                # Cause preserved as type name (protocol/transport), never transcript.
-                raise APIConnectionError(
-                    f"minimax tts stream failed ({type(exc).__name__})"
-                ) from exc
+        counting = _CountingEmitter(output_emitter)
+        try:
+            session = engine._session
+            await session.ensure()
+            session.set_sink(counting)
 
-    async def _pump(self, engine, emitter) -> None:
-        """One WebSocket session: task_start -> task_continue* -> task_finish."""
-        headers = {"Authorization": f"Bearer {engine._api_key()}"}
-        ws = None
-        reader = None
-        sender = None
-        started_at = time.monotonic()
-        first_chunk_ms = None
-        total_bytes = 0
-        audio_q: asyncio.Queue = asyncio.Queue()
-        started = asyncio.Event()
-
-        async def read_ws():  # noqa: E501
-            nonlocal total_bytes, first_chunk_ms
-            try:
-                while True:
-                    raw = await ws.recv()
-                    if isinstance(raw, bytes):
-                        continue
-                    event = json.loads(raw)
-                    status = (event.get("base_resp") or {}).get("status_code")
-                    if status == _BACKPRESSURE_STATUS:
-                        logger.warning("minimax tts backpressure (2205); continuing")
-                        continue
-                    if status == _RATE_LIMIT_STATUS:
-                        raise _RateLimited(
-                            f"minimax tts error {status}: "
-                            f"{(event.get('base_resp') or {}).get('status_msg')}"
-                        )
-                    if status not in (0, None):
-                        raise RuntimeError(
-                            f"minimax tts error {status}: "
-                            f"{(event.get('base_resp') or {}).get('status_msg')}"
-                        )
-                    name = event.get("event", "")
-                    if name == "task_started":
-                        started.set()
-                    elif name == "task_continued":
-                        audio_hex = (event.get("data") or {}).get("audio") or ""
-                        if audio_hex:
-                            pcm = bytes.fromhex(audio_hex)
-                            total_bytes += len(pcm)
-                            if first_chunk_ms is None:
-                                first_chunk_ms = (time.monotonic() - started_at) * 1000
-                            await audio_q.put(pcm)
-                    elif name == "task_finished":
-                        await audio_q.put(None)
-                        return
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                await audio_q.put(exc)
-
-        async def send_text():
-            await asyncio.wait_for(started.wait(), timeout=engine.start_timeout)
+            sent_any = False
             async for item in self._input_ch:
                 if isinstance(item, self._FlushSentinel):
-                    # Flush buffered text now without ending the session.
-                    await ws.send(json.dumps({"event": "task_flush"}))
+                    await session.flush()
                     continue
                 if not item or not str(item).strip():
                     continue
-                await ws.send(json.dumps({"event": "task_continue", "text": str(item)}))
-            await ws.send(json.dumps({"event": "task_finish"}))
-
-        try:
-            connect_started = time.monotonic()
-            ws = await _connect(engine.ws_url, headers, engine.connect_timeout,
-                                engine.close_timeout)
-            engine._emit("tts_connect_ms",
-                         ms=round((time.monotonic() - connect_started) * 1000, 1))
-            # The server greets with connected_success; the reader consumes it,
-            # so task_start can go out immediately (WS ordering).
-            await ws.send(json.dumps(engine._task_start_payload()))
+                await session.continue_text(str(item))
+                sent_any = True
+            if sent_any:
+                # Flush the reply tail now; the session stays open for the
+                # next reply (task_finish only happens at call teardown).
+                await session.flush()
             self._mark_started()
-            reader = asyncio.create_task(read_ws())
-            sender = asyncio.create_task(send_text())
-
-            while True:
-                item = await audio_q.get()
-                if item is None:
-                    break
-                if isinstance(item, Exception):
-                    raise item
-                emitter.push(item)
-            emitter.end_segment()
+            # Give the flushed tail a beat to drain into this segment (the
+            # SDK paces turns, so overlap with the next reply is rare).
+            await asyncio.sleep(0.4)
+            output_emitter.end_segment()
             engine._emit(
                 "tts_stream_done",
-                first_chunk_ms=round(first_chunk_ms, 1) if first_chunk_ms else None,
-                bytes=total_bytes,
-                frames=emitter.pushed,
+                frames=counting.pushed,
+                bytes=counting.bytes,
             )
-        finally:
-            for task in (reader, sender):
-                if task is not None and not task.done():
-                    task.cancel()
-            for task in (reader, sender):
-                if task is not None:
-                    await asyncio.gather(task, return_exceptions=True)
-            if ws is not None:
-                _close_in_background(ws)
+        except asyncio.CancelledError:
+            # Barge-in: stop generating immediately; the SDK clears the
+            # playback buffer. Cancel the shared session's active turn so the
+            # server stops synthesis for the dead reply.
+            with _SuppressTimeout():
+                await asyncio.wait_for(
+                    asyncio.shield(engine._session.cancel()), timeout=1.5)
+            engine._emit(
+                "tts_interrupted_ms",
+                ms=round((time.monotonic() - started) * 1000, 1),
+                frames=counting.pushed,
+            )
+            raise
+        except APIConnectionError:
+            raise
+        except Exception as exc:
+            # Cause preserved as type name (protocol/transport), never transcript.
+            raise APIConnectionError(
+                f"minimax tts stream failed ({type(exc).__name__})"
+            ) from exc
 
 
 class MinimaxChunked(tts.ChunkedStream):
-    """Single-text synthesis (non-streaming fallback, same bidi transport)."""
+    """Single-text synthesis (non-streaming fallback, shared session)."""
 
     async def _run(self, output_emitter) -> None:
         engine = self._tts
-        headers = {"Authorization": f"Bearer {engine._api_key()}"}
         output_emitter.initialize(request_id=uuid.uuid4().hex,
                                   sample_rate=engine.pcm_sample_rate,
                                   num_channels=1, mime_type="audio/pcm",
                                   frame_size_ms=20)
-        ws = await _connect(engine.ws_url, headers, engine.connect_timeout,
-                            engine.close_timeout)
-        reader = None
+        counting = _CountingEmitter(output_emitter)
+        session = engine._session
         try:
-            await ws.send(json.dumps(engine._task_start_payload()))
-            queue: asyncio.Queue = asyncio.Queue()
-
-            async def read_ws():
-                try:
-                    while True:
-                        raw = await ws.recv()
-                        if isinstance(raw, bytes):
-                            continue
-                        event = json.loads(raw)
-                        status = (event.get("base_resp") or {}).get("status_code")
-                        if status == _BACKPRESSURE_STATUS:
-                            continue
-                        if status == _RATE_LIMIT_STATUS:
-                            raise _RateLimited(f"minimax tts error {status}: rate limit")
-                        if status not in (0, None):
-                            raise RuntimeError(f"minimax tts error {status}")
-                        name = event.get("event", "")
-                        if name == "task_continued":
-                            audio_hex = (event.get("data") or {}).get("audio") or ""
-                            if audio_hex:
-                                await queue.put(bytes.fromhex(audio_hex))
-                        elif name == "task_finished":
-                            await queue.put(None)
-                            return
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    await queue.put(exc)
-
-            reader = asyncio.create_task(read_ws())
-            await ws.send(json.dumps({"event": "task_continue", "text": self._input_text}))
-            await ws.send(json.dumps({"event": "task_finish"}))
-            while True:
-                item = await queue.get()
-                if item is None:
-                    break
-                if isinstance(item, Exception):
-                    raise item
-                output_emitter.push(item)
+            await session.ensure()
+            session.set_sink(counting)
+            await session.continue_text(self._input_text)
+            await session.flush()
+            await asyncio.sleep(0.4)
         except asyncio.CancelledError:
             raise
         except APIConnectionError:
@@ -384,11 +428,6 @@ class MinimaxChunked(tts.ChunkedStream):
             raise APIConnectionError(
                 f"minimax tts synthesis failed ({type(exc).__name__})"
             ) from exc
-        finally:
-            if reader is not None and not reader.done():
-                reader.cancel()
-                await asyncio.gather(reader, return_exceptions=True)
-            _close_in_background(ws)
 
 
 async def _connect(url: str, headers: dict, timeout: float,

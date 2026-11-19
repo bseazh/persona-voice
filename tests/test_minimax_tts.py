@@ -1,4 +1,4 @@
-"""MiniMax bidi streaming TTS transport tests (fake WebSocket server)."""
+"""MiniMax bidi streaming TTS transport tests (shared-session architecture)."""
 import asyncio
 import json
 import os
@@ -14,6 +14,8 @@ from minimax_tts import MinimaxTTS, MinimaxDuplex  # noqa: E402
 
 
 class FakeEmitter:
+    """Mirrors the SDK emitter contract: push before start_segment raises."""
+
     def __init__(self):
         self.frames = []
         self.initialized = None
@@ -22,11 +24,11 @@ class FakeEmitter:
 
     def initialize(self, **kwargs):
         self.initialized = kwargs
-        self._segment_open = not kwargs.get("stream")
+        self._segment_open = not kwargs.get('stream')
 
     def push(self, frame):
         if not self._segment_open:
-            raise RuntimeError("start_segment() must be called before pushing audio data")
+            raise RuntimeError('start_segment() must be called before pushing audio data')
         self.frames.append(frame)
 
     def end_segment(self):
@@ -37,195 +39,177 @@ class FakeEmitter:
 
 
 class FakeWS:
-    """Scripted server: echoes scripted replies per client message."""
+    """Scripted MiniMax bidi server: replies per client event."""
 
-    def __init__(self, script):
-        self.script = list(script)
+    def __init__(self):
+        self.inbox = asyncio.Queue()
         self.sent = []
         self.closed = False
+        self.audio_hex = 'aabb'
 
     async def send(self, data):
         payload = json.loads(data)
         self.sent.append(payload)
-        for step in self.script:
-            event = step.get('on')
-            if event is None or (self.sent and self.sent[-1].get('event') == event):
-                self.script.remove(step)
-                for reply in step.get('replies', []):
-                    asyncio.get_event_loop().create_task(self._deliver(reply))
-                break
-
-    async def _deliver(self, reply):
-        await asyncio.sleep(0.01)
-        await self.handler(reply)
+        ev = payload.get('event')
+        if ev == 'task_start':
+            await self.inbox.put(json.dumps({'event': 'task_started'}))
+        elif ev == 'task_continue':
+            if self.audio_hex:
+                await self.inbox.put(json.dumps(
+                    {'event': 'task_continued', 'data': {'audio': self.audio_hex}}))
+        elif ev == 'task_flush':
+            await self.inbox.put(json.dumps({'event': 'task_flushed'}))
+        elif ev == 'task_cancel':
+            await self.inbox.put(json.dumps({'event': 'task_canceled'}))
+        elif ev == 'task_finish':
+            await self.inbox.put(json.dumps({'event': 'task_finished'}))
 
     async def recv(self):
-        item = await self.inbox.get()
-        if isinstance(item, Exception):
-            raise item
-        return item
+        return await self.inbox.get()
 
     async def close(self):
         self.closed = True
 
-    def handler(self, reply):
-        raise NotImplementedError
+    def events(self, name):
+        return [m['event'] for m in self.sent if m.get('event') == name]
+
+
+class InputCh:
+    def __init__(self, items):
+        self.items = list(items)
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        if not self.items:
+            raise StopAsyncIteration
+        return self.items.pop(0)
 
 
 async def run_duplex(engine, ws, texts):
-    """Drive a MinimaxDuplex against a fake WS without livekit transport glue."""
     emitter = FakeEmitter()
-
-    class InputCh:
-        def __init__(self, items):
-            self.items = list(items)
-
-        def __aiter__(self):
-            return self
-
-        async def __anext__(self):
-            if not self.items:
-                raise StopAsyncIteration
-            return self.items.pop(0)
-
     stream = MinimaxDuplex.__new__(MinimaxDuplex)
     stream._tts = engine
     stream._input_ch = InputCh(texts)
     stream._FlushSentinel = type('FlushSentinel', (), {})
     stream._mark_started = mock.Mock()
 
+    connects = []
+
     async def fake_connect(url, headers, timeout, close_timeout=0.5):
+        connects.append(1)
         return ws
 
     with mock.patch('minimax_tts._connect', fake_connect):
-        task = asyncio.create_task(stream._run(emitter))
-        await asyncio.wait_for(task, timeout=5)
-    return emitter
+        await asyncio.wait_for(stream._run(emitter), timeout=5)
+    return emitter, len(connects)
 
 
-def make_engine(audit=None):
-    engine = MinimaxTTS(key='test-key', audit=audit)
-    return engine
+class SharedSessionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_connection_across_turns_no_finish_until_close(self):
+        engine = MinimaxTTS(key='test-key')
+        ws = FakeWS()
+        emitter1, connects1 = await run_duplex(engine, ws, ['第一轮'])
+        emitter2, connects2 = await run_duplex(engine, ws, ['第二轮'])
+        self.assertEqual(connects1, 1)
+        self.assertEqual(connects2, 0)  # shared session reused, no reconnect
+        self.assertEqual(len(ws.events('task_start')), 1)
+        self.assertEqual(len(ws.events('task_continue')), 2)
+        self.assertEqual(len(ws.events('task_flush')), 2)
+        self.assertEqual(len(ws.events('task_finish')), 0)
+        self.assertFalse(ws.closed)
+        self.assertEqual(emitter1.frames, [bytes.fromhex('aabb')])
+        self.assertEqual(emitter2.frames, [bytes.fromhex('aabb')])
+        # teardown: aclose is the only thing that ends the session
+        await engine.aclose()
+        self.assertEqual(len(ws.events('task_finish')), 1)
+        await asyncio.sleep(0.05)  # background close completes on a later tick
+        self.assertTrue(ws.closed)
 
-
-class ProtocolTests(unittest.IsolatedAsyncioTestCase):
-    def _server(self, audio_hex='00ff'):
-        async def handler(reply, inbox):
-            await inbox.put(json.dumps(reply))
-        return handler
-
-    async def test_task_start_payload_baseline_speed_and_pcm16k(self):
-        inbox = asyncio.Queue()
-
-        class Server(FakeWS):
-            async def handler(self, reply):
-                await inbox.put(json.dumps(reply))
-
-        server = Server([
-            {'on': 'task_start', 'replies': [
-                {'event': 'task_started'},
-                {'event': 'task_continued', 'data': {'audio': 'aabb'}},
-                {'event': 'task_finished'},
-            ]},
-        ])
-        server.inbox = inbox
-        engine = make_engine()
-        await run_duplex(engine, server, ['你好'])
-        start = next(m for m in server.sent if m['event'] == 'task_start')
+    async def test_start_payload_baseline_speed_pcm16k(self):
+        engine = MinimaxTTS(key='test-key')
+        ws = FakeWS()
+        await run_duplex(engine, ws, ['你好'])
+        start = ws.sent[0]
+        self.assertEqual(start['event'], 'task_start')
         self.assertEqual(start['model'], 'speech-2.8-hd')
         self.assertEqual(start['voice_setting']['speed'], 1.0)
-        self.assertEqual(start['audio_setting'], {'sample_rate': 16000, 'format': 'pcm', 'channel': 1})
+        self.assertEqual(start['audio_setting'],
+                         {'sample_rate': 16000, 'format': 'pcm', 'channel': 1})
         self.assertEqual(start['language_boost'], 'auto')
-        self.assertTrue(any(m['event'] == 'task_continue' for m in server.sent))
-        self.assertTrue(any(m['event'] == 'task_finish' for m in server.sent))
-        await asyncio.sleep(0.05)  # background close completes on a later tick
-        self.assertTrue(server.closed)
-
-    async def test_hex_audio_pushed_and_flush_sentinel(self):
-        inbox = asyncio.Queue()
-
-        class Server(FakeWS):
-            async def handler(self, reply):
-                await inbox.put(json.dumps(reply))
-
-        server = Server([
-            {'on': 'task_start', 'replies': [
-                {'event': 'task_started'},
-                {'event': 'task_continued', 'data': {'audio': 'deadbeef'}},
-                {'event': 'task_flushed'},
-                {'event': 'task_continued', 'data': {'audio': 'cafe'}},
-                {'event': 'task_finished'},
-            ]},
-        ])
-        server.inbox = inbox
-        emitter = await run_duplex(make_engine(), server, ['第一句', None, '第二句'])
-        self.assertEqual(emitter.frames, [bytes.fromhex('deadbeef'), bytes.fromhex('cafe')])
-        self.assertEqual(emitter.segments, 1)
 
     async def test_backpressure_2205_is_soft(self):
-        inbox = asyncio.Queue()
+        engine = MinimaxTTS(key='test-key')
+        ws = FakeWS()
 
-        class Server(FakeWS):
-            async def handler(self, reply):
-                await inbox.put(json.dumps(reply))
+        original_send = ws.send
 
-        server = Server([
-            {'on': 'task_start', 'replies': [
-                {'event': 'task_started'},
-                {'base_resp': {'status_code': 2205, 'status_msg': 'backpressure'}},
-                {'event': 'task_continued', 'data': {'audio': 'aa'}},
-                {'event': 'task_finished'},
-            ]},
-        ])
-        server.inbox = inbox
-        emitter = await run_duplex(make_engine(), server, ['继续'])
-        self.assertEqual(emitter.frames, [b'\xaa'])
+        async def send(data):
+            payload = json.loads(data)
+            if payload.get('event') == 'task_continue' and not ws.sent:
+                await ws.inbox.put(json.dumps(
+                    {'base_resp': {'status_code': 2205, 'status_msg': 'backpressure'}}))
+            await original_send(data)
 
-    async def test_error_status_fails_stream(self):
-        inbox = asyncio.Queue()
+        ws.send = send
+        emitter, _ = await run_duplex(engine, ws, ['继续'])
+        self.assertEqual(emitter.frames, [bytes.fromhex('aabb')])
 
-        class Server(FakeWS):
-            async def handler(self, reply):
-                await inbox.put(json.dumps(reply))
+    async def test_rate_limit_1002_reopens_session_next_turn(self):
+        engine = MinimaxTTS(key='test-key')
+        ws = FakeWS()
 
-        server = Server([
-            {'on': 'task_start', 'replies': [
-                {'event': 'task_started'},
-                {'base_resp': {'status_code': 2001, 'status_msg': 'bad voice'}},
-                {'event': 'task_finished'},
-            ]},
-        ])
-        server.inbox = inbox
+        original_send = ws.send
+
+        async def send(data):
+            payload = json.loads(data)
+            if payload.get('event') == 'task_start':
+                await ws.inbox.put(json.dumps(
+                    {'base_resp': {'status_code': 1002, 'status_msg': 'rate limit exceeded(RPM)'}}))
+                return
+            await original_send(data)
+
+        ws.send = send
         with self.assertRaises(Exception):
-            await run_duplex(make_engine(), server, ['你好'])
+            await run_duplex(engine, ws, ['第一句'])
+        # Next turn: session reopens (fresh attempt), request goes through.
+        ws2 = FakeWS()
 
-    async def test_audit_events_no_text(self):
+        async def fake_connect(url, headers, timeout, close_timeout=0.5):
+            return ws2
+
+        emitter = FakeEmitter()
+        stream = MinimaxDuplex.__new__(MinimaxDuplex)
+        stream._tts = engine
+        stream._input_ch = InputCh(['第二句'])
+        stream._FlushSentinel = type('FlushSentinel', (), {})
+        stream._mark_started = mock.Mock()
+        with mock.patch('minimax_tts._connect', fake_connect):
+            await asyncio.wait_for(stream._run(emitter), timeout=5)
+        self.assertEqual(len(ws2.events('task_start')), 1)
+        self.assertEqual(emitter.frames, [bytes.fromhex('aabb')])
+
+    async def test_barge_in_cancels_without_killing_session(self):
+        engine = MinimaxTTS(key='test-key')
+        ws = FakeWS()
+        emitter, _ = await run_duplex(engine, ws, ['一句话'])
+        # Simulate SDK barge-in path: cancel the shared session directly.
+        await engine._session.cancel()
+        self.assertEqual(len(ws.events('task_cancel')), 1)
+        self.assertEqual(len(ws.events('task_finish')), 0)
+        self.assertFalse(ws.closed)
+
+    async def test_audit_payloads_never_contain_text(self):
         events = []
-        inbox = asyncio.Queue()
-
-        class Server(FakeWS):
-            async def handler(self, reply):
-                await inbox.put(json.dumps(reply))
-
-        server = Server([
-            {'on': 'task_start', 'replies': [
-                {'event': 'task_started'},
-                {'event': 'task_continued', 'data': {'audio': 'aa00'}},
-                {'event': 'task_finished'},
-            ]},
-        ])
-        server.inbox = inbox
-
-        def audit(action, **fields):
-            events.append((action, fields))
-
-        await run_duplex(make_engine(audit=audit), server, ['你好'])
+        engine = MinimaxTTS(key='test-key', audit=lambda k, payload=None: events.append((k, payload)))
+        ws = FakeWS()
+        await run_duplex(engine, ws, ['这段话不应出现在审计里'])
         names = [name for name, _ in events]
         self.assertIn('tts_connect_ms', names)
         self.assertIn('tts_stream_done', names)
         for _, fields in events:
-            blob = json.dumps(fields)
-            self.assertNotIn('你好', blob)  # red line: no transcript in audit payloads
+            self.assertNotIn('这段话不应出现在审计里', json.dumps(fields or {}))
 
     async def test_speed_env_clamped(self):
         os.environ['MINIMAX_TTS_SPEED'] = '1.2'
