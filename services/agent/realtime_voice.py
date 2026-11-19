@@ -10,6 +10,18 @@ from qwen_realtime import MODEL, REALTIME_VOICE
 from realtime_control import explicit_end
 
 
+
+# Spoken-transition style shared by pipeline TTS routes: fillers and pauses
+# must live in the TEXT (MiniMax synthesizes pauses from punctuation).
+SPOKEN_STYLE = (
+    '\n说话方式（电话语音，必须遵守）：'
+    '\n- 像普通人打电话：语速均匀偏快，整句连贯，不要一字一顿，不要播音腔。'
+    '\n- 每隔一两句自然加一个语气词或口头过渡（如「嗯」「哎」「那个」「这样啊」「对」），'
+    '同一句最多一个，不要每句都加，也不要连用。'
+    '\n- 句与句之间用逗号自然停顿；想表达思考时最多用一个「……」。'
+    '\n- 先直接回答再补充；问句结尾语调上扬；关键数字和型号说清楚即可，不刻意放慢。'
+)
+
 class RealtimeAssistant(Agent):
     def __init__(self, instructions=None, knowledge=None):
         tools=[]
