@@ -16,11 +16,14 @@ export const dynamic = "force-dynamic";
 let initialized: Promise<void> | undefined;
 const digest = (s: string) => createHash("sha256").update(s).digest();
 async function phoneRemaining(id: string) {
-  const r = await db.query(`SELECT GREATEST(0,180-EXTRACT(EPOCH FROM (now()-COALESCE(
+  // Follow the configured call cap (Asterisk/console raise to 600s); the
+  // agent applies its own -40s wrapup margin on top of this deadline.
+  const maxS = Number(process.env.MAX_CALL_DURATION_SECONDS || 600);
+  const r = await db.query(`SELECT GREATEST(0,$1-EXTRACT(EPOCH FROM (now()-COALESCE(
     (SELECT to_timestamp((payload->>'at')::double precision) FROM consult_events
      WHERE session_id=s.id AND kind='phone.state' AND payload->>'state'='connected'
      ORDER BY seq LIMIT 1),s.created_at)))) AS remaining
-    FROM consult_sessions s WHERE s.id=$1`,[id]);
+    FROM consult_sessions s WHERE s.id=$2`,[maxS, id]);
   return Number(r.rows[0]?.remaining || 0);
 }
 export async function POST(req: NextRequest) {
