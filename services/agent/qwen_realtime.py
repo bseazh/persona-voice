@@ -33,7 +33,7 @@ EVENTS = {
 
 
 def session_payload(source):
-    result = {k:source[k] for k in ('instructions','tools','tool_choice') if k in source}
+    result = {k:source[k] for k in ('instructions','tools','tool_choice','temperature') if k in source}
     if 'output_modalities' in source:
         result['modalities'] = ['text','audio'] if 'audio' in source['output_modalities'] else ['text']
     audio=source.get('audio',{})
@@ -76,6 +76,13 @@ class QwenSocket:
             rate=os.getenv('QWEN_SPEECH_RATE','1.1')
             if rate and rate!='1.0':
                 e['session']['speech_rate']=float(rate)
+            temp=os.getenv('QWEN_TEMPERATURE','1.0')
+            if temp:
+                e['session']['temperature']=float(temp)
+            e['session']['instructions']=(e['session'].get('instructions') or '')+(
+                '\n语音表现要求：语速快而清晰；在声音中注入情感，'
+                '语调抑扬顿挫、有高有低，重点词自然加重，问句结尾自然上扬；'
+                '像真人打电话那样有情绪起伏，不要平铺直叙、不要一字一顿。')
             e['session']['enable_speech_emotion']=True
             e['session']['output_audio']={'language':'zh'}
             e['session']['language']='zh'
