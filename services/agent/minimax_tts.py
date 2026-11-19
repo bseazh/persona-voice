@@ -37,10 +37,13 @@ from livekit.agents import APIConnectionError, DEFAULT_API_CONNECT_OPTIONS, tts
 
 logger = logging.getLogger("minimax-tts")
 
-# Batch LLM tokens into sentence-ish chunks: each task_continue counts toward
-# the account RPM ceiling, and token-level chunks hit 1002 mid-call.
-_SENTENCE_SPLIT = re.compile(r"[，。！？；,.!?;:\n]")
-_BATCH_MIN_CHARS = 12
+# The CN API guide prescribes client-side per-sentence sends; each
+# task_continue event counts toward the account RPM ceiling (~5/min on this
+# key). Strategy: flush the FIRST sentence immediately (first-audio latency
+# unchanged), then send everything else as ONE chunk at reply end — 2 events
+# per turn, ~3/min at conversational pace, under the ceiling.
+_SENTENCE_SPLIT = re.compile(r"[。！？!?\n]")
+_TAIL_FLUSH_CHARS = 220
 
 DEFAULT_BIDI_WS_URL = "wss://api.minimax.cn/ws/v1/t2a_v2_bidi"
 DEFAULT_MODEL = "speech-2.8-hd"
@@ -397,6 +400,7 @@ class MinimaxDuplex(tts.SynthesizeStream):
 
             sent_any = False
             batch = ""
+            first_flush_done = False
             async for item in self._input_ch:
                 if isinstance(item, self._FlushSentinel):
                     if batch.strip():
@@ -408,10 +412,16 @@ class MinimaxDuplex(tts.SynthesizeStream):
                 if not item or not str(item).strip():
                     continue
                 batch += str(item)
-                # Same trigger as QwenDuplex: short buffer + sentence
-                # punctuation, so the server-side sentence buffer is fed at
-                # the pace it would synthesize at anyway.
-                if len(batch) >= _BATCH_MIN_CHARS and _SENTENCE_SPLIT.search(batch):
+                if not first_flush_done:
+                    # First sentence goes out alone: first-audio latency is
+                    # what the ≤2s target measures. The server splits sentences
+                    # internally, so audio pacing is unaffected by the change.
+                    if len(batch) >= 6 and _SENTENCE_SPLIT.search(batch):
+                        await session.continue_text(batch)
+                        batch = ""
+                        first_flush_done = True
+                        sent_any = True
+                elif len(batch) >= _TAIL_FLUSH_CHARS:
                     await session.continue_text(batch)
                     batch = ""
                     sent_any = True
