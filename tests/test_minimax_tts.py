@@ -255,6 +255,46 @@ class SharedSessionTests(unittest.IsolatedAsyncioTestCase):
         for _, fields in events:
             self.assertNotIn('这段话不应出现在审计里', json.dumps(fields or {}))
 
+    async def test_debounce_mode_coalesces_tokens_few_events(self):
+        os.environ['MINIMAX_TTS_SEND_MODE'] = 'debounce'
+        os.environ['MINIMAX_TTS_DEBOUNCE_MS'] = '400'
+        try:
+            engine = MinimaxTTS(key='test-key')
+            ws = FakeWS()
+            emitter, _ = await run_duplex(engine, ws, ['呃', '这个', '型号', '的话，',
+                                                       '我们', '推荐', '标准', '配置。'])
+            continues = len(ws.events('task_continue'))
+            # Debounce must coalesce many tokens into a few events (RPM goal),
+            # and the reply text must arrive complete, in order.
+            self.assertLessEqual(continues, 4)
+            joined = ''.join(m.get('text', '') for m in ws.sent
+                             if m.get('event') == 'task_continue')
+            self.assertIn('型号', joined)
+            self.assertIn('标准配置', joined)
+            self.assertEqual(emitter.segments, 1)
+        finally:
+            os.environ['MINIMAX_TTS_SEND_MODE'] = 'sentence'
+
+    async def test_throttle_mode_bounds_event_rate(self):
+        os.environ['MINIMAX_TTS_SEND_MODE'] = 'throttle'
+        os.environ['MINIMAX_TTS_THROTTLE_MS'] = '300'
+        os.environ['MINIMAX_TTS_MAX_PENDING_CHARS'] = '30'
+        try:
+            engine = MinimaxTTS(key='test-key')
+            ws = FakeWS()
+            emitter, _ = await run_duplex(engine, ws, ['好', '的', '，', '那', '交期',
+                                                       '呢', '？', '大', '概', '多',
+                                                       '少', '天', '能', '到', '？'])
+            continues = len(ws.events('task_continue'))
+            # Throttle paces emission; events stay well under token count.
+            self.assertLessEqual(continues, 5)
+            joined = ''.join(m.get('text', '') for m in ws.sent
+                             if m.get('event') == 'task_continue')
+            self.assertIn('交期', joined)
+        finally:
+            os.environ['MINIMAX_TTS_SEND_MODE'] = 'sentence'
+            os.environ.pop('MINIMAX_TTS_MAX_PENDING_CHARS', None)
+
     async def test_speed_env_clamped(self):
         os.environ['MINIMAX_TTS_SPEED'] = '1.2'
         try:

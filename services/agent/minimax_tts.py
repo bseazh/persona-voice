@@ -54,6 +54,88 @@ _SEND_RETRY_MAX = 6
 _SEND_RETRY_BACKOFF_S = 2.0
 _START_RETRY_MAX = 4
 
+# ---- task_continue send policies (RPM mitigation) --------------------------
+# Every task_continue event counts toward the account RPM ceiling (~5/min on
+# the current key). The CN API guide prescribes per-sentence client sends, so
+# the floor is one event per sentence; the policies differ in how the rest of
+# a reply is batched:
+#   sentence  default — leading first sentence immediately (first-audio
+#             latency), everything else as ONE chunk at stream end. 2
+#             events/turn, ~2-3/min at conversational pace.
+#   debounce  leading first sentence, then trailing-edge debounce: emit the
+#             buffer after DEBOUNCE_MS with no new tokens, or when it grows
+#             past MAX_PENDING_CHARS (maxWait bound). Adapts batch size to
+#             reply length; 2-6 events/turn.
+#   throttle  leading first sentence, then fixed-rate: at most one event per
+#             THROTTLE_MS. Predictable event budget: duration/interval.
+# All modes guarantee a trailing flush at stream end and reuse the shared
+# session (one WS per call). Mode/config via env, no code change per switch.
+_SEND_MODES = ("sentence", "debounce", "throttle")
+_DEFAULT_DEBOUNCE_MS = 700
+_DEFAULT_THROTTLE_MS = 2500
+_DEFAULT_MAX_PENDING_CHARS = 400
+_FIRST_SENTENCE_MIN_CHARS = 6
+
+
+def _send_mode() -> str:
+    mode = os.getenv("MINIMAX_TTS_SEND_MODE", "sentence").strip().lower()
+    if mode not in _SEND_MODES:
+        raise ValueError(f"MINIMAX_TTS_SEND_MODE must be one of {_SEND_MODES}")
+    return mode
+
+
+def _env_ms(name: str, default: int) -> int:
+    try:
+        return max(150, int(os.getenv(name, str(default))))
+    except ValueError:
+        return default
+
+
+class _SendPolicy:
+    """Decides when buffered LLM text becomes a task_continue event."""
+
+    def __init__(self) -> None:
+        self.mode = _send_mode()
+        self.debounce_ms = _env_ms("MINIMAX_TTS_DEBOUNCE_MS", _DEFAULT_DEBOUNCE_MS)
+        self.throttle_ms = _env_ms("MINIMAX_TTS_THROTTLE_MS", _DEFAULT_THROTTLE_MS)
+        self.max_pending_chars = _env_ms("MINIMAX_TTS_MAX_PENDING_CHARS",
+                                         _DEFAULT_MAX_PENDING_CHARS)
+        self.first_flush_done = False
+        self._next_allowed_at = 0.0
+
+    def leading_sentence_ready(self, batch: str) -> bool:
+        """Leading edge: the first sentence is sent as soon as it is complete."""
+        return (not self.first_flush_done and len(batch) >= _FIRST_SENTENCE_MIN_CHARS
+                and bool(_SENTENCE_SPLIT.search(batch)))
+
+    def wait_seconds(self, pending: str) -> float | None:
+        """Seconds until the policy wants the pending buffer sent (trailing
+        edge / rate gate); None = wait for the next token indefinitely."""
+        if self.mode == "sentence" or not pending:
+            return None
+        now = time.monotonic()
+        if self.mode == "debounce":
+            return 0.01  # trailing edge fires right after the loop wakes
+        if self.mode == "throttle":
+            return max(0.05, self._next_allowed_at - now)
+        return None
+
+    def on_token(self) -> None:
+        if self.mode == "debounce":
+            pass  # trailing timer recomputed by wait_seconds
+
+    def throttle_ready(self, pending: str) -> bool:
+        if self.mode != "throttle":
+            return False
+        now = time.monotonic()
+        if now < self._next_allowed_at:
+            return False
+        self._next_allowed_at = now + self.throttle_ms / 1000
+        return bool(pending.strip())
+
+    def overflow(self, pending: str) -> bool:
+        return len(pending) >= self.max_pending_chars
+
 
 def _rate_limit() -> float:
     raw = os.getenv("MINIMAX_TTS_SPEED", "1.0")
@@ -415,35 +497,71 @@ class MinimaxDuplex(tts.SynthesizeStream):
             await session.ensure()
             session.set_sink(counting)
 
+            policy = _SendPolicy()
             sent_any = False
             batch = ""
             last_chunk = None
-            first_flush_done = False
-            async for item in self._input_ch:
-                if isinstance(item, self._FlushSentinel):
-                    if batch.strip():
+            get_task = None  # pending __anext__() reused across policy timeouts
+            ended = False
+            try:
+                while not ended:
+                    wait_s = policy.wait_seconds(batch)
+                    if get_task is None or get_task.done():
+                        get_task = asyncio.ensure_future(self._input_ch.__anext__())
+                    try:
+                        item = await asyncio.wait_for(
+                            asyncio.shield(get_task),
+                            timeout=wait_s if wait_s is not None else None)
+                    except asyncio.TimeoutError:
+                        item = None  # policy timer fired (trailing edge / gate)
+                    except StopAsyncIteration:
+                        ended = True  # reply stream is over; tail flush below
+                        item = None
+                    get_task = None if get_task.done() else get_task
+
+                    if item is None:
+                        if ended:
+                            break
+                        # Trailing edge or throttle gate: emit what we have.
+                        if batch.strip() and (policy.mode == "debounce"
+                                              or policy.throttle_ready(batch)):
+                            await session.continue_text(batch)
+                            last_chunk, batch = batch, ""
+                            sent_any = True
+                        continue
+                    if isinstance(item, self._FlushSentinel):
+                        if batch.strip():
+                            await session.continue_text(batch)
+                            last_chunk, batch = batch, ""
+                            sent_any = True
+                        await session.flush(resend_text=last_chunk)
+                        last_chunk = None
+                        continue
+                    if not item or not str(item).strip():
+                        continue
+                    batch += str(item)
+                    if policy.leading_sentence_ready(batch):
+                        # First sentence goes out alone: first-audio latency is
+                        # what the ≤2s target measures. The server splits
+                        # sentences internally, so audio pacing is unaffected.
+                        await session.continue_text(batch)
+                        last_chunk, batch = batch, ""
+                        policy.first_flush_done = True
+                        sent_any = True
+                    elif policy.overflow(batch):
+                        # maxWait bound: never let the buffer grow unbounded
+                        # waiting for the debounce window.
                         await session.continue_text(batch)
                         last_chunk, batch = batch, ""
                         sent_any = True
-                    await session.flush(resend_text=last_chunk)
-                    last_chunk = None
-                    continue
-                if not item or not str(item).strip():
-                    continue
-                batch += str(item)
-                if not first_flush_done:
-                    # First sentence goes out alone: first-audio latency is
-                    # what the ≤2s target measures. The server splits sentences
-                    # internally, so audio pacing is unaffected by the change.
-                    if len(batch) >= 6 and _SENTENCE_SPLIT.search(batch):
+                    elif policy.throttle_ready(batch):
                         await session.continue_text(batch)
                         last_chunk, batch = batch, ""
-                        first_flush_done = True
                         sent_any = True
-                elif len(batch) >= _TAIL_FLUSH_CHARS:
-                    await session.continue_text(batch)
-                    last_chunk, batch = batch, ""
-                    sent_any = True
+            finally:
+                if get_task is not None:
+                    get_task.cancel()
+                    await asyncio.gather(get_task, return_exceptions=True)
             if batch.strip():
                 await session.continue_text(batch)
                 last_chunk, batch = batch, ""
