@@ -50,7 +50,7 @@ def snapshot():
     owned = [channel for channel in channels if CHANNEL.fullmatch(channel)]
     return {'gateway_online': online, 'busy': bool(channels) or time.monotonic() < PENDING_UNTIL,
             'console_call_active': bool(owned), 'pending': time.monotonic() < PENDING_UNTIL and not channels,
-            'numbers': ALLOWED, 'max_seconds': 180, '_owned': owned}
+            'numbers': ALLOWED, 'max_seconds': 600, '_owned': owned}
 
 
 def dial(number):
