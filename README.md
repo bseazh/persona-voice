@@ -9,6 +9,12 @@
 - **新路线 `pipeline-minimax`**：千问流式 ASR → LLM（qwen-flash）→ **MiniMax bidi 流式 TTS**（`wss://api.minimax.cn/ws/v1/t2a_v2_bidi`，speech-2.8-hd，16k mono PCM）。与 11-18 的 S2S 实验路线不同：TTS 只管合成、LLM 独立（模板遵循与主路线同级）、打断走 SDK barge-in 真取消（cancel + 清队列 + 清缓冲，协议 `task_cancel` 亦可用）。设计对照与红线执行见 [pipeline-minimax 路线说明](docs/minimax-pipeline-route.md)。
 - **免浏览器验收**：`scripts/voice_chain_connectivity_quick.py` 三件套——文字链路时延分布（LLM 首块/TTS 首块/可播放首块，20 次）、打断停播延迟（10 次，目标 ≤500ms）、VAD 三档（1200/1600/2000ms）抢话率与接话延迟曲线。实测数据见 [性能文档索引](docs/performance/)。
 
+## 2026-11-20 更新
+
+- **`pipeline-minimax` 路线合并**（Worktree_Minimax）：千问 ASR → qwen-flash 流式 → **MiniMax bidi 流式 TTS**——协议级真打断、首块 0.5–0.9s、单通上限放宽到 **10 分钟**（拨号计划 L(600000)）；RPM 限流治理四件套（1002 软退避/共享会话/2 事件轮/限速策略），31 轮通话自然收尾验收通过，详见 [路线文档](docs/minimax-pipeline-route.md) 与 [RPM 通俗解释](docs/performance/minimax-rpm-explained.md)。
+- **口语化六问重写**：每题 2 种自然礼貌口语变体轮换（「能否给我推荐一下…」「方便说一下…」），移除教模型逐字强调的指令（曾致「比较主打的..滚筒筛」式句中怪停顿）；智能轮次阈值 0.35 → **0.30**（接话更快）。
+- **全面架构梳理**：新增 [架构总览](docs/架构总览-2026-11-20.md) 单页快照（全景链路/七路线矩阵/音色状态/时延实测/日志链/知识库/限制）。
+
 ## 2026-11-18 更新摘要
 
 - **LLM 切换**：DeepSeek 官方（欠费）→ 阿里云百炼 `qwen-flash`（OpenAI 兼容端点），文字咨询与电话报告均生效；工作台 LLM 端点支持 `DEEPSEEK_BASE_URL` 环境变量。
@@ -31,6 +37,7 @@
 |字节火山豆包用量与费用|[火山 Token](docs/volcengine_token.md)|
 |千问用量、已有证据与缺测项|[千问 Token](docs/qwen_token.md)|
 |Qwen 语音对话/克隆 API 文档（本地存档）|[Qwen API 文档库](docs/qwen-api/)|
+|当前生产链路单页快照（路线/音色/时延/日志/限制）|[架构总览](docs/架构总览-2026-11-20.md)|
 
 以上是日常保留的六个核心入口。四家文档的计费单位、模型和采集口径不同，不直接拿总 Token 或每分钟数字排序。
 
