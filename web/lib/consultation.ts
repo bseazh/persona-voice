@@ -387,7 +387,7 @@ export async function turn(
     ]);
   }
 }
-async function importBrief(tmpPath: string, targetUri: string): Promise<string> {
+export async function importBrief(tmpPath: string, targetUri: string): Promise<string> {
   const root = process.env.PERSONA_PROJECT_ROOT || "/home/ubuntu/Project/persona-voice";
   return new Promise((resolve, reject) => {
     const child = spawn(
