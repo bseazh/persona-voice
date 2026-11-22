@@ -649,6 +649,13 @@ export default function Workspace() {
                     <h2>{current.template?.id === "free-chat-v1" ? "自由对话摘要" : "咨询报告"}</h2>
                     {current.report_status === "ready" && current.report ? (
                       <>
+                        {current.report.usage?.total_tokens ? (
+                          <p className="cw-muted">
+                            本次报告生成用量：{current.report.usage.total_tokens} tokens
+                            （输入 {current.report.usage.prompt_tokens ?? "-"} / 输出{" "}
+                            {current.report.usage.completion_tokens ?? "-"}）
+                          </p>
+                        ) : null}
                         <p>{current.report.summary}</p>
                         <h3>已获取信息</h3>
                         {Object.entries(fields).map(([key, label]) => (
