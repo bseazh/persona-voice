@@ -87,7 +87,12 @@ export async function POST(req: NextRequest) {
         {
           ...found.rows[0],
           phone_remaining_seconds: found.rows[0].mode === 'phone' ? await phoneRemaining(found.rows[0].id) : null,
-          business_instructions: found.rows[0].template?.id === procurementId ? procurementInstructions(found.rows[0].template.project) : null,
+          business_instructions: found.rows[0].template?.id === procurementId
+            ? procurementInstructions(found.rows[0].template.project) +
+              (found.rows[0].template?.brief
+                ? "\n\n今日通话要点（本次通话围绕这些要点提问与沟通）：\n" + found.rows[0].template.brief
+                : "")
+            : null,
           speech: { key: speech.key, stt_key: speech.stt_key, workspace: speech.workspace, voice: speech.voice },
         },
         { headers: { "Cache-Control": "no-store" } },

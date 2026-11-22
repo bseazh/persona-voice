@@ -34,6 +34,7 @@ export default function PhoneDial({
 }) {
   const [line, setLine] = useState<Line | null>(null),
     [number, setNumber] = useState(""),
+    [brief, setBrief] = useState(""),
     [title, setTitle] = useState("电话自由对话");
   const [voiceRoute, setVoiceRoute] = useState("pipeline");
   const [businessTemplate,setBusinessTemplate]=useState(procurementId);
@@ -79,11 +80,12 @@ export default function PhoneDial({
       return;
     setBusy(true);
     setError("");
-    pending.current ??= { requestId: crypto.randomUUID(), number, title, voiceRoute,template:businessTemplate,project:{...project} };
+    pending.current ??= { requestId: crypto.randomUUID(), number, title, voiceRoute,template:businessTemplate,project:{...project},brief };
     const payload = pending.current;
     try {
       const result = await request("phone-dial", {
         ...payload,
+        brief,
         sim: 2,
         consent,
       });
@@ -143,6 +145,17 @@ export default function PhoneDial({
               value={number}
               disabled={busy || !!pending.current}
               onChange={(e) => setNumber(e.target.value.replace(/\s/g, ""))}
+            />
+          </label>
+          <label>
+            今日通话要点（选填；粘贴今天要讲的内容，AI 将按要点提问）
+            <textarea
+              value={brief}
+              rows={3}
+              maxLength={2000}
+              disabled={busy || !!pending.current}
+              onChange={(e) => setBrief(e.target.value)}
+              placeholder="例如：今天重点谈交期能否压缩、密封加强版的加价……"
             />
           </label>
           <p>配置主叫：{line?.caller || "未读取"} · SIM 2（逻辑槽位 1）；实际号码以 SIM 和接听端来电显示为准</p>
