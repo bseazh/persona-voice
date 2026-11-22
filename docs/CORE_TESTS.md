@@ -17,6 +17,10 @@
 |豆包协议|`test_doubao_realtime.py`|20ms 输入节奏、有界队列、旧回复隔离|
 |千问兼容/结束|`test_qwen_realtime_bridge.py`、`test_realtime_control.py`、`test_realtime_ending.py`|响应关联、口语结束、幂等释放|
 |流水线结束|`test_voice_consultation.py`|告别播完再结束、避免重复播报|
+- `tests/test_minimax_bridge.py`：MiniMax S2S 桥（事件改名/item.status 注入/静音提交）
+- `tests/test_minimax_tts.py`：MiniMax bidi TTS（共享会话/限流退避）
+- `tests/test_procurement_flow.py`：采购槽位收集状态机
+- `tests/test_procurement_knowledge.py`：知识库检索与证据裁剪
 |提前生成|`test_preflight.py`、`test_qwen_preflight.py`|候选预算、取消、停说门控；实现仍在运行代码中|
 |电话控制与转录|`test_phone_console.py`、`test_phone_managed.py`、`test_phone_transcript.py`|白名单、去重、挂断范围、事件保存|
 

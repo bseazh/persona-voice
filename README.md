@@ -4,16 +4,16 @@
 
 正式工作台：https://phone.hehaizhao.site/consult （独立管理员登录）；根路径自动跳转工作台（旧基础语音页已下线）。
 
-## 2026-11-19 更新摘要（Worktree_Minimax）
-
-- **新路线 `pipeline-minimax`**：千问流式 ASR → LLM（qwen-flash）→ **MiniMax bidi 流式 TTS**（`wss://api.minimax.cn/ws/v1/t2a_v2_bidi`，speech-2.8-hd，16k mono PCM）。与 11-18 的 S2S 实验路线不同：TTS 只管合成、LLM 独立（模板遵循与主路线同级）、打断走 SDK barge-in 真取消（cancel + 清队列 + 清缓冲，协议 `task_cancel` 亦可用）。设计对照与红线执行见 [pipeline-minimax 路线说明](docs/minimax-pipeline-route.md)。
-- **免浏览器验收**：`scripts/voice_chain_connectivity_quick.py` 三件套——文字链路时延分布（LLM 首块/TTS 首块/可播放首块，20 次）、打断停播延迟（10 次，目标 ≤500ms）、VAD 三档（1200/1600/2000ms）抢话率与接话延迟曲线。实测数据见 [性能文档索引](docs/performance/)。
-
 ## 2026-11-20 更新
 
 - **`pipeline-minimax` 路线合并**（Worktree_Minimax）：千问 ASR → qwen-flash 流式 → **MiniMax bidi 流式 TTS**——协议级真打断、首块 0.5–0.9s、单通上限放宽到 **10 分钟**（拨号计划 L(600000)）；RPM 限流治理四件套（1002 软退避/共享会话/2 事件轮/限速策略），31 轮通话自然收尾验收通过，详见 [路线文档](docs/minimax-pipeline-route.md) 与 [RPM 通俗解释](docs/performance/minimax-rpm-explained.md)。
 - **口语化六问重写**：每题 2 种自然礼貌口语变体轮换（「能否给我推荐一下…」「方便说一下…」），移除教模型逐字强调的指令（曾致「比较主打的..滚筒筛」式句中怪停顿）；智能轮次阈值 0.35 → **0.30**（接话更快）。
 - **全面架构梳理**：新增 [架构总览](docs/架构总览-2026-11-20.md) 单页快照（全景链路/七路线矩阵/音色状态/时延实测/日志链/知识库/限制）。
+
+## 2026-11-19 更新摘要（Worktree_Minimax）
+
+- **新路线 `pipeline-minimax`**：千问流式 ASR → LLM（qwen-flash）→ **MiniMax bidi 流式 TTS**（`wss://api.minimax.cn/ws/v1/t2a_v2_bidi`，speech-2.8-hd，16k mono PCM）。与 11-18 的 S2S 实验路线不同：TTS 只管合成、LLM 独立（模板遵循与主路线同级）、打断走 SDK barge-in 真取消（cancel + 清队列 + 清缓冲，协议 `task_cancel` 亦可用）。设计对照与红线执行见 [pipeline-minimax 路线说明](docs/minimax-pipeline-route.md)。
+- **免浏览器验收**：`scripts/voice_chain_connectivity_quick.py` 三件套——文字链路时延分布（LLM 首块/TTS 首块/可播放首块，20 次）、打断停播延迟（10 次，目标 ≤500ms）、VAD 三档（1200/1600/2000ms）抢话率与接话延迟曲线。实测数据见 [性能文档索引](docs/performance/)。
 
 ## 2026-11-18 更新摘要
 
@@ -39,7 +39,7 @@
 |Qwen 语音对话/克隆 API 文档（本地存档）|[Qwen API 文档库](docs/qwen-api/)|
 |当前生产链路单页快照（路线/音色/时延/日志/限制）|[架构总览](docs/架构总览-2026-11-20.md)|
 
-以上是日常保留的六个核心入口。四家文档的计费单位、模型和采集口径不同，不直接拿总 Token 或每分钟数字排序。
+以上是日常保留的八个核心入口（另有费用总表与架构总览两个常备入口）。四家文档的计费单位、模型和采集口径不同，不直接拿总 Token 或每分钟数字排序。
 
 ## 当前链路
 
@@ -53,7 +53,7 @@
 
 USB/ADB 用于配置与排障，不传通话音频。电话目前固定配置 SIM 2（逻辑槽位 1），受号码白名单、单通互斥与时长限制保护。实际主叫由实体 SIM 决定，不能靠 Caller ID 任意更换。
 
-默认路线为千问 ASR → LLM（现经百炼 qwen-flash）→ 千问 TTS；另保留 MiMo 流水线、千问/豆包/百度原生实时路线、2026-11-18 的 **MiniMax 端到端实验路线（`minimax-realtime`，试用）**，以及 2026-11-19 的 **`pipeline-minimax`（千问 ASR + LLM + MiniMax bidi 流式 TTS）**。当前代码中的七条路线、凭据来源与使用边界见 [路线说明](docs/OPERATIONS.md)。电话报告与文字咨询由 qwen-flash 生成。
+默认路线为千问 ASR → LLM（现经百炼 qwen-flash）→ 千问 TTS；另保留 MiMo 流水线、千问/豆包/百度原生实时路线、2026-11-18 的 **MiniMax 端到端实验路线（`minimax-realtime`，试用）**，以及 2026-11-19 的 **`pipeline-minimax`（千问 ASR + LLM + MiniMax bidi 流式 TTS）**。当前代码中的语音路线（8 个路线 ID，含 pipeline-mimo-all 变体）凭据来源与使用边界见 [路线说明](docs/OPERATIONS.md)。电话报告与文字咨询由 qwen-flash 生成。
 
 ## 操作与部署
 

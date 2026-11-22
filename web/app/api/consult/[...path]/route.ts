@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
       return json(
         (
           await db.query(
-            "SELECT id,title,status,created_at,ended_at,report_status FROM consult_sessions ORDER BY created_at DESC LIMIT 100",
+            "SELECT id,title,status,mode,voice_route,created_at,ended_at,report_status FROM consult_sessions ORDER BY created_at DESC LIMIT 100",
           )
         ).rows,
       );

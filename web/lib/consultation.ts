@@ -463,6 +463,7 @@ export async function generateReport(id: string) {
           summary: p.summary,
           next_steps: p.next_steps.slice(0, current.template?.id === procurementId ? 6 : 3),
           limitations: p.limitations,
+          usage: result.usage,
           ...(current.template?.id === procurementId ? {evidence: p.evidence} : {}),
         }),
         JSON.stringify(facts),

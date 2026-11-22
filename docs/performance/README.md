@@ -30,6 +30,30 @@ MiMo 的独立合成、取消恢复和房间验证见 [供应商历史](HISTORY_
 
 [小米](../Mimo_token.md) · [百度](../baidu_token.md) · [火山豆包](../volcengine_token.md) · [千问](../qwen_token.md)。千问保留已记录 SDK 数值，但分类 usage 和金额仍缺测。
 
+## 采购与轮次实验（2026-11-06 ~ 11-09）
+
+| 文档 | 内容 |
+|---|---|
+| [PROCUREMENT_FIVE_CHECKS_BASELINE](PROCUREMENT_FIVE_CHECKS_BASELINE.md) | 五项检查基线（会话 3949510b，逐轮时延/播报表） |
+| [PROCUREMENT_FOLLOWUP_PHONE_1](PROCUREMENT_FOLLOWUP_PHONE_1.md) | 追问链路电话首测（会话 1a9f8d6d，4 次检索计时） |
+| [PROCUREMENT_TIMED_END_PHONE_1](PROCUREMENT_TIMED_END_PHONE_1.md) | 定时收尾电话首测（会话 9e0e7391，逐秒时刻表） |
+| [PROCUREMENT_LATENCY_AND_TIMED_END](PROCUREMENT_LATENCY_AND_TIMED_END.md) | 诊断+文字联调实测表+证据 json |
+| [PROCUREMENT_MODEL_CLARIFICATION](PROCUREMENT_MODEL_CLARIFICATION.md) | 模型口径澄清（真实对话样例+证据） |
+| [PROCUREMENT_FIRST_THREE_FIXES](PROCUREMENT_FIRST_THREE_FIXES.md) | 前三修复回归（×3 json 证据） |
+| [PROCUREMENT_TOOL_IO_LOG](PROCUREMENT_TOOL_IO_LOG.md) | tool_id 实录+上线后真实集成验证 498ms |
+| [QWEN_PHONE_2347_RETEST](QWEN_PHONE_2347_RETEST.md) | Qwen 全双工真实电话复测（会话 dcfb5341，44.46s） |
+| [QWEN_SMART_TURN_PHONE_1](QWEN_SMART_TURN_PHONE_1.md) | 语义轮次电话首测（会话 13b494eb） |
+| [QWEN_SMART_TURN_V2](QWEN_SMART_TURN_V2.md) | smart_turn_v2 方案与合成音频 A/B |
+
+## 限流与讲解（2026-11-19 ~ 20）
+
+| 文档 | 内容 |
+|---|---|
+| [minimax-chain-latency-20261119](minimax-chain-latency-20261119.md) | pipeline-minimax 链路时延实测（20+10+20 轮，p50/p90/max） |
+| [minimax-rpm-mitigation](minimax-rpm-mitigation.md) | 1002 限流治理：31 轮验收（对应 Issue #16） |
+| [minimax-rpm-explained](minimax-rpm-explained.md) | 1002 限流通俗解释 |
+| [限流挂断问题讲解稿](限流挂断问题讲解稿.md) | 面向沟通的白话讲解稿 |
+
 ## 合并后的历史
 
 - [链路搭建与流水线实验](HISTORY_PIPELINE.md)：早期 Q&A 原证据、基线、ASR、提前生成、结束重复与方案调研。

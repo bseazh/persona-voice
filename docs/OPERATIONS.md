@@ -8,7 +8,7 @@
 
 会话创建后路线固定；一个请求 UUID 对应同一电话，超时先查原会话，不能换 ID 自动重拨。后台单通互斥与私有控制台 SQLite 去重共同防止重复呼叫。会话 ID 经 SIP 头传入 Agent，不通过猜测最近一通来关联转录。
 
-正常结束等待告别播放，再释放和归档；“立即挂断”只处理所属通道。关闭浏览器或 SSH 隧道不会自动挂断电话。网页语音最长约 15 分钟，SIM 电话约 180 秒硬限制；硬超时不保证告别播放完整。
+正常结束等待告别播放，再释放和归档；“立即挂断”只处理所属通道。关闭浏览器或 SSH 隧道不会自动挂断电话。网页语音最长约 15 分钟，SIM 电话单通上限 10 分钟（L(600000)，620s 兜底）；硬超时不保证告别播放完整。
 
 转录、打断标记、诊断事件及报告分别保存；模型生成文本不等于手机已播放文字。归档后可下载报告和完整转录两个 Markdown；报告失败可重试，原始转录保留。会话时长不等于运营商计费时长。
 
@@ -16,16 +16,16 @@
 
 |路线 ID|普通问答路径|凭据来源|
 |---|---|---|
-|`pipeline`（默认）|千问 ASR → DeepSeek → 千问 TTS|工作台千问加密配置 + 服务端 DeepSeek Key|
-|`pipeline-mimo`|千问 ASR → DeepSeek → MiMo TTS|千问配置 + DeepSeek Key + `MIMO_API_KEY`|
-|`pipeline-mimo-all`|MiMo ASR → DeepSeek → MiMo TTS|`MIMO_API_KEY` + DeepSeek Key|
+|`pipeline`（默认）|千问 ASR → LLM（qwen-flash，经兼容端点）→ 千问 TTS|工作台千问加密配置 + 服务端 DeepSeek Key|
+|`pipeline-mimo`|千问 ASR → LLM（qwen-flash）→ MiMo TTS|千问配置 + DeepSeek Key + `MIMO_API_KEY`|
+|`pipeline-mimo-all`|MiMo ASR → LLM（qwen-flash）→ MiMo TTS|`MIMO_API_KEY` + DeepSeek Key|
 |`pipeline-minimax`|千问 ASR → DeepSeek → MiniMax bidi 流式 TTS|千问配置 + DeepSeek Key + 服务端 `MINIMAX_API_KEY`|
 |`qwen-realtime`|千问原生实时音频输入/输出|工作台千问配置|
 |`doubao-realtime`|豆包 Seeduplex 实时音频输入/输出|工作台独立豆包加密配置|
 |`baidu-realtime`|百度 Lite 实时音频输入/输出|服务器受保护的 `data/baidu.env`|
 |`minimax-realtime`（实验）|MiniMax S2S 全双工（abab6.5s-chat）|服务端 `MINIMAX_API_KEY`|
 
-MiMo 全语音路线的 LLM 仍是 DeepSeek，MiMo Pro 预算不表示已经换模型。原生实时普通回复不再拆成独立 ASR/LLM/TTS，归档报告另计。已有会话不热切换，供应商失败也不静默切换路线。`pipeline-minimax` 的设计对照、协议要点与红线执行见 [pipeline-minimax 路线说明](docs/minimax-pipeline-route.md)；语速基线 1.0（`MINIMAX_TTS_SPEED`），不读取 S2S 路线的 `MINIMAX_SPEED`。
+MiMo 全语音路线的 LLM 走 qwen-flash（经兼容端点，2026-11-17 起），MiMo Pro 预算不表示已经换模型。原生实时普通回复不再拆成独立 ASR/LLM/TTS，归档报告另计。已有会话不热切换，供应商失败也不静默切换路线。`pipeline-minimax` 的设计对照、协议要点与红线执行见 [pipeline-minimax 路线说明](minimax-pipeline-route.md)；语速基线 1.0（`MINIMAX_TTS_SPEED`），不读取 S2S 路线的 `MINIMAX_SPEED`。
 
 千问在“语音配置”保存 Key/业务空间，空空间使用官方默认入口；指定空间必须与 Key 匹配。配置保存后分别测试录音 ASR、TTS，再测试实时链路。工作台 Agent 使用后台保存配置，基础首页仍使用 `.env`。
 

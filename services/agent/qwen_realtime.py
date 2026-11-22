@@ -87,8 +87,9 @@ class QwenSocket:
             e['session']['output_audio']={'language':'zh'}
             e['session']['language']='zh'
             e['session']['corpus']={'vocabulary':{
-                '滚筒筛':50,'筛筒':50,'含税':40,'建筑拆除废料':45,
-                'Phoenix':45,'试料':30,'预付款':30,'安装费':30}}
+                '谐波减速器':50,'减速器':45,'背隙':45,'柔轮':45,'刚轮':45,
+                '渗滤液':40,'JX-3':40,'双供应商':35,'年框':35,
+                '重复定位精度':40,'L10':35,'密封圈':30,'干八个小时':30}}
             turn=e['session'].get('turn_detection')
             if turn is not None and self.turn_mode=='smart_turn_v2':
                 # Keep provider-specific modes out of the OpenAI SDK schema.

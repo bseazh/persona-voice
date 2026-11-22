@@ -16,7 +16,7 @@
 |---|---|---|
 |普通问答路径|千问 ASR → DeepSeek → 千问 TTS|Qwen-Audio 实时音频输入/输出|
 |语音模型（ASR 为代码默认，可由环境变量覆盖）|qwen-audio-3.1-asr-flash-streaming、qwen-audio-3.1-tts-flash|qwen-audio-3.1-realtime-flash|
-|当前音色|longanhuan_v3.1|longanqian；与旧路线不同，也是听感混杂因素|
+|当前音色（2026-11-05 时点）|longanhuan_v3.1|longanqian；与旧路线不同，也是听感混杂因素。注：两侧音色此后均已更迭（pipeline 现为克隆音色+千问 TTS，realtime 为克隆音色）|
 |打断|LiveKit/VAD 与应用控制协调取消|实时事件 + response/item 路由隔离旧输出|
 |替换 TTS/ASR|可以单独更换，需重新测时延与取消兼容性|普通回复的声音与生成由实时模型提供；外接 TTS 将改变此路线，不能继续套用当前数据|
 |业务控制与可观测性|文字阶段明确，便于独立检索、模型替换和分段计时|需验证业务模板遵循、转录完整性、工具控制；不能拆出模型内部 ASR/LLM/TTS 耗时|

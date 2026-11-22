@@ -30,7 +30,7 @@ type Consultation = {
   messages: Message[];
   facts: Record<string, { value: string; source: string }>;
   risks: { text: string; source: string }[];
-  report?: { summary: string; next_steps: string[]; limitations: string };
+  report?: { summary: string; next_steps: string[]; limitations: string; usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number } };
   lease_until?: string;
   template?: { id: string; title: string; fields: Record<string, string>; project?: Record<string,string> };
 };
@@ -443,6 +443,17 @@ export default function Workspace() {
                               {c.status === "closed" ? "已结束" : "进行中"}
                             </span>
                             <small>
+                              {(c as { voice_route?: string }).voice_route ===
+                              "minimax-realtime"
+                                ? "MiniMax 端到端"
+                                : (c as { voice_route?: string }).voice_route ===
+                                    "qwen-realtime"
+                                  ? "Qwen 全双工"
+                                  : (c as { voice_route?: string }).voice_route
+                                      ?.startsWith("pipeline-mimo")
+                                    ? "MiMo TTS"
+                                    : "千问 ASR + LLM + TTS"}
+                              {" · "}
                               {c.report_status === "ready"
                                 ? "报告已生成"
                                 : c.status === "closed"

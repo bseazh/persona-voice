@@ -6,7 +6,7 @@
 |---|---|
 |实际路线|qwen-realtime|
 |模型|qwen-audio-3.1-realtime-flash|
-|音色|longanqian|
+|音色|longanqian（2026-11-05 时点，现为克隆音色）|
 |停顿参数|server VAD 500ms|
 |接通到服务端通道关闭|44.464 秒|
 |保存双方消息|9 条|
