@@ -1,110 +1,92 @@
 <!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>fig3 通话调用链</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>fig3 通话调用链（五阶段）</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#0f172a;width:1600px}
-.stage{position:relative;width:1600px;height:1180px;background:#fff;border-radius:16px}
-.actor{position:absolute;width:150px;height:52px;border-radius:10px;color:#fff;font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:center;text-align:center;z-index:3;box-shadow:0 1px 3px rgba(15,23,42,.15)}
-.actor small{display:block;font-size:10px;font-weight:500;opacity:.85}
-.hdr{position:absolute;top:24px;left:24px;font-size:15px;font-weight:800}
+.stage{position:relative;width:1600px;height:520px;background:#fff;border-radius:16px}
+.hdr{position:absolute;top:20px;left:24px;font-size:15px;font-weight:800}
 .hdr span{font-size:12px;font-weight:400;color:#64748b;margin-left:10px}
+.phase{position:absolute;top:128px;width:262px;height:268px;background:#fff;border:1.5px solid #cbd5e1;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.08);z-index:2}
+.phase .head{height:42px;color:#fff;font-weight:800;font-size:14.5px;display:flex;align-items:center;padding:0 14px;gap:8px}
+.phase .head .n{width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:12.5px}
+.phase .body{padding:10px 13px 0}
+.phase .row{font-size:12px;color:#334155;line-height:1.5;margin-bottom:7px;padding-left:14px;position:relative}
+.phase .row::before{content:"";position:absolute;left:2px;top:7px;width:6px;height:6px;border-radius:50%;background:#94a3b8}
+.phase .badge{position:absolute;left:13px;right:13px;bottom:10px;font-size:11.5px;font-weight:700;border-radius:8px;padding:6px 10px;background:#f1f5f9;color:#334155;border:1px solid #e2e8f0}
+.phase .badge em{font-style:normal;color:#1d4ed8}
 svg.wires{position:absolute;inset:0;z-index:1}
-text.m{font-size:12.5px;fill:#0f172a;font-weight:700}
-text.t{font-size:11px;fill:#475569}
-.loopbox{position:absolute;border:1.5px dashed #94a3b8;border-radius:10px;background:#f8fafc;z-index:0}
-.looptag{position:absolute;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;color:#334155;font-size:12px;font-weight:700;padding:3px 10px;z-index:3}
-.note{position:absolute;border-radius:10px;padding:10px 14px;font-size:12px;line-height:1.6;z-index:3}
+.band{position:absolute;left:40px;right:40px;border-radius:10px;display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:12.5px;z-index:2}
+.band b{font-size:13px}
 </style></head><body>
 <div class="stage">
-  <div class="hdr">图 3 · 一通电话的完整调用链 <span>时间自上而下 · 实线=通话/调用 · 虚线=数据库写入 · 圆角框=每轮对话循环</span></div>
+  <div class="hdr">图 3 · 一通电话的完整调用链 <span>五个阶段 · 每阶段底部标注实测数据 · 安全约束与审计全程贯穿</span></div>
 
-  <!-- 泳道头部 -->
-  <div class="actor" style="left:35px;top:80px;background:#334155">操作人<small>浏览器</small></div>
-  <div class="actor" style="left:195px;top:80px;background:#1d4ed8">工作台<small>Next.js</small></div>
-  <div class="actor" style="left:355px;top:80px;background:#b45309">PostgreSQL<small>统一业务库</small></div>
-  <div class="actor" style="left:515px;top:80px;background:#1d4ed8">控制台<small>幂等拨号</small></div>
-  <div class="actor" style="left:675px;top:80px;background:#b45309">Asterisk<small>拨号计划</small></div>
-  <div class="actor" style="left:835px;top:80px;background:#047857">安卓网关<small>SIM 13660199577</small></div>
-  <div class="actor" style="left:995px;top:80px;background:#0f766e">供应商<small>接听手机</small></div>
-  <div class="actor" style="left:1155px;top:80px;background:#7c3aed">LiveKit<small>SIP↔WebRTC</small></div>
-  <div class="actor" style="left:1315px;top:80px;background:#7c3aed">AI Agent<small>听/想/说</small></div>
+  <div class="band" style="top:58px;background:#fef2f2;border:1.5px solid #fecaca">
+    <b style="color:#b91c1c">🛡 全程安全约束（拨号计划层硬执行，调用方绕不过）</b>
+    <span style="color:#7f1d1d">白名单 3 号码 · 单通互斥 · 单通上限 10 分钟（L(600000)+620s 兜底）· 幂等 request_id 防重拨</span>
+  </div>
 
-  <!-- 生命线 -->
-  <svg class="wires" width="1600" height="1180">
-    <defs>
-      <marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#475569"/></marker>
-      <marker id="ab" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#2563eb"/></marker>
-    </defs>
-    <!-- 生命线 -->
-    <g stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5">
-      <line x1="110" y1="132" x2="110" y2="1060"/><line x1="270" y1="132" x2="270" y2="1060"/>
-      <line x1="430" y1="132" x2="430" y2="1060"/><line x1="590" y1="132" x2="590" y2="1060"/>
-      <line x1="750" y1="132" x2="750" y2="1060"/><line x1="910" y1="132" x2="910" y2="1060"/>
-      <line x1="1070" y1="132" x2="1070" y2="1060"/><line x1="1230" y1="132" x2="1230" y2="1060"/>
-      <line x1="1390" y1="132" x2="1390" y2="1060"/>
-    </g>
-    <!-- 1 拨号 -->
-    <path d="M110,168 L262,168" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="186" y="158" text-anchor="middle">填今日要点 · 点拨号</text>
-    <!-- 2 入库 -->
-    <path d="M270,212 L422,212" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ab)" fill="none"/>
-    <text class="m" x="346" y="202" text-anchor="middle">会话与要点入库</text>
-    <!-- 3 dial -->
-    <path d="M270,256 L582,256" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="430" y="246" text-anchor="middle">POST /phone-dial（幂等 request_id）</text>
-    <!-- 4 幂等记录 -->
-    <path d="M590,300 L438,300" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ab)" fill="none"/>
-    <text class="m" x="514" y="290" text-anchor="middle">写拨号记录 · 同请求号绝不重拨</text>
-    <!-- 5 AMI -->
-    <path d="M590,344 L742,344" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="666" y="334" text-anchor="middle">AMI originate</text>
-    <!-- 6 INVITE -->
-    <path d="M750,388 L902,388" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="826" y="378" text-anchor="middle">SIP INVITE :5054</text>
-    <!-- 7 蜂窝拨出 -->
-    <path d="M910,432 L1062,432" stroke="#0f766e" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="986" y="422" text-anchor="middle">SIM 蜂窝拨出 · 白名单校验</text>
-    <!-- 8 接听 -->
-    <path d="M1070,476 L918,476" stroke="#0f766e" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="994" y="466" text-anchor="middle">接听 · 蜂窝语音</text>
-    <!-- 9 RTP -->
-    <path d="M910,520 L758,520" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="834" y="510" text-anchor="middle">RTP 音频回传</text>
-    <!-- 10 桥接 -->
-    <path d="M750,564 L1222,564" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="990" y="554" text-anchor="middle">SIP :5060 桥接进房间 sim-ai-*</text>
-    <!-- 11 WebRTC -->
-    <path d="M1230,608 L1382,608" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="1310" y="598" text-anchor="middle">WebRTC 音频流</text>
-    <!-- 循环内 -->
-    <!-- 自环：转写生成 -->
-    <path d="M1390,712 L1436,712 L1436,756 L1398,756" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="1354" y="712" text-anchor="end">每轮：语音转文字 → 生成回复</text>
-    <text class="t" x="1354" y="730" text-anchor="end">需要资料时查知识库 0.25–0.42s</text>
-    <!-- A→L 合成 -->
-    <path d="M1390,796 L1238,796" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="1314" y="786" text-anchor="middle">合成语音 · 首包 ~0.2s</text>
-    <!-- L→S -->
-    <path d="M1230,840 L1078,840" stroke="#0f766e" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="1154" y="830" text-anchor="middle">AI 语音经原路送达</text>
-    <!-- S→…→A 用户语音 -->
-    <path d="M1070,884 L1222,884" stroke="#0f766e" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
-    <text class="m" x="1146" y="874" text-anchor="middle">用户语音回流 · 双方可随时打断</text>
-    <!-- A→P 审计 -->
-    <path d="M1390,928 L438,928" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ab)" fill="none"/>
-    <text class="m" x="914" y="918" text-anchor="middle">审计事件（口播原文 / 检索耗时 / token）</text>
+  <svg class="wires" width="1600" height="520">
+    <defs><marker id="ah" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+    <path d="M304,262 L336,262" stroke="#64748b" stroke-width="3" marker-end="url(#ah)" fill="none"/>
+    <path d="M604,262 L636,262" stroke="#64748b" stroke-width="3" marker-end="url(#ah)" fill="none"/>
+    <path d="M904,262 L936,262" stroke="#64748b" stroke-width="3" marker-end="url(#ah)" fill="none"/>
+    <path d="M1204,262 L1236,262" stroke="#64748b" stroke-width="3" marker-end="url(#ah)" fill="none"/>
   </svg>
 
-  <!-- 循环框 -->
-  <div class="loopbox" style="left:330px;top:676px;width:1180px;height:300px"></div>
-  <div class="looptag" style="left:348px;top:664px">loop · 每轮对话（约 3–10 秒一轮）</div>
-
-  <!-- 底部说明 -->
-  <div class="note" style="left:330px;top:1000px;width:1180px;background:#fffbeb;border:1.5px solid #f59e0b">
-    <b>边界设计（反编造）：</b>知识库查不到的参数，AI 明确说「这项资料我暂时没有，先记待核实」——宁可记待办也不编造；每次检索的 query / 命中数 / 耗时都写入审计事件，可回溯取证。
+  <div class="phase" style="left:42px">
+    <div class="head" style="background:#2563eb"><span class="n">0</span>拨号前</div>
+    <div class="body">
+      <div class="row">填「今日通话要点」（选填 ≤2000 字）</div>
+      <div class="row">要点存库 + 注入 AI 指令：围绕要点提问</div>
+      <div class="row">线路七项自检全绿才允许拨号</div>
+    </div>
+    <div class="badge">要点<em>拨号前即生效</em>，零检索延迟</div>
   </div>
-  <div class="note" style="left:330px;top:1082px;width:1180px;background:#eff6ff;border:1.5px solid #3b82f6">
-    <b>挂断后：</b>qwen-flash 2–3 秒生成结构化报告（只摘录原话），与完整转录一并归档 PostgreSQL；操作人在会话详情页查看 / 下载双 Markdown。通话上限 10 分钟，AI 复述确认后道别。
+
+  <div class="phase" style="left:342px">
+    <div class="head" style="background:#4f46e5"><span class="n">1</span>拨号</div>
+    <div class="body">
+      <div class="row">工作台 → 控制台（幂等 request_id）</div>
+      <div class="row"><b>先写库再外呼</b>：同请求号绝不重拨</div>
+      <div class="row">白名单校验 → AMI → 网关 SIM 蜂窝拨出</div>
+    </div>
+    <div class="badge">超时标 <em>uncertain</em>，绝不盲目重拨</div>
+  </div>
+
+  <div class="phase" style="left:642px">
+    <div class="head" style="background:#0f766e"><span class="n">2</span>接通</div>
+    <div class="body">
+      <div class="row">供应商接听真实手机来电</div>
+      <div class="row">蜂窝语音 → 网关 → Asterisk → LiveKit 房间</div>
+      <div class="row">AI 即刻开始「听」</div>
+    </div>
+    <div class="badge">打通链路 <em>约 3–5 秒</em></div>
+  </div>
+
+  <div class="phase" style="left:942px;border-color:#7c3aed">
+    <div class="head" style="background:#7c3aed"><span class="n">3</span>对话 · 循环</div>
+    <div class="body">
+      <div class="row">每轮：转写 → 生成 → 合成播放（约 3–10 秒一轮）</div>
+      <div class="row">需要资料时查知识库，只引 top3 原文</div>
+      <div class="row">双方随时打断（服务端 VAD 真打断）</div>
+    </div>
+    <div class="badge">首包 <em>~0.2s</em> · 检索 <em>0.25–0.42s</em></div>
+  </div>
+
+  <div class="phase" style="left:1242px">
+    <div class="head" style="background:#d97706"><span class="n">4</span>挂断后</div>
+    <div class="body">
+      <div class="row">AI 复述要点确认 →「我记得对吗？」→ 道别</div>
+      <div class="row">qwen-flash 生成结构化报告（只摘录原话）</div>
+      <div class="row">转录 + 报告归档，详情页可下载 Markdown</div>
+    </div>
+    <div class="badge">报告 <em>2–3s</em> · 约 2050 token &lt; 1 分钱</div>
+  </div>
+
+  <div class="band" style="top:412px;background:#eff6ff;border:1.5px solid #bfdbfe">
+    <b style="color:#1d4ed8">🔍 全程可审计（落 PostgreSQL，可回放取证）</b>
+    <span style="color:#1e3a8a">每轮 AI 口播原文 · 每次检索的 query / 命中数 / 耗时 · 逐轮 token 用量 · 电话状态变化</span>
   </div>
 </div>
 </body></html>
