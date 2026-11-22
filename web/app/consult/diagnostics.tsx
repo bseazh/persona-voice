@@ -21,6 +21,15 @@ const labels: Record<string, string> = {
   "voice.farewell_failed": "结束语播放失败",
   "voice.closed": "会话关闭",
   "report.generated": "报告生成",
+  "qwen_user_transcript": "供应商发言（转写）",
+  "qwen_spoken_text": "AI 说出口的原文",
+  "qwen_spoken_response": "AI 说出口的原文（含 token 用量）",
+  "knowledge.started": "知识库检索开始",
+  "knowledge.completed": "知识库检索完成",
+  "knowledge.tool_input": "检索工具入参",
+  "knowledge.tool_output": "检索工具返回",
+  "knowledge.evidence_size": "检索证据大小",
+  "voice.turn_timing": "逐轮时延",
   "report.failed": "报告失败",
 };
 export default function Diagnostics({
