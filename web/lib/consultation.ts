@@ -1,4 +1,5 @@
 import "server-only";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { Pool } from "pg";
 import {
@@ -386,6 +387,27 @@ export async function turn(
     ]);
   }
 }
+async function importBrief(tmpPath: string, targetUri: string): Promise<string> {
+  const root = process.env.PERSONA_PROJECT_ROOT || "/home/ubuntu/Project/persona-voice";
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      root + "/.venv-agent/bin/python",
+      [root + "/scripts/openviking-import-text.py", "--file", tmpPath, "--to", targetUri],
+      { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LANG: "zh_CN.UTF-8" } },
+    );
+    let out = "";
+    child.stdout.on("data", (d) => (out += String(d)));
+    child.stderr.on("data", (d) => (out += String(d)));
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new UserError("知识库导入超时", 502)); }, 120000);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      const m = out.match(/URI:(\S+)/);
+      if (code === 0 && m) return resolve(m[1]);
+      reject(new UserError("知识库导入失败：" + out.slice(-160), 502));
+    });
+  });
+}
+
 export async function generateReport(id: string) {
   const current = await session(id);
   if (current.status !== "closed") throw new UserError("请先结束咨询");
