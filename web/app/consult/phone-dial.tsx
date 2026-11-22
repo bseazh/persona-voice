@@ -49,6 +49,7 @@ export default function PhoneDial({
     voiceRoute: string;
     template: string;
     project: Record<string,string>;
+    brief: string;
   } | null>(null);
   const initializedRecipient = useRef(false);
   const refresh = useCallback(async () => {

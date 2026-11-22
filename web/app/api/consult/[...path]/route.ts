@@ -327,10 +327,11 @@ export async function POST(req: NextRequest) {
     }
     if (path === "phone-dial") {
       const route = voiceRoute(b.voiceRoute);
-      let selected = template as object;
+      let selected = template as Record<string, unknown>;
       if (b.template === procurementId) {
         try { selected = procurementTemplate(b.project); } catch(e) { throw new UserError((e as Error).message); }
-        if (typeof b.brief === "string" && b.brief.trim()) selected.brief = b.brief.trim().slice(0, 2000);
+        if (typeof b.brief === "string" && b.brief.trim())
+          (selected as { brief?: string }).brief = b.brief.trim().slice(0, 2000);
         if (!["pipeline","qwen-realtime","minimax-realtime","pipeline-minimax"].includes(route)) throw new UserError("采购模板目前支持千问流水线、Qwen 全双工、MiniMax 端到端或 MiniMax 流式流水线");
       }
       if (
@@ -471,10 +472,11 @@ export async function POST(req: NextRequest) {
       const mode = b.mode === "voice" ? "voice" : "text";
       const route = voiceRoute(b.voiceRoute);
       if (b.template && !["free-chat-v1",procurementId].includes(b.template)) throw new UserError("未知模板");
-      let selected = template as object;
+      let selected = template as Record<string, unknown>;
       if (b.template === procurementId) {
         try { selected = procurementTemplate(b.project); } catch(e) { throw new UserError((e as Error).message); }
-        if (typeof b.brief === "string" && b.brief.trim()) selected.brief = b.brief.trim().slice(0, 2000);
+        if (typeof b.brief === "string" && b.brief.trim())
+          (selected as { brief?: string }).brief = b.brief.trim().slice(0, 2000);
         if (mode === "voice" && !["pipeline","qwen-realtime","minimax-realtime","pipeline-minimax"].includes(route)) throw new UserError("采购模板目前支持千问流水线、Qwen 全双工、MiniMax 端到端或 MiniMax 流式流水线");
       }
       if (mode === "voice") {
