@@ -1,49 +1,78 @@
-"""Durable, idempotent AMI origination. AMI and HTTP both remain loopback-only."""
+"""Durable, idempotent AMI origination, backed by the shared PostgreSQL store. AMI and HTTP both remain loopback-only."""
 import json
 import os
-from pathlib import Path
 import re
 import socket
-import sqlite3
 import threading
 import time
 import urllib.request
 import uuid
 from contextlib import contextmanager
 
-DB = Path(os.getenv('PHONE_STATE_DIR', '/var/lib/persona-phone-console')) / 'calls.sqlite3'
+import psycopg2
+import psycopg2.extras
+
 LOCK = threading.RLock()
 ACTIVE = ('queued', 'dialing', 'connected', 'uncertain')
 CHANNEL = re.compile(r'^Local/[0-9]{11}@console-outbound-[0-9a-f]+;[12]$')
+SCHEMA = (
+    'CREATE TABLE IF NOT EXISTS phone_console_calls('
+    'id TEXT PRIMARY KEY,number TEXT NOT NULL,state TEXT NOT NULL,'
+    'reason TEXT,created DOUBLE PRECISION NOT NULL,updated DOUBLE PRECISION NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS phone_console_events('
+    'seq BIGSERIAL PRIMARY KEY,id TEXT NOT NULL UNIQUE,call_id TEXT NOT NULL,'
+    'payload TEXT NOT NULL,delivered BOOLEAN NOT NULL DEFAULT FALSE)',
+)
+
+
+def dsn():
+    value = os.environ.get('CONSULTATION_DATABASE_URL', '')
+    if not value:
+        raise RuntimeError('CONSULTATION_DATABASE_URL is not set: the console shares the workbench PostgreSQL store')
+    return value
+
+
+class _Conn:
+    """sqlite-style facade: execute() directly on the connection, dict rows."""
+
+    def __init__(self, db):
+        self._db = db
+
+    def execute(self, sql, params=None):
+        cursor = self._db.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cursor.execute(sql, params)
+        return cursor
 
 
 @contextmanager
 def connect():
-    db = sqlite3.connect(DB, timeout=10)
-    db.row_factory = sqlite3.Row
-    db.execute('CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,number TEXT,state TEXT,reason TEXT,created REAL,updated REAL)')
-    db.execute('CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,call_id TEXT,payload TEXT,delivered INTEGER DEFAULT 0)')
+    db = psycopg2.connect(dsn(), connect_timeout=10)
     try:
-        with db: yield db
-    finally: db.close()
+        with db:
+            cursor = db.cursor()
+            for statement in SCHEMA:
+                cursor.execute(statement)
+            yield _Conn(db)
+    finally:
+        db.close()
 
 
 def transition(db, call_id, state, reason):
     now = time.time()
-    db.execute('UPDATE calls SET state=?,reason=?,updated=? WHERE id=?', (state, reason, now, call_id))
+    db.execute('UPDATE phone_console_calls SET state=%s,reason=%s,updated=%s WHERE id=%s', (state, reason, now, call_id))
     payload = json.dumps({'call_id': call_id, 'state': state, 'reason': reason, 'at': now})
-    db.execute('INSERT INTO events(id,call_id,payload) VALUES(?,?,?)', (str(uuid.uuid4()), call_id, payload))
+    db.execute('INSERT INTO phone_console_events(id,call_id,payload) VALUES(%s,%s,%s)', (str(uuid.uuid4()), call_id, payload))
 
 
 def get(call_id):
     with connect() as db:
-        row = db.execute('SELECT * FROM calls WHERE id=?', (call_id,)).fetchone()
+        row = db.execute('SELECT * FROM phone_console_calls WHERE id=%s', (call_id,)).fetchone()
         return dict(row) if row else None
 
 
 def active():
     with connect() as db:
-        return db.execute("SELECT 1 FROM calls WHERE state IN ('queued','dialing','connected','uncertain') LIMIT 1").fetchone() is not None
+        return db.execute("SELECT 1 FROM phone_console_calls WHERE state IN ('queued','dialing','connected','uncertain') LIMIT 1").fetchone() is not None
 
 
 def ami_originate(number, call_id):
@@ -88,7 +117,8 @@ def dial(number, call_id, allowed, snapshot):
         if not state['gateway_online']: return 409, {'error': '手机网关离线，请先恢复注册'}
         now = time.time()
         with connect() as db:
-            db.execute('INSERT INTO calls VALUES(?,?,?,?,?,?)', (call_id, number, 'queued', 'submitted', now, now))
+            db.execute('INSERT INTO phone_console_calls(id,number,state,reason,created,updated) VALUES(%s,%s,%s,%s,%s,%s)',
+                       (call_id, number, 'queued', 'submitted', now, now))
             transition(db, call_id, 'queued', 'submitted')
         try:
             ami_originate(number, call_id)
@@ -124,7 +154,7 @@ def hangup(call_id, cli):
 def monitor_once(cli):
     live = channels(cli)  # Fail closed: an unavailable Asterisk is not an ended call.
     with LOCK, connect() as db:
-        for record in db.execute("SELECT * FROM calls WHERE state IN ('queued','dialing','connected','uncertain')").fetchall():
+        for record in db.execute("SELECT * FROM phone_console_calls WHERE state IN ('queued','dialing','connected','uncertain')").fetchall():
             members = live.get(record['id'], [])
             if members:
                 state = 'connected' if any(up for _, up in members) else 'dialing'
@@ -137,7 +167,7 @@ def monitor_once(cli):
 
 def deliver():
     with connect() as db:
-        rows = db.execute('SELECT * FROM events WHERE delivered=0 ORDER BY rowid LIMIT 20').fetchall()
+        rows = db.execute('SELECT * FROM phone_console_events WHERE delivered=FALSE ORDER BY seq LIMIT 20').fetchall()
         for row in rows:
             payload = json.loads(row['payload'])
             payload['event_id'] = row['id']
@@ -149,12 +179,11 @@ def deliver():
             except urllib.error.HTTPError as error:
                 if error.code != 404: break  # Deleted consultations must not be resurrected.
             except Exception: break
-            db.execute('UPDATE events SET delivered=1 WHERE id=?', (row['id'],))
+            db.execute('UPDATE phone_console_events SET delivered=TRUE WHERE id=%s', (row['id'],))
 
 
 def start_monitor(cli):
-    DB.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with connect(): pass
+    with connect(): pass  # Verify the shared database and ensure schema before serving.
     def run():
         while True:
             try: monitor_once(cli)

@@ -48,6 +48,12 @@ def main():
     values.setdefault('PHONE_AMI_PASSWORD', secrets.token_hex(32))
     environment = dict(line.split('=', 1) for line in (ROOT / '.env').read_text().splitlines() if '=' in line and not line.startswith('#'))
     values['CONSULTATION_AGENT_SECRET'] = environment['CONSULTATION_AGENT_SECRET']
+    # The console shares the workbench PostgreSQL store for durable dial idempotency.
+    assert 'CONSULTATION_DATABASE_URL' in environment, 'Set CONSULTATION_DATABASE_URL in the project .env first'
+    values['CONSULTATION_DATABASE_URL'] = environment['CONSULTATION_DATABASE_URL']
+    if subprocess.run(['python3', '-c', 'import psycopg2'], capture_output=True).returncode:
+        run('apt-get', 'update')
+        run('apt-get', 'install', '-y', 'python3-psycopg2')
     config.write_text('\n'.join(key + '=' + value for key, value in values.items()) + '\n')
     config.chmod(0o600)
     settings = run('asterisk', '-rx', 'manager show settings')

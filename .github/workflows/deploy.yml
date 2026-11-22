@@ -16,6 +16,19 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: persona_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -34,7 +47,12 @@ jobs:
       - name: Test realtime cancellation and end-command routing
         run: python -m unittest discover -s tests -p 'test_realtime_control.py' -v
 
+      - name: Install psycopg2 for console tests
+        run: pip install psycopg2-binary
+
       - name: Test private phone console safeguards
+        env:
+          CONSULTATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/persona_test
         run: python -m unittest discover -s tests -p 'test_phone_*.py' -v
 
       - name: Set up Node

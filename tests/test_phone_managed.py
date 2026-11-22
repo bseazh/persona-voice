@@ -1,6 +1,6 @@
+import os
 import sys
 from pathlib import Path
-import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,11 +9,15 @@ import managed_calls as calls
 
 class ManagedCallTests(unittest.TestCase):
     def setUp(self):
-        self.temp=tempfile.TemporaryDirectory()
-        self.db=patch.object(calls,'DB',Path(self.temp.name)/'calls.sqlite3');self.db.start()
+        # The console shares the workbench PostgreSQL store; tests run against a disposable database.
+        self.dsn=os.environ.get('CONSULTATION_DATABASE_URL')
+        if not self.dsn:
+            self.skipTest('CONSULTATION_DATABASE_URL is not set (CI provides a disposable PostgreSQL)')
         self.id='00000000-0000-4000-8000-000000000001'
         self.ready=lambda:{'busy':False,'gateway_online':True}
-    def tearDown(self):self.db.stop();self.temp.cleanup()
+        os.environ.setdefault('CONSULTATION_AGENT_SECRET','test-secret')
+        with calls.connect() as db:
+            db.execute('TRUNCATE phone_console_calls, phone_console_events')
     def test_retry_after_unknown_result_never_redials(self):
         with patch.object(calls,'ami_originate',side_effect=TimeoutError) as originate:
             self.assertEqual(calls.dial('13660199577',self.id,['13660199577'],self.ready)[0],202)
@@ -45,5 +49,18 @@ class ManagedCallTests(unittest.TestCase):
         with patch.object(calls,'channels',side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):calls.monitor_once(None)
         self.assertTrue(calls.active())
+    def test_deliver_marks_events_delivered(self):
+        with patch.object(calls,'ami_originate'):calls.dial('13660199577',self.id,['13660199577'],self.ready)
+        sent=[]
+        class FakeResponse:
+            def __enter__(self): return self
+            def __exit__(self,*args): return False
+        def fake_urlopen(req,timeout):
+            sent.append(req); return FakeResponse()
+        with patch.object(calls.urllib.request,'urlopen',side_effect=fake_urlopen):
+            calls.deliver()
+        self.assertEqual(len(sent),1)  # one queued/submitted transition event from dial()
+        with calls.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) AS n FROM phone_console_events WHERE delivered=FALSE').fetchone()['n'],0)
 
 if __name__=='__main__':unittest.main()
