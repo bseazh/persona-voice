@@ -5,8 +5,10 @@ Spawned by web/app/api/consult/[...path]/route.ts brief-upload endpoint:
 Prints "URI:<imported root uri>" on success.
 """
 import argparse
+import json
 import os
 import subprocess
+import sys
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--file", required=True)
