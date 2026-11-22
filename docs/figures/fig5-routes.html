@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>fig5 语音路线与时延预算</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#0f172a;width:1600px}
+.stage{position:relative;width:1600px;height:780px;background:#fff;border-radius:16px}
+.lane{position:absolute;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:14px}
+.lane h2{font-size:16px;padding:12px 18px 0;color:#0f172a}
+.lane .tag{display:inline-block;font-size:11px;border-radius:6px;padding:2px 9px;margin-left:8px;vertical-align:2px}
+.mbox{position:absolute;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 12px;box-shadow:0 1px 2px rgba(15,23,42,.06);z-index:2}
+.mbox b{display:block;font-size:14px}
+.mbox .d{font-size:11.5px;color:#475569;line-height:1.5;margin-top:2px}
+.badge{position:absolute;font-size:11px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:6px;padding:3px 10px;z-index:2}
+.term{position:absolute;height:44px;border-radius:10px;color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;z-index:2}
+svg.wires{position:absolute;inset:0;z-index:1}
+text.lbl{font-size:12.5px;fill:#1e293b;font-weight:700}
+text.sub{font-size:11px;fill:#64748b}
+.latrow{position:absolute;display:flex;gap:12px;z-index:2}
+.lat{flex:1;background:#fff;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 14px}
+.lat b{font-size:14px;display:block}
+.lat .v{font-size:20px;font-weight:800;color:#1d4ed8}
+.lat .s{font-size:11px;color:#64748b;margin-top:2px}
+.hdr{position:absolute;top:22px;left:24px;font-size:15px;font-weight:800}
+.hdr span{font-size:12px;font-weight:400;color:#64748b;margin-left:10px}
+</style></head><body>
+<div class="stage">
+  <div class="hdr">图 5 · 语音路线与时延预算 <span>一体式 vs 流水线的取舍：延迟 / 打断能力 / 可控性</span></div>
+
+  <svg class="wires" width="1600" height="780">
+    <defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#475569"/></marker></defs>
+    <path d="M300,120 L300,164" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
+    <path d="M1450,120 L1450,164" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
+    <path d="M300,540 L300,588" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
+    <path d="M1450,540 L1450,588" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
+  </svg>
+
+  <div class="term" style="left:180px;top:76px;width:240px;background:#0f766e">电话音频（供应商说话）</div>
+  <div class="term" style="left:1330px;top:76px;width:240px;background:#0f766e">电话音频（供应商说话）</div>
+  <div class="term" style="left:180px;top:588px;width:240px;background:#7c3aed">AI 语音回放</div>
+  <div class="term" style="left:1330px;top:588px;width:240px;background:#7c3aed">AI 语音回放</div>
+
+  <!-- 路线一 -->
+  <div class="lane" style="left:60px;top:160px;width:720px;height:380px">
+    <h2>路线一 · qwen-realtime（主力）<span class="tag" style="background:#dcfce7;color:#166534">听 / 想 / 说 一体 · S2S 全双工</span></h2>
+  </div>
+  <div class="mbox" style="left:120px;top:230px;width:600px;height:150px;border-color:#7c3aed">
+    <b>qwen-audio-3.1-realtime-plus（阿里百炼）</b>
+    <div class="d">一个模型同时完成「听（ASR）→ 想（LLM）→ 说（TTS）」：没有三段串联的等待，音频边进、文字边出、语音边合成；服务端 VAD 判定轮次，说一半可以被用户打断（真 barge-in）</div>
+  </div>
+  <div class="badge" style="left:120px;top:404px">服务端真打断</div>
+  <div class="badge" style="left:262px;top:404px">克隆音色（本人声音）</div>
+  <div class="badge" style="left:438px;top:404px">speech_rate 1.2 · 情绪增强</div>
+  <div class="badge" style="left:120px;top:446px">smart_turn 阈值 0.30</div>
+  <div class="badge" style="left:262px;top:446px">领域热词（型号 / 筛孔 / 含税）</div>
+  <div class="badge" style="left:470px;top:446px">首包实测 ~0.2s</div>
+
+  <!-- 路线二 -->
+  <div class="lane" style="left:820px;top:160px;width:720px;height:380px">
+    <h2>路线二 · pipeline-minimax（新）<span class="tag" style="background:#fef3c7;color:#92400e">三段流水线 · 可控性优先</span></h2>
+  </div>
+  <div class="mbox" style="left:870px;top:230px;width:190px;height:130px"><b>千问 ASR</b><div class="d">流式转写，尾点判定出文字</div></div>
+  <div class="mbox" style="left:1090px;top:230px;width:190px;height:130px"><b>qwen-flash</b><div class="d">流式 LLM，首 token 即下发</div></div>
+  <div class="mbox" style="left:1310px;top:230px;width:190px;height:130px"><b>MiniMax bidi TTS</b><div class="d">双向流式合成 24kHz，边收文字边出音频</div></div>
+  <svg class="wires" width="1600" height="780" style="z-index:1"><path d="M1060,295 L1090,295 M1280,295 L1310,295" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/></svg>
+  <div class="badge" style="left:870px;top:404px">协议级 cancel 打断</div>
+  <div class="badge" style="left:1030px;top:404px">TTS 首块 0.5–0.9s</div>
+  <div class="badge" style="left:1188px;top:404px">moss 音色 24kHz</div>
+  <div class="badge" style="left:870px;top:446px">31 轮通话验收通过</div>
+  <div class="badge" style="left:1030px;top:446px">RPM 限流治理四件套</div>
+  <div class="mbox" style="left:870px;top:470px;width:630px;height:60px;border-style:dashed">
+    <div class="d"><b>取舍说明：</b>流水线每段可单独替换（换 TTS 引擎 / 换 LLM），可控性与音质上限更高；代价是三段串联的固有延迟。两条路线共用同一套上层逻辑（采购模板 / 检索 / 审计），工作台一键切换。</div>
+  </div>
+
+  <!-- 时延预算 -->
+  <div class="latrow" style="left:60px;top:640px;width:1480px;height:110px">
+    <div class="lat"><b>接话体感（说完→AI 开口）</b><span class="v">≤ 1.5s</span><div class="s">轮次判定 ~0.5–1s + 首包 0.2s（实测均值 0.20s，首轮 1.32s）</div></div>
+    <div class="lat"><b>知识库检索</b><span class="v">0.25–0.42s</span><div class="s">根库语义检索 top3 · 会话内缓存 120s · 查不到如实「待核实」</div></div>
+    <div class="lat"><b>报告生成</b><span class="v">2–3s</span><div class="s">挂断后 qwen-flash 一次调用 ~2050 token · 只摘录原话</div></div>
+    <div class="lat"><b>单通时长</b><span class="v">10 min</span><div class="s">拨号计划 L(600000) + 620s 兜底 · AI 复述确认后正常告别</div></div>
+  </div>
+</div>
+</body></html>

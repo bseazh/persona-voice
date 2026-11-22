@@ -510,6 +510,21 @@ export async function POST(req: NextRequest) {
       });
       return json({ id }, 201);
     }
+    if (path === "brief-upload") {
+      await limit("brief-upload", 20, 3600);
+      const text = typeof b.text === "string" ? b.text.trim().slice(0, 4000) : "";
+      if (!text) throw new UserError("请输入今日通话要点内容");
+      const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
+      const tmp = `/tmp/call-brief-${stamp}.md`;
+      await writeFileAsync(tmp, `# 今日通话要点（${stamp.slice(0, 8)}）\n\n${text}\n`, "utf8");
+      const uri = await importBrief(tmp, `viking://resources/call-briefs/brief-${stamp}.md`);
+      await db.query(
+        "INSERT INTO consult_settings(id,value,updated_at) VALUES('call_brief',$1,now()) ON CONFLICT(id) DO UPDATE SET value=$1,updated_at=now()",
+        [JSON.stringify({ text: text, uri: uri, saved_at: new Date().toISOString() })],
+      );
+      await event(null, "brief.uploaded", { uri: uri, characters: text.length });
+      return json({ ok: true, uri: uri });
+    }
     const id = typeof b.id === "string" ? b.id : "";
     await session(id);
     if (path === "phone-hangup") {
@@ -624,21 +639,6 @@ export async function POST(req: NextRequest) {
           b.finish === true,
         ),
       );
-    if (path === "brief-upload") {
-      await limit("brief-upload", 20, 3600);
-      const text = typeof b.text === "string" ? b.text.trim().slice(0, 4000) : "";
-      if (!text) throw new UserError("请输入今日通话要点内容");
-      const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
-      const tmp = `/tmp/call-brief-${stamp}.md`;
-      await writeFileAsync(tmp, `# 今日通话要点（${stamp.slice(0, 8)}）\n\n${text}\n`, "utf8");
-      const uri = await importBrief(tmp, `viking://resources/call-briefs/brief-${stamp}.md`);
-      await db.query(
-        "INSERT INTO consult_settings(id,value,updated_at) VALUES('call_brief',$1,now()) ON CONFLICT(id) DO UPDATE SET value=$1,updated_at=now()",
-        [JSON.stringify({ text: text, uri: uri, saved_at: new Date().toISOString() })],
-      );
-      await event(null, "brief.uploaded", { uri: uri, characters: text.length });
-      return json({ ok: true, uri: uri });
-    }
     if (path === "report") return json(await generateReport(id));
     if (path === "delete") {
       const c = await session(id);

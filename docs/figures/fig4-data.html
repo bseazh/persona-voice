@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>fig4 数据统一存储</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#0f172a;width:1600px}
+.stage{position:relative;width:1600px;height:760px;background:#fff;border-radius:16px}
+.card{position:absolute;background:#fff;border:1.5px solid #cbd5e1;border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(15,23,42,.08);z-index:2}
+.card b{display:block;font-size:15px;margin-bottom:4px}
+.card .d{font-size:12px;color:#475569;line-height:1.6}
+.card .p{font-size:11px;color:#1d4ed8;font-family:ui-monospace,Menlo,monospace;margin-top:5px}
+.chips{margin-top:8px;display:flex;flex-direction:column;gap:5px}
+.chip{font-size:11px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:3px 9px;color:#334155}
+.hdr{position:absolute;top:22px;left:24px;font-size:15px;font-weight:800}
+.hdr span{font-size:12px;font-weight:400;color:#64748b;margin-left:10px}
+svg.wires{position:absolute;inset:0;z-index:1}
+text.lbl{font-size:12.5px;fill:#1e293b;font-weight:700}
+text.sub{font-size:11px;fill:#64748b}
+.pgtop{position:absolute;left:560px;top:96px;width:430px;height:30px;background:#fde68a;border:1.5px solid #d97706;border-radius:50%/24px;z-index:2}
+</style></head><body>
+<div class="stage">
+  <div class="hdr">图 4 · 数据统一存储 —— 三个组件写同一个 PostgreSQL <span>实线=写入 · 虚线=读取 · 全库只有一套备份与排查入口</span></div>
+
+  <svg class="wires" width="1600" height="760">
+    <defs>
+      <marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#475569"/></marker>
+      <marker id="ab" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#2563eb"/></marker>
+      <marker id="ao" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#b45309"/></marker>
+    </defs>
+    <path d="M400,160 L556,238" stroke="#2563eb" stroke-width="2.5" marker-end="url(#ab)" fill="none"/>
+    <text class="sub" x="466" y="184">pg Pool</text>
+    <path d="M400,300 L556,300" stroke="#2563eb" stroke-width="2.5" marker-end="url(#ab)" fill="none"/>
+    <text class="sub" x="478" y="292">psycopg2 · 幂等写入</text>
+    <path d="M400,440 L556,368" stroke="#2563eb" stroke-width="2.5" marker-end="url(#ab)" fill="none"/>
+    <text class="sub" x="466" y="422">journal.emit</text>
+    <path d="M990,238 L1142,160" stroke="#475569" stroke-width="2.5" marker-end="url(#a)" fill="none"/>
+    <text class="sub" x="1080" y="184">查询展示</text>
+    <path d="M830,470 L830,560 L1196,560" stroke="#b45309" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ao)" fill="none"/>
+    <text class="sub" x="1010" y="552">通话中语义检索 0.25–0.42s</text>
+  </svg>
+
+  <div class="card" style="left:60px;top:96px;width:340px;height:130px;border-color:#1d4ed8"><b>Web 工作台</b>
+    <div class="d">写：会话 / 今日要点 / 转录 / 报告 · 读：列表与详情页展示</div>
+    <div class="p">Next.js · pg Pool · CONSULTATION_DATABASE_URL</div></div>
+  <div class="card" style="left:60px;top:238px;width:340px;height:120px;border-color:#1d4ed8"><b>电话控制台</b>
+    <div class="d">写：拨号幂等记录 + 通话状态机事件（本轮从 SQLite 迁入）</div>
+    <div class="p">Python · psycopg2 · 同一 DSN</div></div>
+  <div class="card" style="left:60px;top:370px;width:340px;height:140px;border-color:#7c3aed"><b>AI Agent</b>
+    <div class="d">写：逐轮审计 —— 用户转写、AI 口播原文、检索耗时、token 用量</div>
+    <div class="p">audit journal → consult_events</div></div>
+
+  <div class="pgtop"></div>
+  <div class="card" style="left:556px;top:110px;width:434px;height:440px;border-color:#b45309;background:#fffdf5">
+    <b>PostgreSQL · persona_consult（唯一业务库）</b>
+    <div class="d">拨号幂等是强一致需求：唯一主键 + 事务，保证重试绝不重拨</div>
+    <div class="chips">
+      <span class="chip">业务域 · consult_sessions（会话 / 模板快照 / 要点）</span>
+      <span class="chip">业务域 · 转录（逐句 + 时间戳 + 打断标记）</span>
+      <span class="chip">业务域 · 报告（qwen-flash 生成）</span>
+      <span class="chip">审计域 · consult_events（全量事件时间线）</span>
+      <span class="chip">幂等域 · phone_console_calls（request_id 主键）</span>
+      <span class="chip">幂等域 · phone_console_events（状态事件 + 交付标记）</span>
+      <span class="chip">鉴权域 · 登录会话 / 加密配置</span>
+    </div>
+    <div class="p">单库单数据源：备份 / 排查 / 给 Leader 查证据只有一个入口</div></div>
+
+  <div class="card" style="left:1142px;top:96px;width:398px;height:130px;border-color:#7c3aed"><b>工作台结果页（只读）</b>
+    <div class="d">从库里取转录 / 报告 / 事件日志渲染；双 Markdown 下载</div>
+    <div class="p">所有「看得见」的数据都来自这一个库</div></div>
+  <div class="card" style="left:1196px;top:470px;width:344px;height:120px;border-style:dashed;border-color:#b45309"><b>OpenViking（火山云 · 检索型）</b>
+    <div class="d">只存「给 AI 查的产品手册」；不是业务库、不入主库备份范围</div>
+    <div class="p">HTTPS find · top3 · 会话内缓存 120s</div></div>
+  <div class="card" style="left:60px;top:560px;width:434px;height:110px;border-style:dashed"><b>敏感配置 .env（不进库）</b>
+    <div class="d">各厂商 API Key（百炼 / MiniMax / OpenViking）存服务器 .env；数据库只存加密后的业务配置，密钥与数据分离保管</div></div>
+</div>
+</body></html>

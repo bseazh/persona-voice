@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>fig2 页面与操作路径</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#0f172a;width:1600px}
+.stage{position:relative;width:1600px;height:700px;background:#fff;border-radius:16px}
+.card{position:absolute;background:#fff;border:1.5px solid #cbd5e1;border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(15,23,42,.08);z-index:2}
+.card b{display:block;font-size:15px;margin-bottom:4px}
+.card .d{font-size:12px;color:#475569;line-height:1.6}
+.card .p{font-size:11px;color:#1d4ed8;font-family:ui-monospace,Menlo,monospace;margin-top:5px}
+.chips{margin-top:7px;display:flex;flex-direction:column;gap:4px}
+.chip{font-size:11px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:2px 8px;color:#334155}
+.step{position:absolute;width:32px;height:32px;border-radius:50%;background:#1d4ed8;color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;z-index:2}
+.apibar{position:absolute;left:64px;top:392px;width:1472px;height:64px;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;display:flex;align-items:center;padding:0 20px;z-index:2}
+.apibar b{font-size:15px;color:#1e3a8a}
+.apibar span{font-size:12px;color:#475569;margin-left:16px}
+svg.wires{position:absolute;inset:0;z-index:1}
+text.lbl{font-size:12.5px;fill:#1e293b;font-weight:700}
+text.sub{font-size:11px;fill:#64748b}
+.hdr{position:absolute;top:22px;left:24px;font-size:15px;font-weight:800}
+.hdr span{font-size:12px;font-weight:400;color:#64748b;margin-left:10px}
+</style></head><body>
+<div class="stage">
+  <div class="hdr">图 2 · 页面与操作路径 <span>操作人四个页面 · 供应商零页面 · 所有页面经同一层工作台 API 读写数据库</span></div>
+
+  <svg class="wires" width="1600" height="700">
+    <defs>
+      <marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#475569"/></marker>
+      <marker id="ahb" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#2563eb"/></marker>
+    </defs>
+    <path d="M344,240 L384,240" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M734,240 L774,240" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M1124,240 L1164,240" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <text class="sub" x="754" y="230" text-anchor="middle">拨打</text>
+    <!-- 页面 → API 层 -->
+    <path d="M204,330 L204,386" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+    <path d="M559,330 L559,386" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+    <path d="M949,330 L949,386" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+    <path d="M1350,330 L1350,386" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+    <!-- API → 控制台 -->
+    <path d="M594,456 L594,520" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <text class="lbl" x="602" y="494">POST /phone-dial（幂等）→ AMI 外呼</text>
+    <!-- Agent 拉取 -->
+    <path d="M1110,548 L1110,500 L1000,500 L1000,462" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+    <text class="lbl" x="1118" y="510">启动时拉取：人设 / 模板 / 要点</text>
+  </svg>
+
+  <div class="hdr" style="top:52px;left:24px;font-size:13px;color:#64748b"></div>
+
+  <div class="step" style="left:150px;top:66px">1</div>
+  <div class="card" style="left:64px;top:106px;width:280px;height:224px"><b>登录页 /consult</b>
+    <div class="d">管理员登录；会话存 PostgreSQL；未登录一切 API 拒绝</div>
+    <div class="p">Caddy HTTPS → Next.js :5050</div></div>
+
+  <div class="step" style="left:540px;top:66px">2</div>
+  <div class="card" style="left:384px;top:106px;width:350px;height:224px"><b>工作台主页 · 任务列表</b>
+    <div class="d">每通电话一条记录；线路七项自检（网关 / 白名单 / 余额 / Key）</div>
+    <div class="chips"><span class="chip">状态：排队 / 拨号中 / 通话中 / 已完成</span><span class="chip">语音路线标识一键切换</span></div>
+    <div class="p">GET /api/consult* · line?route=</div></div>
+
+  <div class="step" style="left:930px;top:66px">3</div>
+  <div class="card" style="left:774px;top:106px;width:350px;height:224px;border-color:#7c3aed"><b>新建拨号卡（核心页）</b>
+    <div class="chips">
+      <span class="chip">接听号码 —— 白名单校验（3 号码）</span>
+      <span class="chip">今日通话要点 —— 选填 ≤2000 字，AI 围绕它提问</span>
+      <span class="chip">语音路线 —— 默认 Qwen 全双工</span>
+      <span class="chip">SIM 2 授权 —— 显式确认才会拨号</span>
+    </div>
+    <div class="p">模板快照存库 → Agent 指令注入</div></div>
+
+  <div class="step" style="left:1320px;top:66px">4</div>
+  <div class="card" style="left:1164px;top:106px;width:372px;height:224px;border-color:#b45309"><b>会话详情页（结果页）</b>
+    <div class="chips">
+      <span class="chip">对话转录 —— 左供应商 / 右 AI + 打断标记</span>
+      <span class="chip">结构化报告 —— 摘要 / 信息 / 下一步 / token</span>
+      <span class="chip">事件日志 —— 口播原文 / 检索耗时，可回溯</span>
+      <span class="chip">双 Markdown 下载 —— 报告 + 转录</span>
+    </div>
+    <div class="p">报告挂断后 2–3s 自动生成</div></div>
+
+  <div class="apibar"><b>工作台 API 层（Next.js 服务端）</b><span>会话 · 鉴权 · 拨号 · 配置下发 —— 页面不直连数据库以外的任何组件</span></div>
+
+  <div class="card" style="left:384px;top:520px;width:420px;height:120px;border-color:#1d4ed8"><b>① 拨号链</b>
+    <div class="d">API → 电话控制台（幂等校验）→ Asterisk AMI → 蜂窝外呼；控制台仅本机 5055，SSH 隧道访问，不经公网</div></div>
+  <div class="card" style="left:900px;top:520px;width:420px;height:120px;border-color:#7c3aed"><b>② 语音链</b>
+    <div class="d">AI Agent 启动时从 API 拉取人设 / 采购模板 / 今日要点；通话事件实时回流工作台展示</div></div>
+  <div class="card" style="left:1356px;top:520px;width:180px;height:120px;border-style:dashed;border-color:#0f766e"><b>供应商</b>
+    <div class="d">零页面：接听即可</div></div>
+</div>
+</body></html>

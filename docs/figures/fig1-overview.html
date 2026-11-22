@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>fig1 全景架构</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#0f172a;width:1600px}
+.stage{position:relative;width:1600px;height:980px;background:#fff;border-radius:16px}
+.card{position:absolute;background:#fff;border:1.5px solid #cbd5e1;border-radius:12px;padding:11px 13px;box-shadow:0 1px 3px rgba(15,23,42,.08);z-index:2}
+.card b{display:block;font-size:15px;margin-bottom:3px}
+.card .d{font-size:12px;color:#475569;line-height:1.55}
+.card .p{font-size:11px;color:#1d4ed8;font-family:ui-monospace,Menlo,monospace;margin-top:5px}
+.chips{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:10.5px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:1px 7px;color:#334155}
+svg.wires{position:absolute;inset:0;z-index:1}
+svg.labels{position:absolute;inset:0;z-index:3;pointer-events:none}
+.band{position:absolute;font-size:13px;font-weight:800;letter-spacing:1px;color:#fff;border-radius:7px;padding:4px 12px;z-index:2}
+.band span{font-weight:500;font-size:11.5px;opacity:.9;letter-spacing:0}
+.legend{position:absolute;top:22px;left:24px;right:24px;display:flex;gap:18px;align-items:center;font-size:12.5px;color:#475569;z-index:2}
+.legend .k{display:flex;align-items:center;gap:6px}
+.legend .sw{width:34px;height:0;border-top:2.5px solid #475569}
+.legend .swd{width:34px;height:0;border-top:2.5px dashed #2563eb}
+text.h{font-size:11.5px;fill:#1e293b;font-weight:700;paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round}
+text.hs{font-size:11px;fill:#475569;font-weight:600;paint-order:stroke;stroke:#ffffff;stroke-width:4px;stroke-linejoin:round}
+</style></head><body>
+<div class="stage">
+  <div class="legend">
+    <b style="font-size:16px;color:#0f172a">图 1 · 系统全景</b>
+    <span class="k"><span class="sw"></span>通话 / 调用流向</span>
+    <span class="k"><span class="swd"></span>数据库读写</span>
+    <span class="k" style="color:#64748b">协议 · 端口 · 实测时延标注在连线与卡片上</span>
+  </div>
+
+  <svg class="wires" width="1600" height="980">
+    <defs>
+      <marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#475569"/></marker>
+      <marker id="ahb" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#2563eb"/></marker>
+      <marker id="ahr" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#0f766e"/></marker>
+    </defs>
+    <path d="M252,187 L304,187" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M562,187 L624,187" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M852,187 L894,187" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M435,254 L435,320 L300,320 L300,354" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+    <path d="M725,254 L725,336 L480,336 L480,354" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+    <path d="M1095,254 L1095,620 L860,620 L860,636" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M1030,254 L1030,300 L668,300 L668,610 L510,610 L510,636" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M390,726 L356,726" stroke="#0f766e" stroke-width="2.5" marker-end="url(#ahr)" fill="none"/>
+    <path d="M356,752 L390,752" stroke="#0f766e" stroke-width="2.5" marker-end="url(#ahr)" fill="none"/>
+    <path d="M912,726 L944,726" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M944,752 L912,752" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M960,636 L960,572" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M1150,636 L1150,572" stroke="#475569" stroke-width="2.5" marker-end="url(#ah)" fill="none"/>
+    <path d="M1100,860 L1100,920 L90,920 L90,500 L104,500" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ahb)" fill="none"/>
+  </svg>
+
+  <svg class="labels" width="1600" height="980">
+    <text class="hs" x="278" y="177" text-anchor="middle">HTTPS</text>
+    <text class="hs" x="593" y="177" text-anchor="middle">拨打请求</text>
+    <text class="hs" x="873" y="177" text-anchor="middle">AMI 外呼</text>
+    <text class="hs" x="368" y="312">SQL 读写</text>
+    <text class="hs" x="600" y="328" text-anchor="middle">幂等写入 · 同一请求号绝不重拨</text>
+    <text class="h" x="590" y="600" text-anchor="middle">SIP INVITE :5054 · RTP 双向</text>
+    <text class="h" x="1103" y="460" transform="rotate(90 1103 460)" text-anchor="middle">SIP :5060 → 房间 sim-ai-*</text>
+    <text class="hs" x="373" y="714" text-anchor="middle">蜂窝</text>
+    <text class="hs" x="373" y="770" text-anchor="middle">双向</text>
+    <text class="hs" x="928" y="714" text-anchor="middle">WebRTC</text>
+    <text class="hs" x="968" y="608">检索 0.25–0.42s</text>
+    <text class="hs" x="1158" y="608">WSS</text>
+    <text class="hs" x="600" y="910">逐轮审计（口播原文 / 检索耗时 / token 用量）</text>
+  </svg>
+
+  <!-- 泳道标签 -->
+  <div class="band" style="background:#1d4ed8;top:88px;left:110px">控制面 <span>· 决定能不能打 / 打给谁 / 打多久</span></div>
+  <div class="band" style="background:#b45309;top:334px;left:110px">存储面 <span>· 单一业务库 + 云端检索</span></div>
+  <div class="band" style="background:#047857;top:616px;left:110px">媒体面 <span>· 声音实时搬运 + AI 思考</span></div>
+
+  <!-- 控制面 -->
+  <div class="card" style="left:110px;top:120px;width:140px;height:134px"><b>操作人</b><div class="d">浏览器 · 管理员登录</div><div class="p">HTTPS</div></div>
+  <div class="card" style="left:310px;top:120px;width:250px;height:134px"><b>Web 工作台</b><div class="d">任务列表 · 拨号卡（今日要点 / 路线 / 授权）· 转录 / 报告 / 事件日志</div><div class="p">Next.js :5050 · Caddy HTTPS</div></div>
+  <div class="card" style="left:630px;top:120px;width:220px;height:134px"><b>电话控制台</b><div class="d">幂等拨号 · 通话状态机 · 私有管理页</div><div class="p">仅本机 :5055 · AMI :5038</div></div>
+  <div class="card" style="left:900px;top:120px;width:260px;height:134px"><b>Asterisk 交换</b><div class="d">拨号计划硬规则：白名单 3 号码 · 单通互斥 · 上限 10 分钟</div><div class="p">PJSIP :5054 · SIP :5060</div></div>
+
+  <!-- 存储面 -->
+  <div class="card" style="left:110px;top:360px;width:540px;height:206px;border-color:#b45309;background:#fffdf5">
+    <b>PostgreSQL · 统一业务库（persona_consult）</b>
+    <div class="d">全系统唯一业务库：业务数据与拨号幂等同库强一致</div>
+    <div class="chips">
+      <span class="chip">consult_sessions 会话</span><span class="chip">转录（逐句+打断标记）</span><span class="chip">报告</span>
+      <span class="chip">consult_events 审计事件</span><span class="chip">登录会话</span>
+      <span class="chip">phone_console_calls 拨号幂等</span><span class="chip">phone_console_events 状态事件</span>
+    </div>
+    <div class="p">web pg Pool · 控制台 psycopg2 · 同一 DSN</div>
+  </div>
+  <div class="card" style="left:830px;top:360px;width:250px;height:206px"><b>OpenViking</b><div class="d">厂商手册 / 减速器目录 · 语义检索 top3 · 会话内缓存 120s</div><div class="p">火山云企业版 · 0.25–0.42s</div></div>
+  <div class="card" style="left:1110px;top:360px;width:240px;height:206px"><b>阿里百炼</b><div class="d">qwen-audio-3.1-realtime（主力 S2S）· qwen-flash（报告）</div><div class="p">WSS 实时 · HTTPS 兼容</div></div>
+  <div class="card" style="left:1380px;top:360px;width:180px;height:206px"><b>MiniMax</b><div class="d">bidi 流式 TTS（新路线）</div><div class="p">WSS speech-2.8-hd</div></div>
+
+  <!-- 媒体面 -->
+  <div class="card" style="left:110px;top:642px;width:240px;height:212px;border-color:#0f766e"><b>供应商手机</b><div class="d">真实蜂窝来电（主叫 13660199577）· 零软件安装 · 接听即聊</div><div class="p">运营商电路域</div></div>
+  <div class="card" style="left:390px;top:642px;width:240px;height:212px"><b>安卓网关</b><div class="d">Voice SIP Agent + Shizuku：把蜂窝语音桥接为网络音频</div><div class="p">SIP 注册 :5054 · 蜂窝 SIM 2</div></div>
+  <div class="card" style="left:670px;top:642px;width:240px;height:212px"><b>LiveKit + SIP</b><div class="d">SFU：电话侧 SIP 与 AI 侧 WebRTC 同房间实时互转，不做业务逻辑</div><div class="p">SIP :5060 · WebRTC :7880</div></div>
+  <div class="card" style="left:950px;top:642px;width:310px;height:212px;border-color:#7c3aed"><b>AI Agent</b><div class="d">按路线装配语音模型 · 采购采访流 · 知识库检索 · 全链路审计</div><div class="p">livekit-agents · WebRTC 房间</div></div>
+  <div class="card" style="left:1300px;top:642px;width:270px;height:100px"><b>语音模型路由</b><div class="d">qwen-realtime 主力 · pipeline-minimax 新路线 · 另 5 条备选</div></div>
+  <div class="card" style="left:1300px;top:756px;width:270px;height:98px"><b>审计与报告</b><div class="d">逐轮事件 → PostgreSQL；qwen-flash 报告 2–3s</div></div>
+</div>
+</body></html>
