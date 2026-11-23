@@ -81,7 +81,7 @@ async function api(path: string, body?: unknown) {
 export default function Workspace() {
   const [logged, setLogged] = useState<boolean | null>(null),
     [password, setPassword] = useState(""),
-    [page, setPage] = useState("sessions"),
+    [page, setPage] = useState("home"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
@@ -334,16 +334,34 @@ export default function Workspace() {
         <>
           <nav className="cw-nav">
             <button
+              className={page === "home" ? "selected" : ""}
+              onClick={() => navigation("home")}
+            >
+              概览
+            </button>
+            <button
+              className={page === "compose" ? "selected" : ""}
+              onClick={() => navigation("compose")}
+            >
+              发起咨询
+            </button>
+            <button
               className={page === "sessions" ? "selected" : ""}
               onClick={() => navigation("sessions")}
             >
-              咨询记录
+              通话记录
+            </button>
+            <button
+              className={page === "feishu" ? "selected" : ""}
+              onClick={() => navigation("feishu")}
+            >
+              飞书看板
             </button>
             <button
               className={page === "speech" ? "selected" : ""}
               onClick={() => navigation("speech")}
             >
-              语音配置 · 填写 Key
+              语音配置
             </button>
             <button
               className={page === "line" ? "selected" : ""}
@@ -370,8 +388,116 @@ export default function Workspace() {
                 <div className="cw-heading">
                   <div>
                     <div className="cw-kicker">CONSULTATIONS</div>
-                    <h1>每次沟通，都有据可查</h1>
-                    <p>用语音或文字开展咨询，结束后获得报告与完整转录。</p>
+                    <h1>通话记录</h1>
+                    <p>每通电话的回传报告、问答大纲与逐字稿都在这里留存。点开即看。</p>
+                  </div>
+                </div>
+                <section>
+                  <h2>
+                    历史咨询 <span className="cw-count">{list.length}</span>
+                  </h2>
+                    {!list.length ? (
+                      <p className="cw-muted">
+                        尚无咨询记录。完成第一轮后将在这里保留。
+                      </p>
+                    ) : (
+                      <div className="cw-list">
+                        {list.map((c) => (
+                          <button
+                            key={c.id}
+                            onClick={() =>
+                              run(async () => {
+                                await load(c.id);
+                              })
+                            }
+                          >
+                            <strong>{c.title}</strong>
+                            <span>
+                              {new Date(c.created_at).toLocaleString()} ·{" "}
+                              {c.status === "closed" ? "已结束" : "进行中"}
+                            </span>
+                            <small>
+                              {(c as { voice_route?: string }).voice_route ===
+                              "minimax-realtime"
+                                ? "MiniMax 端到端"
+                                : (c as { voice_route?: string }).voice_route ===
+                                    "qwen-realtime"
+                                  ? "Qwen 全双工"
+                                  : (c as { voice_route?: string }).voice_route
+                                      ?.startsWith("pipeline-mimo")
+                                    ? "MiMo TTS"
+                                    : "千问 ASR + LLM + TTS"}
+                              {" · "}
+                              {c.report_status === "ready"
+                                ? "报告已生成"
+                                : c.status === "closed"
+                                  ? "报告待处理"
+                                  : "继续咨询"}{" "}
+                              →
+                            </small>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+              </>
+            )}
+            {page === "home" && (
+              <>
+                <div className="cw-heading">
+                  <div>
+                    <div className="cw-kicker">DASHBOARD</div>
+                    <h1>询价工作台</h1>
+                    <p>生活垃圾智能分拣产线 · 首轮询价 AI 电话外呼与回传留存。</p>
+                  </div>
+                </div>
+                <div className="cw-grid">
+                  <section>
+                    <h2>当前状态</h2>
+                    <p><strong>{list.filter((c) => c.status !== "closed").length}</strong> 通进行中；<strong>{list.filter((c) => c.status === "closed").length}</strong> 通已结束留存。</p>
+                    <p className="cw-muted">每通结束自动生成四段式回传报告、问答大纲与逐字稿，在「通话记录」查看或导出；汇总表进飞书多维表格。</p>
+                    <p>
+                      <button onClick={() => navigation("compose")}>→ 发起咨询 / 拨打电话</button>
+                    </p>
+                    <p>
+                      <button className="cw-secondary" onClick={() => navigation("sessions")}>→ 查看通话记录</button>
+                    </p>
+                  </section>
+                  <section>
+                    <h2>最近会话</h2>
+                    {!list.length ? (
+                      <p className="cw-muted">还没有会话。去「发起咨询」开始第一通。</p>
+                    ) : (
+                      <div className="cw-list">
+                        {list.slice(0, 3).map((c) => (
+                          <button
+                            key={c.id}
+                            onClick={() =>
+                              run(async () => {
+                                await load(c.id);
+                              })
+                            }
+                          >
+                            <strong>{c.title}</strong>
+                            <span>
+                              {new Date(c.created_at).toLocaleString()} ·{" "}
+                              {c.status === "closed" ? "已结束" : "进行中"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              </>
+            )}
+            {page === "compose" && (
+              <>
+                <div className="cw-heading">
+                  <div>
+                    <div className="cw-kicker">NEW CONSULTATION</div>
+                    <h1>发起咨询</h1>
+                    <p>左边：网页语音/文字咨询；右边：电话询价任务模式（粘贴任务描述 → AI 生成任务卡 → 过目后拨打）。</p>
                   </div>
                 </div>
                 <div className="cw-grid">
@@ -433,58 +559,41 @@ export default function Workspace() {
                           : "开始真实文字咨询"}
                     </button>
                     <small>{mode === "voice" && voiceRoute === "baidu-realtime" ? "百度 Lite 直接语音回答，请先说话；此版不应用咨询模板指令，可用结束按钮退出。" : mode === "voice" && voiceRoute === "doubao-realtime" ? "由豆包实时语音直接回答，请先在语音配置保存并测试豆包 Key。" : mode === "voice" && voiceRoute === "qwen-realtime" ? "由 Qwen 实时语音直接回答，使用已保存的千问 Key。" : mode === "voice" && voiceRoute === "pipeline-minimax" ? "千问流式 ASR + DeepSeek + MiniMax 双向流式 TTS，逐句合成，支持打断。" : mode === "voice" && voiceRoute === "minimax-realtime" ? "由 MiniMax 端到端语音直接回答（试用，语速经提示词加快）。" : "由 DeepSeek 生成回答，非预设回复。"}</small>
-                  </section>
-                  <section>
-                    <h2>
-                      历史咨询 <span className="cw-count">{list.length}</span>
-                    </h2>
-                    {!list.length ? (
-                      <p className="cw-muted">
-                        尚无咨询记录。完成第一轮后将在这里保留。
-                      </p>
-                    ) : (
-                      <div className="cw-list">
-                        {list.map((c) => (
-                          <button
-                            key={c.id}
-                            onClick={() =>
-                              run(async () => {
-                                await load(c.id);
-                              })
-                            }
-                          >
-                            <strong>{c.title}</strong>
-                            <span>
-                              {new Date(c.created_at).toLocaleString()} ·{" "}
-                              {c.status === "closed" ? "已结束" : "进行中"}
-                            </span>
-                            <small>
-                              {(c as { voice_route?: string }).voice_route ===
-                              "minimax-realtime"
-                                ? "MiniMax 端到端"
-                                : (c as { voice_route?: string }).voice_route ===
-                                    "qwen-realtime"
-                                  ? "Qwen 全双工"
-                                  : (c as { voice_route?: string }).voice_route
-                                      ?.startsWith("pipeline-mimo")
-                                    ? "MiMo TTS"
-                                    : "千问 ASR + LLM + TTS"}
-                              {" · "}
-                              {c.report_status === "ready"
-                                ? "报告已生成"
-                                : c.status === "closed"
-                                  ? "报告待处理"
-                                  : "继续咨询"}{" "}
-                              →
-                            </small>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                  </section>                  <section>
+                    <h2>电话询价 · 任务模式</h2>
+                    <small>粘贴一段任务描述（公司/联系人电话/品类/要问什么），AI 解析成任务卡；确认无误后拨打。演练号码请填自己的接听号。</small>
+                    <PhoneDial onStarted={load} />
                   </section>
                 </div>
               </>
             )}
+            {page === "feishu" && (
+              <>
+                <div className="cw-heading">
+                  <div>
+                    <div className="cw-kicker">FEISHU</div>
+                    <h1>飞书看板</h1>
+                    <p>任务池、回传表格与说明文档都在飞书；这里汇总直达入口。</p>
+                  </div>
+                </div>
+                <div className="cw-grid">
+                  <section>
+                    <h2>询价任务管理（多维表格）</h2>
+                    <p>任务池（首批 3 通：燊辉 / 鼎达信 / 时海）＋ 通话回传四段式表。打完的电话回传写进这里，Leader 直接看表。</p>
+                    <a className="cw-download" href="https://zhihui-ai.feishu.cn/base/RyDcb6yP6amvKEs4T7qcoq1enbh" target="_blank" rel="noreferrer">打开多维表格 →</a>
+                  </section>
+                  <section>
+                    <h2>客户任务书</h2>
+                    <p>《采购询价 Agent 电话任务书 · 生活垃圾智能分拣首轮询价》：8 步流程、11 组品类提问卡、固定口径与回传格式。</p>
+                    <a className="cw-download" href="https://zhihui-ai.feishu.cn/wiki/ASfRwx7L6iqeW6kzNrtc2gIynp6" target="_blank" rel="noreferrer">打开任务书 →</a>
+                    <h2>网关环境音专项说明</h2>
+                    <p>回答「拨出手机会不会把环境声打进通话」：网关数字桥接、无麦克风路径，环境音唯一入口是对端手机。</p>
+                    <a className="cw-download" href="https://zhihui-ai.feishu.cn/wiki/O6RWwLMEwi4YRlk3TwGccid9nGb" target="_blank" rel="noreferrer">打开说明 →</a>
+                  </section>
+                </div>
+              </>
+            )}
+
             {page === "chat" && current && (
               <>
                 <div className="cw-heading">
