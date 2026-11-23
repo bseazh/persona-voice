@@ -37,7 +37,8 @@ type Consultation = {
     followups?: Record<string, string>;
     usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number } };
   lease_until?: string;
-  template?: { id: string; title: string; fields: Record<string, string>; project?: Record<string,string> };
+  template?: { id: string; title: string; fields: Record<string, string>; project?: Record<string,string>;
+    outline?: { questions?: { id: string; goal: string; ask_variants?: string[] }[]; wrapup?: string } };
 };
 const INQUIRY_LABELS: Record<string, string> = {
   category: "品类", brand_model: "品牌及完整型号", quantity: "数量及单位",
@@ -705,6 +706,22 @@ export default function Workspace() {
                                 {Object.entries(current.report.followups).filter(([, v]) => v).map(([k, v]) => (
                                   <p key={k}><strong>{INQUIRY_LABELS[k] || k}：</strong>{v}</p>
                                 ))}
+                              </>
+                            ) : null}
+                            {current.template?.outline?.questions?.length ? (
+                              <>
+                                <h3>问答大纲（本通电话按这些要点推进）</h3>
+                                <ol>
+                                  {current.template.outline.questions.map((q) => (
+                                    <li key={q.id}>
+                                      <strong>{q.goal}</strong>
+                                      {q.ask_variants?.length ? <>——例：「{q.ask_variants[0]}」</> : null}
+                                    </li>
+                                  ))}
+                                </ol>
+                                {current.template.outline.wrapup ? (
+                                  <p className="cw-muted">收尾复述覆盖：{current.template.outline.wrapup}</p>
+                                ) : null}
                               </>
                             ) : null}
                           </>
