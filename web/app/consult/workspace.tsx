@@ -107,7 +107,7 @@ export default function Workspace() {
     requestId: string;
   } | null>(null);
   const [mode, setMode] = useState<"text" | "voice">("voice");
-  const [voiceRoute, setVoiceRoute] = useState("pipeline");
+  const [voiceRoute, setVoiceRoute] = useState("pipeline-minimax");
   const [businessTemplate,setBusinessTemplate]=useState(procurementId);
   const [project,setProject]=useState<Record<string,string>>({});
   const fields = current?.template?.fields || (current?.template?.id === "free-chat-v1" ? {} : legacyFields);
@@ -521,17 +521,11 @@ export default function Workspace() {
                     </label>
                     {mode === "voice" && <label>语音路线
                       <select value={voiceRoute} onChange={(e) => setVoiceRoute(e.target.value)}>
-                        <option value="pipeline">原路线 · ASR + DeepSeek + TTS</option>
-                        <option value="pipeline-mimo">新路线 · 千问 ASR + DeepSeek + MiMo TTS</option>
-                        <option value="pipeline-mimo-all">实验路线 · MiMo ASR + DeepSeek + MiMo TTS</option>
-                        <option value="pipeline-minimax">新路线 · 千问 ASR + DeepSeek + MiniMax 流式 TTS</option>
-                        <option value="qwen-realtime">新路线 · Qwen 原生全双工（试用）</option>
-              <option value="minimax-realtime">试用 · MiniMax 端到端全双工</option>
-                        <option value="doubao-realtime">新路线 · 豆包 Seeduplex 全双工（待验收）</option>
-                        <option value="baidu-realtime">新路线 · 百度 Lite（请先说话）</option>
+                        <option value="pipeline-minimax">MiniMax 流式 · 千问 ASR + qwen-flash + MiniMax TTS（moss 音色）</option>
+                        <option value="qwen-realtime">Qwen 原生全双工</option>
                       </select>
                     </label>}
-                    <p>{businessTemplate===procurementId ? "顺着供应商回答自然追问，确认供货范围、能力与待办。语音请选择原路线或 Qwen 全双工。文字模式可先验证提问与信息采集。" : "自由选择话题，支持连续问答、插话和随时结束。"}</p>
+                    <p>{businessTemplate===procurementId ? "顺着供应商回答自然追问，确认供货范围、能力与待办。文字模式可先验证提问与信息采集。" : "自由选择话题，支持连续问答、插话和随时结束。"}</p>
                     {businessTemplate!==procurementId && <label>
                       咨询标题
                       <input

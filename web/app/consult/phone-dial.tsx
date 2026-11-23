@@ -47,7 +47,7 @@ export default function PhoneDial({
     [taskBusy, setTaskBusy] = useState(false),
     [taskError, setTaskError] = useState(""),
     [title, setTitle] = useState("电话自由对话");
-  const [voiceRoute, setVoiceRoute] = useState("pipeline");
+  const [voiceRoute, setVoiceRoute] = useState("pipeline-minimax");
   const [businessTemplate,setBusinessTemplate]=useState(procurementId);
   const [project,setProject]=useState<Record<string,string>>({});
   const [consent, setConsent] = useState(false),
@@ -139,14 +139,8 @@ export default function PhoneDial({
           <label>语音路线
             <select value={voiceRoute} disabled={busy || !!pending.current}
               onChange={(e) => { setLine(null); setVoiceRoute(e.target.value); }}>
-              <option value="pipeline">原路线 · ASR + DeepSeek + TTS</option>
-              <option value="pipeline-mimo">新路线 · 千问 ASR + DeepSeek + MiMo TTS</option>
-              <option value="pipeline-mimo-all">实验路线 · MiMo ASR + DeepSeek + MiMo TTS</option>
-              <option value="pipeline-minimax">新路线 · 千问 ASR + DeepSeek + MiniMax 流式 TTS</option>
-              <option value="qwen-realtime">新路线 · Qwen 原生全双工（试用）</option>
-              <option value="minimax-realtime">试用 · MiniMax 端到端全双工</option>
-              <option value="doubao-realtime">新路线 · 豆包 Seeduplex 全双工（待验收）</option>
-              <option value="baidu-realtime">新路线 · 百度 Lite（接通后请先说话）</option>
+              <option value="pipeline-minimax">MiniMax 流式 · 千问 ASR + qwen-flash + MiniMax TTS（moss 音色）</option>
+              <option value="qwen-realtime">Qwen 原生全双工 · 克隆音色</option>
             </select>
           </label>
           <label>
@@ -270,26 +264,36 @@ export default function PhoneDial({
         </section>
         <section>
           <h2>拨打前检查</h2>
-          {line?.checks.map((check) => (
-            <div key={check.id} className="cw-check">
-              <strong>
-                {check.ok ? "✓" : "○"} {check.label}
-              </strong>
-              <p>{check.detail}</p>
-            </div>
-          ))}
-          <p>{line?.reason || "正在读取线路状态…"}</p>
-          <small>
-            检查通过不代表运营商或模型不会临时失败；完整链路以实际通话为准。最长{" "}
-            {line?.max_seconds || 180} 秒。
-          </small>
-          <button
-            className="cw-secondary"
-            disabled={busy}
-            onClick={() => void refresh()}
-          >
-            重新检查
-          </button>
+          {line ? (
+            <details>
+              <summary>
+                {line.dial_enabled ? "✓ 线路就绪" : "○ 线路未就绪"}
+                {" — 通过 "}
+                {line.checks.filter((c) => c.ok).length}/{line.checks.length} 项
+                （点开看明细）
+              </summary>
+              {line.checks.map((check) => (
+                <div key={check.id} className="cw-check">
+                  <strong>
+                    {check.ok ? "✓" : "○"} {check.label}
+                  </strong>
+                  <p>{check.detail}</p>
+                </div>
+              ))}
+              <p>{line.reason || ""}</p>
+              <small>
+                检查通过不代表运营商或模型不会临时失败；完整链路以实际通话为准。最长{" "}
+                {line.max_seconds || 180} 秒。
+              </small>
+              <p>
+                <button className="cw-secondary" disabled={busy} onClick={() => void refresh()}>
+                  重新检查
+                </button>
+              </p>
+            </details>
+          ) : (
+            <p className="cw-muted">正在读取线路状态…</p>
+          )}
         </section>
       </div>
     </>
