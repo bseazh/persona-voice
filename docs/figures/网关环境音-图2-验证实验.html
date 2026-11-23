@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>图2 · 环境音验证实验设计</title>
+<style>
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#fff; color:#0f172a; padding:26px 28px; width:1360px;}
+  h1{font-size:22px;} .sub{color:#475569; font-size:13px; margin:4px 0 16px;}
+  .stage{display:flex; align-items:stretch; gap:10px;}
+  .panel{border-radius:12px; padding:14px; flex:1; border:1.5px solid #cbd5e1; position:relative;}
+  .p-gw{background:#faf5ff; border-color:#a855f7;}
+  .p-pipe{background:#f8fafc; flex:0.62; display:flex; flex-direction:column; align-items:center; justify-content:center;}
+  .p-cc{background:#fffbeb; border-color:#f59e0b;}
+  .p-title{font-size:14.5px; font-weight:700; margin-bottom:8px;}
+  .phone{margin:6px auto 0; width:118px; height:196px; border:3px solid #334155; border-radius:16px; background:#fff;
+         display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; font-size:11px; color:#475569; position:relative;}
+  .phone .scr{position:absolute; top:10px; left:12px; right:12px; height:26px; border-radius:6px; background:#e2e8f0;
+              display:flex; align-items:center; justify-content:center; font-size:10px; color:#334155;}
+  .phone .lbl{margin-top:26px; text-align:center; line-height:1.4;}
+  .noise{display:inline-block; background:#fee2e2; border:1.5px solid #fca5a5; color:#991b1b; border-radius:999px; padding:5px 12px; font-size:12px; font-weight:700;}
+  .row{display:flex; align-items:center; gap:10px; margin-top:10px; font-size:12px; line-height:1.55;}
+  .verdict{border-radius:8px; padding:7px 10px; font-size:12px; line-height:1.5;}
+  .v-no{background:#fef2f2; border:1px solid #fca5a5; color:#7f1d1d;}
+  .v-yes{background:#fffbeb; border:1px solid #fbbf24; color:#78350f;}
+  .pipe-label{text-align:center; font-size:12px; color:#475569; line-height:1.6;}
+  .pipe-band{width:88px; height:54px; border-radius:10px; margin:10px auto; display:flex; align-items:center; justify-content:center;
+             font-size:12px; font-weight:700; color:#fff;}
+  .band-up{background:#2563eb;} .band-dn{background:#059669;}
+  .checks{margin-top:16px; border:1.5px solid #cbd5e1; border-radius:12px; padding:14px 16px; background:#f8fafc;}
+  .checks h2{font-size:15px; margin-bottom:10px;}
+  .step-list{display:flex; gap:10px;}
+  .stp{flex:1; background:#fff; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; font-size:12px; line-height:1.6;}
+  .stp b{display:block; color:#0f172a; font-size:12.5px; margin-bottom:3px;}
+  .stp .no{display:inline-block; background:#1d4ed8; color:#fff; border-radius:50%; width:18px; height:18px; text-align:center;
+           font-size:11px; line-height:18px; margin-right:6px;}
+  .pass{margin-top:10px; background:#ecfdf5; border:1px solid #6ee7b7; border-radius:10px; padding:9px 12px; font-size:12.5px; color:#065f46; line-height:1.6;}
+</style>
+</head>
+<body>
+<h1>环境音隔离 · 验证实验设计（并入双卡轮测）</h1>
+<div class="sub">一通电话回答两件事：网关旁的干扰声进不进链路？真正的环境音入口（对端）长什么样？｜ 2026-11-23</div>
+
+<div class="stage">
+  <div class="panel p-gw">
+    <div class="p-title">A · 网关手机（13660199577，拨出方）</div>
+    <div class="row"><span class="noise">🔊 干扰声：旁边持续放音乐 / 有人说话</span></div>
+    <div class="phone">
+      <div class="scr">SIP 注册中</div>
+      <div class="lbl">🎙️ 麦克风<br><b style="color:#b91c1c;">路径不存在</b><br><span style="font-size:10px;">数字桥接：只碰基带流</span></div>
+    </div>
+    <div class="row"><div class="verdict v-no"><b>预期：干扰声完全不进通话。</b><br>上下行都是基带内数字流，本机噪音没有任何入口；AI 转写不受影响。</div></div>
+  </div>
+
+  <div class="panel p-pipe">
+    <div class="pipe-label">蜂窝电路域</div>
+    <div class="pipe-band band-up">上行 · 数字</div>
+    <div class="pipe-label">AI 声音 → 对方</div>
+    <div class="pipe-band band-dn">下行 · 数字</div>
+    <div class="pipe-label">对方声音 → AI<br><span style="font-size:11px;">（基带内 PCM，无声学环节）</span></div>
+  </div>
+
+  <div class="panel p-cc">
+    <div class="p-title">B · 供应商手机（19221659824，接听方）</div>
+    <div class="row"><span class="noise" style="background:#ffedd5; border-color:#fbbf24; color:#92400e;">🌏 建议开免提 + 制造日常环境声</span></div>
+    <div class="phone">
+      <div class="scr">通话中</div>
+      <div class="lbl">🎙️ 对方麦克风<br><b style="color:#92400e;">唯一真实入口</b><br><span style="font-size:10px;">语音+环境音一起进蜂窝</span></div>
+    </div>
+    <div class="row"><div class="verdict v-yes"><b>预期：环境音随对方语音进入 ASR。</b><br>这是所有电话共有的特性；考验 ASR 鲁棒性与 smart_turn 判停，不涉及网关链路。</div></div>
+  </div>
+</div>
+
+<div class="checks">
+  <h2>验证方法（每通电话 3 步，结果看事件日志）</h2>
+  <div class="step-list">
+    <div class="stp"><b><span class="no">1</span>制造干扰</b>通话中在网关手机旁 1 米内持续播放音乐/人声；对端开免提并制造日常环境声。</div>
+    <div class="stp"><b><span class="no">2</span>看转写</b>工作台「技术审计记录」查 <b>qwen_user_transcript</b>：网关旁噪音的时段，转写应与噪音内容完全无关。</div>
+    <div class="stp"><b><span class="no">3</span>对计数</b>网关 logcat 每 5s 打印 levels（downPeak/downVoiced/upVoiced），与转写时间轴交叉核对。</div>
+  </div>
+  <div class="pass"><b>通过标准：</b>① 转写中不出现任何网关侧噪音内容；② 对端环境声只影响转写质量、不引发 AI 抢话（smart_turn 阈值 0.30 稳定）；③ 全程无断话、无重连。三条全过 = 环境音隔离验收通过。</div>
+</div>
+</body>
+</html>

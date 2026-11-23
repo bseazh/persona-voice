@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>存储面实测</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f8fb;color:#0f172a;width:1280px;padding:28px 36px}
+h1{font-size:22px;margin-bottom:6px}
+.sub{color:#64748b;font-size:13px;margin-bottom:20px}
+.card{background:#fff;border:1.5px solid #dbe2ea;border-radius:14px;padding:18px 22px;margin-bottom:16px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+h2{font-size:16px;margin-bottom:12px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{border:1px solid #e2e8f0;padding:8px 14px;text-align:left}
+th{background:#f1f5f9;color:#334155}
+td b{color:#1d4ed8}
+.note{font-size:12px;color:#475569;margin-top:10px;line-height:1.7}
+.pill{display:inline-block;background:#eff6ff;color:#1d4ed8;border-radius:6px;padding:2px 10px;font-size:12px;margin-right:6px}
+</style></head><body>
+<h1>存储面实测 · PostgreSQL 单库（persona_consult）</h1>
+<div class="sub">查询时间 2026-11-23 03:40 · 服务器 sudo -u postgres psql 直查 · 全部组件（工作台 / 电话控制台 / AI Agent）读写同一个库</div>
+<div class="card">
+<h2>业务表行数（真实库直查）</h2>
+<table>
+<tr><th>表</th><th>职责</th><th>行数</th></tr>
+<tr><td><b>consult_sessions</b></td><td>沟通会话（96 次真实沟通，含模板快照与今日要点）</td><td><b>96</b></td></tr>
+<tr><td><b>consult_events</b></td><td>全量审计事件（拨号状态 / 口播原文 / 检索耗时 / token）</td><td><b>14,471</b></td></tr>
+<tr><td><b>phone_console_calls</b></td><td>拨号幂等去重（request_id 主键）——本轮由 SQLite 迁入</td><td><b>0</b>（迁移后尚无新拨号）</td></tr>
+<tr><td><b>phone_console_events</b></td><td>通话状态机事件（queued→dialing→connected→ended）</td><td><b>0</b>（同上）</td></tr>
+</table>
+<div class="note">迁移提交 <span class="pill">e2f2f96</span> 移除最后一个 SQLite；迁入后控制台与工作台共用同一 DSN（CONSULTATION_DATABASE_URL）。</div>
+</div>
+<div class="card">
+<h2>最近会话（consult_sessions 抽样）</h2>
+<table>
+<tr><th>会话 ID</th><th>标题</th><th>日期</th><th>语音路线</th></tr>
+<tr><td>93a048ae…</td><td>全量修复 终验收</td><td>2026-11-20</td><td>pipeline-minimax</td></tr>
+<tr><td>5263ba66…</td><td>moss 24k 完整面试 录像</td><td>2026-11-20</td><td>pipeline-minimax</td></tr>
+<tr><td>b325716b…</td><td>断连自愈 完整面试</td><td>2026-11-20</td><td>pipeline-minimax</td></tr>
+</table>
+<div class="note">工作台「会话详情页」的转录、报告、事件时间线全部来自这一个库——<b>演示时 Leader 看到的界面与库里数据一一对应</b>。</div>
+</div>
+</body></html>

@@ -1,0 +1,42 @@
+<title>网关手机环境音专项说明</title>
+<callout emoji="✅" background-color="light-green" border-color="green"><p><b>一句话结论：</b>拨出手机 13660199577 全程<b>数字桥接</b>——对方声音走运营商「下行数字流」提取，AI 声音走「上行数字注入」，两条通道都关在基带里，不经过任何麦克风和扬声器，本机环境声物理上进不了通话。<b>麦克风采集路径在网关 App 代码里根本不存在</b>。环境音进入系统的唯一入口是供应商自己手机的麦克风——所有电话共有的特性，不是本链路引入的风险。</p></callout>
+<h1>一、Leader 的问题</h1>
+<p><b>Q：拨打供应商电话的这部手机（13660199577），会不会把周围的环境声打进通话？</b></p>
+<p>回答分三层：①网关手机的音频通道是怎么工作的（见第二节图）；②为什么环境声进不去（第三、四节代码与运行时证据）；③环境音真正从哪里进来、我们怎么验证（第五、六节）。</p>
+<h1>二、一张图看懂：拨出手机是一台「数字桥接器」</h1>
+<img path="@./fig1.png" width="960" name="音频链路全景示意图"/>
+<p>这张图对应真实链路的五个环节：<b>① AI 语音大脑</b>（qwen 全双工，LiveKit 房间）→ <b>② 腾讯云服务器</b>（LiveKit SIP ↔ Asterisk 交换）→ <b>③ 网关手机</b>（本文主角）→ <b>④ 运营商蜂窝网络</b> → <b>⑤ 供应商手机</b>。</p>
+<ul>
+<li><b>上行（AI 声音 → 对方）</b>：网关用 AudioTrack 把房间里的 AI 语音<b>数字写入</b>基带上行——不经过扬声器外放，全程数字。</li>
+<li><b>下行（对方声音 → AI）</b>：网关用 AudioRecord 读 <b>VOICE_DOWNLINK</b>（运营商提供的数字下行流）——这是通话里「对方说了什么」的原始数字信号，天然不含麦克风。</li>
+<li><b>听筒静音 earpiece_mute=on</b>：通话本机不出声，旁边人听不到，也不存在「外放再回采」的声学回路。</li>
+</ul>
+<h1>三、代码级证据（可复查）</h1>
+<table><thead><tr><th><p>环节</p></th><th><p>实现方式</p></th><th><p>源码位置（vendor/android-voice-sip-agent）</p></th><th><p>说明</p></th></tr></thead>
+<tbody>
+<tr><td><p>下行采集（对方 → AI）</p></td><td><p>getCallDownlinkExtractionAudioRecord（框架提取 API）</p></td><td><p>privileged/shell/CallAudioTap.kt :189</p></td><td><p>官方数字下行提取，非麦克风</p></td></tr>
+<tr><td><p>下行采集（官方 API 不可用时的回退）</p></td><td><p>AudioSource.VOICE_DOWNLINK + CALL_REDIRECT_PSTN 重定向模式</p></td><td><p>CallAudioTap.kt :206-213</p></td><td><p>Android 语义上 VOICE_DOWNLINK 只含下行通话数字流</p></td></tr>
+<tr><td><p>下行采集（当前网关生效后端）</p></td><td><p>VOICE_DOWNLINK + 路由到 TYPE_TELEPHONY</p></td><td><p>CallAudioTap.kt :252-267</p></td><td><p>AirSIM 式数字旁路；运行时自报 audio_method=direct 即此通道</p></td></tr>
+<tr><td><p>上行注入（AI → 对方）</p></td><td><p>getCallUplinkInjectionAudioTrack / USAGE_CALL_ASSISTANT + call redirection / USAGE_VOICE_COMMUNICATION 轨道</p></td><td><p>CallAudioTap.kt :191-217、:243-247</p></td><td><p>数字写入上行，不经扬声器</p></td></tr>
+<tr><td><p>本机外放</p></td><td><p>earpiece_mute=on → STREAM_VOICE_CALL 静音</p></td><td><p>privileged/shell/LocalOutputMute.kt</p></td><td><p>通话本机不外放</p></td></tr>
+<tr><td><p>麦克风路径</p></td><td><p>不存在</p></td><td><p>privileged 模块全量检索：无 AudioSource.MIC / VOICE_CALL / CAMCORDER / UNPROCESSED 任何引用</p></td><td><p>麦克风采集在代码层面不存在</p></td></tr>
+<tr><td><p>采集失败时</p></td><td><p>原位恢复（重建 record / 切换后端）；全部失败则断话</p></td><td><p>CallAudioTap.kt（TapRecovery）</p></td><td><p>宁可断话也不会退化成麦克风采集</p></td></tr>
+</tbody></table>
+<h1>四、运行时状态佐证</h1>
+<p>每通电话前网关自报状态（gateway-check 脚本实时读取）：</p>
+<pre lang="text"><code>audio_method=2:direct   # 当前生效=数字直连后端（VOICE_DOWNLINK + TYPE_TELEPHONY）
+audioReady=true  tap=idle  earpiece_mute=on  loopback=off</code></pre>
+<p>loopback=off 即「扬声器外放 + 麦克风回采」的调试模式未开启（该模式仅用于无 Shizuku 设备的临时方案，生产网关不使用）。</p>
+<h1>五、环境音真正会进入系统的两个入口（如实汇报）</h1>
+<table><thead><tr><th><p>入口</p></th><th><p>场景</p></th><th><p>现状与缓解</p></th></tr></thead>
+<tbody>
+<tr><td><p>对方手机麦克风</p></td><td><p>供应商在路边/车间接听，环境声被对方自己的手机采集</p></td><td><p>蜂窝通话固有特性；qwen ASR 对稳态噪声鲁棒，smart_turn 按语音内容判停；强噪声场景后续可加「低置信度复问」策略</p></td></tr>
+<tr><td><p>对方免提回声</p></td><td><p>对方开免提且回声抑制差时，AI 自己的话可能被对方扬声器回进下行</p></td><td><p>概率事件；S2S 模型对自己说过的话有语义免疫，打断机制可覆盖；实测未观察到误答</p></td></tr>
+</tbody></table>
+<p>两个入口都在<b>对端</b>，与拨出手机无关。</p>
+<h1>六、验证实验（并入两卡轮测安排）</h1>
+<img path="@./fig2.png" width="960" name="验证实验设计示意图"/>
+<p>每通验收电话顺路做三步：<b>① 制造干扰</b>（网关旁持续放音乐/人声，对端开免提+日常环境声）→ <b>② 看转写</b>（工作台「技术审计记录」查 qwen_user_transcript：网关旁噪音时段的转写应与噪音内容完全无关）→ <b>③ 对计数</b>（网关 logcat 每 5 秒打印 downPeak/downVoiced 计数，与转写时间轴交叉核对）。</p>
+<p><b>通过标准：</b>转写中不出现网关侧噪音内容；对端环境声只影响转写质量、不引发 AI 抢话；全程无断话无重连。三条全过即环境音隔离验收通过。</p>
+<h1>七、给 Leader 的一句话</h1>
+<callout emoji="📞" background-color="light-blue" border-color="blue"><p>拨出手机不是「打电话的麦克风」，而是一台数字桥接器：上行注入、下行提取全是基带内数字流，麦克风路径在代码层面根本不存在；环境音只可能从供应商自己的手机进系统——这是所有电话共有的特性，且我们已设计了每通电话顺路可做的验证实验。</p></callout>

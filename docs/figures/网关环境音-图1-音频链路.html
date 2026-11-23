@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>图1 · 拨出手机=数字桥接器（音频链路全景）</title>
+<style>
+  :root{
+    --c-ai:#1d4ed8; --c-srv:#047857; --c-gw:#7c3aed; --c-cell:#b45309; --c-callee:#be123c;
+    --ink:#0f172a; --sub:#475569; --line:#cbd5e1; --bg:#f8fafc;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#fff; color:var(--ink); padding:26px 28px; width:1480px;}
+  h1{font-size:22px;}
+  .sub{color:var(--sub); font-size:13px; margin:4px 0 14px;}
+  .legend{display:flex; gap:18px; font-size:12.5px; margin-bottom:14px; align-items:center; color:#334155;}
+  .legend .sw{display:inline-block; width:26px; height:4px; border-radius:2px; vertical-align:middle; margin-right:5px;}
+  .chain{display:flex; align-items:flex-start; gap:8px;}
+  .node{background:#fff; border:1.5px solid var(--line); border-radius:12px; padding:12px; font-size:12.5px; line-height:1.55;
+        box-shadow:0 1px 3px rgba(15,23,42,.07); flex:none;}
+  .node b{display:block; font-size:14px; margin-bottom:3px;}
+  .node .proto{color:var(--sub); font-size:11.5px; display:block;}
+  .node .tag{display:inline-block; border-radius:6px; padding:1px 7px; font-size:11px; margin-top:5px;}
+  .n-ai{width:172px; border-top:4px solid var(--c-ai);} .n-ai .tag{background:#eff6ff; color:#1e40af;}
+  .n-srv{width:192px; border-top:4px solid var(--c-srv);} .n-srv .tag{background:#ecfdf5; color:#065f46;}
+  .n-gw{width:440px; border-top:4px solid var(--c-gw); border-color:#a855f7; background:#faf5ff;}
+  .n-cell{width:150px; border-top:4px solid var(--c-cell);}
+  .n-callee{width:200px; border-top:4px solid var(--c-callee); background:#fff1f2;}
+  .arrow{align-self:center; flex:none; text-align:center; color:var(--sub); font-size:11px; line-height:1.35; width:48px;}
+  .arrow .big{display:block; font-size:18px; color:#334155;}
+  /* 网关内部 */
+  .gw-inner{margin-top:9px; border-top:1px dashed #d8b4fe; padding-top:9px;}
+  .chan{background:#fff; border:1px solid #e9d5ff; border-radius:8px; padding:7px 9px; margin-bottom:7px; font-size:12px; line-height:1.5;}
+  .chan .dir{font-weight:700; font-size:12.5px; display:block; margin-bottom:2px;}
+  .chan.dn{border-left:4px solid #059669;} .chan.dn .dir{color:#065f46;}
+  .chan.up{border-left:4px solid #2563eb;} .chan.up .dir{color:#1e40af;}
+  .chan code{background:#f5f3ff; border-radius:4px; padding:0 4px; font-size:11px; color:#5b21b6;}
+  .chan .det{color:#334155;}
+  .no-mic{display:flex; align-items:flex-start; gap:9px; background:#fef2f2; border:1.5px solid #fca5a5; border-radius:8px; padding:8px 10px;}
+  .no-mic .x{font-size:22px; font-weight:900; color:#dc2626; line-height:1;}
+  .no-mic .t{font-size:12px; line-height:1.5; color:#334155;} .no-mic .t b{color:#b91c1c; font-size:13px;}
+  .no-mic code{background:#fee2e2; border-radius:4px; padding:0 4px; font-size:11px; color:#b91c1c;}
+  .mute{margin-top:7px; text-align:center; font-size:11.5px; color:#065f46; background:#ecfdf5; border-radius:6px; padding:4px;}
+  /* 底部两条流 */
+  .flows{margin-top:18px; border:1.5px solid var(--line); border-radius:12px; padding:14px 16px 4px; background:var(--bg);}
+  .flow{display:flex; align-items:center; gap:6px; margin-bottom:12px;}
+  .step{border-radius:8px; padding:6px 9px; font-size:12px; line-height:1.4; background:#fff; border:1px solid var(--line); flex:none;}
+  .step small{display:block; color:var(--sub); font-size:10.5px;}
+  .f-up .step{border-left:3px solid #2563eb;}
+  .f-dn .step{border-left:3px solid #059669;}
+  .link{color:#475569; font-weight:700; font-size:12px; flex:none;}
+  .f-title{font-size:13px; font-weight:700; width:118px; flex:none;}
+  .f-up .f-title{color:#1e40af;} .f-dn .f-title{color:#065f46;}
+  .mic-step{border:1.5px solid #f59e0b !important; background:#fffbeb !important; border-left:3px solid #f59e0b !important;}
+  .mic-step b{color:#92400e;}
+  .blocked{display:flex; align-items:center; gap:10px; border-top:1px dashed var(--line); padding:10px 0 10px;}
+  .blocked .q{font-size:13px; font-weight:700; color:#9f1239; width:180px; flex:none;}
+  .noise-x{background:#fee2e2; border:1px solid #fca5a5; color:#7f1d1d; border-radius:8px; padding:7px 10px; font-size:12px; line-height:1.5;}
+  .note{font-size:12px; color:var(--sub); margin-top:12px; line-height:1.65;}
+  .note b{color:var(--ink);}
+</style>
+</head>
+<body>
+<h1>拨出手机（13660199577）在通话里的角色：一台「数字桥接器」</h1>
+<div class="sub">网关手机只做 SIP ↔ 蜂窝 的 PCM 数字搬运，上下行都关在基带里，不经过麦克风和扬声器 ｜ 2026-11-23</div>
+
+<div class="legend">
+  <span><span class="sw" style="background:#2563eb"></span>上行：AI 声音 → 对方（数字注入）</span>
+  <span><span class="sw" style="background:#059669"></span>下行：对方声音 → AI（数字提取）</span>
+  <span><span class="sw" style="background:#f59e0b"></span>环境音（只存在于对端）</span>
+  <span>🎙️ = 麦克风</span>
+</div>
+
+<div class="chain">
+  <div class="node n-ai">
+    <b>① AI 语音大脑</b>
+    <span class="proto">Python Agent<br>qwen 全双工<br>LiveKit 房间（WebRTC）</span>
+    <span class="tag">听 / 想 / 说</span>
+  </div>
+  <div class="arrow"><span class="big">⇄</span>SIP :5054/TCP<br>RTP 音频流</div>
+  <div class="node n-srv">
+    <b>② 腾讯云服务器</b>
+    <span class="proto">LiveKit SIP :5060 ↔ Asterisk<br>白名单 · 单通互斥<br>10 分钟上限</span>
+    <span class="tag">交换与管控</span>
+  </div>
+  <div class="arrow"><span class="big">⇄</span>SIP/RTP<br>（数据网络）</div>
+  <div class="node n-gw">
+    <b>③ 网关手机 13660199577（安卓 App + Shizuku）</b>
+    <div class="gw-inner">
+      <div class="chan up"><span class="dir">↑ 上行注入（AI 声音 → 对方）</span><span class="det"><code>AudioTrack</code> 数字写入基带上行，不经过扬声器</span></div>
+      <div class="chan dn"><span class="dir">↓ 下行提取（对方声音 → AI）</span><span class="det"><code>AudioRecord</code> 读 <code>VOICE_DOWNLINK</code> 运营商数字下行流</span></div>
+      <div class="no-mic"><span class="x">✕</span><span class="t"><b>麦克风：路径不存在</b><br>全部代码无 <code>AudioSource.MIC</code> 引用；采集失败只会重试或断话，绝不退化成麦克风</span></div>
+      <div class="mute">听筒静音 earpiece_mute=on · 通话本机不外放</div>
+    </div>
+  </div>
+  <div class="arrow"><span class="big">⇄</span>蜂窝电路域<br>（数字语音）</div>
+  <div class="node n-cell">
+    <b>④ 运营商网络</b>
+    <span class="proto">蜂窝电路通话<br>基带内数字语音</span>
+  </div>
+  <div class="arrow"><span class="big">⇄</span>正常蜂窝<br>通话</div>
+  <div class="node n-callee">
+    <b>⑤ 供应商手机 🎙️</b>
+    <span class="proto">对方声音和环境音<b style="display:inline;">只在这里</b><br>被采集（对方自己的手机，任何电话都如此）</span>
+    <span class="tag" style="background:#ffedd5; color:#9a3412;">唯一环境音入口</span>
+  </div>
+</div>
+
+<div class="flows">
+  <div class="flow f-up">
+    <div class="f-title">上行 · AI 说什么</div>
+    <div class="step">AI 生成语音<small>房间音频流</small></div><div class="link">→</div>
+    <div class="step">服务器<small>SIP / RTP</small></div><div class="link">→</div>
+    <div class="step">网关手机<small>数字写入上行</small></div><div class="link">→</div>
+    <div class="step">基带<small>不经扬声器</small></div><div class="link">→</div>
+    <div class="step">对方听筒<small>听到 AI</small></div>
+  </div>
+  <div class="flow f-dn">
+    <div class="f-title">下行 · 对方说什么</div>
+    <div class="step mic-step">🎙️ 对方麦克风<small>对方手机采集（含对方身边环境音）</small></div><div class="link">→</div>
+    <div class="step">蜂窝下行<small>运营商数字流</small></div><div class="link">→</div>
+    <div class="step">网关手机<small>数字提取</small></div><div class="link">→</div>
+    <div class="step">服务器<small>SIP / RTP</small></div><div class="link">→</div>
+    <div class="step">AI 识别<small>ASR 转写</small></div>
+  </div>
+  <div class="blocked">
+    <div class="q">环境音想从网关手机进来？</div>
+    <div class="noise-x">进不来——两条通道都关在基带里，物理上没有入口（麦克风路径在代码层不存在；采集失败也只会重试或断话，不会退化成麦克风）</div>
+  </div>
+</div>
+
+<div class="note">
+  <b>一句话结论：</b>网关手机等效一台「协议转换器」（SIP/RTP ↔ 蜂窝电路域），上下行全部是基带内数字音频；
+  环境音进入系统的唯一入口是<b>供应商自己手机的麦克风</b>——这是所有电话共有的特性，不是本链路引入的风险。
+  代码证据：vendor/android-voice-sip-agent privileged/shell/CallAudioTap.kt（下行提取 :189 / :206-213 / :267，上行注入 :191-217 / :243-247，TYPE_TELEPHONY 路由 :252-253）。
+</div>
+</body>
+</html>
