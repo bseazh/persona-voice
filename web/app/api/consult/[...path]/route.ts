@@ -346,9 +346,10 @@ export async function POST(req: NextRequest) {
             ]);
             const outline = procurementOutline(answer.data);
             (selected as { outline?: unknown }).outline = outline;
-            await event(b.requestId, "outline.generated", { questions: outline.questions.length, usage: answer.usage });
+            // 会话此刻尚未 INSERT（在 readiness 检查之后），事件只能挂 null。
+            await event(null, "outline.generated", { questions: outline.questions.length, usage: answer.usage, request_id: b.requestId });
           } catch (e) {
-            await event(b.requestId, "outline.fallback", { reason: String((e as Error).message || e).slice(0, 100) });
+            await event(null, "outline.fallback", { reason: String((e as Error).message || e).slice(0, 100), request_id: b.requestId });
           }
         }
         if (!["pipeline","qwen-realtime","minimax-realtime","pipeline-minimax"].includes(route)) throw new UserError("采购模板目前支持千问流水线、Qwen 全双工、MiniMax 端到端或 MiniMax 流式流水线");
@@ -365,9 +366,10 @@ export async function POST(req: NextRequest) {
             ]);
             const outline = procurementOutline(answer.data);
             (selected as { outline?: unknown }).outline = outline;
-            await event(b.requestId, "outline.generated", { questions: outline.questions.length, usage: answer.usage, mode: "inquiry" });
+            // 会话此刻尚未 INSERT，事件挂 null（request_id 留在 payload 里便于关联）。
+            await event(null, "outline.generated", { questions: outline.questions.length, usage: answer.usage, mode: "inquiry", request_id: b.requestId });
           } catch (e) {
-            await event(b.requestId, "outline.fallback", { reason: String((e as Error).message || e).slice(0, 100), mode: "inquiry" });
+            await event(null, "outline.fallback", { reason: String((e as Error).message || e).slice(0, 100), mode: "inquiry", request_id: b.requestId });
           }
         }
       }
