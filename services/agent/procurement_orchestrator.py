@@ -12,9 +12,10 @@ import time
 
 import aiohttp
 
-EXTRACT_PROMPT = """你是采购电话的进度记录员。给你问题清单的当前状态和最近对话，判断每个问题的完成情况。
+EXTRACT_PROMPT = """你是采购电话的进度记录员。给你问题清单的当前状态和最近对话，汇报每个问题的最新完成情况。
 只输出JSON：{"updates":[{"id":"Q1","status":"answered|partial|pending|skipped","evidence":"供应商原话关键句，40字内"}],"focus_next":"下一题id或空串"}
-规则：供应商明确说出目标信息才算 answered；含糊、只答一半算 partial；对方明确拒答或明确说无关算 skipped；还没聊到保持 pending。evidence 必须是对方说过的原话片段，不要编造；状态没变化的题目不要输出。focus_next 填下一个最该问的未完成题。"""
+规则：供应商明确说出目标信息才算 answered；含糊、只答一半算 partial；对方明确拒答或明确说无关算 skipped；还没聊到保持 pending。evidence 必须是对方说过的原话片段，不要编造。
+每轮都要输出：所有非 pending 的题目（answered/partial/skipped）都要出现在 updates 里，即使之前已汇报过（幂等，照实再报）；对方给出的任何产品信息（型号、参数、能力、价格、交期）都属于对应题目的进展，不要因为对方没被追问就算没聊到。对话里没有任何实质进展时 updates 才允许为空数组。focus_next 填下一个最该问的未完成题。"""
 
 STATUSES = ("answered", "partial", "pending", "skipped")
 
