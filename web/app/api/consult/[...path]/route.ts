@@ -4,7 +4,7 @@ import { writeFile as writeFileAsync } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { importBrief } from "@/lib/consultation";
 import { procurementId, procurementTemplate, procurementOutline, procurementOutlinePrompt } from "@/lib/procurement";
-import { inquiryId, inquiryInstructions, inquiryOutlinePrompt, parseInquiryTask, parseInquiryTaskPrompt, type InquiryTask } from "@/lib/inquiry";
+import { inquiryId, inquiryOutlinePrompt, parseInquiryTask, parseInquiryTaskPrompt, type InquiryTask } from "@/lib/inquiry";
 import {
   AccessToken,
   RoomConfiguration,
