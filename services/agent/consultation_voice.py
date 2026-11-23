@@ -132,8 +132,13 @@ class ConsultationAssistant(Agent):
             tools.append(knowledge.tool())
         super().__init__(instructions=instructions or INSTRUCTIONS, tools=tools)
         self.controller=controller
+        self.orchestrator=None  # pipeline 路线的 ReAct 编排器：每轮生成前注入最新进度
 
     async def llm_node(self, chat_ctx, tools, model_settings):
+        if self.orchestrator:
+            progress=self.orchestrator.pop_progress()
+            if progress:
+                chat_ctx.add_message(role='system',content=progress)
         generated=[]
         started=time.monotonic()
         cancelled=False
@@ -173,6 +178,8 @@ class VoiceController:
         self.end_deadline=None
         self.started=time.monotonic()
         self.poll_task=None
+        self.phone_deadline=None  # 电话剩余时长折算的绝对截止；收尾预留 WRAPUP_MARGIN 秒
+        self.orchestrator=None
 
     def benchmark_config(self):
         config = {'stage': os.getenv('VOICE_BENCHMARK_STAGE', turn_profile()['name']),
@@ -258,17 +265,36 @@ class VoiceController:
         self.ctx.add_shutdown_callback(shutdown)
         self.poll_task=asyncio.create_task(self.watch())
 
+    WRAPUP_MARGIN=40
+
+    def update_phone_deadline(self, remaining):
+        if isinstance(remaining,(int,float)) and not isinstance(remaining,bool) and 0<=remaining<=180:
+            deadline=time.monotonic()+remaining
+            # 延迟到达的心跳不能延长安全截止
+            self.phone_deadline=min(self.phone_deadline,deadline) if self.phone_deadline is not None else deadline
+
+    def wrapup_instructions(self, operator_end=False):
+        base='业务方请求结束。' if operator_end else '电话即将到达时长上限。'
+        pending=self.orchestrator.wrapup_text() if self.orchestrator else ''
+        return (base+'现在调用finish_consultation工具收尾：先用一两句自然的话逐项复述对方已确认的要点；'
+                +('然后明确说「还有几点后续再向您补问」，不要补问；' if pending and not pending.startswith('所有') else '')
+                +'结束语简短自然，不再提问，不承诺下单。')
+
     async def watch(self):
         while not self.closed:
             await asyncio.sleep(2)
             try:
                 status=await self.journal.request('heartbeat')
+                self.update_phone_deadline(status.get('phone_remaining_seconds'))
                 if status['closed']:
                     await self.close_room('operator_force_end');return
-                if (status['ending'] or time.monotonic()-self.started>900) and not self.ending_requested and not self.finishing:
+                wrapup_due=self.phone_deadline is not None and time.monotonic()>=self.phone_deadline-self.WRAPUP_MARGIN
+                if (status['ending'] or wrapup_due or time.monotonic()-self.started>900) and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
+                    self.journal.emit('wrapup_due',{'reason':'phone_duration_limit' if wrapup_due and not status['ending'] else 'operator_end',
+                        'remaining_seconds':round(self.phone_deadline-time.monotonic()) if self.phone_deadline else None})
                     self.end_deadline=time.monotonic()+45
-                    self.session.generate_reply(instructions='业务方请求结束。现在调用finish_consultation工具，提供简短自然的中文结束语，不再提问。',allow_interruptions=False)
+                    self.session.generate_reply(instructions=self.wrapup_instructions(operator_end=status['ending']),allow_interruptions=False)
                 if self.end_deadline and time.monotonic()>self.end_deadline:
                     await self.close_room('farewell_timeout');return
             except asyncio.CancelledError:raise

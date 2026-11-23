@@ -121,3 +121,66 @@ class OrchestratorTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ConsumeTest(unittest.TestCase):
+    def _make(self, fake_llm):
+        o = ProcurementOrchestrator(OUTLINE, 'BASE', audit=lambda a, payload=None: None)
+        o._llm = fake_llm
+        return o
+
+    def test_pop_progress_is_dirty_once_per_change(self):
+        async def fake_llm(content):
+            return {'updates': [{'id': 'Q1', 'status': 'answered', 'evidence': '主打CSG'}]}
+        o = self._make(fake_llm)
+        self.assertIsNone(o.pop_progress())
+        async def run():
+            o.on_user_transcript('主打 CSG')
+            await o.pending
+        asyncio.run(run())
+        first = o.pop_progress()
+        self.assertIsNotNone(first)
+        self.assertIn('已完成 1/3', first)
+        # 没有新变化：不再重复注入
+        self.assertIsNone(o.pop_progress())
+
+    def test_wrapup_text_lists_unfinished(self):
+        o = self._make(None)
+        text = o.wrapup_text()
+        self.assertIn('Q1', text)
+        self.assertIn('Q3', text)
+        o.outline.apply([{'id': 'Q1', 'status': 'answered'}, {'id': 'Q2', 'status': 'skipped'}])
+        text = o.wrapup_text()
+        self.assertNotIn('Q1 ', text)
+        self.assertNotIn('Q2 ', text)
+        self.assertIn('Q3', text)
+        o.outline.apply([{'id': 'Q3', 'status': 'answered'}])
+        self.assertTrue(o.wrapup_text().startswith('所有问题'))
+
+
+class WrapupInstructionTest(unittest.TestCase):
+    def test_wrapup_mentions_pending_items_only_when_left(self):
+        from consultation_voice import VoiceController
+        c = VoiceController.__new__(VoiceController)
+        c.orchestrator = None
+        self.assertNotIn('后续再向您补问', c.wrapup_instructions())
+        self.assertTrue(c.wrapup_instructions().startswith('电话即将到达时长上限。'))
+        self.assertTrue(c.wrapup_instructions(operator_end=True).startswith('业务方请求结束。'))
+
+        class O:
+            def wrapup_text(self):
+                return '还没问到的题：Q3 寿命口径。'
+        c.orchestrator = O()
+        self.assertIn('后续再向您补问', c.wrapup_instructions())
+
+    def test_phone_deadline_never_extends(self):
+        from consultation_voice import VoiceController
+        import time as _t
+        c = VoiceController.__new__(VoiceController)
+        c.phone_deadline = None
+        c.update_phone_deadline(120)
+        first = c.phone_deadline
+        c.update_phone_deadline(170)  # 延迟心跳：不能延长
+        self.assertEqual(first, c.phone_deadline)
+        c.update_phone_deadline(30)
+        self.assertLess(c.phone_deadline, first)

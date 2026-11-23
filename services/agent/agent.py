@@ -160,21 +160,33 @@ async def persona_voice(ctx: JobContext) -> None:
         controller.attach()
     # 动态问题大纲（M3）：ReAct 式编排层——每轮抽槽位、节流注回 session 进度。
     orchestrator=None
-    if route=='qwen-realtime' and journal and isinstance(business_instructions,str) and configuration.get('question_outline'):
+    if route in ('qwen-realtime','pipeline-minimax') and journal and isinstance(business_instructions,str) and configuration.get('question_outline'):
+        # M3 ReAct 编排器：两条路线都挂。qwen-realtime 注回 session.update；
+        # pipeline-minimax 由 ConsultationAssistant.llm_node 在下一轮生成前读取进度。
         from procurement_orchestrator import ProcurementOrchestrator
         orchestrator=ProcurementOrchestrator(configuration['question_outline'],business_instructions,audit=journal.emit)
         ctx.add_shutdown_callback(orchestrator.aclose)
-        async def push_instructions(text):
-            for socket in list(model.transport.sockets):
-                try:await socket.send_str(json.dumps({'type':'session.update','session':{'instructions':text}}))
-                except Exception:pass
-        orchestrator.on_instructions=push_instructions
-        if isinstance(controller,RealtimeController):
-            base_transcript=controller.transcript
-            def chained_transcript(text):
-                base_transcript(text)
-                orchestrator.on_user_transcript(text)
-            model.transport.on_transcript=chained_transcript
+        if controller:controller.orchestrator=orchestrator
+        if route=='qwen-realtime':
+            async def push_instructions(text):
+                for socket in list(model.transport.sockets):
+                    try:await socket.send_str(json.dumps({'type':'session.update','session':{'instructions':text}}))
+                    except Exception:pass
+            orchestrator.on_instructions=push_instructions
+            if isinstance(controller,RealtimeController):
+                base_transcript=controller.transcript
+                def chained_transcript(text):
+                    base_transcript(text)
+                    orchestrator.on_user_transcript(text)
+                model.transport.on_transcript=chained_transcript
+        else:
+            @session.on('conversation_item_added')
+            def outline_turn(event):
+                item=getattr(event,'item',None)
+                text=getattr(item,'text_content',None) if item else None
+                if not text:return
+                if getattr(item,'role',None)=='user':orchestrator.on_user_transcript(text)
+                elif getattr(item,'role',None)=='assistant':orchestrator.note_assistant(text)
     knowledge=None
     if business_instructions and route in ('qwen-realtime','minimax-realtime','pipeline-minimax'):
         from procurement_knowledge import ProcurementKnowledge
@@ -182,7 +194,8 @@ async def persona_voice(ctx: JobContext) -> None:
         ctx.add_shutdown_callback(knowledge.aclose)
     if route == 'pipeline-minimax' and business_instructions:
         business_instructions += SPOKEN_STYLE
-    assistant=RealtimeAssistant(business_instructions,knowledge) if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime') else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
+    assistant=RealtimeAssistant(business_instructions,knowledge) if route=='qwen-realtime' else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
+    if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.

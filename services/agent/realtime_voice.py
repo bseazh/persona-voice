@@ -35,11 +35,6 @@ class RealtimeAssistant(Agent):
             from procurement_knowledge import INSTRUCTIONS as KNOWLEDGE_INSTRUCTIONS
             instructions += KNOWLEDGE_INSTRUCTIONS
             tools.append(knowledge.tool())
-            if os.getenv('PROCUREMENT_FLOW_ENABLED','0')=='1':
-                from procurement_flow import ProcurementFlow, INSTRUCTIONS as FLOW_INSTRUCTIONS
-                self.procurement_flow = ProcurementFlow(knowledge.audit)
-                instructions += FLOW_INSTRUCTIONS
-                tools.append(self.procurement_flow.tool())
         super().__init__(instructions=instructions, tools=tools)
 
 

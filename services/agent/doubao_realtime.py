@@ -276,7 +276,7 @@ class DoubaoSession(llm.RealtimeSession):
         max_send_seconds = 0.0
         while True:
             try:
-                packet = await asyncio.wait_for(self.audio.get(), .15)
+                packet = await asyncio.wait_for(self.audio.get(), .1)
             except asyncio.TimeoutError:
                 if not muted:
                     await self.conn.send('input_audio_mute.commit')
@@ -291,10 +291,15 @@ class DoubaoSession(llm.RealtimeSession):
             send_started = time.monotonic()
             await self.conn.send('input_audio_buffer.append', audio=base64.b64encode(packet).decode())
             now = time.monotonic()
-            # Advance the audio clock, not send-completion time: adding 20ms
-            # after every send accumulated network/scheduler overhead forever.
-            # Limit catch-up to 40ms after stalls; retain bounded backpressure.
-            next_send = max(next_send + .02, now - .04)
+            # Two-speed grid anchored on the realized send start. Sleeps
+            # only ever run late, so realized gaps are >= the step: 18ms
+            # with backlog (54.5fps, faster than the 50fps feed = catch-up),
+            # 19ms once drained (still above feed rate, so the queue stays
+            # empty instead of re-piling). Sleep-only 20ms plans measured
+            # 22-24ms gaps and piled the queue; realized-start anchoring
+            # keeps the grid from drifting with timer lateness.
+            step = .018 if self.audio.qsize() > 0 else .019
+            next_send = max(send_started + step, now - .018)
             sent += 1
             peak_queue = max(peak_queue, self.audio.qsize())
             max_send_seconds = max(max_send_seconds, now-send_started)

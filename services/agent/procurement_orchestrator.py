@@ -91,6 +91,22 @@ class ProcurementOrchestrator:
         self.last_push = 0.0
         self.enabled = True
         self.pushed = 0
+        self.dirty = False  # 进度有实质变化且尚未被消费（pipeline 路线由 llm_node 读取）
+
+    # ---- 消费接口 ----
+    def pop_progress(self):
+        """pipeline 路线：下一轮生成前读取一次最新进度；没变化返回 None。"""
+        if not self.dirty:
+            return None
+        self.dirty = False
+        return self.outline.progress_text()
+
+    def wrapup_text(self):
+        """收尾前强制核对：列出仍未完成的题，供结束语点名「后续补问」。"""
+        left = [x for x in self.outline.items if x["status"] in ("pending", "partial")]
+        if not left:
+            return "所有问题都已问到。"
+        return "还没问到的题：" + "、".join(f"{x['id']} {x['goal']}" for x in left) + "。"
 
     # ---- Observe ----
     def on_user_transcript(self, text):
@@ -151,14 +167,18 @@ class ProcurementOrchestrator:
                 self.audit("flow.turn", {"at": time.time(),
                     "updates": json.dumps(updates or [], ensure_ascii=False)[:300],
                     "changed": changed})
-            # ---- Act ----
-            if changed and self.on_instructions and time.monotonic() - self.last_push >= 12:
-                self.last_push = time.monotonic()
-                self.pushed += 1
-                await self.on_instructions(self.base + "\n\n" + self.outline.progress_text())
+            # ---- Update / Act ----
+            if changed:
+                self.dirty = True
+                # 进度事件每次变化都落库（Web 清单进度读取它）；注回模型仍按 12s 节流。
                 if self.audit:
                     self.audit("flow.updated", {"at": time.time(), "pushed": self.pushed,
-                        "states": self.outline.snapshot()[:300]})
+                        "states": self.outline.snapshot()[:1000]})
+                if self.on_instructions and time.monotonic() - self.last_push >= 12:
+                    self.last_push = time.monotonic()
+                    self.pushed += 1
+                    self.dirty = False
+                    await self.on_instructions(self.base + "\n\n" + self.outline.progress_text())
         except Exception as e:  # 尽力而为：抽取失败只少一次进度更新
             if self.audit:
                 self.audit("flow.error", {"at": time.time(), "reason": str(e)[:100]})

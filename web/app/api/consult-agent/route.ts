@@ -3,15 +3,15 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   db,
   initDB,
-  template,
+  sessionTemplate,
   routeSpeechSettings,
   generateReport,
   speechReady,
   voiceRoute,
 } from "@/lib/consultation";
 import { phoneRequest } from "@/lib/phone";
-import { procurementId, procurementInstructions, procurementOutlineInstructions } from "@/lib/procurement";
-import { inquiryId, inquiryInstructions } from "@/lib/inquiry";
+import { freeChatInstructions, instructions, type CallTemplate } from "@/lib/templates";
+import { outlineInstructions } from "@/lib/outline";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let initialized: Promise<void> | undefined;
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
         } else
           await db.query(
             "INSERT INTO consult_sessions(id,title,template,mode,room_name,voice_state) VALUES($1,$2,$3,'phone',$4,'connecting') ON CONFLICT(room_name) WHERE room_name IS NOT NULL DO NOTHING",
-            [randomUUID(), "电话自由对话", JSON.stringify(template), b.room],
+            [randomUUID(), "电话自由对话", JSON.stringify({ id: "free-chat-v1" }), b.room],
           );
       }
       const found = await db.query(
@@ -76,10 +76,7 @@ export async function POST(req: NextRequest) {
           { status: 409 },
         );
       const speech = await routeSpeechSettings(voiceRoute(found.rows[0].voice_route), true);
-      if (
-        (found.rows[0].voice_route !== "baidu-realtime" && !speech.key) ||
-        !speechReady(speech, voiceRoute(found.rows[0].voice_route))
-      )
+      if (!speech.key || !speechReady(speech, voiceRoute(found.rows[0].voice_route)))
         return NextResponse.json(
           { error: "Speech not ready" },
           { status: 409 },
@@ -88,22 +85,13 @@ export async function POST(req: NextRequest) {
         {
           ...found.rows[0],
           phone_remaining_seconds: found.rows[0].mode === 'phone' ? await phoneRemaining(found.rows[0].id) : null,
-          business_instructions: found.rows[0].template?.id === procurementId
-            ? procurementInstructions(found.rows[0].template.project) +
-              (found.rows[0].template?.outline
-                ? "\n\n" + procurementOutlineInstructions(found.rows[0].template.outline)
-                : "") +
-              (found.rows[0].template?.brief
-                ? "\n\n今日通话要点（本次通话围绕这些要点提问与沟通）：\n" + found.rows[0].template.brief
-                : "")
-            : found.rows[0].template?.id === inquiryId
-            ? inquiryInstructions(found.rows[0].template.task) +
-              (found.rows[0].template?.outline
-                ? "\n\n" + procurementOutlineInstructions(found.rows[0].template.outline)
-                : "")
-            : null,
-          question_outline: found.rows[0].template?.outline ?? null,
-          speech: { key: speech.key, stt_key: speech.stt_key, workspace: speech.workspace, voice: speech.voice },
+          business_instructions: (() => {
+            const tpl = sessionTemplate(found.rows[0].template);
+            if (tpl.kind !== "inquiry") return freeChatInstructions();
+            return instructions(tpl.task || {}, tpl as CallTemplate) + (tpl.outline ? "\n\n" + outlineInstructions(tpl.outline) : "");
+          })(),
+          question_outline: sessionTemplate(found.rows[0].template).outline ?? null,
+          speech: { key: speech.key, stt_key: speech.stt_key, workspace: speech.workspace, voice: speech.voice, speech_rate: speech.speechRate },
         },
         { headers: { "Cache-Control": "no-store" } },
       );

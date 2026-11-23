@@ -19,7 +19,8 @@
 |流水线结束|`test_voice_consultation.py`|告别播完再结束、避免重复播报|
 - `tests/test_minimax_bridge.py`：MiniMax S2S 桥（事件改名/item.status 注入/静音提交）
 - `tests/test_minimax_tts.py`：MiniMax bidi TTS（共享会话/限流退避）
-- `tests/test_procurement_flow.py`：采购槽位收集状态机
+- `tests/test_procurement_orchestrator.py`：通话中问题清单编排（逐题状态、进度注回、收尾点名未完成项、电话时长截止不被延长）
+- `scripts/test-templates.cjs`（Node）：任务卡清洗与校验、提示词拼装、清单清洗、进度解析、回传防编造
 - `tests/test_procurement_knowledge.py`：知识库检索与证据裁剪
 |提前生成|`test_preflight.py`、`test_qwen_preflight.py`|候选预算、取消、停说门控；实现仍在运行代码中|
 |电话控制与转录|`test_phone_console.py`、`test_phone_managed.py`、`test_phone_transcript.py`|白名单、去重、挂断范围、事件保存|

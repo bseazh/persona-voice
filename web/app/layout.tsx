@@ -4,7 +4,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Persona Voice · 实时语音助手',
-  description: '基于 LiveKit、千问与 DeepSeek 的中文咨询与实时语音工作台',
+  description: '基于 LiveKit 的中文语音外呼询价工作台',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
