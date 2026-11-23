@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { writeFile as writeFileAsync } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { importBrief } from "@/lib/consultation";
-import { procurementId, procurementTemplate } from "@/lib/procurement";
+import { procurementId, procurementTemplate, procurementOutline, procurementOutlinePrompt } from "@/lib/procurement";
 import {
   AccessToken,
   RoomConfiguration,
@@ -20,6 +20,7 @@ import {
   event,
   session,
   turn,
+  llm,
   generateReport,
   exportMarkdown,
   template,
@@ -334,6 +335,21 @@ export async function POST(req: NextRequest) {
         try { selected = procurementTemplate(b.project); } catch(e) { throw new UserError((e as Error).message); }
         if (typeof b.brief === "string" && b.brief.trim())
           (selected as { brief?: string }).brief = b.brief.trim().slice(0, 2000);
+        if (b.useOutline !== false && (selected as { brief?: string }).brief) {
+          // 动态问题大纲（M2）：LLM 按要点生成个性化问题清单；失败静默降级到固定六问。
+          try {
+            const brief = (selected as { brief?: string }).brief || "";
+            const answer = await llm([
+              { role: "system", content: "你是采购电话的问题设计师，只输出 JSON。" },
+              { role: "user", content: procurementOutlinePrompt(selected.project as Record<string, string>, brief) },
+            ]);
+            const outline = procurementOutline(answer.data);
+            (selected as { outline?: unknown }).outline = outline;
+            await event(b.requestId, "outline.generated", { questions: outline.questions.length, usage: answer.usage });
+          } catch (e) {
+            await event(b.requestId, "outline.fallback", { reason: String((e as Error).message || e).slice(0, 100) });
+          }
+        }
         if (!["pipeline","qwen-realtime","minimax-realtime","pipeline-minimax"].includes(route)) throw new UserError("采购模板目前支持千问流水线、Qwen 全双工、MiniMax 端到端或 MiniMax 流式流水线");
       }
       if (

@@ -35,6 +35,7 @@ export default function PhoneDial({
   const [line, setLine] = useState<Line | null>(null),
     [number, setNumber] = useState(""),
     [brief, setBrief] = useState(""),
+    [useOutline, setUseOutline] = useState(true),
     [title, setTitle] = useState("电话自由对话");
   const [voiceRoute, setVoiceRoute] = useState("pipeline");
   const [businessTemplate,setBusinessTemplate]=useState(procurementId);
@@ -50,6 +51,7 @@ export default function PhoneDial({
     template: string;
     project: Record<string,string>;
     brief: string;
+    useOutline: boolean;
   } | null>(null);
   const initializedRecipient = useRef(false);
   const refresh = useCallback(async () => {
@@ -81,7 +83,7 @@ export default function PhoneDial({
       return;
     setBusy(true);
     setError("");
-    pending.current ??= { requestId: crypto.randomUUID(), number, title, voiceRoute,template:businessTemplate,project:{...project},brief };
+    pending.current ??= { requestId: crypto.randomUUID(), number, title, voiceRoute,template:businessTemplate,project:{...project},brief,useOutline };
     const payload = pending.current;
     try {
       const result = await request("phone-dial", {
@@ -158,6 +160,15 @@ export default function PhoneDial({
               onChange={(e) => setBrief(e.target.value)}
               placeholder="例如：今天重点谈交期能否压缩、密封加强版的加价……"
             />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={useOutline}
+              disabled={busy || !!pending.current}
+              onChange={(e) => setUseOutline(e.target.checked)}
+            />{" "}
+            动态问题大纲（LLM 按要点生成个性化问题清单；失败自动回退固定六问）
           </label>
           <p>配置主叫：{line?.caller || "未读取"} · SIM 2（逻辑槽位 1）；实际号码以 SIM 和接听端来电显示为准</p>
           <small>

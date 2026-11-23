@@ -34,3 +34,25 @@ assert.match(p.groundedProcurementReport({observations:[],suggestions:['核对TS
 const noFakeNumber=p.groundedProcurementReport({observations:[],suggestions:['按390吨询价','核对配置']},{project:'TSS 390'},[]);
 assert.equal(noFakeNumber.next_steps.length,1);assert.match(noFakeNumber.next_steps[0],/核对配置/);
 console.log('Procurement schema: required fields, type/size limits, allowlist, template isolation passed');
+// ===== 动态问题大纲（M2）：校验/渲染/prompt =====
+const outline=p.procurementOutline({questions:[
+  {id:'Q1',goal:'确认主推型号',ask_variants:['能否推荐一下？','主打哪款？'],followup:'只报系列时追问型号'},
+  {id:'Q2',goal:'交期',ask_variants:['交期多少天？'],followup:'无'},
+  {id:'Q3',goal:'寿命口径',ask_variants:['寿命怎么测的？'],followup:''},
+  {id:'Q4',goal:'验证安排',ask_variants:['测试项怎么设？'],followup:'无'},
+],wrapup:'型号、交期'});
+assert.equal(outline.questions.length,4);
+assert.equal(outline.questions[2].followup,'');
+for (const bad of [null,{questions:[]},{questions:[{goal:'x',ask_variants:[]}]}]) {
+  assert.throws(()=>p.procurementOutline(bad));
+}
+const auto=p.procurementOutline({questions:[{goal:'a',ask_variants:['问？']},{goal:'b',ask_variants:['问？']},{goal:'c',ask_variants:['问？']},{goal:'d',ask_variants:['问？']}],wrapup:'  '});
+assert.deepEqual(auto.questions.map(q=>q.id),['Q1','Q2','Q3','Q4']);
+assert.equal(auto.wrapup,'');
+const rendered=p.procurementOutlineInstructions(outline);
+assert.match(rendered,/覆盖上方固定六问/);
+assert.match(rendered,/Q1\. 目标：确认主推型号/);
+assert.match(rendered,/对方答得含糊就追一句/);
+assert.match(p.procurementOutlinePrompt({project:'X'},'要点：交期30天'),/要点：交期30天/);
+assert.match(p.procurementOutlinePrompt({project:'X'},'要点'),/只输出JSON/);
+console.log('Dynamic outline: schema validation, id backfill, blank cleanup, instruction rendering passed');

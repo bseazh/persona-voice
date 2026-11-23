@@ -10,7 +10,7 @@ import {
   voiceRoute,
 } from "@/lib/consultation";
 import { phoneRequest } from "@/lib/phone";
-import { procurementId, procurementInstructions } from "@/lib/procurement";
+import { procurementId, procurementInstructions, procurementOutlineInstructions } from "@/lib/procurement";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let initialized: Promise<void> | undefined;
@@ -89,10 +89,14 @@ export async function POST(req: NextRequest) {
           phone_remaining_seconds: found.rows[0].mode === 'phone' ? await phoneRemaining(found.rows[0].id) : null,
           business_instructions: found.rows[0].template?.id === procurementId
             ? procurementInstructions(found.rows[0].template.project) +
+              (found.rows[0].template?.outline
+                ? "\n\n" + procurementOutlineInstructions(found.rows[0].template.outline)
+                : "") +
               (found.rows[0].template?.brief
                 ? "\n\n今日通话要点（本次通话围绕这些要点提问与沟通）：\n" + found.rows[0].template.brief
                 : "")
             : null,
+          question_outline: found.rows[0].template?.outline ?? null,
           speech: { key: speech.key, stt_key: speech.stt_key, workspace: speech.workspace, voice: speech.voice },
         },
         { headers: { "Cache-Control": "no-store" } },

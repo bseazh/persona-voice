@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -157,6 +158,23 @@ async def persona_voice(ctx: JobContext) -> None:
         if isinstance(controller,RealtimeController):
             controller.update_phone_deadline(configuration.get('phone_remaining_seconds'))
         controller.attach()
+    # 动态问题大纲（M3）：ReAct 式编排层——每轮抽槽位、节流注回 session 进度。
+    orchestrator=None
+    if route=='qwen-realtime' and journal and isinstance(business_instructions,str) and configuration.get('question_outline'):
+        from procurement_orchestrator import ProcurementOrchestrator
+        orchestrator=ProcurementOrchestrator(configuration['question_outline'],business_instructions,audit=journal.emit)
+        ctx.add_shutdown_callback(orchestrator.aclose)
+        async def push_instructions(text):
+            for socket in list(model.transport.sockets):
+                try:await socket.send_str(json.dumps({'type':'session.update','session':{'instructions':text}}))
+                except Exception:pass
+        orchestrator.on_instructions=push_instructions
+        if isinstance(controller,RealtimeController):
+            base_transcript=controller.transcript
+            def chained_transcript(text):
+                base_transcript(text)
+                orchestrator.on_user_transcript(text)
+            model.transport.on_transcript=chained_transcript
     knowledge=None
     if business_instructions and route in ('qwen-realtime','minimax-realtime','pipeline-minimax'):
         from procurement_knowledge import ProcurementKnowledge
