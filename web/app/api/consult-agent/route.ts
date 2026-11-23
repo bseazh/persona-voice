@@ -11,6 +11,7 @@ import {
 } from "@/lib/consultation";
 import { phoneRequest } from "@/lib/phone";
 import { procurementId, procurementInstructions, procurementOutlineInstructions } from "@/lib/procurement";
+import { inquiryId, inquiryInstructions } from "@/lib/inquiry";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let initialized: Promise<void> | undefined;
@@ -94,6 +95,11 @@ export async function POST(req: NextRequest) {
                 : "") +
               (found.rows[0].template?.brief
                 ? "\n\n今日通话要点（本次通话围绕这些要点提问与沟通）：\n" + found.rows[0].template.brief
+                : "")
+            : found.rows[0].template?.id === inquiryId
+            ? inquiryInstructions(found.rows[0].template.task) +
+              (found.rows[0].template?.outline
+                ? "\n\n" + procurementOutlineInstructions(found.rows[0].template.outline)
                 : "")
             : null,
           question_outline: found.rows[0].template?.outline ?? null,

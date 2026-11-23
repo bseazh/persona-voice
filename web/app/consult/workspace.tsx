@@ -30,9 +30,24 @@ type Consultation = {
   messages: Message[];
   facts: Record<string, { value: string; source: string }>;
   risks: { text: string; source: string }[];
-  report?: { summary: string; next_steps: string[]; limitations: string; usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number } };
+  report?: { summary: string; next_steps: string[]; limitations: string; inquiry?: boolean;
+    call_record?: { result?: string; note?: string };
+    products?: Record<string, string>[];
+    delivery?: Record<string, string>;
+    followups?: Record<string, string>;
+    usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number } };
   lease_until?: string;
   template?: { id: string; title: string; fields: Record<string, string>; project?: Record<string,string> };
+};
+const INQUIRY_LABELS: Record<string, string> = {
+  category: "品类", brand_model: "品牌及完整型号", quantity: "数量及单位",
+  key_params: "关键参数、单位及工况", config_gaps: "配置和缺项", sample_test: "样测条件",
+  unit_price: "币种与含税单价", tax: "税率", freight: "运费及其他费用",
+  total: "合计", valid_until: "有效期",
+  stock: "现货或定制", lead_time_start: "交期起算", shipping: "预计发货及到货",
+  warranty: "质保主体及期限", integration: "联调方式、响应时间与费用",
+  verbal_or_docs: "口头答复或书面资料", doc_names: "资料名称及接收渠道",
+  supplier_pending: "供应商待答", our_pending: "我方待补", owner: "负责人", callback: "具体回访时间",
 };
 type Speech = {
   configured: boolean;
@@ -657,19 +672,59 @@ export default function Workspace() {
                           </p>
                         ) : null}
                         <p>{current.report.summary}</p>
-                        <h3>已获取信息</h3>
-                        {Object.entries(fields).map(([key, label]) => (
-                          <p key={key}>
-                            <strong>{label}：</strong>
-                            {current.facts[key]?.value || "未确认"}
-                          </p>
-                        ))}
-                        <h3>下一步</h3>
-                        <ul>
-                          {current.report.next_steps.map((s, i) => (
-                            <li key={i}>{s}</li>
-                          ))}
-                        </ul>
+                        {current.report.inquiry ? (
+                          <>
+                            <h3>通话记录</h3>
+                            <p>
+                              <strong>{current.report.call_record?.result || "已沟通"}</strong>
+                              {current.report.call_record?.note ? `（${current.report.call_record.note}）` : ""}
+                            </p>
+                            {current.report.products?.length ? (
+                              <>
+                                <h3>产品与报价</h3>
+                                {current.report.products.map((x, i) => (
+                                  <p key={i}>
+                                    {Object.entries(x).filter(([, v]) => v).map(([k, v]) => `${INQUIRY_LABELS[k] || k}：${v}`).join("；")}
+                                  </p>
+                                ))}
+                              </>
+                            ) : (
+                              <p className="cw-muted">本次未谈到具体产品与报价。</p>
+                            )}
+                            {current.report.delivery && Object.values(current.report.delivery).some(Boolean) ? (
+                              <>
+                                <h3>交付与服务</h3>
+                                {Object.entries(current.report.delivery).filter(([, v]) => v).map(([k, v]) => (
+                                  <p key={k}><strong>{INQUIRY_LABELS[k] || k}：</strong>{v}</p>
+                                ))}
+                              </>
+                            ) : null}
+                            {current.report.followups && Object.values(current.report.followups).some(Boolean) ? (
+                              <>
+                                <h3>后续动作</h3>
+                                {Object.entries(current.report.followups).filter(([, v]) => v).map(([k, v]) => (
+                                  <p key={k}><strong>{INQUIRY_LABELS[k] || k}：</strong>{v}</p>
+                                ))}
+                              </>
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <h3>已获取信息</h3>
+                            {Object.entries(fields).map(([key, label]) => (
+                              <p key={key}>
+                                <strong>{label}：</strong>
+                                {current.facts[key]?.value || "未确认"}
+                              </p>
+                            ))}
+                            <h3>下一步</h3>
+                            <ul>
+                              {current.report.next_steps.map((s, i) => (
+                                <li key={i}>{s}</li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
                         <div className="cw-disclaimer">
                           {current.report.limitations}
                         </div>

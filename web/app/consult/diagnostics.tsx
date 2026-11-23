@@ -30,6 +30,7 @@ const labels: Record<string, string> = {
   "knowledge.tool_output": "检索工具返回",
   "knowledge.evidence_size": "检索证据大小",
   "voice.turn_timing": "逐轮时延",
+  "inquiry.parsed": "询价任务卡已解析",
   "outline.generated": "动态问题大纲已生成",
   "outline.fallback": "大纲生成失败（回退固定六问）",
   "flow.turn": "大纲进度核对",

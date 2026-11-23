@@ -2,6 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ProjectForm from "./project-form";
 import { procurementId } from "@/lib/procurement";
+import { inquiryId, inquiryCategories } from "@/lib/inquiry";
+
+type TaskCard = {
+  company: string; contact: string; phone: string; phone_note: string;
+  category: string; first_question: string; context: string;
+};
 type Line = {
   voice_route: string;
   caller: string;
@@ -36,6 +42,10 @@ export default function PhoneDial({
     [number, setNumber] = useState(""),
     [brief, setBrief] = useState(""),
     [useOutline, setUseOutline] = useState(true),
+    [taskText, setTaskText] = useState(""),
+    [task, setTask] = useState<TaskCard | null>(null),
+    [taskBusy, setTaskBusy] = useState(false),
+    [taskError, setTaskError] = useState(""),
     [title, setTitle] = useState("电话自由对话");
   const [voiceRoute, setVoiceRoute] = useState("pipeline");
   const [businessTemplate,setBusinessTemplate]=useState(procurementId);
@@ -50,6 +60,7 @@ export default function PhoneDial({
     voiceRoute: string;
     template: string;
     project: Record<string,string>;
+    task?: TaskCard;
     brief: string;
     useOutline: boolean;
   } | null>(null);
@@ -73,6 +84,20 @@ export default function PhoneDial({
     const timer = setInterval(() => void refresh(), 10000);
     return () => clearInterval(timer);
   }, [refresh]);
+  async function parseTask() {
+    setTaskBusy(true);
+    setTaskError("");
+    try {
+      const r = await request("inquiry-parse", { text: taskText });
+      const t = r.task as TaskCard;
+      setTask(t);
+      if (t.phone) setNumber(t.phone);
+    } catch (e) {
+      setTaskError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTaskBusy(false);
+    }
+  }
   async function dial() {
     if (
       !pending.current &&
@@ -83,7 +108,7 @@ export default function PhoneDial({
       return;
     setBusy(true);
     setError("");
-    pending.current ??= { requestId: crypto.randomUUID(), number, title, voiceRoute,template:businessTemplate,project:{...project},brief,useOutline };
+    pending.current ??= { requestId: crypto.randomUUID(), number, title, voiceRoute,template:businessTemplate,project:{...project},...(businessTemplate===inquiryId && task ? {task} : {}),brief,useOutline };
     const payload = pending.current;
     try {
       const result = await request("phone-dial", {
@@ -128,11 +153,48 @@ export default function PhoneDial({
             咨询模板
             <select value={businessTemplate} onChange={e=>setBusinessTemplate(e.target.value)} disabled={busy || !!pending.current}>
               <option value={procurementId}>采购供应商沟通 v1</option>
+              <option value={inquiryId}>询价任务 · 分拣产线首轮询价</option>
               <option value="free-chat-v1">自由对话测试 v1</option>
             </select>
           </label>
           {businessTemplate===procurementId && <ProjectForm value={project} onChange={setProject} disabled={busy || !!pending.current}/>}
-          <small>目前开放一个已验证模板；内容由模型根据真实回答生成。</small>
+          {businessTemplate===inquiryId && (
+            <div>
+              <label>
+                粘贴询价任务（一段话即可：公司、联系人电话、品类、要问什么）
+                <textarea
+                  value={taskText}
+                  rows={4}
+                  maxLength={1500}
+                  disabled={busy || taskBusy || !!pending.current}
+                  onChange={(e) => setTaskText(e.target.value)}
+                  placeholder="例：打给佛山燊辉智能，冯生 18925966706，并联机械臂。先测 1 台，在 800mm 皮带做吸盘跟踪抓取，参考 SHZN-1600，问方案和报价。"
+                />
+              </label>
+              <button type="button" onClick={() => void parseTask()}
+                disabled={taskBusy || taskText.trim().length < 10 || busy || !!pending.current}>
+                {taskBusy ? "解析中…" : "AI 生成任务卡"}
+              </button>
+              {taskError && <small>{taskError}</small>}
+              {task && (
+                <div>
+                  <small>任务卡已生成（可修改，拨号前请过目）：</small>
+                  <label>公司<input value={task.company} disabled={busy || !!pending.current} onChange={(e) => setTask({ ...task, company: e.target.value })} /></label>
+                  <label>联系人<input value={task.contact} disabled={busy || !!pending.current} onChange={(e) => setTask({ ...task, contact: e.target.value })} /></label>
+                  <label>品类
+                    <select value={task.category} disabled={busy || !!pending.current} onChange={(e) => setTask({ ...task, category: e.target.value })}>
+                      <option value="">未指定</option>
+                      {inquiryCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                  <label>首问<textarea value={task.first_question} rows={2} maxLength={120} disabled={busy || !!pending.current} onChange={(e) => setTask({ ...task, first_question: e.target.value })} /></label>
+                  <label>背景要点<textarea value={task.context} rows={3} maxLength={600} disabled={busy || !!pending.current} onChange={(e) => setTask({ ...task, context: e.target.value })} /></label>
+                  <small>号码备注：{task.phone_note || "无"}；接听号码已自动填充，可修改。</small>
+                </div>
+              )}
+            </div>
+          )}
+          <small>内容只作为通话资料；模型根据真实回答生成报告。</small>
           <label>
             咨询标题
             <input
@@ -188,8 +250,9 @@ export default function PhoneDial({
             disabled={
               busy ||
               !consent ||
+              (businessTemplate===inquiryId && (!task || !task.company || !/^1[0-9]{10}$/.test(task.phone || number))) ||
               (!pending.current &&
-                (!line?.dial_enabled || line.voice_route !== voiceRoute || !line.numbers.includes(number)))
+                (!line?.dial_enabled || line.voice_route !== voiceRoute || (!line.numbers.includes(number) && businessTemplate!==inquiryId)))
             }
             onClick={() => void dial()}
           >

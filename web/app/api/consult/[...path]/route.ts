@@ -4,6 +4,7 @@ import { writeFile as writeFileAsync } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { importBrief } from "@/lib/consultation";
 import { procurementId, procurementTemplate, procurementOutline, procurementOutlinePrompt } from "@/lib/procurement";
+import { inquiryId, inquiryInstructions, inquiryOutlinePrompt, parseInquiryTask, parseInquiryTaskPrompt, type InquiryTask } from "@/lib/inquiry";
 import {
   AccessToken,
   RoomConfiguration,
@@ -352,12 +353,30 @@ export async function POST(req: NextRequest) {
         }
         if (!["pipeline","qwen-realtime","minimax-realtime","pipeline-minimax"].includes(route)) throw new UserError("采购模板目前支持千问流水线、Qwen 全双工、MiniMax 端到端或 MiniMax 流式流水线");
       }
+      if (b.template === inquiryId) {
+        try {
+          selected = { id: inquiryId, title: "询价任务电话", version: 1, task: parseInquiryTask(b.task) };
+        } catch (e) { throw new UserError((e as Error).message); }
+        if (b.useOutline !== false) {
+          try {
+            const answer = await llm([
+              { role: "system", content: "你是询价电话的问题设计师，只输出 JSON。" },
+              { role: "user", content: inquiryOutlinePrompt(selected.task as InquiryTask) },
+            ]);
+            const outline = procurementOutline(answer.data);
+            (selected as { outline?: unknown }).outline = outline;
+            await event(b.requestId, "outline.generated", { questions: outline.questions.length, usage: answer.usage, mode: "inquiry" });
+          } catch (e) {
+            await event(b.requestId, "outline.fallback", { reason: String((e as Error).message || e).slice(0, 100), mode: "inquiry" });
+          }
+        }
+      }
       if (
         !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(
           b.requestId || "",
         ) ||
         !/^1[0-9]{10}$/.test(b.number || "") ||
-        !["free-chat-v1", procurementId].includes(b.template) ||
+        !["free-chat-v1", procurementId, inquiryId].includes(b.template) ||
         b.consent !== true ||
         b.sim !== 2
       )
@@ -376,7 +395,8 @@ export async function POST(req: NextRequest) {
       await limit("phone-dial", 10, 3600);
       const readiness = await phoneReadiness(route);
       if (!readiness.dial_enabled) throw new UserError(readiness.reason, 409);
-      if (!readiness.numbers.includes(b.number))
+      if (!readiness.numbers.includes(b.number) && !(b.template === inquiryId && /^1[0-9]{10}$/.test(b.number)))
+        // 询价任务的号码来自客户任务表（表即授权凭证），放行中国大陆手机号；手拨场景仍走白名单。
         throw new UserError("接听号码不在服务器允许名单中", 403);
       try {
         await db.query(
@@ -525,6 +545,19 @@ export async function POST(req: NextRequest) {
         voice_route: route,
       });
       return json({ id }, 201);
+    }
+    if (path === "inquiry-parse") {
+      // 询价任务卡：用户粘贴一段任务描述 → LLM 抽成结构化字段让用户过目。
+      await limit("inquiry-parse", 30, 3600);
+      if (typeof b.text !== "string" || !b.text.trim() || b.text.length > 1500)
+        throw new UserError("请粘贴任务描述（1500 字内）");
+      const answer = await llm([
+        { role: "system", content: "你是电话任务解析器，只输出 JSON。" },
+        { role: "user", content: parseInquiryTaskPrompt(b.text) },
+      ]);
+      const task = parseInquiryTask(answer.data);
+      await event(null, "inquiry.parsed", { company: task.company, category: task.category, has_phone: !!task.phone });
+      return json({ ok: true, task });
     }
     if (path === "brief-upload") {
       await limit("brief-upload", 20, 3600);
