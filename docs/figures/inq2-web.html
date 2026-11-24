@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>fig2 Web 端</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#0f172a;width:1600px}
+.stage{position:relative;width:1600px;height:640px;background:#fff;border-radius:16px}
+.hdr{position:absolute;top:24px;left:32px;font-size:17px;font-weight:800}
+.hdr span{font-size:12.5px;font-weight:400;color:#64748b;margin-left:12px}
+.frame{position:absolute;top:88px;left:32px;width:1140px;height:500px;border:1.5px solid #cbd5e1;border-radius:14px;overflow:hidden;box-shadow:0 2px 6px rgba(15,23,42,.08)}
+.top{height:46px;background:#0f172a;color:#e2e8f0;display:flex;align-items:center;padding:0 18px;gap:10px;font-size:12px}
+.top .dot{width:10px;height:10px;border-radius:50%;background:#475569}
+.top .url{background:#1e293b;border-radius:6px;padding:4px 12px;color:#94a3b8;font-family:ui-monospace,Menlo,monospace}
+.side{position:absolute;top:46px;left:0;width:176px;height:454px;background:#f8fafc;border-right:1.5px solid #e2e8f0;padding:16px 12px}
+.side .lg{font-size:12px;font-weight:800;color:#0f766e;letter-spacing:0;padding:0 8px 16px;white-space:nowrap}
+.side .nv{font-size:14px;padding:10px 12px;border-radius:9px;margin-bottom:5px;color:#334155;font-weight:600}
+.side .nv.on{background:#0f766e;color:#fff}
+.side .nv.plan{color:#94a3b8}
+.main{position:absolute;top:46px;left:176px;right:0;height:454px;padding:22px 26px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;border-radius:999px;padding:3px 10px;margin-right:6px;background:#f1f5f9;color:#334155;border:1px solid #e2e8f0}
+.pill.ok::before{content:"●";color:#16a34a;font-size:9px}
+.pill.bad::before{content:"●";color:#dc2626;font-size:9px}
+.card{background:#fff;border:1.5px solid #e2e8f0;border-radius:12px;padding:14px 16px}
+.card h4{font-size:14px;margin-bottom:8px}
+.card p{font-size:12px;color:#475569;line-height:1.6}
+.btn{display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:7px 14px;background:#0f766e;color:#fff;margin-top:9px;margin-right:7px}
+.btn.ghost{background:#fff;color:#0f766e;border:1.5px solid #0f766e}
+.btn.gray{background:#e2e8f0;color:#334155}
+.ta{border:1.5px dashed #94a3b8;border-radius:9px;padding:10px 12px;font-size:12px;color:#64748b;background:#f8fafc;margin:9px 0;line-height:1.6}
+.tag{display:inline-block;font-size:11px;background:#eff6ff;color:#1d4ed8;border-radius:6px;padding:2px 8px;margin:3px 4px 0 0}
+.todo{position:absolute;top:88px;left:1192px;width:376px;height:500px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:14px;padding:18px 20px}
+.todo h3{font-size:15px;color:#92400e;margin-bottom:12px}
+.todo .r{font-size:12.5px;line-height:1.6;color:#44403c;margin-bottom:11px;padding-left:22px;position:relative}
+.todo .r::before{content:"";position:absolute;left:2px;top:7px;width:9px;height:9px;border-radius:2px;background:#d97706}
+.todo .r.done::before{background:#16a34a}
+.todo .r b{color:#0f172a}
+.legend{position:absolute;bottom:16px;left:32px;font-size:11.5px;color:#64748b}
+</style></head><body>
+<div class="stage">
+  <div class="hdr">图 2 · Web 端：三个页面，一页一事 <span>左：真实页面结构示意　右：还要做什么</span></div>
+
+  <div class="frame">
+    <div class="top"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">phone.hehaizhao.site/consult</span></div>
+    <div class="side">
+      <div class="lg">PERSONA · 询价台</div>
+      <div class="nv on">📋 任务池</div>
+      <div class="nv">📞 拨打</div>
+      <div class="nv">📤 回传记录</div>
+      <div class="nv plan" style="margin-top:18px">⚙ 设置（右上角）</div>
+    </div>
+    <div class="main">
+      <span class="pill ok">线路就绪</span><span class="pill ok">语音 MiniMax · moss</span><span class="pill ok">模型</span><span class="pill ok">数据库</span>
+      <div style="display:flex;gap:16px;margin-top:16px">
+        <div class="card" style="flex:1.25">
+          <h4>① 贴任务</h4>
+          <div class="ta">给佛山燊辉冯生打电话，问 SHZN-1600 配吸盘能不能在 800 宽皮带上跟踪抓取，18925966706</div>
+          <span class="btn">AI 生成任务卡</span>
+          <h4 style="margin-top:14px">② 过目任务卡</h4>
+          <p><span class="tag">公司：佛山燊辉智能</span><span class="tag">联系人：冯生</span><span class="tag">品类：并联机械臂</span><span class="tag">首问：SHZN-1600 跟踪抓取</span></p>
+          <p style="margin-top:6px;color:#b45309">号码缺失 → 提示「待补联系方式」，不会进拨打</p>
+        </div>
+        <div class="card" style="flex:1">
+          <h4>③ 问题清单（4–8 题）</h4>
+          <p>1. 核实身份：请问是负责选型的同事吗？<br>2. 讲需求：800 宽皮带吸盘跟踪抓取…<br>3. 可用抓取范围多大？<br>4. 带吸具后有效载荷？<br>5. 每分钟能抓几次？<br>6. 含税单价与交期？</p>
+          <span class="btn">📞 拨打电话</span><span class="btn ghost">语音演练</span><span class="btn ghost">文字演练</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="todo">
+    <h3>Web 端：已做 / 待做</h3>
+    <div class="r done"><b>任务池 · 拨打 · 回传三页</b>——已开发，本地验收，待推送上线</div>
+    <div class="r done"><b>通话中清单进度</b>——转录旁实时显示 ✓ ◐ ○</div>
+    <div class="r done"><b>三种模式共用一套模板</b>——电话 / 语音演练 / 文字演练</div>
+    <div class="r"><b>飞书自动回写</b>——现在是「复制一行 → 粘贴到表」，要改成挂断后自动写入</div>
+    <div class="r"><b>飞书任务自动拉取</b>——表里加了行，任务池自动出现，不用再贴</div>
+    <div class="r"><b>批量排队</b>——勾选多条依次拨打（客户暂未要求）</div>
+    <div class="r"><b>结果对比页</b>——同品类多家报价并排比价</div>
+  </div>
+  <div class="legend">▪ 绿 = 已完成　▪ 橙 = 待做　演练模式用浏览器麦克风 / 键盘，不消耗电话线路，适合先试话术</div>
+</div>
+</body></html>

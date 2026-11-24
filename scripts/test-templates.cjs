@@ -74,7 +74,10 @@ const q = (goal, extra = {}) => ({ goal, ask_variants: ["问法一？", "问法�
 test("normalizeOutline: 4–8 题边界、id 去重、问法上限 3、「无」追问清空", () => {
   assert.throws(() => outline.normalizeOutline({ questions: [] }), /4–8/);
   assert.throws(() => outline.normalizeOutline({ questions: [q("a"), q("b"), q("c")] }), /4–8/);
-  assert.throws(() => outline.normalizeOutline({ questions: Array.from({ length: 9 }, (_, i) => q("问题" + i)) }), /4–8/);
+  // 9 题裁剪保留前 8（降级优于整份失败）；4 题以下信息不足仍抛错
+  const trimmed = outline.normalizeOutline({ questions: Array.from({ length: 9 }, (_, i) => q("问题" + i)) });
+  assert.equal(trimmed.questions.length, 8);
+  assert.throws(() => outline.normalizeOutline({ questions: Array.from({ length: 3 }, (_, i) => q("问题" + i)) }), /4–8/);
   assert.throws(() => outline.normalizeOutline({ questions: [q(""), q("b"), q("c"), q("d")] }), /缺少目标/);
   assert.throws(() => outline.normalizeOutline({ questions: [{ goal: "a" }, q("b"), q("c"), q("d")] }), /缺少问法/);
   const o = outline.normalizeOutline({

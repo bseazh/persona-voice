@@ -8,7 +8,9 @@ export type OutlineProgress = { id: string; goal: string; status: OutlineStatus;
 // Providers drift despite the schema instruction; normalize hard, drop noise.
 export function normalizeOutline(raw: unknown): QuestionOutline {
   const p = raw as { questions?: unknown; wrapup?: unknown };
-  if (!p || !Array.isArray(p.questions) || p.questions.length < 4 || p.questions.length > 8)
+  // 模型偶尔输出 9+ 题：裁剪保留前 8 题（降级优于整份失败）；少于 4 题信息
+  // 不足，仍然抛错走 fallback 固定清单。
+  if (!p || !Array.isArray(p.questions) || p.questions.length < 4)
     throw Error("大纲问题数量无效（需 4–8 个）");
   const seen = new Set<string>();
   const questions = p.questions.slice(0, 8).map((q, i) => {

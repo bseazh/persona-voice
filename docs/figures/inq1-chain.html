@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>fig1 核心链路</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#0f172a;width:1600px}
+.stage{position:relative;width:1600px;height:620px;background:#fff;border-radius:16px}
+.hdr{position:absolute;top:24px;left:32px;font-size:17px;font-weight:800}
+.hdr span{font-size:12.5px;font-weight:400;color:#64748b;margin-left:12px}
+.col{position:absolute;top:92px;width:250px;height:318px;border-radius:16px;padding:0 0 14px;overflow:hidden}
+.col .ch{height:56px;color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;padding:0 18px;gap:9px}
+.col .ch small{font-weight:500;font-size:12px;opacity:.9;display:block}
+.col .cb{padding:14px 16px 0}
+.item{background:#fff;border-radius:10px;padding:9px 12px;margin-bottom:9px;box-shadow:0 1px 2px rgba(15,23,42,.10)}
+.item b{font-size:13.5px;display:block}
+.item span{font-size:11.5px;color:#475569;line-height:1.45;display:block;margin-top:2px}
+.item .k{display:inline-block;font-size:10.5px;color:#1d4ed8;font-family:ui-monospace,Menlo,monospace;margin-top:3px}
+.arrow{position:absolute;top:230px;width:56px;height:44px;z-index:3}
+.arrow svg{display:block}
+.arrow .t{position:absolute;top:46px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:#475569;font-weight:600;background:#fff;padding:1px 6px;border-radius:6px}
+.band{position:absolute;left:32px;right:32px;height:66px;border-radius:12px;display:flex;align-items:center;gap:22px;padding:0 22px;z-index:2}
+.band .lb{font-size:13.5px;font-weight:800;flex:none}
+.band .x{font-size:12.5px;line-height:1.5}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 10px;margin-left:auto;flex:none}
+</style></head><body>
+<div class="stage">
+  <div class="hdr">图 1 · 核心链路：贴一段话 → AI 打电话 → 拿到结果 <span>从任务到回传共 5 步，人工只在两处介入（过目确认、接听后的复核）</span></div>
+
+  <!-- ① 录入 -->
+  <div class="col" style="left:32px;background:#eff6ff">
+    <div class="ch" style="background:#2563eb">① 录入任务<small>飞书多维表格</small></div>
+    <div class="cb">
+      <div class="item"><b>贴一段任务描述</b><span>公司 / 电话 / 品类 / 首问，随便写</span><span class="k">不用管格式</span></div>
+      <div class="item"><b>或直接在表里填一行</b><span>一行 = 一通电话，含背景与上次记录</span></div>
+    </div>
+  </div>
+
+  <div class="arrow" style="left:284px"><svg width="56" height="44"><path d="M2,22 H44" stroke="#64748b" stroke-width="3"/><path d="M42,13 L54,22 L42,31 z" fill="#64748b"/></svg><span class="t">读入</span></div>
+
+  <!-- ② 生成 -->
+  <div class="col" style="left:342px;background:#f5f3ff">
+    <div class="ch" style="background:#7c3aed">② AI 生成<small>LLM · qwen-flash</small></div>
+    <div class="cb">
+      <div class="item"><b>任务卡</b><span>抽成结构化字段，缺项用人话提示</span><span class="k">task-parse</span></div>
+      <div class="item"><b>问题清单 4–8 题</b><span>按品类卡生成，每题带目标与问法</span><span class="k">outline-generate</span></div>
+      <div class="item"><b>👁 人工过目</b><span>不对就改，改完再打</span></div>
+    </div>
+  </div>
+
+  <div class="arrow" style="left:594px"><svg width="56" height="44"><path d="M2,22 H44" stroke="#64748b" stroke-width="3"/><path d="M42,13 L54,22 L42,31 z" fill="#64748b"/></svg><span class="t">注入</span></div>
+
+  <!-- ③ 通话 -->
+  <div class="col" style="left:652px;background:#ecfdf5">
+    <div class="ch" style="background:#0f766e">③ 通话<small>网关手机真实外呼</small></div>
+    <div class="cb">
+      <div class="item"><b>按清单推进</b><span>8 步流程 × 该品类提问卡</span></div>
+      <div class="item"><b>边聊边记账</b><span>每轮判定 ✓已答 ◐部分 ○未问</span><span class="k">ReAct 编排</span></div>
+      <div class="item"><b>跑题先接住再拉回</b><span>剩 40 秒强制收尾</span></div>
+    </div>
+  </div>
+
+  <div class="arrow" style="left:904px"><svg width="56" height="44"><path d="M2,22 H44" stroke="#64748b" stroke-width="3"/><path d="M42,13 L54,22 L42,31 z" fill="#64748b"/></svg><span class="t">挂断</span></div>
+
+  <!-- ④ 产出 -->
+  <div class="col" style="left:962px;background:#fffbeb">
+    <div class="ch" style="background:#d97706">④ 产出<small>自动生成</small></div>
+    <div class="cb">
+      <div class="item"><b>逐字稿</b><span>一字不差，谁说了什么</span></div>
+      <div class="item"><b>回传报告（四段式）</b><span>通话记录 · 产品报价<br>交付服务 · 后续动作</span></div>
+      <div class="item"><b>没聊到的留空</b><span>型号必须在对方原话出现过</span></div>
+    </div>
+  </div>
+
+  <div class="arrow" style="left:1214px"><svg width="56" height="44"><path d="M2,22 H44" stroke="#64748b" stroke-width="3"/><path d="M42,13 L54,22 L42,31 z" fill="#64748b"/></svg><span class="t">回写</span></div>
+
+  <!-- ⑤ 归档 -->
+  <div class="col" style="left:1272px;background:#fdf2f8">
+    <div class="ch" style="background:#be185d">⑤ 归档<small>飞书 + 数据库</small></div>
+    <div class="cb">
+      <div class="item"><b>飞书任务表</b><span>状态改为「已打完」+ 回传那一行</span></div>
+      <div class="item"><b>Web 回传记录</b><span>按公司 / 状态筛选，可导出</span></div>
+      <div class="item"><b>👁 人工复核</b><span>书面报价与线索类型由人勾选</span></div>
+    </div>
+  </div>
+
+  <!-- 底部两条：边界 -->
+  <div class="band" style="top:432px;background:#f8fafc;border:1.5px solid #e2e8f0">
+    <span class="lb" style="color:#0f172a">当前状态</span>
+    <span class="x" style="color:#15803d"><b>● 已上线</b>　链路全通，演练通话已跑通</span>
+    <span class="x" style="color:#b45309"><b>● 待推送</b>　新版三页工作台（本地已验收）</span>
+    <span class="x" style="color:#b91c1c"><b>● 未做</b>　飞书自动回写（现为复制粘贴）</span>
+    <span class="x" style="color:#b91c1c"><b>● 阻塞</b>　网关手机上网卡需手动切换</span>
+  </div>
+  <div class="band" style="top:510px;background:#fef2f2;border:1.5px solid #fecaca">
+    <span class="lb" style="color:#b91c1c">AI 不做</span>
+    <span class="x" style="color:#7f1d1d">不报价 · 不承诺下单 / 押金 / 合同 · 不说内部预算 · 答不准就说「记下来回头给准话」——<b>绝不编造</b></span>
+    <span class="st" style="background:#fff;color:#b91c1c;border:1px solid #fecaca">红线 3 条</span>
+  </div>
+</div>
+</div>
+</body></html>

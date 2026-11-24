@@ -30,11 +30,15 @@ export default function Workspace() {
   }, []);
   useEffect(() => {
     api("me").then(setMe).catch(() => setMe("login"));
+  }, []);
+  // 线路轮询只在登录后启动：未登录时打 line 接口会刷 401。
+  useEffect(() => {
+    if (!me || me === "login") return;
     const poll = () => api("line").then(setLine).catch(() => {});
     void poll();
     const t = setInterval(poll, 10000);
     return () => clearInterval(t);
-  }, []);
+  }, [me]);
   useEffect(() => { if (me && me !== "login") void load(); }, [me, load]);
   useEffect(() => {
     if (!me || me === "login") return;
