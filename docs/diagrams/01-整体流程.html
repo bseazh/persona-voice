@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>图1 · 整体流程</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#1f2937;width:1600px;padding:36px 40px}
+h1{font-size:15px;color:#64748b;font-weight:600;margin-bottom:26px}
+.flow{display:flex;align-items:stretch;gap:14px}
+.step{flex:1;background:#fff;border:2px solid #1d4ed8;border-radius:14px;padding:18px 16px;position:relative}
+.step .no{position:absolute;top:-14px;left:14px;background:#1d4ed8;color:#fff;border-radius:999px;width:28px;height:28px;text-align:center;line-height:28px;font-weight:700;font-size:14px}
+.step b{display:block;font-size:17px;margin:4px 0 8px;color:#111827}
+.step p{font-size:12.5px;line-height:1.7;color:#475569}
+.step .who{display:inline-block;margin-top:10px;background:#eff6ff;color:#1d4ed8;border-radius:6px;padding:2px 8px;font-size:11px}
+.arrow{align-self:center;color:#94a3b8;font-size:26px;font-weight:700}
+.loop{margin-top:26px;border:2px dashed #059669;border-radius:14px;padding:16px 20px;background:#f0fdf4}
+.loop b{color:#059669;font-size:15px}
+.loop p{font-size:12.5px;color:#475569;line-height:1.8;margin-top:6px}
+.note{margin-top:22px;font-size:12px;color:#94a3b8}
+</style></head><body>
+<h1>图 1 · 整体流程：从贴任务到拿回传</h1>
+<div class="flow">
+  <div class="step"><span class="no">1</span><b>贴一段任务</b><p>使用者把任务要点随手粘贴进来（公司、联系人电话、品类、想问什么），格式随意。</p><span class="who">网页工作台 · 任务池</span></div>
+  <div class="arrow">→</div>
+  <div class="step"><span class="no">2</span><b>生成任务卡</b><p>模型把自由文本解析成结构化字段（公司/联系人/电话/品类/首问/背景），缺什么用一句人话提示补什么，改完确认。</p><span class="who">模型解析 · 人工过目</span></div>
+  <div class="arrow">→</div>
+  <div class="step"><span class="no">3</span><b>生成问题清单</b><p>按品类提问卡和 8 步通话流程，生成 4–8 个问题的清单：每题带目标、两三种口语问法、追问策略。</p><span class="who">模型生成 · 清单可编辑</span></div>
+  <div class="arrow">→</div>
+  <div class="step"><span class="no">4</span><b>通话</b><p>三种模式共用一套清单：网关手机真拨、浏览器麦克风演练、打字演练。边聊边在界面上看到每题 ✓已答 ◐部分 ○未问。</p><span class="who">通话 AI + 清单编排</span></div>
+  <div class="arrow">→</div>
+  <div class="step"><span class="no">5</span><b>四段式回传</b><p>通话结束自动生成回传表：通话记录 / 产品与报价 / 交付与服务 / 后续动作，可导出报告与逐字稿。</p><span class="who">模型整理 · 硬性防编造</span></div>
+</div>
+<div class="loop"><b>闭环：通话中的清单推进</b><p>每一轮对方说完 → 后台立即判定清单上每道题「已答 / 部分 / 未问 / 拒答」并记下对方原话作为证据 → 把进度悄悄提醒给通话 AI → AI 优先问还没问到的题；对方跑题就先接住再自然拉回。</p></div>
+<p class="note">口径：docs/询价工作台.md ｜ 自测：14 个场景真实模型全链路（2026-11-24）</p>
+</body></html>

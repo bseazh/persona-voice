@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>图3 · 通话时间线</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#1f2937;width:1600px;padding:36px 40px}
+h1{font-size:15px;color:#64748b;font-weight:600;margin-bottom:24px}
+.tl{position:relative;margin:10px 0 0 0;padding-left:0}
+.seg{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.seg .bar{border-radius:10px;padding:12px 16px;color:#fff;font-weight:700;font-size:14px;flex:none}
+.seg .desc{font-size:12.5px;color:#475569;line-height:1.6}
+.seg.open .bar{background:#1d4ed8;width:220px}
+.seg.open .desc b{color:#1d4ed8}
+.seg.mid .bar{background:#059669;width:620px}
+.seg.mid .desc b{color:#059669}
+.seg.wrap .bar{background:#d97706;width:230px}
+.seg.wrap .desc b{color:#d97706}
+.cycle{margin:8px 0 24px 232px;background:#f0fdf4;border:2px solid #059669;border-radius:14px;padding:14px 18px}
+.cycle b{color:#059669;font-size:14px}
+.cycle p{font-size:12.5px;color:#475569;line-height:1.8;margin-top:6px}
+.cycle .st{display:inline-block;background:#fff;border:1px solid #a7f3d0;border-radius:8px;padding:3px 10px;margin-right:8px;font-size:12px;color:#065f46}
+.limits{display:flex;gap:14px;margin-top:6px}
+.limit{flex:1;border:2px solid #d97706;border-radius:12px;padding:12px 16px;background:#fffbeb}
+.limit b{color:#b45309;font-size:14px}
+.limit p{font-size:12px;color:#6b7280;line-height:1.6;margin-top:4px}
+</style></head><body>
+<h1>图 3 · 一通电话里发生了什么（时间线）</h1>
+<div class="tl">
+  <div class="seg open"><div class="bar">0:00 开场</div>
+    <div class="desc"><b>核实身份 + 自我介绍</b>：确认对方是目标公司负责这块选型的同事；自报来意（项目组采购助理，请教样机选型，聊两分钟）；找错人 → 问谁负责；忙 → 约回电；拒绝 → 礼貌结束。</div></div>
+  <div class="seg mid"><div class="bar">0:30 – 8:30 逐题推进（每轮循环）</div>
+    <div class="desc"><b>清单上每题一个循环</b>：讲需求 → 问产品（按品类提问卡）→ 问样测 → 问价格 → 问周期 → 问售后。对方提前答了就跳过，答一半就追问，跑题先接住再拉回。</div></div>
+  <div class="seg wrap"><div class="bar">8:30 – 9:20 收尾复述</div>
+    <div class="desc"><b>逐项复述确认</b>：把型号、数量、价格口径、样机或交期逐项说一遍问对方"我记得对吗"；请对方把报价单和资料发到约定渠道，明确谁在哪天给。</div></div>
+</div>
+<div class="cycle">
+  <b>每一轮的内部循环（对方说完一句 → AI 说下一句之间，约 1–3 秒）</b>
+  <p>
+    <span class="st">① 听</span>对方的回答转成文字
+    <span class="st">② 判定清单</span>记录员对照清单判定每题「已答 / 部分 / 未问 / 拒答」，并记下对方原话当证据
+    <span class="st">③ 提醒</span>把"哪些还没问到、对方刚给了什么"悄悄提醒给 AI
+    <span class="st">④ 问</span>AI 优先问还没完成的题；对方乱入的话题先接住再自然拉回
+  </p>
+</div>
+<div class="limits">
+  <div class="limit"><b>600 秒硬上限</b><p>线路层面单通最长 10 分钟，超时由系统挂断，不会出现"无限聊"。</p></div>
+  <div class="limit"><b>剩 40 秒强制收尾</b><p>进入最后 40 秒立即停止提问，转入收尾复述；结束语会点名还没问到的题，并说明「后续再向您补问」。</p></div>
+  <div class="limit"><b>全程留痕</b><p>每一轮对方原话、清单判定、AI 说出口的内容都进审计记录，回传报告里的型号必须能在对方原话里找到。</p></div>
+</div>
+</body></html>

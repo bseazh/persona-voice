@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>图2 · 系统组成</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#1f2937;width:1600px;padding:36px 40px}
+h1{font-size:15px;color:#64748b;font-weight:600;margin-bottom:26px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.box{border:2px solid #1d4ed8;border-radius:14px;padding:16px 18px;background:#fff}
+.box.green{border-color:#059669}.box.gray{border-color:#94a3b8}.box.amber{border-color:#d97706}
+.box b{display:block;font-size:17px;margin-bottom:8px;color:#111827}
+.box p{font-size:12.5px;line-height:1.75;color:#475569}
+.box .data{margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:8px;font-size:11.5px;color:#1d4ed8}
+.box.green .data{color:#059669}
+.foot{margin-top:24px;display:flex;gap:14px;align-items:center;background:#f8fafc;border-radius:12px;padding:14px 20px}
+.foot span{font-size:12.5px;color:#475569}
+.foot b{color:#111827}
+</style></head><body>
+<h1>图 2 · 系统由哪几块组成（箭头 = 数据流向）</h1>
+<div class="grid">
+  <div class="box"><b>① 网页工作台</b><p>使用者的操作界面：贴任务、过目任务卡与问题清单、发起拨打、看实时进度、导出回传与逐字稿。</p><div class="data">数据出：任务描述、确认后的拨打指令 → ②</div><div class="data">数据入：实时转录、清单进度、回传报告 ← ③④</div></div>
+  <div class="box"><b>② 接口服务</b><p>工作台背后的服务端：解析任务、生成清单、管理会话与留存、生成报告，也是通话 AI 的"考勤与档案室"。</p><div class="data">数据出：任务卡+清单+提示词 → ③；回传 → ⑥</div><div class="data">数据入：转录与事件 ← ③</div></div>
+  <div class="box green"><b>③ 通话 AI</b><p>真正打电话谈事情的模型：听对方说话、按规矩回答和提问。两条语音路线可切换（都不需要驻场设备）。</p><div class="data">数据出：说的话、听到的对方原话 → ②④</div></div>
+  <div class="box green"><b>④ 问题清单编排</b><p>通话 AI 身边的"记录员"：每轮听对方说完就判定清单上每题的完成度并记原话证据，把进度提醒给通话 AI。</p><div class="data">数据出：每题 ✓已答 ◐部分 ○未问 + 证据 → ③ 与 ①</div></div>
+  <div class="box gray"><b>⑤ 网关手机</b><p>插着 SIM 卡的安卓手机，负责把网络通话变成真实手机拨号（显示真实手机号）。演练模式不经过它（浏览器麦克风直接对话）。</p><div class="data">数据出：蜂窝通话音频 ⇄ 通话 AI</div></div>
+  <div class="box amber"><b>⑥ 飞书任务池</b><p>Leader 与客户看的一张多维表格：任务池（打给谁、问什么）＋ 回传记录（四段式结果）。现阶段人工同步，双向自动读写是下一步。</p><div class="data">数据出：任务 → ①；数据入：回传 ← ⑤⑥（人工/半自动）</div></div>
+</div>
+<div class="foot"><b>一句话串联：</b><span>⑥ 的任务贴进 ① → ② 解析并生成清单 → ③ 带着清单打电话（真拨走 ⑤，演练走麦克风）→ ④ 全程记账 → 回传存进 ②、呈现在 ① 和 ⑥。</span></div>
+</body></html>

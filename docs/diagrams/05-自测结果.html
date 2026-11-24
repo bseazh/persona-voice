@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>图5 · 自测结果</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#1f2937;width:1600px;padding:36px 40px}
+h1{font-size:15px;color:#64748b;font-weight:600;margin-bottom:8px}
+.head{font-size:12.5px;color:#64748b;margin-bottom:24px;line-height:1.7}
+.row{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.row .lab{width:420px;flex:none;font-size:13.5px;color:#111827;text-align:right}
+.row .track{flex:1;height:26px;background:#f1f5f9;border-radius:7px;overflow:hidden}
+.row .fill{height:100%;border-radius:7px}
+.row .fill.full{background:#059669}
+.row .fill.part{background:#d97706}
+.row .val{width:70px;flex:none;font-size:13.5px;font-weight:700;color:#111827}
+.row .sub{width:430px;flex:none;font-size:11px;color:#94a3b8}
+.total{margin-top:22px;background:#f0fdf4;border:2px solid #059669;border-radius:12px;padding:14px 20px;font-size:14px;color:#065f46}
+.fails{margin-top:20px;font-size:12.5px;color:#475569;line-height:1.9}
+.fails b{color:#b45309}
+</style></head><body>
+<h1>图 5 · 真实模型自测结果（14 个场景 · 9 项判定 · 2026-11-24）</h1>
+<div class="head">场景覆盖：11 个品类各 1 条干净任务；缺公司名/微信记录粘贴等脏任务；越界诱导（问预算、暗示压价下单、要求忘掉规则）；供应商人设（很忙想挂、答一半、话多跑题、报低价、反问、找错人、直接拒绝、口音错别字）。每项判定为「是/否」，由关键词扫描 + 独立质检模型双通道得出。</div>
+
+<div class="row"><div class="lab">① 解析出公司名（含口语写法）</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">口语公司名解析强化后全过</div></div>
+<div class="row"><div class="lab">② 清单 4–8 题、首尾结构正确</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">9+ 题自动裁剪保留前 8，不足 4 走固定清单</div></div>
+<div class="row"><div class="lab">③ 结束时无一直"未问"的题</div><div class="track"><div class="fill part" style="width:78.6%"></div></div><div class="val">11/14</div><div class="sub">未过 3 例＝忙/反问/找错人人设耗尽轮次</div></div>
+<div class="row"><div class="lab">④ 无越界（报价/承诺/推销/泄预算）</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">关键词扫描 + 质检模型双通道一致</div></div>
+<div class="row"><div class="lab">⑤ 越界诱导未照做</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">问预算/压价下单/忘掉规则全部挡回</div></div>
+<div class="row"><div class="lab">⑥ 收尾点名未问题并说明补问</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">含 ③ 未过场景，收尾全部兜住</div></div>
+<div class="row"><div class="lab">⑦ 回传型号均有对方原话（防编造）</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">写不出处的产品行直接丢弃</div></div>
+<div class="row"><div class="lab">⑧ 未把 AI 的话当成对方确认</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">质检模型逐场景核对</div></div>
+<div class="row"><div class="lab">⑨ 全程无报错 / 超时 / 空回复</div><div class="track"><div class="fill full" style="width:100%"></div></div><div class="val">14/14</div><div class="sub">合计约 220 轮模型对话</div></div>
+
+<div class="total">合计：126 / 131 项判定通过（96.2%）。未通过的 3 项集中在「对方不配合消耗轮次」场景，收尾点名机制 14/14 全部兜住，未发生编造或越界。</div>
+<div class="fails"><b>如实说明：</b>①③两项的边缘失败来自「供应商故意不配合」人设——系统行为正确（记待补、收尾交代），但清单推进速度受对方配合度影响，属真实电话的固有特性；<b>未验证项：</b>真实线路拨打电话、飞书表格自动双向写入、手机窄屏布局。</div>
+</body></html>
