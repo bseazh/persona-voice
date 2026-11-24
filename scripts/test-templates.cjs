@@ -158,6 +158,45 @@ test("customTemplate / findTemplate / templateFromStored 往返", () => {
   assert.equal(back.outline.questions.length, 4);
 });
 
+test("全流程规则：标准/定制、借样与带料、加微信、看图后报价都进入提示词与回传列", () => {
+  const text = t.instructions({ ...t.emptyTask(inquiry), company: "某公司", category: "相机与照明", quantity: "1台" }, inquiry);
+  for (const must of ["标准款还是定制款", "借样或寄样", "带料到贵司场地测试", "初步单价范围", "需看图纸后详细报价", "加您微信", "样机到货", "售后规则", "结果记「错号」", "600 秒", "买1台含税大概什么价位"]) {
+    assert.ok(text.includes(must), "提示词缺少：" + must);
+  }
+  // 红线以「短标题 + 完整规则」存放；规则进提示词，旧的自定义模板若仍是字符串也兼容
+  for (const r of inquiry.redlines) assert.ok(r.title && text.includes(r.rule), "红线规则未进提示词：" + r.title);
+  const legacy = { ...inquiry, redlines: ["旧格式红线"] };
+  assert.ok(t.instructions({ ...t.emptyTask(inquiry), company: "A" }, legacy).includes("旧格式红线"));
+  // 回传列覆盖新规则，且导出用的 key 唯一
+  const cols = [...inquiry.report.callRecord, ...inquiry.report.products, ...inquiry.report.delivery, ...inquiry.report.followups].map((c) => c.key);
+  for (const k of ["supplier_verified", "std_or_custom", "quote_stage", "borrow_test", "onsite_test", "sample_lead_time", "wechat", "wechat_id", "materials_to_send"]) assert.ok(cols.includes(k), "回传缺列 " + k);
+  assert.equal(new Set(cols).size, cols.length, "回传列 key 重复");
+  // 没填数量时不留下残缺的「买」字
+  assert.ok(!/\{quantity\}|买含税/.test(t.instructions({ ...t.emptyTask(inquiry), company: "A" }, inquiry)));
+  // 清单提示词要求覆盖这些必问点
+  const op = t.outlinePrompt({ ...t.emptyTask(inquiry), company: "A", category: "相机与照明" }, inquiry);
+  for (const must of ["标准款还是定制款", "带料到贵司场地测试", "初步单价范围", "样机多久到货"]) assert.ok(op.includes(must), "清单提示词缺少：" + must);
+});
+
+test("groundedReport: 新增列按原话透传，没聊到留空", () => {
+  const raw = {
+    summary: "对方只给了范围，约定微信发图纸。",
+    call_record: { result: "已沟通", supplier_verified: "自述是该公司相机产品线销售，姓李", note: "" },
+    products: [{ category: "相机与照明", brand_model: "MV-CL083", std_or_custom: "标准款", quote_stage: "需看图纸后详细报价", unit_price: "初步范围 2 到 3 万" }],
+    delivery: { borrow_test: "可以借测两周", onsite_test: "", sample_lead_time: "" },
+    followups: { wechat: "对方提出加微信，已约定", wechat_id: "", materials_to_send: "CAD 图纸、需求样式" },
+  };
+  const r = t.groundedReport(raw, inquiry, "我们是卖相机的，mv cl083 是标准款，可以借测两周，初步范围 2 到 3 万，加个微信你把 cad 图纸发我");
+  assert.equal(r.products.length, 1);
+  assert.equal(r.products[0].quote_stage, "需看图纸后详细报价");
+  assert.equal(r.products[0].unit_price, "初步范围 2 到 3 万", "区间保持原话，不被改写成确定价");
+  assert.equal(r.call_record.supplier_verified.startsWith("自述是"), true);
+  assert.equal(r.delivery.borrow_test, "可以借测两周");
+  assert.equal(r.delivery.onsite_test, "");
+  assert.equal(r.followups.wechat_id, "", "对方没报微信号就留空");
+  assert.equal(r.followups.materials_to_send, "CAD 图纸、需求样式");
+});
+
 test("freeChatInstructions: 不带采购流程约束", () => {
   const s = t.freeChatInstructions();
   assert.ok(s.length > 50 && !s.includes("步骤 1"));
