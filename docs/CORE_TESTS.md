@@ -129,3 +129,16 @@ ASR 最终转录与收尾存在重叠，不重复相加。首段包含首字；�
 
 每次测试立即保存本地结果；有发布授权时再追加 GitHub 评论。第二次完成后另补阶段总结。失败测试亦单独记录。会话 ID 用于去重。
 
+
+## 询价工作台自测（2026-11-24）
+
+| 脚本 | 覆盖 | 依赖 |
+|---|---|---|
+| `node scripts/test-templates.cjs` | 模板层 9 项（数据化模板/解析/清单边界/回传校验/自定义模板往返） | 无（离线） |
+| `node scripts/selftest-tasks.cjs` | 真实模型：14 场景贴任务→解析→清单→提示词；环境变量 ONLY=S01,S02 可选场景 | /tmp/selftest.env（模型凭据） |
+| `.venv-agent/bin/python scripts/selftest-calls.py` | 真实 ProcurementOrchestrator + 甲乙双模型模拟通话（≤12 轮+收尾点名） | 同上 |
+| `node scripts/selftest-reports.cjs` | 回传生成 + 硬防编造 + 裁判模型 + 9 项判定汇总 | 同上 + 通话段输出 |
+
+产物与失败原文存 `BigApple输出/询价工作台-自测/`（不进 Git）。基线说明：
+`test_doubao_realtime` 两项时序断言在负载下偶发挂（基线上即挂，与询价重构无关，
+已用探针实测：continuous 场景修复后 150 帧零积压）。
