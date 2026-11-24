@@ -70,8 +70,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
         working-directory: web
 
-      - name: Test procurement report evidence and template boundaries
-        run: node scripts/test-procurement.cjs
+      - name: Test templates / outline / inquiry boundaries
+        run: node scripts/test-templates.cjs
 
       - name: Lint frontend
         run: npm run lint
