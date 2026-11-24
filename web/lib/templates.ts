@@ -4,7 +4,7 @@
 
 import type { QuestionOutline } from "./outline";
 
-export type TaskField = { key: string; label: string; required?: boolean; max: number; placeholder?: string; kind?: "text" | "textarea" | "tel" };
+export type TaskField = { key: string; label: string; required?: boolean | "phone"; max: number; placeholder?: string; kind?: "text" | "textarea" | "tel" };
 export type Step = { no: number; name: string; detail: string; branches?: string[] };
 export type Card = { demand: string; questions: string[] };
 export type Objection = { when: string; say: string };
@@ -42,9 +42,9 @@ export const freeChatId = "free-chat-v1";
 const taskFields: TaskField[] = [
   { key: "company", label: "公司", required: true, max: 60 },
   { key: "contact", label: "联系人", max: 40, placeholder: "联系人及岗位，没有留空" },
-  { key: "phone", label: "电话", required: true, max: 11, kind: "tel", placeholder: "11 位手机号；缺号码的任务不能拨打" },
+  { key: "phone", label: "电话", required: "phone", max: 11, kind: "tel", placeholder: "11 位手机号；真实拨打才必须，演练可不填" },
   { key: "phone_note", label: "号码备注", max: 60, placeholder: "如：先核实公司与对接人" },
-  { key: "category", label: "品类", required: true, max: 20, placeholder: "11 类之一；不确定留空，通话中先问主营" },
+  { key: "category", label: "品类", max: 20, placeholder: "11 类之一；不确定留空，通话中先问主营" },
   { key: "first_question", label: "首问", max: 120, placeholder: "这通电话要问的第一个核心问题" },
   { key: "quantity", label: "数量", max: 40, placeholder: "首轮数量，如 1 台" },
   { key: "reference_models", label: "参考型号", max: 120, placeholder: "如 SHZN-1600 / DM1600" },
@@ -314,11 +314,14 @@ export function parseTask(raw: unknown, template: CallTemplate): TaskCard {
   return task;
 }
 
-export function validateTask(task: TaskCard, template: CallTemplate): string[] {
+export function validateTask(task: TaskCard, template: CallTemplate, opts: { requirePhone?: boolean } = {}): string[] {
   const errors: string[] = [];
+  // requirePhone 默认 true；浏览器演练传 false——没有号码的任务也要能演练。
+  const requirePhone = opts.requirePhone ?? true;
   for (const f of template.taskFields) {
     const v = (task[f.key] || "").trim();
-    if (f.required && !v) errors.push(`请填写${f.label}`);
+    if (f.required === true && !v) errors.push(`请填写${f.label}`);
+    if (f.required === "phone" && requirePhone && !v) errors.push(`请填写${f.label}`);
     if (v.length > f.max) errors.push(`${f.label}超过 ${f.max} 字`);
   }
   if (task.phone && !/^1[0-9]{10}$/.test(task.phone)) errors.push("电话需为 11 位手机号");

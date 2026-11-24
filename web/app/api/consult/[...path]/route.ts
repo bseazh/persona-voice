@@ -73,11 +73,11 @@ const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const PHONE = /^1[0-9]{10}$/;
 
 /** 按模板校验任务卡并生成大纲（用户没改过清单时）。返回可直接落库的会话模板。 */
-async function prepareCall(tpl: CallTemplate, b: Record<string, unknown>, requestId: string) {
+async function prepareCall(tpl: CallTemplate, b: Record<string, unknown>, requestId: string, opts: { requirePhone: boolean }) {
   const selected: Record<string, unknown> = { ...tpl };
   if (tpl.kind !== "inquiry") return selected;
   const task = parseTask(b.task, tpl);
-  const errors = validateTask(task, tpl);
+  const errors = validateTask(task, tpl, { requirePhone: opts.requirePhone });
   if (errors.length) throw new UserError(errors[0]);
   selected.task = task;
   if (typeof b.outline === "object" && b.outline) {
@@ -301,7 +301,7 @@ export async function POST(req: NextRequest) {
       if (
         !UUID.test(b.requestId || "") || !PHONE.test(b.number || "") || b.consent !== true || b.sim !== 2
       ) throw new UserError("请确认接听号码、SIM 2 和拨号授权");
-      const selected = await prepareCall(tpl, b, b.requestId);
+      const selected = await prepareCall(tpl, b, b.requestId, { requirePhone: true });
       const title = (typeof b.title === "string" && b.title.trim().slice(0, 80)) || taskTitle(tpl, selected);
       const previous = (await db.query("SELECT id,phone_number,voice_route,template FROM consult_sessions WHERE id=$1 AND mode='phone'", [b.requestId])).rows[0];
       if (previous) {
@@ -370,7 +370,7 @@ export async function POST(req: NextRequest) {
       const mode = b.mode === "voice" ? "voice" : "text";
       const route = voiceRoute(b.voiceRoute);
       const tpl = await templateById(b.template);
-      const selected = await prepareCall(tpl, b, id);
+      const selected = await prepareCall(tpl, b, id, { requirePhone: false });
       if (mode === "voice") {
         const speech = await routeSpeechSettings(route);
         if (!speechReady(speech, route))

@@ -41,6 +41,18 @@ test("parseTask: 清洗字段（电话只留数字、品类不在列表则清空
   assert.throws(() => t.parseTask({ category: "伺服电机" }, inquiry), /公司名/);
 });
 
+test("validateTask: 公司必填；电话只有真实拨号才必填；品类可以留空", () => {
+  const base = { ...t.emptyTask(inquiry), company: "只有名字的公司", phone: "13900000001" };
+  // 「只有公司名和电话」的脏任务：演练不需要号码也不需要品类，真实拨打需要号码
+  assert.deepEqual(t.validateTask({ ...base, phone: "" }, inquiry, { requirePhone: false }), []);
+  assert.deepEqual(t.validateTask(base, inquiry, { requirePhone: true }), []);
+  assert.ok(t.validateTask({ ...base, phone: "" }, inquiry, { requirePhone: true }).some((e) => e.includes("电话")));
+  assert.ok(t.validateTask({ ...base, phone: "" }, inquiry).some((e) => e.includes("电话")), "默认仍要求号码");
+  assert.ok(t.validateTask({ ...base, company: "" }, inquiry, { requirePhone: false }).some((e) => e.includes("公司")));
+  // 品类留空合法，但写了就必须在 11 类里
+  assert.ok(t.validateTask({ ...base, category: "不存在的品类" }, inquiry, { requirePhone: false }).some((e) => e.includes("品类")));
+});
+
 test("parseTaskPrompt / outlinePrompt: 提示词含全部字段与品类列表", () => {
   const prompt = t.parseTaskPrompt("越海科技 伺服电机 200 台", inquiry);
   for (const f of inquiry.taskFields) assert.ok(prompt.includes(`"${f.key}"`), "缺字段 " + f.key);
