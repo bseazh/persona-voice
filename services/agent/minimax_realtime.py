@@ -1,7 +1,7 @@
 """MiniMax Realtime (S2S) bridge for the opt-in minimax-realtime route.
 
 Protocol quirks patched at the transport layer (verified against the live API
-on 2026-11-17, scripts/probe-minimax-realtime.py):
+on 2026-11-17, scripts/archive/probe-minimax-realtime.py):
 - conversation.item.create requires an explicit item status or the server
   rejects the item; the OpenAI SDK omits it, so we inject 'completed'.
 - session.update must not carry turn_detection/tool_choice; MiniMax does not

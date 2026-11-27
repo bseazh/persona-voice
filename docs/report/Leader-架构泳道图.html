@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AI 电话采购谈判系统 · 架构泳道图（2026-11-20）</title>
+<style>
+  :root{
+    --c1:#1d4ed8; --c2:#047857; --c3:#b45309; --c4:#7c3aed; --c5:#be123c;
+    --bg:#f8fafc; --line:#cbd5e1;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#eef2f7; color:#0f172a; padding:24px;}
+  h1{font-size:22px; margin-bottom:4px;}
+  .sub{color:#475569; font-size:13px; margin-bottom:18px;}
+  .lanes{display:flex; flex-direction:column; gap:10px;}
+  .lane{display:flex; gap:10px; align-items:stretch;}
+  .lane-title{width:150px; flex:none; display:flex; align-items:center; justify-content:center;
+    border-radius:10px; color:#fff; font-weight:700; font-size:15px; text-align:center; padding:10px;}
+  .nodes{flex:1; display:flex; gap:10px; flex-wrap:wrap;}
+  .node{background:#fff; border:1.5px solid var(--line); border-radius:10px; padding:10px 12px;
+    font-size:13px; line-height:1.5; min-width:150px; box-shadow:0 1px 2px rgba(15,23,42,.06);}
+  .node b{display:block; font-size:14px; margin-bottom:2px;}
+  .node .proto{color:#64748b; font-size:11.5px;}
+  .arrow{align-self:center; flex:none; width:34px; text-align:center; color:#475569; font-weight:700; font-size:11px;}
+  .arrow .lat{display:block; color:#0f172a;}
+  .badge{display:inline-block; background:#eef2ff; color:#3730a3; border-radius:6px;
+    padding:1px 6px; font-size:11px; margin-top:3px;}
+  .cards{display:flex; gap:12px; margin-top:18px; flex-wrap:wrap;}
+  .card{flex:1; min-width:260px; background:#fff; border:1.5px solid var(--line); border-radius:10px; padding:14px;}
+  .card h2{font-size:16px; margin-bottom:8px;}
+  .card ul{padding-left:18px; font-size:13px; line-height:1.7;}
+  .card .hl{background:#fffbeb;}
+  table{border-collapse:collapse; width:100%; font-size:13px; background:#fff;}
+  th,td{border:1px solid var(--line); padding:6px 10px; text-align:left;}
+  th{background:#e2e8f0;}
+  .note{font-size:12px; color:#475569; margin-top:14px; line-height:1.6;}
+  @media print{ body{background:#fff; padding:0;} .node{box-shadow:none;} }
+</style>
+</head>
+<body>
+<h1>AI 电话采购谈判系统 · 架构泳道图</h1>
+<div class="sub">更新 2026-11-20 ｜ 数字为腾讯云实测口径 ｜ 打印：A4 横向</div>
+
+<div class="lanes">
+  <!-- 泳道 1：接听方 -->
+  <div class="lane">
+    <div class="lane-title" style="background:var(--c5)">接听方<br>供应商手机</div>
+    <div class="nodes">
+      <div class="node"><b>蜂窝接听</b>运营商电路域<b class="proto"></b>
+        <span class="badge">听感：S2S 全双工/ASR→LLM→TTS</span></div>
+      <div class="arrow">▶<span class="lat">蜂窝</span></div>
+      <div class="node"><b>工作台（可选）</b>浏览器实时语音<b class="proto">WebRTC · UDP/TCP</b>
+        <span class="badge">即时字幕 · 打断=直接开口</span></div>
+    </div>
+  </div>
+
+  <!-- 泳道 2：安卓网关 -->
+  <div class="lane">
+    <div class="lane-title" style="background:var(--c2)">安卓网关<br>SIM 2 拨出</div>
+    <div class="nodes">
+      <div class="node"><b>Voice SIP Agent + Shizuku</b>安卓 SIM 电话网关
+        <b class="proto">SIP 注册 → 服务器 :5054/TCP</b>
+        <span class="badge">白名单 3 号码 · 互斥 · 注册掉线=USB 冷重启恢复</span></div>
+      <div class="arrow">◀<span class="lat">SIP INVITE</span></div>
+      <div class="node"><b>拨出显示</b>主叫 13660199577（SIM 2）<b class="proto">蜂窝电路</b></div>
+    </div>
+  </div>
+
+  <!-- 泳道 3：Asterisk -->
+  <div class="lane">
+    <div class="lane-title" style="background:var(--c3)">Asterisk PBX<br>电话交换</div>
+    <div class="nodes">
+      <div class="node"><b>拨号计划</b>白名单 3 号码 · 单通互斥<b class="proto">PJSIP trunk → LiveKit :5060</b>
+        <span class="badge">单通上限 10 分钟（L(600000)）+ 620s 兜底</span></div>
+      <div class="arrow">▶<span class="lat">SIP → RTC 桥接</span></div>
+      <div class="node"><b>私有拨号控制台</b>SSH 隧道 · 127.0.0.1:5055<b class="proto">AMI :5038</b>
+        <span class="badge">request_id 幂等 · 防重拨</span></div>
+    </div>
+  </div>
+
+  <!-- 泳道 4：LiveKit -->
+  <div class="lane">
+    <div class="lane-title" style="background:var(--c4)">LiveKit<br>SIP + SFU</div>
+    <div class="nodes">
+      <div class="node"><b>LiveKit SIP</b>:5060 → 房间 sim-ai-*<b class="proto">SIP ↔ WebRTC 桥</b></div>
+      <div class="arrow">▶<span class="lat">WS/RTC</span></div>
+      <div class="node"><b>LiveKit SFU</b>:7880（WebRTC，UDP 优先）<b class="proto">房间音频 → Agent 订阅</b>
+        <span class="badge">工作台/网页语音同房间接入</span></div>
+    </div>
+  </div>
+
+  <!-- 泳道 5：Agent -->
+  <div class="lane">
+    <div class="lane-title" style="background:var(--c1)">Python Agent<br>语音 AI</div>
+    <div class="nodes">
+      <div class="node" style="border-color:var(--c1)"><b>路线 A · qwen-realtime（主力）</b>全双工 S2S：听+想+说一体<b class="proto">WSS → 百炼实时 API</b>
+        <span class="badge">克隆音色 · 语速 1.2 · 情绪增强 · 领域热词 · 阈值 0.30</span></div>
+      <div class="arrow">▶</div>
+      <div class="node"><b>路线 B · pipeline</b>千问流式 ASR → qwen-flash → 千问 TTS<b class="proto">DashScope</b></div>
+      <div class="arrow">▶</div>
+      <div class="node" style="border-color:var(--c3)"><b>路线 C · pipeline-minimax 🆕</b>千问 ASR → qwen-flash 流式 → <b>MiniMax bidi TTS</b><b class="proto">WSS → api.minimax.cn</b>
+        <span class="badge">协议级真打断 · 首块 0.5–0.9s</span></div>
+      <div class="arrow">▶<span class="lat">HTTPS find<br>0.25–0.42s</span></div>
+      <div class="node"><b>OpenViking 知识库</b>企业版库 · CSG-2UK 目录已入库<b class="proto">语义检索 · 缓存 120s</b>
+        <span class="badge">查无资料=如实「待核实」不编造</span></div>
+    </div>
+  </div>
+
+  <!-- 泳道 6：工作台+报告 -->
+  <div class="lane">
+    <div class="lane-title" style="background:var(--c1)">工作台<br>转录与报告</div>
+    <div class="nodes">
+      <div class="node"><b>事件审计链</b>用户转写 / AI 说出口原文 / 检索耗时 / 逐轮 token<b class="proto">→ PostgreSQL + 事件时间线</b>
+        <span class="badge">中文标签 · 可展开 · 可导出</span></div>
+      <div class="arrow">▶</div>
+      <div class="node"><b>报告生成</b>qwen-flash · 2.8s<b class="proto">摘要 + 已获取信息 + 下一步 + 免责</b>
+        <span class="badge">报告 + 转录双 Markdown 导出</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <h2>流畅度 · 时延保障（Leader 关注）</h2>
+    <ul>
+      <li><b>接话判定</b>：语义轮次 smart_turn_v2，阈值 0.30（越低接话越快），实测逐轮首音频均值 <b>0.20s</b></li>
+      <li><b>打断</b>：直接开口即打断——S2S 路线 SDK barge-in；pipeline-minimax 协议级 cancel + 清缓冲（真打断）</li>
+      <li><b>语速</b>：speech_rate 1.2（实测生效，范围 0.5–2.0）+ 指令层「快而清晰、抑扬顿挫」</li>
+      <li><b>不卡顿</b>：整句连贯生成（提示词已清除句中停顿暗示）；流式逐块推流不攒包</li>
+      <li><b>知识库缓存</b>：同参数精确查询 120s 缓存，重复问题零检索等待</li>
+      <li><b>时长</b>：单通上限 10 分钟，结束语前自动收尾兜底</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>LiveKit 的作用与协议</h2>
+    <ul>
+      <li><b>SFU（Selective Forwarding Unit）</b>：把「接听手机 ↔ Agent ↔ 工作台」多方音频在房间内转发，任何一端都无需直连其他端</li>
+      <li><b>协议</b>：终端到 SFU 走 <b>WebRTC</b>（UDP 优先，弱网自动降级 TCP）；电话侧由 <b>LiveKit SIP</b>（5060）与 Asterisk（5038 AMI 管控）桥接</li>
+      <li><b>职责边界</b>：LiveKit 只做实时音频搬运与房间状态；<b>听/想/说在语音模型</b>，业务逻辑在 Python Agent，记录在 PostgreSQL</li>
+      <li>全链路时延实测：单轮回复首音频均值 <b>0.20s</b>（含 ASR 收尾+LLM+TTS），无卡顿轮次</li>
+    </ul>
+  </div>
+</div>
+
+<table>
+  <tr><th>路线</th><th>链路</th><th>首音频实测</th><th>打断</th><th>定位</th></tr>
+  <tr><td>qwen-realtime ⭐主力</td><td>全双工 S2S（克隆音色+语速1.2+热词）</td><td>0.2–1.4s</td><td>SDK barge-in</td><td>日常采购电话</td></tr>
+  <tr><td>pipeline-minimax 🆕</td><td>ASR → qwen-flash → MiniMax bidi TTS</td><td>0.5–0.9s（首块）</td><td>协议级 cancel（真打断）</td><td>低时延演示</td></tr>
+  <tr><td>minimax-realtime（实验）</td><td>MiniMax S2S 老模型</td><td>1.07–2.03s</td><td>客户端丢帧</td><td>实验备选</td></tr>
+</table>
+
+<div class="note">
+  实测口径：腾讯云服务器 134.175.154.244 真实蜂窝电话（会话 82f27c7a / 5d9448dc 等）；逐轮数据见工作台「技术审计记录」与
+  docs/reference/performance/minimax-chain-latency-20261119.md。单通 3 分钟 AI 成本上限约 ¥0.18、实际预期 ¥0.05–0.08（docs/report/Token费用报价单.md）。
+  厂商手册（Harmonic Drive CSG-2UK）已入知识库并验证检索命中。
+</div>
+</body>
+</html>

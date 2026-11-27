@@ -40,7 +40,7 @@ Qwen 原生实时的模型本身决定每句回答，不能直接把它内部 LL
 - 两个 consult API：模板快照持久化、电话幂等校验、按会话下发业务指令；其他路线暂不接受采购语音模板。
 - services/agent/agent.py、consultation_voice.py、realtime_voice.py：让语音助手使用该会话采购指令与开场。
 - scripts/test-procurement.cjs：必填、字段类型、长度及模板隔离校验。
-- scripts/validate-procurement.cjs：公开 HTTPS 上真实 DeepSeek 文字咨询验收，使用明确标注的虚构供应商回答，不拨号；保存结果供人工审查自然问法，不把接口成功冒充真人体验。
+- scripts/archive/validate-procurement.cjs：公开 HTTPS 上真实 DeepSeek 文字咨询验收，使用明确标注的虚构供应商回答，不拨号；保存结果供人工审查自然问法，不把接口成功冒充真人体验。
 
 无数据库破坏性迁移。日志保留动作与证据，不保存模型内部思维链。结束语/手机释放仍应独立验收；本版不自动拨号测试。
 
@@ -61,4 +61,4 @@ Qwen 原生实时的模型本身决定每句回答，不能直接把它内部 LL
 
 最终业务版本 bba853c，GitHub Actions 42085570259 部署成功。最后一轮只验证一个供应商音频回答及操作员结束，没有覆盖采购场景的长对话、真人插话、自然告别或 SIM 通话。提示词不能保证所有回答都遵守流程；信息采集完整性和真实供应商体验仍需业务验收。报告中的未知项不代表供应商一定没有能力。
 
-本地验收原始材料位于项目内 `BigApple输出/采购模板验收/`，不向公共仓库提交业务转录。`scripts/export-procurement-validation.cjs <会话ID>` 可为已结束的采购测试归档报告与转录，保留每次独立目录。上述为初版模板验收；后续知识库接入另见 OpenViking 文档。采购审批、下单、供应商自动准入不在本版范围。
+本地验收原始材料位于项目内 `BigApple输出/采购模板验收/`，不向公共仓库提交业务转录。`scripts/archive/export-procurement-validation.cjs <会话ID>` 可为已结束的采购测试归档报告与转录，保留每次独立目录。上述为初版模板验收；后续知识库接入另见 OpenViking 文档。采购审批、下单、供应商自动准入不在本版范围。
