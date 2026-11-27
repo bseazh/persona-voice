@@ -4,7 +4,7 @@ import {
   ArrowLeft, ArrowRight, Check, Circle, CircleAlert, CircleCheck, CircleDot, Keyboard, ListChecks, Mic, Minus, Phone, PhoneOff, Send, ShieldCheck,
 } from "lucide-react";
 import { api, Badge, Banner, Body, Btn, Empty, KV, PageHd, Panel, Segmented, fmtDuration, icon } from "./ui";
-import type { CallTemplate, TaskCard } from "@/lib/templates";
+import { phoneRule, type CallTemplate, type TaskCard } from "@/lib/templates";
 import type { OutlineProgress, QuestionOutline } from "@/lib/outline";
 import type { DialPayload, Draft, Mode, Route } from "./types";
 import VoiceRoom from "./voice-room";
@@ -45,12 +45,15 @@ export function CallStart({ draft, templates, line, busy, onStart, onBack }: {
     </div>
   );
   const outline = draft.outline;
-  const phoneOk = /^1[0-9]{10}$/.test(task.phone || "");
+  // 号码格式跟模板走：采购询价只收手机号；工作站租赁还收座机和 400。
+  // 这里只管格式；号码能不能拨出去，还取决于拨号控制台、拨号计划和网关 App 各自的放行名单。
+  const phone = phoneRule(tpl);
+  const phoneOk = phone.test(task.phone || "");
   const lineReady = !!line?.dial_enabled;
   const cur = MODES.find((m) => m.value === mode)!;
   const reasons: string[] = [];
   if (mode === "phone") {
-    if (!phoneOk) reasons.push("这个任务没有有效的 11 位手机号：真实拨打需要先回第 2 步补上。");
+    if (!phoneOk) reasons.push(`这个任务没有有效的号码（${phone.error}）：真实拨打需要先回第 2 步补上。`);
     else if (!lineReady) reasons.push("线路还没就绪（见下方检查项）。可以先做文字演练，把流程走通。");
     else if (!consent) reasons.push("勾选授权后才会真的拨出去。");
   }
@@ -58,7 +61,7 @@ export function CallStart({ draft, templates, line, busy, onStart, onBack }: {
   const start = () => {
     if (!canStart) return;
     onStart({ mode, template: tpl.id, task, outline: outline || undefined, number: task.phone, voiceRoute: route,
-      title: `${task.company} · ${task.category || "品类待定"}` });
+      title: `${task.company} · ${task.category || tpl.scenario?.categoryFallback || "品类待定"}` });
   }
   return (
     <div className="cw-page">

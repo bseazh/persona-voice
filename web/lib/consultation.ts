@@ -14,7 +14,6 @@ import {
   builtinTemplates,
   freeChatInstructions,
   freeChatTemplate,
-  inquiryTemplate,
   groundedReport,
   instructions,
   quoteStageOf,
@@ -59,7 +58,8 @@ export async function listTemplates(): Promise<CallTemplate[]> {
       return o && Array.isArray(o.taskFields) && o.persona ? o : null;
     })
     .filter((t): t is CallTemplate => !!t);
-  return [inquiryTemplate, freeChatTemplate, ...custom];
+  // 内置模板以 templates.ts 的 builtinTemplates 为准：新增一种业务不需要改这里
+  return [...builtinTemplates, ...custom];
 }
 export async function saveCustomTemplate(t: CallTemplate) {
   if (!t.id.startsWith("custom:")) throw new UserError("自定义模板编号无效");
@@ -268,9 +268,11 @@ export async function turn(
     const turnCount = current.messages.filter(
       (m: { role: string }) => m.role === "user",
     ).length;
+    const tpl = sessionTemplate(current.template);
+    // 文字演练的轮数上限跟模板走（默认 12 轮）；真实电话不受此限
     const forceFinish =
       finish ||
-      turnCount >= 12 ||
+      turnCount >= (tpl.limits.maxTextTurns ?? 12) ||
       Date.now() - new Date(current.created_at).getTime() > 30 * 60000;
     if (text !== null) {
       if (!text.trim() || text.length > 2000)
@@ -312,7 +314,6 @@ export async function turn(
             : JSON.stringify({ reply: m.text }),
       }),
     );
-    const tpl = sessionTemplate(current.template);
     const answer = await llm([
       {
         role: "system",
@@ -666,7 +667,8 @@ function sessionSummary(r: {
   return {
     id: r.id, title: r.title, status: r.status, mode: r.mode, voice_route: r.voice_route,
     created_at: r.created_at, ended_at: r.ended_at, report_status: r.report_status, duration_ms: r.duration_ms == null ? null : Number(r.duration_ms),
-    template_id: tpl.id, kind: tpl.kind, persona: tpl.persona?.name, company: tpl.task?.company || "", category: tpl.task?.category || "",
+    template_id: tpl.id, kind: tpl.kind, persona: tpl.persona?.name, company: tpl.task?.company || "",
+    category: tpl.task?.category || tpl.scenario?.categoryFallback || "",
     contact: tpl.task?.contact || "", phone_masked: maskPhone(r.phone_number || tpl.task?.phone), quantity: tpl.task?.quantity || "",
     result: report?.call_record?.result || "", lead_type: report?.lead_type || "",
     wechat: report?.followups?.wechat || "", quote_stage: quoteStageOf(report?.products?.[0]), written_quote: !!report?.written_quote,

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { Circle, CircleCheck, CircleDot, CloudUpload, FileText, MessageSquareText, Minus } from "lucide-react";
+import { Circle, CircleCheck, CircleDot, CloudUpload, FileText, MessageSquareText, Minus, RefreshCw } from "lucide-react";
 import { api, Badge, Banner, Body, Btn, Empty, KV, KVGrid, Panel, Segmented, kvFrom, fmtDuration, fmtTime, icon } from "./ui";
 import type { SessionSummary } from "./types";
 import type { Message, SessionDetail } from "./call-step";
@@ -68,9 +68,27 @@ export function Reports({ sessions, selected, onSelect, onRefresh }: {
     catch (e) { setMsg((e as Error).message); }
     finally { setBusy(false); }
   }
+  // 文字演练没有线路回调来触发回传（电话和语音演练是后端回调生成的）：
+  // 打开一通已结束、回传还没生成的会话时，这里补发一次生成请求；失败后可以手动重来。
+  const [requested, setRequested] = useState("");
+  const reportState = detail?.report_status;
+  const sessionState = detail?.status;
+  useEffect(() => {
+    if (!selected || sessionState !== "closed" || !reportState || reportState === "ready" || reportState === "generating" || requested === selected) return;
+    setRequested(selected);
+    api("report", { id: selected }).catch((e) => setMsg((e as Error).message));
+  }, [selected, sessionState, reportState, requested]);
+  async function regenerate() {
+    if (!detail) return;
+    setBusy(true); setMsg("");
+    try { await api("report", { id: detail.id }); await reload(); }
+    catch (e) { setMsg((e as Error).message); }
+    finally { setBusy(false); }
+  }
   function copyTranscript() {
     if (!detail) return;
-    const text = (detail.messages || []).map((m) => `${m.role === "assistant" ? "AI 采购助理" : "对方"}：${m.text}`).join("\n");
+    const speaker = (detail.template as { persona?: { name?: string } } | undefined)?.persona?.name || "AI";
+    const text = (detail.messages || []).map((m) => `${m.role === "assistant" ? speaker : "对方"}：${m.text}`).join("\n");
     navigator.clipboard?.writeText(text).then(() => setMsg("逐字稿已复制。"), () => setMsg("复制失败，请用下载。"));
   }
   const inquiryList = sessions.filter((s) => s.kind === "inquiry");
@@ -130,6 +148,7 @@ export function Reports({ sessions, selected, onSelect, onRefresh }: {
                   <p className="cw-summary">{chat?.summary || summary}</p>
                 </div>
                 <div className="cw-row">
+                  {reportState === "failed" && <Btn kind="quiet" onClick={() => void regenerate()} disabled={busy}><RefreshCw {...icon(16)} />重新生成</Btn>}
                   <a className="cw-btn" href={dl(detail.id, "report")} download><FileText {...icon(16)} />回传报告</a>
                   <a className="cw-btn" href={dl(detail.id, "transcript")} download><MessageSquareText {...icon(16)} />逐字稿</a>
                 </div>

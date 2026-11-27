@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { Banner, Body, Btn, Empty, Field, PageHd, Panel, icon } from "./ui";
 import type { CallTemplate, TaskField } from "@/lib/templates";
+import { phoneRule } from "@/lib/templates";
 import type { OutlineQuestion } from "@/lib/outline";
 import type { Draft } from "./types";
 import { STEP_NO } from "./shell";
@@ -17,7 +18,7 @@ const EXAMPLES = [
 ];
 const TIPS: ReactNode[] = [
   <span key="who"><b>打给谁</b>：公司、联系人、电话</span>,
-  <span key="what"><b>问什么品类</b>：11 类里的一类，不确定也可以不写</span>,
+  <span key="what"><b>问什么</b>：要询的品类或设备，不确定也可以不写</span>,
   <span key="goal"><b>想了解什么</b>：数量、参考型号、要问的点</span>,
 ];
 
@@ -40,10 +41,12 @@ export function StepFill({ templates, draft, onDraft, onParse, parsing }: {
   const inquiry = templates.filter((t) => t.kind === "inquiry");
   const tpl = inquiry.find((t) => t.id === draft.templateId) || inquiry[0];
   const text = draft.text;
+  // 示例跟模板走：租赁询价的示例不能拿真实供应商做一点就填
+  const examples = tpl?.examples || EXAMPLES;
   return (
     <div className="cw-page">
       <PageHd step={STEP_NO.fill} title="这通电话要问什么？"
-        lead="把任务贴进来就行：一段话、一行表格、一段聊天记录都可以。AI 会提取出任务字段，再按品类组织成问题清单。" />
+        lead="把任务贴进来就行：一段话、一行表格、一段聊天记录都可以。AI 会提取出任务字段，再组织成问题清单。" />
       <div className="cw-cols">
         <div className="cw-stack">
           <div className="cw-paste">
@@ -59,9 +62,9 @@ export function StepFill({ templates, draft, onDraft, onParse, parsing }: {
             </div>
             <textarea className="cw-paste-input" rows={9} maxLength={1500} value={text} aria-label="任务描述"
               onChange={(e) => onDraft({ text: e.target.value })}
-              placeholder={"例如：" + EXAMPLES[0].text} />
+              placeholder={"例如：" + examples[0].text} />
             <div className="cw-paste-ft">
-              <p>只提取你写明的内容，不猜测；解析后每个字段都能改。公司名和品类写得越明确，清单越准。</p>
+              <p>只提取你写明的内容，不猜测；解析后每个字段都能改。公司名和需求写得越明确，清单越准。</p>
               <div className="cw-row">
                 {text && <Btn kind="quiet" onClick={() => onDraft({ text: "" })} disabled={parsing > 0}>清空</Btn>}
                 <Btn kind="pri" onClick={onParse} disabled={!text.trim() || !tpl || parsing > 0}>
@@ -84,7 +87,7 @@ export function StepFill({ templates, draft, onDraft, onParse, parsing }: {
           <div>
             <div className="cw-muted" style={{ marginBottom: 8 }}>不知道怎么写？点一个填进去试试</div>
             <div className="cw-examples">
-              {EXAMPLES.map((e) => (
+              {examples.map((e) => (
                 <button key={e.label} type="button" className="cw-chip" onClick={() => onDraft({ text: e.text })}>{e.label}</button>
               ))}
             </div>
@@ -105,7 +108,7 @@ export function StepFill({ templates, draft, onDraft, onParse, parsing }: {
                 <dl className="cw-kv">
                   <dt className="k">名称</dt><dd className="v">{tpl.title}</dd>
                   <dt className="k">通话流程</dt><dd className="v">{tpl.steps.length} 步，从核实身份到收尾复述</dd>
-                  <dt className="k">品类提问卡</dt><dd className="v">{Object.keys(tpl.cards).length} 组</dd>
+                  <dt className="k">提问卡</dt><dd className="v">{Object.keys(tpl.cards).length} 组</dd>
                   <dt className="k">应对口径</dt><dd className="v">{tpl.objections.length} 条</dd>
                   <dt className="k">通话红线</dt><dd className="v">{tpl.redlines.length} 条，第 3 步可逐条查看</dd>
                 </dl>
@@ -135,12 +138,13 @@ const GROUPS: { title: string; hint: string; keys: string[] }[] = [
 /** 缺必填时说人话：告诉人缺什么、怎么补，而不是「校验失败」。 */
 const MISSING: Record<string, string> = { company: "还缺公司名：对方是哪家公司？" };
 
-function fieldError(f: TaskField, value: string, categories: string[]): string {
+function fieldError(f: TaskField, value: string, tpl: CallTemplate): string {
   const v = value.trim();
   if (!v) return MISSING[f.key] && f.required === true ? MISSING[f.key] : "";
   if (v.length > f.max) return `${f.label}超过 ${f.max} 字`;
-  if (f.key === "phone" && !/^1[0-9]{10}$/.test(v)) return "电话需为 11 位手机号";
-  if (f.key === "category" && !categories.includes(v)) return "品类不在列表中";
+  // 号码格式跟模板走：采购询价只收手机号，工作站租赁还收座机和 400
+  if (f.key === "phone" && !phoneRule(tpl).test(v)) return phoneRule(tpl).error;
+  if (f.key === "category" && !tpl.categories.includes(v)) return "品类不在列表中";
   return "";
 }
 
@@ -153,14 +157,15 @@ export function StepFields({ templates, draft, onDraft, onBack, onNext, parsing,
   if (!tpl || !task) return <NoTask onBack={onBack} text="还没有解析出任务字段" />;
   const errors: Record<string, string> = {};
   for (const f of tpl.taskFields) {
-    const e = fieldError(f, task[f.key] || "", tpl.categories);
+    const e = fieldError(f, task[f.key] || "", tpl);
     if (e) errors[f.key] = e;
   }
   // 只有「公司」缺失会挡住下一步；电话问题在第 4 步选择真实拨打时才拦。
   const blocking = Object.keys(errors).filter((k) => k === "company");
   const phoneMissing = !(task.phone || "").trim();
   const set = (key: string, value: string) =>
-    onDraft({ task: { ...task, [key]: value }, outlineStale: !!draft.outline, touched: draft.touched.includes(key) ? draft.touched : [...draft.touched, key] });
+    // 清单写死在模板里的，不随字段变化，不存在「改了字段清单过期」
+    onDraft({ task: { ...task, [key]: value }, outlineStale: !!draft.outline && !tpl.fixedOutline, touched: draft.touched.includes(key) ? draft.touched : [...draft.touched, key] });
   const placed = new Set(GROUPS.flatMap((g) => g.keys));
   const groups = GROUPS.map((g) => ({ ...g, fields: g.keys.flatMap((k) => tpl.taskFields.filter((f) => f.key === k)) }));
   groups[groups.length - 1].fields.push(...tpl.taskFields.filter((f) => !placed.has(f.key)));
@@ -258,7 +263,7 @@ export function StepOutline({ templates, draft, onDraft, onBack, onDial, onRegen
       <div className="cw-cols">
         <Panel
           title={<>问题清单{outline && <span className="cw-muted">{draft.task.company} · {n} 题</span>}</>}
-          tools={<Btn kind="quiet" size="sm" onClick={onRegenerate} disabled={parsing > 0}><RefreshCw {...icon(15)} className={parsing ? "cw-spin" : undefined} />重新生成</Btn>}>
+          tools={tpl.fixedOutline ? undefined : <Btn kind="quiet" size="sm" onClick={onRegenerate} disabled={parsing > 0}><RefreshCw {...icon(15)} className={parsing ? "cw-spin" : undefined} />重新生成</Btn>}>
           {!outline ? (
             <Empty icon={<Hash {...icon(32)} />} title={parsing ? "正在生成问题清单…" : "清单还没生成出来"}>可以点「重新生成」，或回到第 2 步核对字段后再试。</Empty>
           ) : (

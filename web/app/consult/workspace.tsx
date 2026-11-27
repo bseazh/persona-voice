@@ -229,7 +229,7 @@ export default function Workspace() {
     ? { company: current.title, detail: current.mode === "phone" ? `电话拨打 ${current.phone_number || ""}` : current.mode === "voice" ? "语音演练" : "文字演练",
         step: current.status === "active" ? "通话进行中" : "通话已结束" }
     : task
-    ? { company: task.company, detail: `${task.category || "品类待定"}${task.phone ? " · " + task.phone.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2") : " · 没有号码"}`,
+    ? { company: task.company, detail: `${task.category || tpl?.scenario?.categoryFallback || "品类待定"}${task.phone ? " · " + task.phone.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2") : " · 没有号码"}`,
         step: draft.outlineStale ? "字段改过，清单待重新生成" : draft.outline ? `问题清单 ${draft.outline.questions.length} 题，可以拨打` : parsing ? "正在生成问题清单" : "字段已解析" }
     : null;
   const openSettings = (tab?: string) => setSettings({ open: true, tab: (tab as SettingsTab) || "line" });

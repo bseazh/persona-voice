@@ -17,6 +17,7 @@ function load(name, deps) {
 }
 const outline = load("outline", {});
 const t = load("templates", { outline });
+const rc = load("rental-compare", {});
 
 const passed = [];
 const test = (name, fn) => { fn(); passed.push(name); };
@@ -212,6 +213,182 @@ test("groundedReport: 新增列按原话透传，没聊到留空", () => {
 test("freeChatInstructions: 不带采购流程约束", () => {
   const s = t.freeChatInstructions();
   assert.ok(s.length > 50 && !s.includes("步骤 1"));
+});
+
+// ===== 工作站租赁询价模板 =====
+const rental = t.rentalTemplate;
+
+test("租赁模板：话术由模板数据拼出，占位符全部替换，两档配置与四格问法都在", () => {
+  assert.ok(t.builtinTemplates.includes(rental));
+  const base = { ...t.emptyTask(rental), company: "星河设备租赁", contact: "李经理" };
+  const text = t.instructions(base, rental);
+  const left = text.match(/\{[a-z_]+\}/);
+  assert.ok(!left, "残留占位符：" + (left || [""])[0]);
+  for (const must of [
+    "深圳市觅拓机器人科技有限公司的智能询价助手", "企业实体工作站租赁询价",
+    "我们想租一台放在深圳现场用的工作站，计划用半年或一年", "请问贵司能做企业实体工作站租赁吗",
+    "RTX 4070 12GB", "RTX 4090 24GB", "128GB 内存", "7.68TB 企业级 SATA 固态", "四口网卡", "系统盘是 2TB 还是 1TB",
+    "签六个月，每月多少钱？六个月合计多少？", "签十二个月呢", "月付和一次付清有没有差价",
+    "押金多少、什么时候退", "价格有效到哪天", "提前退租、续租怎么计费", "您手里现在有几台整机现货可以出租",
+    "最早哪天发货？最早哪天能送到深圳现场", "是工作日还是自然日",
+    "整机原厂保修总共几年", "多久能换一台同档备用机", "停机期间租金怎么算",
+    "书面的配置报价单", "结果记「未接」", "只销售", "600 秒",
+  ]) assert.ok(text.includes(must), "话术缺少：" + must);
+  assert.equal(rental.steps.length, text.split("\n").filter((l) => /^\d+\. /.test(l)).length, "步骤数一致");
+  assert.ok(!text.includes("生活垃圾") && !text.includes("借样") && !text.includes("把图纸"), "不带采购询价的场景文案");
+  // 交付城市可改：填了就用填的，没填默认深圳
+  const other = t.instructions({ ...base, city: "东莞" }, rental);
+  assert.ok(other.includes("最早哪天能送到东莞现场") && !other.includes("送到深圳现场"));
+  // 上次记录与首问进入提示词
+  const again = t.instructions({ ...base, last_record: "上次说 4090 要调货", first_question: "书面报价出来没有" }, rental);
+  assert.ok(again.includes("这家之前联系过：上次说 4090 要调货") && again.includes("书面报价出来没有，您方便讲讲吗"));
+});
+
+test("租赁模板：号码规则收座机和 400，采购模板仍只收手机号", () => {
+  const task = { ...t.emptyTask(rental), company: "A", phone: "075525518069" };
+  assert.deepEqual(t.validateTask(task, rental, { requirePhone: true }), []);
+  assert.deepEqual(t.validateTask({ ...task, phone: "4006100909" }, rental, { requirePhone: true }), []);
+  assert.deepEqual(t.validateTask({ ...task, phone: "13900000001" }, rental, { requirePhone: true }), []);
+  assert.ok(t.validateTask({ ...task, phone: "12345" }, rental, { requirePhone: true }).some((e) => e.includes("电话")));
+  // 12 位的座机不会被截成 11 位
+  assert.equal(t.parseTask({ company: "A", phone: "0755-2551 8069" }, rental).phone, "075525518069");
+  assert.equal(t.parseTask({ company: "A", phone: "400-610-0909" }, rental).phone, "4006100909");
+  // 采购询价模板的规则没变
+  assert.ok(t.validateTask({ ...t.emptyTask(inquiry), company: "A", phone: "075525518069" }, inquiry, { requirePhone: true }).includes("电话需为 11 位手机号"));
+  // 解析提示词：租赁没有品类字段，就不给解析器塞品类列表
+  const rp = t.parseTaskPrompt("x", rental);
+  assert.ok(!rp.includes("品类只能从下面列表里选") && rp.includes("座机带区号"));
+  assert.ok(t.parseTaskPrompt("x", inquiry).includes("品类只能从下面列表里选"));
+});
+
+test("租赁模板：固定清单合规、回传列对齐需求原件、租赁报价行不标报价阶段", () => {
+  assert.equal(rental.fixedOutline, true);
+  const o = outline.normalizeOutline(JSON.parse(JSON.stringify(rental.outline)));
+  assert.deepEqual(o.questions.map((q) => q.id), ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"]);
+  const p = outline.parseOutlineProgress("R4[partial]: 两档各问六个月和十二个月的月租与合计 已得:低配半年每月900");
+  assert.equal(p.length, 1);
+  assert.equal(p[0].id, "R4");
+  const rp = t.reportPrompt(rental);
+  for (const k of ["tier", "term", "monthly_rent", "total_tax_included", "mandatory_fees", "deposit", "stock", "earliest_arrive", "count_rule", "warranty", "spare_machine", "evidence_level"]) assert.ok(rp.includes(`"${k}"`), "回传缺列 " + k);
+  assert.ok(!rp.includes("quote_stage") && !rp.includes("borrow_test"), "不带采购询价的列");
+  assert.ok(rp.includes("每条报价一行"), "模板专属的回传规则进了提示词");
+  const cols = [...rental.report.callRecord, ...rental.report.products, ...rental.report.delivery, ...rental.report.followups].map((c) => c.key);
+  assert.equal(new Set(cols).size, cols.length, "回传列 key 唯一");
+  const raw = {
+    summary: "对方报了低配半年价。", call_record: { result: "已沟通", lead_outcome: "能租" },
+    products: [{ tier: "低配", term: "半年", monthly_rent: "每月 900 含税", total_tax_included: "5400 含税" }],
+    delivery: { earliest_arrive: "付款后 3 天" }, followups: { contact_person: "李经理" },
+  };
+  const r = t.groundedReport(raw, rental, "低配的话半年每月九百，一共五千四，含税。");
+  assert.equal(r.products.length, 1);
+  assert.equal(r.products[0].monthly_rent, "每月 900 含税");
+  assert.equal(t.quoteStageOf(r.products[0]), "", "租赁报价行没有报价阶段");
+  assert.equal(t.quoteStageOf({ quote_stage: "", unit_price: "" }), "未报价", "采购行不受影响");
+  // 示例里不能出现首轮名单的真实号码
+  assert.ok(!JSON.stringify(rental.examples).includes("25518069") && !JSON.stringify(rental.examples).includes("13543262833"));
+});
+
+// ===== 比价：金额/天数解析 + 推荐值 =====
+test("比价：从对方原话里读金额和到场天数", () => {
+  assert.equal(rc.cnNumber("一千二"), 1200);
+  assert.equal(rc.cnNumber("两万两千八"), 22800);
+  assert.equal(rc.cnNumber("一万三千二"), 13200);
+  assert.equal(rc.cnNumber("十二"), 12);
+  assert.equal(rc.cnNumber("三"), 3);
+  assert.equal(rc.cnNumber("一千二元"), null, "带单位的不算纯数字");
+  assert.deepEqual(rc.parseAmount("22800元，含税，12个月"), { value: 22800, range: false });
+  assert.deepEqual(rc.parseAmount("含税，12个月，合计5400元"), { value: 5400, range: false });
+  assert.deepEqual(rc.parseAmount("5400 含税"), { value: 5400, range: false });
+  assert.deepEqual(rc.parseAmount("每月900-1100元"), { value: 1100, range: true }, "区间取上限");
+  assert.deepEqual(rc.parseAmount("运费 300 元，安装 200 元", "sum"), { value: 500, range: false }, "费用项相加");
+  assert.deepEqual(rc.parseAmount("月付1200元，一次付清1100元"), { value: 1200, range: true }, "并列报价取最大并标记");
+  assert.deepEqual(rc.parseAmount("含税，开13%专票，打九八折"), { value: 13, range: false }, "折扣不算金额");
+  assert.deepEqual(rc.parseAmount("押金 2 个月租金"), null, "没写金额就是没有");
+  assert.deepEqual(rc.parseAmount("一千二"), { value: 1200, range: false });
+  assert.deepEqual(rc.parseAmount("1.2万"), { value: 12000, range: false });
+  assert.equal(rc.parseAmount("面议"), null);
+  assert.equal(rc.parseAmount(""), null);
+  assert.deepEqual(rc.parseDays("付款第二天"), { days: 1, workday: false });
+  assert.deepEqual(rc.parseDays("付款后 3 天"), { days: 3, workday: false });
+  assert.deepEqual(rc.parseDays("当天"), { days: 0, workday: false });
+  assert.deepEqual(rc.parseDays("次日送达"), { days: 1, workday: false });
+  assert.deepEqual(rc.parseDays("2个工作日"), { days: 2, workday: true });
+  assert.deepEqual(rc.parseDays("三个工作日"), { days: 3, workday: true });
+  assert.equal(rc.parseDays("周五"), null, "说不出天数就不能拿来比");
+  assert.equal(rc.parseDays("从付款当天开始算"), null, "「当天」只是起算点，不是当天到");
+  assert.deepEqual(rc.parseDays("下单当天送达"), { days: 0, workday: false });
+  // 到场天数 = 发货等待 + 在途：「收到全款后 2 个工作日内发货，发货后第二天到」是 3 天
+  assert.deepEqual(rc.arriveDays("收到全款后2个工作日内发货", "发货后第二天送达现场", ""), { days: 3, workday: true });
+  assert.deepEqual(rc.arriveDays("付款当天发货", "第二天到深圳现场", ""), { days: 1, workday: false });
+  // 到场时间没单独说，起算条件里带了「第二天」：同样加上发货等待
+  assert.deepEqual(rc.arriveDays("收到全款后2个工作日内发货", "", "从收到全款当天开始算工作日，第二天送达现场"), { days: 3, workday: true });
+  assert.deepEqual(rc.arriveDays("", "", ""), null);
+  assert.equal(rc.normalizeTier("高配"), "高配");
+  assert.equal(rc.normalizeTier("4070 那档"), "低配");
+  assert.equal(rc.normalizeTerm("十二个月"), "一年");
+  assert.equal(rc.normalizeTerm("6个月"), "半年");
+});
+
+test("比价：按档位×租期分组算推荐值，对得上需求原件的示例", () => {
+  const cell = (tier, term, total, stock, arrive) => ({
+    summary: "x", call_record: { result: "已沟通", lead_outcome: "能租" },
+    products: [{ tier, term, monthly_rent: "每月" + total / 6 + "元", total_tax_included: total + "元，含税", stock, evidence_level: "电话口报" }],
+    delivery: { earliest_arrive: arrive }, followups: {},
+  });
+  // 需求原件「填写示例 · 假设低配租半年」：甲 6600 元、付款后 2 天 → 94.5；乙 6000 元、付款后 5 天 → 80.0
+  const sessions = [
+    { id: "a", created_at: "2026-11-27T10:00:00+08:00", template: { task: { company: "示例甲", phone: "13900000001" } }, report: cell("低配", "半年", 6600, "整机现货 1 台", "付款后 2 天") },
+    { id: "b", template: { task: { company: "示例乙" } }, report: cell("低配", "半年", 6000, "需调货", "付款后 5 天") },
+    { id: "c", template: { task: { company: "示例丙" } }, report: { call_record: { result: "未接", note: "无人接听，约明天上午回拨" }, products: [] } },
+  ];
+  const lines = rc.compareQuotes(sessions);
+  const jia = lines.find((l) => l.supplier === "示例甲");
+  const yi = lines.find((l) => l.supplier === "示例乙");
+  assert.equal(jia.score, 94.5);
+  assert.equal(yi.score, 80);
+  assert.equal(jia.rank, 1);
+  assert.ok(jia.verdict.includes("优先") && jia.verdict.includes("低配") && jia.verdict.includes("半年"));
+  assert.ok(lines.find((l) => l.supplier === "示例丙").reason.includes("没有报价行"), "未接通的电话也留一行可追溯");
+  // 忺项的行不参与比较
+  const ding = rc.compareQuotes([{ id: "d", template: { task: { company: "示例丁" } }, report: { ...cell("高配", "一年", 20000, "有现货", "面议"), } }])[0];
+  assert.equal(ding.eligible, false);
+  assert.ok(ding.reason.includes("到场时间"));
+  // 报的是不含税价：不能当含税总成本参与比较
+  const noTax = rc.compareQuotes([{
+    id: "f", template: { task: { company: "示例己" } },
+    report: { ...cell("低配", "半年", 6300, "现货 5 台", "付款后 1 天"), products: [{ tier: "低配", term: "半年", total_tax_included: "6300元，不含税；含税加 6 个点", stock: "现货 5 台" }], delivery: { earliest_arrive: "付款后 1 天" } },
+  }])[0];
+  assert.equal(noTax.eligible, false);
+  assert.ok(noTax.reason.includes("不含税"), noTax.reason);
+  // 到货时间按报价行记：同一通电话里低配要现装（3 天）、高配有现货（1 天）
+  const perRow = rc.compareQuotes([{
+    id: "g", template: { task: { company: "示例庚" } },
+    report: {
+      summary: "x", call_record: { result: "已沟通" }, delivery: {}, followups: {},
+      products: [
+        { tier: "低配", term: "半年", total_tax_included: "7000元 含税", stock: "需现装，2 个工作日", earliest_arrive: "付款后 3 天" },
+        { tier: "高配", term: "半年", total_tax_included: "14000元 含税", stock: "现货 1 台", earliest_arrive: "付款后 1 天" },
+      ],
+    },
+  }]);
+  assert.equal(perRow.find((l) => l.tier === "低配").arriveDays, 3);
+  assert.equal(perRow.find((l) => l.tier === "高配").arriveDays, 1);
+  // 同组只有一家合格：标「唯一可用报价」，不打相对分
+  const only = rc.compareQuotes([{ id: "a", template: { task: { company: "示例甲" } }, report: cell("高配", "半年", 9000, "现货 2 台", "付款后 1 天") }])[0];
+  assert.equal(only.verdict, "唯一可用报价");
+  assert.equal(only.score, null);
+  // 必付费用计入总成本，押金不计入
+  const withFees = rc.compareQuotes([{
+    id: "e", template: { task: { company: "示例戊" } },
+    report: { ...cell("高配", "半年", 6000, "现货 1 台", "付款后 2 天"), products: [{ tier: "高配", term: "半年", total_tax_included: "6000元", mandatory_fees: "运费 300 元，安装 200 元", deposit: "押金 1000 元", stock: "现货 1 台" }], delivery: { earliest_arrive: "付款后 2 天" } },
+  }])[0];
+  assert.equal(withFees.totalCost, 6500);
+  // CSV 带表头、能转义引号
+  const csv = rc.toCsv(lines);
+  assert.ok(csv.split("\r\n")[0].includes("供应商") && csv.split("\r\n")[0].includes("推荐值"));
+  assert.equal(csv.split("\r\n").length, 4);
+  const md = rc.toMarkdown(lines);
+  assert.ok(md.includes("### 低配 · 半年") && md.includes("示例甲") && md.includes("没有报价的电话"));
 });
 
 for (const n of passed) console.log("ok  " + n);

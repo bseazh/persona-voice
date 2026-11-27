@@ -6,6 +6,7 @@ import {
   outlinePrompt,
   parseTask,
   parseTaskPrompt,
+  phoneRule,
   validateTask,
   type CallTemplate,
   type LeadType,
@@ -76,7 +77,6 @@ function failure(e: unknown) {
   );
 }
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const PHONE = /^1[0-9]{10}$/;
 
 /** 按模板校验任务卡并生成大纲（用户没改过清单时）。返回可直接落库的会话模板。 */
 async function prepareCall(tpl: CallTemplate, b: Record<string, unknown>, requestId: string, opts: { requirePhone: boolean }) {
@@ -88,6 +88,9 @@ async function prepareCall(tpl: CallTemplate, b: Record<string, unknown>, reques
   selected.task = task;
   if (typeof b.outline === "object" && b.outline) {
     try { selected.outline = normalizeOutline(b.outline); } catch (e) { throw new UserError((e as Error).message); }
+  } else if (tpl.fixedOutline && tpl.outline) {
+    // 清单写死在模板里（如工作站租赁）：不按任务字段生成，直接用模板自带的那份
+    selected.outline = tpl.outline;
   } else if (b.useOutline !== false) {
     try {
       const answer = await llm([
@@ -111,7 +114,7 @@ async function templateById(id: unknown): Promise<CallTemplate> {
 }
 const taskTitle = (tpl: CallTemplate, selected: Record<string, unknown>) =>
   tpl.kind === "inquiry"
-    ? `${(selected.task as TaskCard | undefined)?.company || "未命名公司"} · ${(selected.task as TaskCard | undefined)?.category || "品类待定"}`
+    ? `${(selected.task as TaskCard | undefined)?.company || "未命名公司"} · ${(selected.task as TaskCard | undefined)?.category || tpl.scenario?.categoryFallback || "品类待定"}`
     : tpl.title;
 
 export async function GET(req: NextRequest) {
@@ -290,9 +293,11 @@ export async function POST(req: NextRequest) {
       return json({ ok: true, task, errors: validateTask(task, tpl) });
     }
     if (path === "outline-generate") {
-      await limit("outline-generate", 30, 3600);
       const tpl = await templateById(b.template);
       if (tpl.kind !== "inquiry") throw new UserError("该模板不需要问题清单");
+      // 清单写死在模板里的，原样返回，不花模型调用
+      if (tpl.fixedOutline && tpl.outline) return json({ ok: true, outline: tpl.outline });
+      await limit("outline-generate", 30, 3600);
       const task = parseTask(b.task, tpl);
       const answer = await llm([
         { role: "system", content: "你是询价电话的问题设计师，只输出 JSON。" },
@@ -317,9 +322,12 @@ export async function POST(req: NextRequest) {
     if (path === "phone-dial") {
       const route = voiceRoute(b.voiceRoute);
       const tpl = await templateById(b.template);
+      // 号码格式跟模板走：采购询价只收手机号；工作站租赁还收座机和 400。
+      // 这里只管格式。能不能拨出去还取决于拨号控制台、拨号计划和网关 App 各自的放行名单。
+      const phone = phoneRule(tpl);
       if (
-        !UUID.test(b.requestId || "") || !PHONE.test(b.number || "") || b.consent !== true || b.sim !== 2
-      ) throw new UserError("请确认接听号码、SIM 2 和拨号授权");
+        !UUID.test(b.requestId || "") || !phone.test(b.number || "") || b.consent !== true || b.sim !== 2
+      ) throw new UserError(`请确认接听号码${tpl.phone ? "（" + phone.error + "）" : ""}、SIM 2 和拨号授权`);
       const selected = await prepareCall(tpl, b, b.requestId, { requirePhone: true });
       const title = (typeof b.title === "string" && b.title.trim().slice(0, 80)) || taskTitle(tpl, selected);
       const previous = (await db.query("SELECT id,phone_number,voice_route,template FROM consult_sessions WHERE id=$1 AND mode='phone'", [b.requestId])).rows[0];
