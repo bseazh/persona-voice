@@ -419,6 +419,16 @@ export function reportPrompt(template: CallTemplate) {
 
 export const CALL_RESULTS = ["未接", "错号", "约回电", "已沟通", "明确拒绝"];
 
+/** 把模型写的报价阶段归到四个固定档位，供表格的单选列使用；没聊到产品返回空串。 */
+export function quoteStageOf(product?: { quote_stage?: string; unit_price?: string } | null): string {
+  if (!product) return "";
+  const q = (product.quote_stage || "").trim();
+  if (/图纸/.test(q)) return "需看图纸后详细报价";
+  if (/完整/.test(q)) return "已给完整报价";
+  if (/范围/.test(q)) return "初步单价范围";
+  return (product.unit_price || "").trim() ? "初步单价范围" : "未报价";
+}
+
 function pick(raw: unknown, cols: ReportColumn[]) {
   const q = (raw || {}) as Record<string, unknown>;
   const out: Record<string, string> = {};

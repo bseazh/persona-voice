@@ -1,4 +1,6 @@
 import "server-only";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { Pool } from "pg";
 import {
   createHash,
@@ -15,6 +17,7 @@ import {
   inquiryTemplate,
   groundedReport,
   instructions,
+  quoteStageOf,
   reportPrompt,
   type CallTemplate,
   type TaskCard,
@@ -180,7 +183,7 @@ export async function login(code: string, req: NextRequest) {
 }
 export async function session(id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new UserError("会话编号无效");
-  const found = await db.query("SELECT * FROM consult_sessions WHERE id=$1", [
+  const found = await db.query(`SELECT s.*, ${DURATION_SQL} FROM consult_sessions s WHERE s.id=$1`, [
     id,
   ]);
   if (!found.rowCount) throw new UserError("会话不存在", 404);
@@ -188,7 +191,7 @@ export async function session(id: string) {
     "SELECT * FROM consult_messages WHERE session_id=$1 ORDER BY created_at,id",
     [id],
   );
-  return { ...found.rows[0], messages: messages.rows };
+  return { ...found.rows[0], duration_ms: found.rows[0].duration_ms == null ? null : Number(found.rows[0].duration_ms), messages: messages.rows };
 }
 export async function llm(messages: { role: string; content: string }[]) {
   if (!process.env.DEEPSEEK_API_KEY)
@@ -481,6 +484,10 @@ export async function generateReport(id: string) {
         [id, JSON.stringify({ ...p, next_steps: [], limitations: p.limits, usage: result.usage })],
       );
       await event(id, "report.generated", { elapsed_ms: Date.now() - started, usage: result.usage });
+      // 两份文件单独归档（逐字稿 + 回传报告）；失败不影响报告本身。
+      await writeArchive(id)
+        .then(() => event(id, "archive.written", {}))
+        .catch((e) => event(id, "archive.failed", { error: String((e as Error).message || e).slice(0, 100) }));
       return p;
     }
     if (
@@ -598,6 +605,75 @@ export async function exportMarkdown(id: string, kind: string) {
     "",
   ].join("\n");
 }
+// ===== 通话时长、单独归档、飞书同步状态 =====
+/** 通话时长（毫秒）：电话从「接通」事件起算，演练从创建起算，到结束为止。表里没有这一列，每次现算。 */
+export const DURATION_SQL = `GREATEST(0, EXTRACT(EPOCH FROM (COALESCE(s.ended_at, now()) - COALESCE((SELECT COALESCE(to_timestamp((e.payload->>'at')::double precision), e.created_at) FROM consult_events e WHERE e.session_id=s.id AND e.kind='phone.state' AND e.payload->>'state'='connected' ORDER BY e.seq LIMIT 1), s.created_at))) * 1000)::bigint AS duration_ms`;
+
+// 归档目录：默认在项目的 data/ 下（部署同步不会清空这个目录），可用环境变量改到别处。
+const ARCHIVE_ROOT = process.env.INQUIRY_ARCHIVE_DIR || path.join(process.env.PERSONA_PROJECT_ROOT || process.cwd(), "data", "inquiry-archive");
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|\s]+/g, "").slice(0, 30) || "未命名公司";
+function archiveDirOf(c: { id: string; created_at: Date; template: unknown }) {
+  const tpl = sessionTemplate(c.template);
+  const company = safeName(String(tpl.task?.company || "未命名公司"));
+  return path.join(ARCHIVE_ROOT, new Date(c.created_at).toISOString().slice(0, 10), `${company}-${c.id.slice(0, 8)}`);
+}
+/** 已经归档过的文件清单；没归档过返回 null。 */
+export async function archiveInfo(id: string) {
+  const c = await session(id);
+  if (c.status === "active" || sessionTemplate(c.template).kind !== "inquiry") return null;
+  const dir = archiveDirOf(c);
+  const files: { name: string; size: number }[] = [];
+  let at: string | null = null;
+  for (const name of ["逐字稿.md", "回传报告.md"]) {
+    try {
+      const st = await stat(path.join(dir, name));
+      files.push({ name, size: st.size });
+      at = at ?? new Date(st.mtime).toISOString();
+    } catch { /* 这份还没写 */ }
+  }
+  return files.length ? { dir: path.relative(ARCHIVE_ROOT, dir), at: at || new Date().toISOString(), files } : null;
+}
+/** 把这通电话的逐字稿和回传报告各写成一份文件；报告还没生成时就只写逐字稿。 */
+export async function writeArchive(id: string) {
+  const c = await session(id);
+  if (c.status !== "closed") throw new UserError("通话结束后才归档");
+  if (sessionTemplate(c.template).kind !== "inquiry") return null;
+  const dir = archiveDirOf(c);
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "逐字稿.md"), await exportMarkdown(id, "transcript"), "utf8");
+  if (c.report_status === "ready") await writeFile(path.join(dir, "回传报告.md"), await exportMarkdown(id, "report"), "utf8");
+  return archiveInfo(id);
+}
+
+type FeishuMark = { at: string; task_record_id?: string; call_record_id?: string };
+export async function feishuSyncMap(): Promise<Record<string, FeishuMark>> {
+  const r = await db.query("SELECT value FROM consult_settings WHERE id='feishu_sync'");
+  return (r.rows[0]?.value as Record<string, FeishuMark>) || {};
+}
+export async function markFeishuSynced(id: string, info: { task_record_id?: string; call_record_id?: string }) {
+  const map = await feishuSyncMap();
+  map[id] = { at: new Date().toISOString(), ...info };
+  await db.query("INSERT INTO consult_settings(id,value,updated_at) VALUES('feishu_sync',$1,now()) ON CONFLICT(id) DO UPDATE SET value=$1,updated_at=now()", [JSON.stringify(map)]);
+  await event(id, "feishu.synced", { ...info });
+}
+const maskPhone = (n?: string | null) => (n ? n.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2") : "");
+function sessionSummary(r: {
+  id: string; title: string; status: string; mode: string; voice_route?: string; created_at: Date; ended_at?: Date | null; report_status: string;
+  phone_number?: string | null; duration_ms?: string | number | null; template: unknown; report?: unknown;
+}, sync: Record<string, FeishuMark>) {
+  const tpl = sessionTemplate(r.template);
+  const report = r.report as { call_record?: { result?: string }; products?: Record<string, string>[]; followups?: Record<string, string>; lead_type?: string; written_quote?: boolean } | null;
+  return {
+    id: r.id, title: r.title, status: r.status, mode: r.mode, voice_route: r.voice_route,
+    created_at: r.created_at, ended_at: r.ended_at, report_status: r.report_status, duration_ms: r.duration_ms == null ? null : Number(r.duration_ms),
+    template_id: tpl.id, kind: tpl.kind, persona: tpl.persona?.name, company: tpl.task?.company || "", category: tpl.task?.category || "",
+    contact: tpl.task?.contact || "", phone_masked: maskPhone(r.phone_number || tpl.task?.phone), quantity: tpl.task?.quantity || "",
+    result: report?.call_record?.result || "", lead_type: report?.lead_type || "",
+    wechat: report?.followups?.wechat || "", quote_stage: quoteStageOf(report?.products?.[0]), written_quote: !!report?.written_quote,
+    feishu: sync[r.id] || null,
+  };
+}
+export { sessionSummary };
 function encryptionKey() {
   const raw = process.env.CONSULTATION_ENCRYPTION_KEY || "";
   if (!/^[0-9a-f]{64}$/.test(raw))

@@ -32,6 +32,12 @@ import {
   LLM_LABEL,
   generateReport,
   exportMarkdown,
+  DURATION_SQL,
+  archiveInfo,
+  writeArchive,
+  feishuSyncMap,
+  markFeishuSynced,
+  sessionSummary,
   listTemplates,
   saveCustomTemplate,
   sessionTemplate,
@@ -116,21 +122,12 @@ export async function GET(req: NextRequest) {
     if (path === "me")
       return json({ authenticated: true, role: "operator", llm: LLM_LABEL, templates: await listTemplates() });
     if (path === "sessions") {
+      // 会话表没有 duration_ms 列：通话时长由 DURATION_SQL 现算（此前直接查这一列导致列表接口 503、前端显示「还没有任务」）。
       const rows = await db.query(
-        "SELECT id,title,status,mode,voice_route,created_at,ended_at,report_status,duration_ms,template,report FROM consult_sessions ORDER BY created_at DESC LIMIT 100",
+        `SELECT s.id,s.title,s.status,s.mode,s.voice_route,s.created_at,s.ended_at,s.report_status,s.phone_number,s.template,s.report,${DURATION_SQL} FROM consult_sessions s ORDER BY s.created_at DESC LIMIT 100`,
       );
-      return json(
-        rows.rows.map((r) => {
-          const tpl = sessionTemplate(r.template);
-          const report = r.report as { lead_type?: string; call_record?: { result?: string } } | null;
-          return {
-            id: r.id, title: r.title, status: r.status, mode: r.mode, voice_route: r.voice_route,
-            created_at: r.created_at, ended_at: r.ended_at, report_status: r.report_status, duration_ms: r.duration_ms,
-            template_id: tpl.id, kind: tpl.kind, persona: tpl.persona?.name, company: tpl.task?.company || "", category: tpl.task?.category || "",
-            result: report?.call_record?.result || "", lead_type: report?.lead_type || "",
-          };
-        }),
-      );
+      const sync = await feishuSyncMap();
+      return json(rows.rows.map((r) => sessionSummary(r, sync)));
     }
     if (path === "templates") return json(await listTemplates());
     if (path === "speech") return json(await speechSettings());
@@ -139,13 +136,35 @@ export async function GET(req: NextRequest) {
     if (path === "session") {
       const c = await session(id);
       const tpl = sessionTemplate(c.template);
-      return json({ ...c, template: tpl, outline_progress: await outlineProgress(id, tpl.outline) });
+      // 看回传时顺手补归档：这轮之前打的电话没有归档文件，第一次打开就补上。
+      let archive = c.status === "active" ? null : await archiveInfo(id).catch(() => null);
+      if (!archive && c.status === "closed" && tpl.kind === "inquiry") archive = await writeArchive(id).catch(() => null);
+      return json({ ...c, template: tpl, outline_progress: await outlineProgress(id, tpl.outline), archive, feishu: (await feishuSyncMap())[id] || null });
     }
     if (path === "events") {
       await session(id);
       return json(
         (await db.query("SELECT seq,kind,payload,created_at FROM consult_events WHERE session_id=$1 ORDER BY seq", [id])).rows,
       );
+    }
+    if (path === "feishu-pending") {
+      // 给同步脚本用：还没写进飞书的、已出回传的询价电话，连同两份文件的正文。
+      const sync = await feishuSyncMap();
+      const all = req.nextUrl.searchParams.get("all") === "1";
+      const rows = await db.query(
+        `SELECT s.id,s.template,s.report,s.status,s.report_status,s.mode,s.phone_number,s.created_at,s.ended_at,s.reason,${DURATION_SQL} FROM consult_sessions s WHERE s.status='closed' AND s.report_status='ready' ORDER BY s.created_at ASC LIMIT 300`,
+      );
+      const calls: unknown[] = [];
+      for (const r of rows.rows) {
+        const tpl = sessionTemplate(r.template);
+        if (tpl.kind !== "inquiry" || (!all && sync[r.id])) continue;
+        calls.push({
+          ...sessionSummary(r, sync), reason: r.reason, phone_number: r.phone_number || tpl.task?.phone || "",
+          report: r.report,
+          transcript_md: await exportMarkdown(r.id, "transcript"), report_md: await exportMarkdown(r.id, "report"),
+        });
+      }
+      return json({ calls });
     }
     if (path === "export") {
       const kind = req.nextUrl.searchParams.get("kind") || "";
@@ -457,6 +476,16 @@ export async function POST(req: NextRequest) {
       await db.query("UPDATE consult_sessions SET report=$2 WHERE id=$1", [id, JSON.stringify(report)]);
       await event(id, "report.lead_marked", { lead_type: lead, written_quote: written });
       return json({ ok: true, report });
+    }
+    if (path === "feishu-mark") {
+      // 同步脚本写完飞书后回报记录编号，页面据此显示「已写入飞书」。
+      await session(id);
+      const info = {
+        ...(typeof b.task_record_id === "string" && b.task_record_id ? { task_record_id: b.task_record_id.slice(0, 64) } : {}),
+        ...(typeof b.call_record_id === "string" && b.call_record_id ? { call_record_id: b.call_record_id.slice(0, 64) } : {}),
+      };
+      await markFeishuSynced(id, info);
+      return json({ ok: true });
     }
     if (path === "delete") {
       const c = await session(id);
