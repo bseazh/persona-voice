@@ -39,15 +39,15 @@
 
 ## 配置（服务器 .env，凭据仅服务端）
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `MINIMAX_API_KEY` | 必填 | 已在服务器 .env（sk-api- 开头） |
-| `MINIMAX_VOICE` | `Chinese (Mandarin)_Reliable_Executive` | 系统音色；克隆音色 ID 亦可 |
-| `MINIMAX_TTS_MODEL` | `speech-2.8-hd` | hd 质量优先；turbo 更快可选 |
-| `MINIMAX_TTS_WS_URL` | `wss://api.minimax.cn/ws/v1/t2a_v2_bidi` | — |
-| `MINIMAX_TTS_SPEED` | **1.0** | 语速基线 1.0（红线；旧 `MINIMAX_SPEED=1.2` 只属于 S2S 路线，本路线不读） |
-| `MINIMAX_TTS_SAMPLE_RATE` | 16000 | 全链 16k mono s16le（brief checklist 5） |
-| `VOICE_VAD_SILENCE_MS` | profile（baseline 500） | 电话场景验收档 1200/1600/2000 |
+| 变量 | 代码默认 | 服务器现值（2026-11-27 只读核对） | 说明 |
+|---|---|---|---|
+| `MINIMAX_API_KEY` | 必填 | 已配置 | 凭据仅服务端 |
+| `MINIMAX_VOICE` | `Chinese (Mandarin)_Reliable_Executive` | `moss_audio_ce44fc67-7ce3-11f0-8de5-96e35d26fb85` | 线上用 moss（官方新一代音色，用户耳听选定）；克隆音色 ID 亦可 |
+| `MINIMAX_TTS_MODEL` | `speech-2.8-hd` | 同默认 | hd 质量优先；turbo 更快可选 |
+| `MINIMAX_TTS_WS_URL` | `wss://api.minimax.cn/ws/v1/t2a_v2_bidi` | 同默认 | — |
+| `MINIMAX_TTS_SPEED` | **1.0** | **1.2** | 代码默认 1.0、钳位 0.5–2.0；线上由服务器 .env 设为 1.2。旧 `MINIMAX_SPEED` 只属于 S2S 路线，本路线不读 |
+| `MINIMAX_TTS_SAMPLE_RATE` | 16000 | **24000** | 16k 合成有闷感，升 24k 解决（先查采样率再怪音色） |
+| `VOICE_VAD_SILENCE_MS` | profile（baseline 500） | `VOICE_TURN_PROFILE=phone-balanced-v1` | 电话场景验收档 1200/1600/2000 |
 
 ## 审计事件（经 VoiceJournal 进工作台事件日志，不含正文）
 
@@ -66,4 +66,4 @@
    web → agent 的 key 传递走同机 `consult-agent` open 接口（与现有路线同机制）。
 2. 日志不落正文：logger 只记事件名/状态码/字节数；审计事件只带时延与字节数；
    单测断言审计载荷不含对话文本（`tests/test_minimax_tts.py::test_audit_events_no_text`）。
-3. 语速基线 1.0：`MINIMAX_TTS_SPEED` 默认 1.0，钳位 0.5–2.0，未设不加速。
+3. 语速：`MINIMAX_TTS_SPEED` 代码默认 1.0，钳位 0.5–2.0，未设不加速；线上由服务器 `.env` 显式设为 1.2（用户耳听选定）。
