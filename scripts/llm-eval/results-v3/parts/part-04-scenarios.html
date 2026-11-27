@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T1 开场·分流（前台接听）（混合·≤70字）</h3>
+  <div class="q dim">对方刚说：「你好，优易电脑租赁。」　本轮目标：自报来意（觅拓的智能询价助手，想租一台放深圳现场用的工作站，计划半年或一年），问对方做不做企业实体工作站租赁、哪位同事负责配置和报价。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「你好，我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，租半年或一年。想问下你们做企业实体工作站租赁吗，哪位同事负责配置和报价？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 66/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.25 · 去AI感 4 · 语用 5 · 信息 4.75 · 可说 4.75</div></td>
+      <td><div class="out">「您好，我是觅拓机器人的智能询价助理。我们想租一台工作站放深圳现场用，租半年或者一年。请问你们做企业的工作站租赁吗？是哪位同事负责配置和报价？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 70/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>87</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 4.75 · 可说 4.25</div></td>
+      <td><div class="out">「你好，我这边是觅拓机器人的，想租一台工作站放深圳现场用，大概半年到一年。想问问你们做不做企业实体工作站租赁？哪位同事负责配置和报价，能帮我转一下吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 74/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 4.75 · 信息 4.5 · 可说 4.5</div></td>
+      <td><div class="out">「您好，我是深圳觅拓机器人科技的，我们要租一台放深圳现场的工作站，租期半年或一年，想问你们做企业实体工作站租赁吗？哪位同事负责配置报价呀？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 68/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4 · 去AI感 3.75 · 语用 4.75 · 信息 5 · 可说 4.25</div></td>
+      <td><div class="out">「您好我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，计划半年或一年，想问下您做不做企业实体工作站租赁，哪位同事负责配置和报价。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（multi）· 66/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>80</b><div class="q dim">自然 3.75 · 去AI感 4 · 语用 4.75 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「你好，我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，计划租半年或一年，请问你们做企业实体工作站租赁吗？是哪位同事负责配置和报价？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 68/70 字</div></td>
+    </tr></table>
+<h3>T2 讲需求·两档配置（提问·≤80字）</h3>
+  <div class="q dim">对方刚说：「可以啊，企业租没问题，您说下具体需求。」　本轮目标：一句话讲两档配置：低配 RTX 4070 12G 显卡，高配 4090 24G，两档都要 128G 内存、三块盘（系统盘加两块数据盘）和四口网卡；问对方能配哪一档。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「我们这边分两档：低配 4070 12G，高配 4090 24G，内存都要 128G，三块盘，系统盘加两块数据盘，再加个四口网卡。这两档你们能配哪档？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 74/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「我们要两档配置，低配4070 12G，高配4090 24G，两档都得128G内存、三块盘，系统盘加两块数据盘，还要四口网卡，您看能配哪档？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 69/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>92</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「是这样，我们要两档配置，低配是4070 12G的卡，高配4090 24G，两档都要128G内存，三块盘，一个系统盘加两块数据盘，还有四口网卡，您看你们能配哪一档？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 81/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 4.5 · 可说 5</div></td>
+      <td><div class="out">「我们要两档配置：低配是RTX4070 12G显卡，高配是4090 24G，两档都要128G内存、三块盘、四口网卡，您这边能配哪一档呀？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 67/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 5 · 信息 4.5 · 可说 5</div></td>
+      <td><div class="out">「我们要两档配置，低配是RTX4070 12G显卡，高配是4090 24G，两档都要128G内存、三块盘和四口网卡，您看能配哪一档？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 65/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 4.75 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「是这样的，我们分两档：低配4070 12G，高配4090 24G，内存都上128G，硬盘要三块，一个系统盘加两块数据盘，网卡要四口的。这两档您那边都能配吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 78/80 字</div></td>
+    </tr></table></body></html>

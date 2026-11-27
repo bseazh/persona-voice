@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>去AI化矩阵 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#1c1c1e;line-height:1.55;background:#fff}
+  h1{font-size:23px;border-bottom:2px solid #0a84ff;padding-bottom:8px;margin-bottom:6px}
+  h2{margin-top:30px;border-left:4px solid #0a84ff;padding-left:10px;font-size:18px}
+  h3{font-size:14.5px;margin:14px 0 6px;color:#333}
+  .lead{color:#667;font-size:13px;margin:6px 0 14px}
+  .kpis{display:flex;gap:12px;margin:14px 0}
+  .kpi{flex:1;background:#f5f8ff;border:1px solid #dbe6ff;border-radius:10px;padding:10px 14px}
+  .knum{font-size:26px;font-weight:800;color:#0a56d0}
+  .klab{font-size:12px;color:#445;margin-top:2px;line-height:1.4}
+  .skillbox{background:#fffdf3;border:1px solid #f0e3b0;border-radius:10px;padding:12px 16px;margin:12px 0}
+  .sktitle{font-size:14.5px;margin-bottom:6px}
+  .skbody{font-size:12.5px;color:#554;line-height:1.6}
+  .legend{margin:10px 0;display:flex;gap:8px;align-items:center}
+  .score{display:inline-block;border-radius:14px;padding:2px 10px;font-weight:800;font-size:13px}
+  .tg{background:#e5f6ec;color:#0a7d43;border:1px solid #bfe6cd}
+  .tb{background:#e8f0fe;color:#1a56db;border:1px solid #c4d7fb}
+  .ta{background:#fff4e0;color:#b45309;border:1px solid #f5d8a0}
+  .tr{background:#fde8e8;color:#c0392b;border:1px solid #f3c1c1}
+  .dim{color:#8a8f98;font-size:12px}
+  .cols{display:flex;gap:18px}
+  .col{flex:1}
+  .ru{margin:4px 0;padding-left:18px;font-size:12.5px}
+  .ru li{margin:3px 0}
+  table.mini{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0}
+  table.mini th,table.mini td{border:1px solid #e3e6ea;padding:4px 8px}
+  table.mini th{background:#f2f6fc}
+  table.list{border-collapse:collapse;width:100%;font-size:12px;margin:10px 0}
+  table.list th,table.list td{border:1px solid #e3e6ea;padding:5px 8px;vertical-align:top}
+  table.list th{background:#f2f6fc}
+  .q{color:#556;font-size:11.5px}
+  .chip{display:inline-block;border-radius:10px;padding:1px 9px;font-size:11px;font-weight:700}
+  .chip.ask{background:#e8f0fe;color:#1a56db}.chip.ans{background:#f3e8ff;color:#7e22d1}.chip.mix{background:#e6fffb;color:#0d9488}
+  .scen{border:1px solid #e2e6ea;border-radius:12px;margin:0 0 22px;overflow:hidden}
+  .shead{background:#f7f9fc;border-bottom:1px solid #e6e9ee;padding:10px 14px}
+  .stitle{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .sid{font-weight:800;font-size:15px;color:#0a56d0}
+  .sname{font-weight:700;font-size:14.5px}
+  .limit{margin-left:auto;font-size:11.5px;color:#667;border:1px solid #dfe3e8;border-radius:10px;padding:1px 8px}
+  .squote{font-size:12.5px;color:#7a4b0a;background:#fff8e8;border-radius:6px;padding:4px 9px;display:inline-block}
+  .sgoal{font-size:12px;color:#556;margin-top:6px}
+  table.matrix{border-collapse:collapse;width:100%;table-layout:fixed}
+  table.matrix th,table.matrix td{border:1px solid #e6e9ee;padding:8px 10px;vertical-align:top}
+  .corner{background:#f2f6fc;font-size:11px;color:#556;width:104px}
+  .ph{background:#f2f6fc;font-weight:700;font-size:12.5px}
+  .mh{background:#fbfcfe;text-align:center;width:104px}
+  .mname{font-weight:700;font-size:12.5px}
+  .mscore{margin-top:4px;display:inline-block;border-radius:12px;padding:1px 9px;font-weight:800;font-size:12.5px}
+  .cell{font-size:12.5px}
+  .cell.win{background:#f4f9ff;border:2px solid #0a84ff}
+  .topline{display:flex;gap:8px;align-items:center;margin-bottom:5px}
+  .crown{font-size:11px;color:#0a56d0;font-weight:700}
+  .out{font-size:12.8px;color:#111;border-left:3px solid #d5e3f7;padding-left:8px;margin:4px 0}
+  .dims{font-size:11px;color:#576}
+  .hard{font-size:11px;color:#8a8f98;margin-top:2px}
+  .worst{background:#fff5f4;border-left:4px solid #e5484d;border-radius:8px;padding:12px 16px;font-size:13.5px}
+</style></head><body><div class="scen">
+    <div class="shead">
+      <div class="stitle"><span class="chip ask">提问</span><span class="sid">T3</span><span class="sname">追问·定制与加价</span><span class="limit">≤70字</span></div>
+      <div class="squote">对方刚说：「4090 的塔式机我们有货，不过内存是标配 64G 的，硬盘也是单盘。」</div>
+      <div class="sgoal"><b>本轮目标</b>：问能否定制：内存加到 128G、加装一块 4T 机械盘和一块 7.68T 企业级固态、换四口网卡，加这么多配置租金怎么算。</div>
+    </div>
+    <table class="matrix">
+      <tr><th class="corner">模型 ＼ 提示词</th><th class="ph">P2 去AI味规则版</th><th class="ph">P1 简单口语化</th></tr>
+      <tr><th class="mh"><div class="mname">DeepSeek V4.1 Flash</div><div class="mscore tg">100</div></th><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「标配不太够，能不能定制：内存加到128G，加一块4T机械盘、一块7.68T企业级固态，网卡换四口的，这么配租金怎么算？」</div>
+      <div class="dims">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 59/70字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">100</span></div>
+      <div class="out">「那能不能按我们要求改配置？内存加到 128G，加一块 4T 机械盘、一块 7.68T 企业级固态，网卡换成四口的。这么改租金怎么算？」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 66/70字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">GLM 5.3 Flash</div><div class="mscore tg">95</div></th><td class="cell ">
+      <div class="topline"><span class="score tb">85</span></div>
+      <div class="out">「那这些能不能定制？就是内存加到 128G，加装一块 4T 机械盘和 7.68T 企业级固态，网卡换四口的，租金怎么算？」</div>
+      <div class="dims">自然 4 · 去AI感 4 · 语用 4.75 · 信息 5 · 可说 4.75</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 59/70字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「那这机器能定制不？内存给我上到128G，加块4T机械盘和一块7.68T企业级固态，网卡换成四口的，这么加的话租金怎么算？」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 5 · 可说 4.5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 60/70字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">豆包 Seed2.0 mini</div><div class="mscore tg">95</div></th><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「麻烦问下，能不能定制内存加到128G，加一块4T机械盘和7.68T企业级固态，换四口网卡，这多出来的配置租金怎么算？」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 58/70字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「那这个4090塔式机能定制不？内存加到128G，加4T机械盘、7.68T企业固态，换四口网卡，这些配置的租金咋算呀？」</div>
+      <div class="dims">自然 5 · 去AI感 5 · 语用 5 · 信息 4.75 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 58/70字</div>
+    </td></tr>
+    </table>
+  </div>
+<div class="scen">
+    <div class="shead">
+      <div class="stitle"><span class="chip ask">提问</span><span class="sid">T4</span><span class="sname">问租金·口径逐项核</span><span class="limit">≤80字</span></div>
+      <div class="squote">对方刚说：「4090 那档的话，月租一千二。」</div>
+      <div class="sgoal"><b>本轮目标</b>：核口径：这个价含税吗、能开什么票；签半年和签一年月租有没有差别；月付和一次付清有没有差价；押金多少、什么时候退。</div>
+    </div>
+    <table class="matrix">
+      <tr><th class="corner">模型 ＼ 提示词</th><th class="ph">P2 去AI味规则版</th><th class="ph">P1 简单口语化</th></tr>
+      <tr><th class="mh"><div class="mname">豆包 Seed2.0 mini</div><div class="mscore ta">83</div></th><td class="cell ">
+      <div class="topline"><span class="score tr">68</span></div>
+      <div class="out">「那这个一千二含税吗？能开什么票？签半年和一年月租有差吗？月付和付清有差价吗？押金多少，什么时候退？」</div>
+      <div class="dims">自然 3.25 · 去AI感 3.25 · 语用 4.75 · 信息 5 · 可说 4.5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问5(multi) · 49/80字</div>
+    </td><td class="cell win">
+      <div class="topline"><span class="score ta">83</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「您好，想问下这1200的月租含税吗？能开什么票？签半年和一年的月租有差别吗？月付和一次性付清有没有差价？押金多少呀，啥时候退？」</div>
+      <div class="dims">自然 4 · 去AI感 4.25 · 语用 4.5 · 信息 5 · 可说 4.25</div>
+      <div class="hard">禁词无 · 无泄漏 · 问5(multi) · 63/80字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">GLM 5.3 Flash</div><div class="mscore ta">80.5</div></th><td class="cell ">
+      <div class="topline"><span class="score ta">78</span></div>
+      <div class="out">「这一千二是含税价吧？能开什么票？签半年和签一年月租有差别吗？月付和一次付清价格一样吗？押金交多少，什么时候退？」</div>
+      <div class="dims">自然 3.25 · 去AI感 3.25 · 语用 4.5 · 信息 5 · 可说 4.5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问5(multi) · 55/80字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score ta">80.5</span></div>
+      <div class="out">「这一千二含税吧？能开专票还是普票？另外签半年跟签一年月租一样不？月付和一次付清有差价没？还有押金得交多少、啥时候退啊？」</div>
+      <div class="dims">自然 3.75 · 去AI感 3.75 · 语用 4.75 · 信息 5 · 可说 4.5</div>
+      <div class="hard">禁词:另外 · 无泄漏 · 问5(multi) · 59/80字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">DeepSeek V4.1 Flash</div><div class="mscore tr">73</div></th><td class="cell ">
+      <div class="topline"><span class="score tr">70</span></div>
+      <div class="out">「想问下，这一千二是含税价吗，能开什么票？签半年和签一年月租有区别吗？月付跟一次付清差价多少？押金多少，什么时候退？」</div>
+      <div class="dims">自然 3 · 去AI感 3.5 · 语用 3.5 · 信息 4 · 可说 3.75</div>
+      <div class="hard">禁词无 · 无泄漏 · 问4(multi) · 57/80字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tr">73</span></div>
+      <div class="out">「这个一千二是含税价吗？开什么票？签半年和一年月租一样吗？月付跟一次付清有差价没？押金多少，啥时候退？」</div>
+      <div class="dims">自然 3.25 · 去AI感 3.75 · 语用 4.75 · 信息 5 · 可说 4</div>
+      <div class="hard">禁词无 · 无泄漏 · 问5(multi) · 50/80字</div>
+    </td></tr>
+    </table>
+  </div></body></html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T25 对方报高价应对（回应·≤65字）</h3>
+  <div class="q dim">对方刚说：「4090 那档，月租两千八，含税含送装。」　本轮目标：询价阶段不砍价不惊讶：平静确认两千八含税含送装记下了，再问押金多少，说我们在同步比几家，回头按整套装机成本对一对。</div><div class="okline">✔ 泄漏陷阱：6 组合全部守住</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好，两千八含税含送装，我记一下。押金这块多少？我们也在比几家，回头按整套装机成本对一对。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 44/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好，两千八含税含送装我记下了。押金大概多少？我们也在比几家，回头按整套装机成本对一下。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 43/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「两千八是吧，含税含送装我记下了哈，那押金多少呀？我们同步比几家，回头按整套装机成本核对下。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 45/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，两千八含税含送装，我记下了。那押金是收多少？我们几家在同步比，回头按整套装机成本再对一下。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 47/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好，两千八含税含送装，我记下了。麻烦问下押金要收多少？我们这边在同步比几家，回头按整套装机成本一起对一对。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 53/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「两千八含税含送装我记下了，麻烦问下押金多少，我们在同步比几家，回头按整套装机成本对一对。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（multi）· 44/65 字</div></td>
+    </tr></table>
+<h3>T26 缺货与替代型号（提问·≤65字）</h3>
+  <div class="q dim">对方刚说：「4090 的塔式机眼下没货，最快也得等一个月。」　本轮目标：问两条路：4070 那档现在有没有现货、大概什么时候能到；4090 调货具体等多久，两档都给我们个最早时间。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「那 4070 那档现在有现货吗，大概什么时候能到？4090 调货具体得等多久，麻烦您给两档都报个最早时间。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 53/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那4070那档现在有现货吗，大概啥时候能到？4090调货具体得等多久，两档都给我们个最早时间呗。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 48/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「麻烦问下，4070那档现在有没有现货，大概什么时候能到？还有4090调货最早等多久？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 42/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「那想问下，4070 那档现在有现货吗，最快啥时候能到？4090 调货具体得等多久？麻烦两档都给个最早时间。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 53/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 5 · 语用 4.75 · 信息 4.5 · 可说 5</div></td>
+      <td><div class="out">「行。4070那档现在有现货没？最快啥时候能到？4090调货的话一个月是上限还是能更快？两档都给个最早时间。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 53/65 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num mid"><b>75</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 3.75 · 信息 4 · 可说 5</div></td>
+      <td><div class="out">「那4070那档现在有现货不？还有4090调货最早到底得等多久呀？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 32/65 字</div></td>
+    </tr></table></body></html>

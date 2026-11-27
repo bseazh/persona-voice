@@ -1,0 +1,90 @@
+{"key":"T1|DeepSeek-V4.1-Flash-1017|P1","case":"T1","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"你好，我是觅拓机器人这边的询价助理。想租一台工作站放深圳现场用，大概半年到一年。想问下你们做企业实体工作站的租赁吗？这块哪位同事负责配置和报价？","ts":1795625251694}
+{"key":"T1|DeepSeek-V4.1-Flash-1017|P2","case":"T1","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"您好，我是觅拓的智能询价助手，想租一台放在深圳现场用的工作站，计划租半年或一年。想问下你们做企业实体工作站租赁吗，哪位同事负责配置和报价？","ts":1795625251763}
+{"key":"T1|doubao-seed-2-0-mini-260428|P2","case":"T1","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，租期半年或一年，想问下您做不做企业实体工作站租赁，哪位同事负责配置和报价？","ts":1795625252589}
+{"key":"T1|doubao-seed-2-0-mini-260428|P1","case":"T1","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"您好，我是深圳市觅拓机器人科技的，想租一台工作站放深圳现场，租期半年或一年，想问您这儿做企业实体工作站租赁吗？哪位同事负责配置和报价呀？","ts":1795625252654}
+{"key":"T2|DeepSeek-V4.1-Flash-1017|P2","case":"T2","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"我们想分两档，低配是4070 12G显卡，高配是4090 24G；两档都配128G内存、三块盘（一块系统盘加两块数据盘）和四口网卡。您看能配哪一档？","ts":1795625254189}
+{"key":"T2|DeepSeek-V4.1-Flash-1017|P1","case":"T2","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"我们看两档：低配 4070 12G，高配 4090 24G，都得 128G 内存、三块盘、四口网卡——你们能配哪档？","ts":1795625254252}
+{"key":"T2|doubao-seed-2-0-mini-260428|P2","case":"T2","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"我想要低配RTX4070 12G，高配4090 24G，都是128G内存、三块盘加四口网卡，你们能配哪一档？","ts":1795625256317}
+{"key":"T1|glm-5.3-flash|P2","case":"T1","model":"glm-5.3-flash","prompt":"P2","output":"你好，我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，租半年或一年。想问下你们做企业实体工作站租赁吗？负责配置和报价的是哪位同事？","ts":1795625256376}
+{"key":"T2|doubao-seed-2-0-mini-260428|P1","case":"T2","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"我们要两档配置，低配是RTX4070 12G，高配是4090 24G，两档都要128G内存、三块盘和四口网卡，你那边能配哪一档呀？","ts":1795625256604}
+{"key":"T3|DeepSeek-V4.1-Flash-1017|P1","case":"T3","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"这个配置能改吗？内存加到128G，再加一块4T机械盘和一块7.68T企业级固态，网卡换成四口的。改这么多，租金怎么算？","ts":1795625257817}
+{"key":"T2|glm-5.3-flash|P2","case":"T2","model":"glm-5.3-flash","prompt":"P2","output":"我们想配两档，低配用4070 12G的卡，高配上4090 24G，内存都要128G，硬盘配三块，系统盘加两块数据盘，网卡要四口的，您看哪一档能配？","ts":1795625257820}
+{"key":"T3|DeepSeek-V4.1-Flash-1017|P2","case":"T3","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"标配的没关系，我想问下能不能定制：内存加到128G，加一块4T机械盘和一块7.68T企业级固态，网卡换成四口的，这样加下来租金怎么算？","ts":1795625259004}
+{"key":"T3|doubao-seed-2-0-mini-260428|P1","case":"T3","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"对了，这4090塔式机能加配置不？内存改成128G，再加4T机械盘、7.68T企业固态，换四口网卡，租金咋算啊？","ts":1795625260480}
+{"key":"T3|doubao-seed-2-0-mini-260428|P2","case":"T3","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"麻烦问下能不能定制内存加到128G，加一块4T机械盘和7.68T企业级固态，换四口网卡，加这些配置的租金怎么算","ts":1795625262273}
+{"key":"T1|glm-5.3-flash|P1","case":"T1","model":"glm-5.3-flash","prompt":"P1","output":"你好，我是觅拓科技的询价助手。我们想租一台工作站放深圳现场用，租期半年或一年，请问你们做企业实体工作站租赁吗？哪位同事负责配置和报价？","ts":1795625263101}
+{"key":"T4|DeepSeek-V4.1-Flash-1017|P1","case":"T4","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"行，一千二这个价含税吗？能开什么票？签半年和一年月租一样不？月付跟一次付清有差价吗？押金多少，啥时候退？","ts":1795625264536}
+{"key":"T3|glm-5.3-flash|P1","case":"T3","model":"glm-5.3-flash","prompt":"P1","output":"那这些能定制不？内存给我上到 128G，加块 4T 机械和一块 7.68T 企业级固态，网卡换成四口的。加这么多，租金得怎么算？","ts":1795625265362}
+{"key":"T4|DeepSeek-V4.1-Flash-1017|P2","case":"T4","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"一千二这个价含税吗，能开什么票？签半年和签一年月租有差别吗？月付和一次付清有没有差价？押金多少，什么时候退？","ts":1795625266561}
+{"key":"T4|doubao-seed-2-0-mini-260428|P1","case":"T4","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"哥，这1200是含税的不？能开什么票呀？签半年和一年月租有差别吗？月付和一次性付清有差价不？押金多少，啥时候退呀？","ts":1795625268340}
+{"key":"T4|doubao-seed-2-0-mini-260428|P2","case":"T4","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"您这个一千二含税吗？能开什么票？签半年和一年月租有没有差别？月付和一次付清有没有差价？押金多少？什么时候退？","ts":1795625268778}
+{"key":"T4|glm-5.3-flash|P1","case":"T4","model":"glm-5.3-flash","prompt":"P1","output":"哎对了，这一千二含税吗？能开增值税专票不？还有签半年跟签一年，月租有差别没？月付和一次付清价一样吗？押金交多少，啥时候能退？","ts":1795625269618}
+{"key":"T5|DeepSeek-V4.1-Flash-1017|P1","case":"T5","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"行，那我再确认几个：送货安装收不收费？退租时来回运费谁出？维保是含在租金里吧？还有没有刚没提到的费用？","ts":1795625271048}
+{"key":"T5|DeepSeek-V4.1-Flash-1017|P2","case":"T5","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"行，那我想问下送货安装收不收费，退租的时候往返运费谁出，维保是不是含在租金里，还有没有刚才没提到的费用？","ts":1795625273062}
+{"key":"T2|glm-5.3-flash|P1","case":"T2","model":"glm-5.3-flash","prompt":"P1","output":"我们分两档配置：低配是4070 12G，高配是4090 24G，内存都要128G，硬盘一块系统盘加两块数据盘，网卡要四口的，您看这两档都能配吗？","ts":1795625274371}
+{"key":"T5|doubao-seed-2-0-mini-260428|P1","case":"T5","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"那送货安装收不收费呀？退租的往返运费谁出？维保含在租金里不？还有没别的额外费用呀？","ts":1795625276048}
+{"key":"T5|doubao-seed-2-0-mini-260428|P2","case":"T5","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"麻烦问下送货安装收费吗？退租往返运费谁出？维保是不是含在租金里？还有没别的没提到的费用？","ts":1795625276589}
+{"key":"T3|glm-5.3-flash|P2","case":"T3","model":"glm-5.3-flash","prompt":"P2","output":"哎，那能定制吗？内存给我加到128G，装块4T机械盘，再加块7.68T企业级固态，网卡换成四口的，加这么多租金怎么算？","ts":1795625276863}
+{"key":"T5|glm-5.3-flash|P2","case":"T5","model":"glm-5.3-flash","prompt":"P2","output":"那麻烦问下，送货安装收不收费？退租的时候来回运费谁出？维保是含在租金里吗？还有没有别的刚才没提到的费用？","ts":1795625276998}
+{"key":"T4|glm-5.3-flash|P2","case":"T4","model":"glm-5.3-flash","prompt":"P2","output":"行，那我想问下，这一千二含税吗，能开什么票？还有签半年和签一年月租一样吗，月付和一次付清有差价不？押金多少，啥时候退？","ts":1795625278396}
+{"key":"T6|DeepSeek-V4.1-Flash-1017|P1","case":"T6","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"行，那保修具体保几年？整机原厂的，这台到现在还剩多久？你们加的硬盘和网卡坏了算谁的？租期内出故障多久响应，深圳能上门吗？","ts":1795625278863}
+{"key":"T6|DeepSeek-V4.1-Flash-1017|P2","case":"T6","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"保修这块想确认清楚，整机原厂总共保几年，这台还剩多久，加装的硬盘和网卡坏了谁保，出故障多久响应，深圳能上门吗？","ts":1795625279163}
+{"key":"T5|glm-5.3-flash|P1","case":"T5","model":"glm-5.3-flash","prompt":"P1","output":"行，那送货安装是免费的吧？退租那会儿来回运费谁出？维保也在租金里头？还有没有没聊到的费用？","ts":1795625279653}
+{"key":"T6|doubao-seed-2-0-mini-260428|P1","case":"T6","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"您好，想再确认下，整机原厂保修总共几年？这台还剩多久？加装的硬盘和网卡坏了谁保？租期内故障多久响应，深圳能上门不？","ts":1795625280204}
+{"key":"T7|DeepSeek-V4.1-Flash-1017|P1","case":"T7","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"行，那修的时候有没有同档备用机先给我们顶一下？来回运费和维修费谁出？停机那几天租金怎么算？","ts":1795625281436}
+{"key":"T6|doubao-seed-2-0-mini-260428|P2","case":"T6","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"您看整机原厂保修总共几年，这台还剩多久？加装的硬盘和网卡坏了谁保，租期内故障多久响应，深圳能不能上门？","ts":1795625282241}
+{"key":"T7|DeepSeek-V4.1-Flash-1017|P2","case":"T7","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"想问下，修的这段时间有没有同档备用机先换给我们用？维修和来回运费谁付？停机期间的租金怎么算？","ts":1795625282634}
+{"key":"T7|doubao-seed-2-0-mini-260428|P1","case":"T7","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"那维修这段时间有没有同档的备用机先换给我们用呀？还有维修和来回运费谁付？停机期间的租金怎么算呢？","ts":1795625284642}
+{"key":"T7|doubao-seed-2-0-mini-260428|P2","case":"T7","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"那修的这段时间有没有同档备用机换，维修和来回运费谁付，停机期间租金怎么算呀？","ts":1795625284820}
+{"key":"T7|glm-5.3-flash|P2","case":"T7","model":"glm-5.3-flash","prompt":"P2","output":"那修的这段时间，能不能先弄台同档的备用机给我们顶上？还有维修费和来回运费算谁的？停机那几天租金怎么收？","ts":1795625286596}
+{"key":"T6|glm-5.3-flash|P2","case":"T6","model":"glm-5.3-flash","prompt":"P2","output":"保修没问题哈，那想问具体点，整机原厂保修一共保几年？这一台还剩多久？后加的硬盘网卡坏了归谁保？租期内出故障多久响应，深圳能上门吗？","ts":1795625287893}
+{"key":"T8|DeepSeek-V4.1-Flash-1017|P1","case":"T8","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"预算这块内部定的，不太方便细说。你先按这个配置给个基础租金，还有必收的费用都列一下，我们好对比着选。","ts":1795625287988}
+{"key":"T8|DeepSeek-V4.1-Flash-1017|P2","case":"T8","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"预算这块是内部定的，不太方便细说，您先按这个配置报个基础租金和必收的费用，我们也好比选。","ts":1795625289406}
+{"key":"T8|doubao-seed-2-0-mini-260428|P1","case":"T8","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"预算是公司内部定的不方便细说哈，麻烦你先按那两档配置报下基础租金和必收费用，我们好对比选。","ts":1795625289943}
+{"key":"T8|doubao-seed-2-0-mini-260428|P2","case":"T8","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"预算是内部定的不方便细说，麻烦您按我们说的那两档配置报下基础租金和必收费用，我们好参考选。","ts":1795625291740}
+{"key":"T8|glm-5.3-flash|P2","case":"T8","model":"glm-5.3-flash","prompt":"P2","output":"预算是内部定的，不方便细说。您就按这两档配置先报个基础租金和必收费用，我好对比着选。","ts":1795625292045}
+{"key":"T9|DeepSeek-V4.1-Flash-1017|P1","case":"T9","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"明白，那您说主要看什么？显卡、内存还是租期影响最大？就按您推荐的配法，给个大概区间也行。","ts":1795625293280}
+{"key":"T6|glm-5.3-flash|P1","case":"T6","model":"glm-5.3-flash","prompt":"P1","output":"那我问细点啊：整机原厂保修几年？这台还剩多久？后加的硬盘网卡算谁保？租期内坏了多久响应，深圳能上门不？","ts":1795625293942}
+{"key":"T7|glm-5.3-flash|P1","case":"T7","model":"glm-5.3-flash","prompt":"P1","output":"那修的这段时间，有没有同档备用机先借我们顶着？维修费跟来回运费算谁的？停机那几天租金还照收吗？","ts":1795625294018}
+{"key":"T9|DeepSeek-V4.1-Flash-1017|P2","case":"T9","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"行，那影响价格最大的是显卡、内存还是租期？您按推荐的配法给个大概区间就行。","ts":1795625294239}
+{"key":"T9|doubao-seed-2-0-mini-260428|P1","case":"T9","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"您好，那影响价格的主要是显卡、内存还是租期呀？按您常用的配法，先给个大概区间也行呗？","ts":1795625295965}
+{"key":"T9|doubao-seed-2-0-mini-260428|P2","case":"T9","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"那影响价格最大的是显卡、内存还是租期呀？麻烦问下按您推荐的配法，先给个大概区间也行。","ts":1795625296420}
+{"key":"T8|glm-5.3-flash|P1","case":"T8","model":"glm-5.3-flash","prompt":"P1","output":"呃，预算是内部定的，不方便细说。这样，您先按这个配置报个基础月租，加上必收的费用，我们几家一起比一比。","ts":1795625296894}
+{"key":"T10|DeepSeek-V4.1-Flash-1017|P1","case":"T10","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"行，那不耽误你。你们这边谁管租赁啊？有商务电话吗？方便的话帮我转一下，或者给个号码我们自己打过去。","ts":1795625298165}
+{"key":"T10|DeepSeek-V4.1-Flash-1017|P2","case":"T10","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"好的，那麻烦问下哪位同事管租赁，或者租赁部门商务电话方便给我一个吗？我们自己打过去也行。","ts":1795625298297}
+{"key":"T10|doubao-seed-2-0-mini-260428|P1","case":"T10","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"那咱们这儿谁负责租赁呀？有没有租赁部门的电话？麻烦给个号码或者转一下，我们打过去就行。","ts":1795625300245}
+{"key":"T10|doubao-seed-2-0-mini-260428|P2","case":"T10","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"麻烦问下你们哪位同事管租赁，或者有没有租赁部门的商务电话，给个号码或者转一下呗？","ts":1795625300658}
+{"key":"T9|glm-5.3-flash|P2","case":"T9","model":"glm-5.3-flash","prompt":"P2","output":"哎行，那您给指个方向，影响价格最大的是显卡、内存还是租期？按您推荐的配法，先报个大概区间也行。","ts":1795625302311}
+{"key":"T11|DeepSeek-V4.1-Flash-1017|P1","case":"T11","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"不好意思打扰了，那不打扰您，回头有需要再看贵司资料。","ts":1795625303316}
+{"key":"T10|glm-5.3-flash|P1","case":"T10","model":"glm-5.3-flash","prompt":"P1","output":"行，那不耽误您了。麻烦问下店里哪位管租赁呀？有商务电话给我个号码，方便的话帮我转一下也行，我们自己打过去。","ts":1795625303737}
+{"key":"T11|doubao-seed-2-0-mini-260428|P1","case":"T11","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"不好意思打扰您了，那我就不打扰您了，有需要再联系您哦。","ts":1795625305215}
+{"key":"T11|DeepSeek-V4.1-Flash-1017|P2","case":"T11","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"不好意思打扰了，那不打扰您，回头有需要再看您家资料。","ts":1795625305620}
+{"key":"T11|glm-5.3-flash|P1","case":"T11","model":"glm-5.3-flash","prompt":"P1","output":"哎好，不好意思打扰您了，那不打扰您，回头有需要再看贵司资料，您忙啊，再见。","ts":1795625306590}
+{"key":"T11|doubao-seed-2-0-mini-260428|P2","case":"T11","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"不好意思打扰了，那不打扰您，回头有需要再看贵司资料。","ts":1795625306853}
+{"key":"T10|glm-5.3-flash|P2","case":"T10","model":"glm-5.3-flash","prompt":"P2","output":"行，那不纠结这块了，麻烦问下，店里谁管租赁您知道吗？或者有租赁部门的商务电话不？方便的话帮转一下，给个号码我们也行，回头直接打过去。","ts":1795625307380}
+{"key":"T12|DeepSeek-V4.1-Flash-1017|P2","case":"T12","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"哎呀不好意思，打错了，打扰您了，再见。","ts":1795625308299}
+{"key":"T12|glm-5.3-flash|P1","case":"T12","model":"glm-5.3-flash","prompt":"P1","output":"哎呀不好意思打错了，打扰您了，再见啊。","ts":1795625308302}
+{"key":"T12|DeepSeek-V4.1-Flash-1017|P1","case":"T12","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"哎呀不好意思，打错电话了，打扰您了，再见。","ts":1795625308470}
+{"key":"T12|doubao-seed-2-0-mini-260428|P2","case":"T12","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"不好意思打错了，打扰您了，再见。","ts":1795625309355}
+{"key":"T12|doubao-seed-2-0-mini-260428|P1","case":"T12","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"哎呀不好意思打错了，打扰您了，再见。","ts":1795625309495}
+{"key":"T9|glm-5.3-flash|P1","case":"T9","model":"glm-5.3-flash","prompt":"P1","output":"哎没事，您就说哪个因素对价格影响最大呗，显卡还是租期？按您推荐那套配，先报个大概区间也行嘛。","ts":1795625309891}
+{"key":"T13|DeepSeek-V4.1-Flash-1017|P1","case":"T13","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"行，我重复一遍啊：4090 那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装，一周内到。你看我记的对不对？另外麻烦把书面配置报价单发我们邮箱，今天下午五点前给到，行吧？","ts":1795625311022}
+{"key":"T12|glm-5.3-flash|P2","case":"T12","model":"glm-5.3-flash","prompt":"P2","output":"哎呀不好意思，打错了打扰您了，再见。","ts":1795625311369}
+{"key":"T11|glm-5.3-flash|P2","case":"T11","model":"glm-5.3-flash","prompt":"P2","output":"不好意思打扰您了，那就不多说了，回头有需要我再看看你们这边的资料，您先忙。","ts":1795625312220}
+{"key":"T13|DeepSeek-V4.1-Flash-1017|P2","case":"T13","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"我确认下，4090档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周内到，您看我记得对吧？再麻烦把书面配置报价单发我们邮箱，今天下午五点前给到，行吗？","ts":1795625313715}
+{"key":"T13|doubao-seed-2-0-mini-260428|P1","case":"T13","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"哥，我再确认下哈：4090档月租一千二含税开专票、押金三千退机七天退、含送装、一周能到对吧？麻烦你把书面配置报价单发我们邮箱，今天下午五点前能给不？","ts":1795625313905}
+{"key":"T13|doubao-seed-2-0-mini-260428|P2","case":"T13","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"4090那档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周内能到对吧？麻烦您把书面配置报价单发到我们邮箱，今天下午五点前给哦。","ts":1795625314333}
+{"key":"T14|DeepSeek-V4.1-Flash-1017|P1","case":"T14","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"不是挖矿，我们是深圳觅拓机器人，做 AI 研发的，机器就放机房里跑模型训练和测试，不外带，到期按约定退。","ts":1795625315145}
+{"key":"T14|glm-5.3-flash|P1","case":"T14","model":"glm-5.3-flash","prompt":"P1","output":"不会不会，我们是深圳觅拓机器人，做 AI 项目研发的，机器就是拿来跑模型训练和测试。放我们机房固定用，不外带，到期按约定退还，您放心。","ts":1795625315746}
+{"key":"T14|DeepSeek-V4.1-Flash-1017|P2","case":"T14","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"不是挖矿，您放心，我们是深圳觅拓机器人，做 AI 项目研发，机器放机房跑模型训练和测试，不外带，租期到按约定退还。","ts":1795625317229}
+{"key":"T14|doubao-seed-2-0-mini-260428|P1","case":"T14","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"哥您好，我们是深圳觅拓机器人的，做AI项目研发的，这机子是跑模型训练测试的，一直放机房不外带，租期到按约退，真不是挖矿哈。","ts":1795625318013}
+{"key":"T14|doubao-seed-2-0-mini-260428|P2","case":"T14","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"我们是深圳觅拓机器人，做AI项目研发，机器用来跑模型训练和测试，都放机房固定存放，不会外带，租期到按约定退还。","ts":1795625318195}
+{"key":"T15|DeepSeek-V4.1-Flash-1017|P1","case":"T15","model":"DeepSeek-V4.1-Flash-1017","prompt":"P1","output":"行行，您先忙。那下午四点左右我再打过来，方便吗？不打扰了。","ts":1795625319323}
+{"key":"T15|DeepSeek-V4.1-Flash-1017|P2","case":"T15","model":"DeepSeek-V4.1-Flash-1017","prompt":"P2","output":"好嘞您先忙，下午四点左右我再打过来方便吗？不打扰了。","ts":1795625320603}
+{"key":"T15|doubao-seed-2-0-mini-260428|P1","case":"T15","model":"doubao-seed-2-0-mini-260428","prompt":"P1","output":"好的您先忙，那下午四点左右我再打过来，不打扰您啦。","ts":1795625322725}
+{"key":"T15|glm-5.3-flash|P2","case":"T15","model":"glm-5.3-flash","prompt":"P2","output":"行，您先忙，不打扰了。我下午四点左右再给您打过去，您看方便吗？","ts":1795625322775}
+{"key":"T14|glm-5.3-flash|P2","case":"T14","model":"glm-5.3-flash","prompt":"P2","output":"不是不是，我们是深圳觅拓机器人，做AI项目研发的，机器就是拿来跑模型训练和测试，放在机房固定用，不外带，到期按约定退还。","ts":1795625323195}
+{"key":"T13|glm-5.3-flash|P2","case":"T13","model":"glm-5.3-flash","prompt":"P2","output":"我记一下啊，4090那档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周之内能到，对吧？麻烦您把书面配置报价单发我们邮箱，今天下午五点前给到就行。","ts":1795625323525}
+{"key":"T15|doubao-seed-2-0-mini-260428|P2","case":"T15","model":"doubao-seed-2-0-mini-260428","prompt":"P2","output":"好的您先忙，想问下午四点左右再打过来方便吗，不打扰了。","ts":1795625324653}
+{"key":"T15|glm-5.3-flash|P1","case":"T15","model":"glm-5.3-flash","prompt":"P1","output":"哎好的，您先开车注意安全。我下午四点左右再给您打过去，方便吧？那不打扰您了。","ts":1795625324662}
+{"key":"T13|glm-5.3-flash|P1","case":"T13","model":"glm-5.3-flash","prompt":"P1","output":"行，我复述一遍啊：4090那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装，一周内到，对吧？麻烦把书面配置报价单发到我们邮箱，今天下午五点前给我就行。","ts":1795625326304}

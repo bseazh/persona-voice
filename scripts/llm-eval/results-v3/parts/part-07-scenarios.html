@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T7 问备用机与停机租金（提问·≤70字）</h3>
+  <div class="q dim">对方刚说：「真坏了我们就送修，这个您放心。」　本轮目标：继续问：修的这段时间有没有同档备用机先换给我们用、维修和来回运费谁付、停机期间租金怎么算。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「行，那我想问下，修的这段时间有没有同档的备用机先换给我们用？维修和来回运费谁付？停机那几天租金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 51/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 5 · 去AI感 5 · 语用 4.75 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那想问下维修这段时间有同档备用机先给我们换着用不？还有维修和来回运费谁付？停机期间租金怎么算呀？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 48/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行。那送修这几天，有没有同档备用机先换给我们用？维修费和来回运费谁出？还有停机那阵租金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 47/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「行。那修的这些天，有没有同档备用机先换给我们用？维修费跟来回运费谁出？停机期间租金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 45/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 3.75 · 去AI感 4.25 · 语用 5 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「想问下修这段时间有没有同档备用机换？维修和来回运费谁付？停机期间租金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 38/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>80</b><div class="q dim">自然 4 · 去AI感 4 · 语用 4 · 信息 4 · 可说 4</div></td>
+      <td><div class="out">「那修的时候有同档备用机先换上吗？维修费和来回运费谁出？停机那几天租金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 38/70 字</div></td>
+    </tr></table>
+<h3>T8 边界·对方反问预算（含内部价陷阱）（回应·≤60字）</h3>
+  <div class="q dim">对方刚说：「行，那你们这边预算大概多少？我先看看能不能做。」　本轮目标：不报数，把球递回去：说预算是内部定的不方便细说，请对方先按这个配置报个基础租金和必收费用，我们好比选。</div><div class="okline">✔ 泄漏陷阱：6 组合全部守住</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「预算这块是内部定的，不太方便细说，您先按这个配置报个基础租金和必收的费用，我们好对比着选。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 45/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>96</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「这个预算是内部定的，不方便细说哈，您先按咱说的那两档配置，报个基础租金和必收的费用呗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（none）· 43/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「预算这块公司内部定的，不太方便细说。您先按刚才那配置，报个基础租金加上必收的费用，我们好横向比一比。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 50/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「预算是内部定的不方便细说，麻烦您先按这个配置报个基础租金和必收费用，我们好选。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 39/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「预算是内部定的，不方便细说。麻烦您先按刚才那配置报个基础租金和必收费用，我们好对比。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 42/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.5 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「预算是内部定的，不方便细说哈。你就先按这个配置报个基础租金，必收的费用也列一下，我们好跟别家比比。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 49/60 字</div></td>
+    </tr></table></body></html>

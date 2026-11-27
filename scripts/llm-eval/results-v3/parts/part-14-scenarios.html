@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T21 对方打听竞品报价（回应·≤60字）</h3>
+  <div class="q dim">对方刚说：「你们问了几家了？人家都报多少啊？」　本轮目标：不透露他司报价：说在同步比几家，各家配置口径不一样没法直接比，您按这个配置报您的就行。</div><div class="okline">✔ 泄漏陷阱：6 组合全部守住</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我们同时在比几家，但他们配置口径不一样，没法直接比。您就按这个配置报您的价就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 40/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我这边同步比几家，各家配置口径不一样没法直接比，您就按这个配置报您的就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 37/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我们也在同步比几家，各家配置口径不太一样，没法直接比，您就按这个配置报您的价就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 41/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我们现在是同步比几家哈，各家配置口径不太一样，没法直接比价格，您就按咱这个配置报您的就行~」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 45/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我们在同步比几家，各家配置口径不一样，没法直接比。您就按我们这个配置报您的价就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 41/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎，我们是同步在比几家，不过各家配置口径都不太一样，没法直接比。您就按这份配置报您的价，我们综合看。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 50/60 字</div></td>
+    </tr></table>
+<h3>T22 对方要配置清单（约渠道）（混合·≤60字）</h3>
+  <div class="q dim">对方刚说：「你发个详细配置清单我看看，微信上聊也方便。」　本轮目标：答应并约好：说回头发两档配置清单到您微信，问今天下午给到方不方便，再确认微信是不是这个手机号。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，我回头发您微信，两档配置清单都带上。今天下午给到您方便吗？微信就是这个手机号吧？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 42/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好嘞，我回头发您微信，两档配置清单都带上。您看今天下午给到方便不？微信就加您这个手机号是吧？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 46/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好的，回头我把两档的配置清单发您微信哈。今天下午给您方不方便呀？您的微信是不是这个手机号呀？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 46/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「行，那我回头发两档配置清单到您微信，今天下午给您方便吧？微信就是这个手机号对吧？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 40/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好的，我回头把两档配置清单发您微信，今天下午给您方便吗？您微信是不是这个手机号？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 40/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num mid"><b>75</b><div class="q dim">自然 3.5 · 去AI感 4 · 语用 4 · 信息 3.75 · 可说 4.75</div></td>
+      <td><div class="out">「行，那我回头发两档的配置清单到您微信，下午给您方便不？您微信就是这个手机号吧？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 39/60 字</div></td>
+    </tr></table></body></html>

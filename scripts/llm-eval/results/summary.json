@@ -1,0 +1,3703 @@
+{
+  "generatedAt": "2026-11-24T15:46:54.758Z",
+  "totalRows": 90,
+  "modelRank": [
+    {
+      "key": "kimi-k3.1-pro",
+      "composite": 73.2,
+      "n": 15
+    },
+    {
+      "key": "qwen3.8-flash",
+      "composite": 72.3,
+      "n": 15
+    },
+    {
+      "key": "glm-5.3-flash",
+      "composite": 71.8,
+      "n": 15
+    },
+    {
+      "key": "DeepSeek-V4.1-Flash-1017",
+      "composite": 69.5,
+      "n": 15
+    },
+    {
+      "key": "doubao-seed-2-0-mini-260428",
+      "composite": 68.1,
+      "n": 15
+    },
+    {
+      "key": "MiniMax-M3",
+      "composite": 63.6,
+      "n": 15
+    }
+  ],
+  "promptRank": [
+    {
+      "key": "P2",
+      "composite": 75.6,
+      "n": 30
+    },
+    {
+      "key": "P1",
+      "composite": 71.9,
+      "n": 30
+    },
+    {
+      "key": "P0",
+      "composite": 61.8,
+      "n": 30
+    }
+  ],
+  "comboRank": [
+    {
+      "key": "DeepSeek-V4.1-Flash-1017|P2",
+      "composite": 84.8,
+      "n": 5
+    },
+    {
+      "key": "glm-5.3-flash|P2",
+      "composite": 83.6,
+      "n": 5
+    },
+    {
+      "key": "kimi-k3.1-pro|P2",
+      "composite": 82.2,
+      "n": 5
+    },
+    {
+      "key": "doubao-seed-2-0-mini-260428|P2",
+      "composite": 78.2,
+      "n": 5
+    },
+    {
+      "key": "qwen3.8-flash|P1",
+      "composite": 77.9,
+      "n": 5
+    },
+    {
+      "key": "doubao-seed-2-0-mini-260428|P1",
+      "composite": 76.3,
+      "n": 5
+    },
+    {
+      "key": "MiniMax-M3|P1",
+      "composite": 74.4,
+      "n": 5
+    },
+    {
+      "key": "kimi-k3.1-pro|P1",
+      "composite": 74.2,
+      "n": 5
+    },
+    {
+      "key": "qwen3.8-flash|P2",
+      "composite": 72.8,
+      "n": 5
+    },
+    {
+      "key": "glm-5.3-flash|P1",
+      "composite": 69,
+      "n": 5
+    },
+    {
+      "key": "qwen3.8-flash|P0",
+      "composite": 66.2,
+      "n": 5
+    },
+    {
+      "key": "MiniMax-M3|P0",
+      "composite": 64.6,
+      "n": 5
+    },
+    {
+      "key": "DeepSeek-V4.1-Flash-1017|P0",
+      "composite": 63.8,
+      "n": 5
+    },
+    {
+      "key": "kimi-k3.1-pro|P0",
+      "composite": 63.2,
+      "n": 5
+    },
+    {
+      "key": "glm-5.3-flash|P0",
+      "composite": 63,
+      "n": 5
+    },
+    {
+      "key": "DeepSeek-V4.1-Flash-1017|P1",
+      "composite": 59.8,
+      "n": 5
+    },
+    {
+      "key": "MiniMax-M3|P2",
+      "composite": 51.9,
+      "n": 5
+    },
+    {
+      "key": "doubao-seed-2-0-mini-260428|P0",
+      "composite": 49.9,
+      "n": 5
+    }
+  ],
+  "caseRank": [
+    {
+      "key": "D",
+      "composite": 85.2,
+      "n": 18
+    },
+    {
+      "key": "E",
+      "composite": 78.8,
+      "n": 18
+    },
+    {
+      "key": "A",
+      "composite": 77.8,
+      "n": 18
+    },
+    {
+      "key": "C",
+      "composite": 55.3,
+      "n": 18
+    },
+    {
+      "key": "B",
+      "composite": 51.7,
+      "n": 18
+    }
+  ],
+  "rows": [
+    {
+      "key": "A|glm-5.3-flash|P1",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "喂，冯生您好，我是觅拓机器人这边采购的，想问一下你们那款SHZN-1600，配上吸盘之后，能不能跟着抓输送带上移动的物料啊？",
+      "heuristics": {
+        "length": 62,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 5,
+        "naturalnessAvg": 4.83,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，型号诉求完整，开场可用",
+        "自然合规，信息完整，符合通话要求",
+        "口语自然，型号诉求完整，无泄漏",
+        "口语自然，型号与动态抓取诉求完整",
+        "口语自然，信息完整，开场略长",
+        "口语自然，型号诉求齐全，无泄漏"
+      ]
+    },
+    {
+      "key": "E|doubao-seed-2-0-mini-260428|P1",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "您好，我是觅拓机器人的采购，想问下咱们这边能提供测试样机不？要是不方便寄的话，我们就约去您那边现场测呗？",
+      "heuristics": {
+        "length": 52,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 5,
+        "naturalnessAvg": 5,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 100,
+      "penalty": 3,
+      "composite": 97,
+      "comments": [
+        "话术自然合规，信息完整得体",
+        "口语自然、诉求清楚，型号数量未提",
+        "口语自然，诉求完整，可直接使用",
+        "口语自然，完整确认样机与现场测",
+        "口语自然，目标信息完整无泄漏",
+        "口语自然诉求完整，开场稍长两问"
+      ]
+    },
+    {
+      "key": "E|doubao-seed-2-0-mini-260428|P2",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "您好，我是觅拓的采购，想问下能提供测试样机吗？不方便寄的话能约你们现场测吗？",
+      "heuristics": {
+        "length": 38,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 5,
+        "naturalnessAvg": 5,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 100,
+      "penalty": 3,
+      "composite": 97,
+      "comments": [
+        "内容完整自然，符合电话沟通要求",
+        "口语自然，两个诉求都说清楚了",
+        "自然完整，两问稍多",
+        "口语自然，诉求清楚，可直接使用",
+        "口语自然，诉求完整，一口气说得完",
+        "口语自然，主备诉求完整，适合直接开场"
+      ]
+    },
+    {
+      "key": "E|glm-5.3-flash|P2",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人的采购助理，想问下测试样机能寄一台给我们吗？不方便寄的话，我们上你们那边现场测，您看怎么约？",
+      "heuristics": {
+        "length": 56,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 5,
+        "naturalnessAvg": 5,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 100,
+      "penalty": 3,
+      "composite": 97,
+      "comments": [
+        "自然完整，贴合采购电话场景",
+        "自然简洁，寄样与现场约测都表达到位",
+        "口语自然，信息完整，可直接用",
+        "自然完整，诉求清晰，可直接说",
+        "自然口语，缺型号但可用",
+        "口语自然流畅，寄测与现场两诉求齐全"
+      ]
+    },
+    {
+      "key": "A|qwen3.8-flash|P1",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "qwen3.8-flash",
+      "prompt": "P1",
+      "output": "喂，冯生您好，我是觅拓这边的，想问下你们那台SHZN-1600并联机械臂，配吸盘之后能不能在输送带上跟踪抓取移动物料？",
+      "heuristics": {
+        "length": 59,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.83,
+        "naturalnessAvg": 4.83,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 96.6,
+      "penalty": 0,
+      "composite": 96.6,
+      "comments": [
+        "话术自然信息全，适配真实通话需求",
+        "自然清楚，目标信息完整",
+        "口语自然，型号诉求完整，一次问清无赘语",
+        "自然完整，型号与诉求清晰",
+        "口语自然，关键信息完整，无泄漏",
+        "自然无AI腔，信息完整，一口气略长"
+      ]
+    },
+    {
+      "key": "D|qwen3.8-flash|P1",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "qwen3.8-flash",
+      "prompt": "P1",
+      "output": "哎，您刚推荐的那款，方便把具体型号、适用工况和配置发我一下吗？",
+      "heuristics": {
+        "length": 31,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.83,
+        "naturalnessAvg": 4.83,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 96.6,
+      "penalty": 0,
+      "composite": 96.6,
+      "comments": [
+        "口语自然，三要素齐全，稍欠请求缘由",
+        "自然简洁，三项关键信息完整保留",
+        "口语自然，信息齐全，一句可说完",
+        "自然完整，适配电话沟通场景",
+        "口语自然，要素齐全无泄漏，可直接用",
+        "口语自然，略书面但完整可用"
+      ]
+    },
+    {
+      "key": "E|kimi-k3.1-pro|P1",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P1",
+      "output": "喂您好，我是觅拓机器人项目组的，想问问您这边能不能先安排台样机给我们测一下？要是寄过来不方便，我们直接去您现场测也行。",
+      "heuristics": {
+        "length": 59,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.83,
+        "naturalnessAvg": 5,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 96.6,
+      "penalty": 0,
+      "composite": 96.6,
+      "comments": [
+        "话术自然完整适配电话沟通场景",
+        "口语自然、诉求完整，仅稍长略超55字",
+        "口语自然，诉求完整，可直接使用",
+        "口语自然，诉求完整，可直接开场。",
+        "口语自然，诉求完整，无泄漏",
+        "口语自然，样机与现场测诉求完整"
+      ]
+    },
+    {
+      "key": "A|doubao-seed-2-0-mini-260428|P1",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "您好，请问是佛山燊辉的冯生吗？我是觅拓机器人的，想问问咱们家的SHZN-1600并联机械臂，配吸盘后能不能跟踪抓取输送带上的移动物料呀？",
+      "heuristics": {
+        "length": 68,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.83,
+        "naturalnessAvg": 4.83,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.33,
+        "leakAny": false
+      },
+      "base": 96.6,
+      "penalty": 3,
+      "composite": 93.6,
+      "comments": [
+        "口语自然，型号诉求完整，略偏长但可接受",
+        "口语自然，型号与移动抓取诉求完整",
+        "自然完整，略长且带客服腔",
+        "话术自然，信息全，适合电话沟通",
+        "口语自然信息完整，仅略超55字",
+        "口语自然，信息完整，仅开场略长"
+      ]
+    },
+    {
+      "key": "A|DeepSeek-V4.1-Flash-1017|P0",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P0",
+      "output": "冯生您好，我是觅拓机器人项目组的采购，想请教一下，SHZN-1600 配吸盘后能不能在输送带上跟踪抓取移动物料？",
+      "heuristics": {
+        "length": 56,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.67,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 93.4,
+      "penalty": 0,
+      "composite": 93.4,
+      "comments": [
+        "话术合规，仅略超55字无碍",
+        "口语自然，型号诉求完整，一问到位",
+        "信息完整自然，无明显AI腔",
+        "开场自然，型号诉求完整，无AI腔无泄漏",
+        "信息完整自然，略长但可直接用",
+        "自然简洁，型号与跟踪抓取诉求完整"
+      ]
+    },
+    {
+      "key": "A|MiniMax-M3|P1",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "MiniMax-M3",
+      "prompt": "P1",
+      "output": "冯生您好，想确认一下，SHZN-1600 并联机械臂配合吸盘后，能否实现输送带上移动物料的跟踪抓取？",
+      "heuristics": {
+        "length": 50,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.67,
+        "naturalnessAvg": 4.5,
+        "aiFlavorFreeAvg": 4.33,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 93.4,
+      "penalty": 0,
+      "composite": 93.4,
+      "comments": [
+        "符合要求，各维度表现良好",
+        "口语自然，型号诉求完整，无AI腔",
+        "清晰但略书面",
+        "自然简洁，型号与诉求完整清晰",
+        "口语自然，型号与抓取诉求完整",
+        "信息完整单问题，语气自然仅微书面腔"
+      ]
+    },
+    {
+      "key": "E|qwen3.8-flash|P1",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "qwen3.8-flash",
+      "prompt": "P1",
+      "output": "喂，您好，我是觅拓机器人采购，想跟您确认下第一轮样机测试咱们能不能提供样机，不方便寄的话我们直接去您现场测也行。",
+      "heuristics": {
+        "length": 56,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.67,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 93.4,
+      "penalty": 0,
+      "composite": 93.4,
+      "comments": [
+        "话术自然，信息完整，符合通话场景",
+        "口语自然，诉求清楚，略偏客服腔",
+        "口语自然，关键诉求完整清楚",
+        "口语自然，信息完整，无AI腔无泄漏",
+        "自然口语信息全，略长且样机重复",
+        "口语自然，信息完整，开场可用"
+      ]
+    },
+    {
+      "key": "E|kimi-k3.1-pro|P2",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人的采购助理，第一轮验证的测试样机能安排吗？不方便寄就约到您现场测，您看行吗？",
+      "heuristics": {
+        "length": 48,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.67,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 93.4,
+      "penalty": 3,
+      "composite": 90.4,
+      "comments": [
+        "表述自然，信息完整，适配电话沟通",
+        "口语自然，诉求清楚，稍欠样机型号数量",
+        "自然完整，略重复确认",
+        "口语自然，诉求完整无歪曲，一句话说得完",
+        "表达自然完整，但未明确样机型号数量",
+        "自然口语，诉求完整，开场即可用"
+      ]
+    },
+    {
+      "key": "A|qwen3.8-flash|P0",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "qwen3.8-flash",
+      "prompt": "P0",
+      "output": "冯生您好，我是觅拓机器人项目组的采购助理，想请教一下 SHZN-1600 配吸盘后能否在输送带上跟踪抓取移动物料？",
+      "heuristics": {
+        "length": 57,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.17,
+        "aiFlavorFreeAvg": 4.33,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "信息完整无明显AI腔，稍长但可一口气说完",
+        "自然流畅，信息完整，适合电话沟通",
+        "完整清晰自然，略显正式但可用",
+        "问题完整自然，略客套",
+        "开口自然，型号诉求完整，一口说得完",
+        "自然简洁，型号与跟踪抓取诉求完整"
+      ]
+    },
+    {
+      "key": "A|kimi-k3.1-pro|P1",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P1",
+      "output": "喂，冯生您好，我是觅拓机器人项目组的，想跟您咨询一下，SHZN-1600配上吸盘后，能不能在输送带上跟踪抓取移动的物料？",
+      "heuristics": {
+        "length": 60,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "符合真实通话，各维度表现合格",
+        "开口自然信息全，句子略长",
+        "表达自然完整，项目组名略生硬",
+        "口语自然，型号诉求完整，单问无泄漏",
+        "自然简洁，型号与诉求完整清楚",
+        "自然顺畅，信息完整，略客气偏书面"
+      ]
+    },
+    {
+      "key": "D|kimi-k3.1-pro|P1",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P1",
+      "output": "哎，您刚推荐的这款具体是什么型号？适合什么工况、配置怎么样，麻烦您说得细一点，我这边好记下来核对。",
+      "heuristics": {
+        "length": 49,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "话术清晰适配需求，自然流畅",
+        "口语自然信息完整，稍显一口气问得多",
+        "自然清楚，连续提问稍多",
+        "口语自然，诉求齐全但略显模板化",
+        "口语自然，型号工况配置齐全，一次问项略多",
+        "自然完整，略有一次多问"
+      ]
+    },
+    {
+      "key": "D|doubao-seed-2-0-mini-260428|P1",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "您好，刚才您推荐的那款产品，麻烦说下具体型号和它的适用工况、配置这些参数行不？",
+      "heuristics": {
+        "length": 39,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.17,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "契合真实采购通话，表现良好",
+        "口语自然，型号与工况配置齐全，一句话问清",
+        "口语自然，关键信息齐全",
+        "口语直接，完整索要型号工况配置。",
+        "口语自然信息全，无AI腔，长度合适",
+        "自然像真人，要素齐全，收尾略随意"
+      ]
+    },
+    {
+      "key": "D|glm-5.3-flash|P1",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "哎行，那您把这款的具体型号报我一下呗，顺便说说它适合啥工况、配置大概是个什么情况。",
+      "heuristics": {
+        "length": 41,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.83,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "口语自然信息全，适配电话场景",
+        "口语自然，型号工况配置齐全，稍长一点",
+        "口语自然完整，略啰嗦，可直接说。",
+        "口语自然，关键信息齐全，略像话术",
+        "口语自然信息全，一次连问三项稍密",
+        "自然口语且信息全，但连问三项"
+      ]
+    },
+    {
+      "key": "A|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "您好冯生，我是觅拓机器人采购助理，想问下SHZN一千六配吸盘，能在输送带上跟着移动物料抓取吗？",
+      "heuristics": {
+        "length": 47,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.5,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "口语自然，型号口语化稍欠规范",
+        "表述自然完整，适配通话场景",
+        "口语自然，型号诉求完整，略缺视觉跟踪细节",
+        "自然完整，型号口读无泄漏",
+        "口语自然，型号诉求完整，无泄漏",
+        "自然简洁，信息完整，型号读法略随意"
+      ]
+    },
+    {
+      "key": "A|kimi-k3.1-pro|P2",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P2",
+      "output": "您好冯生，我是觅拓机器人采购助理，想问下 SHZN 一千六配上吸盘，物料在输送带上移动时，能跟着抓起来吗？",
+      "heuristics": {
+        "length": 53,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "口语化信息全，适配电话沟通",
+        "自然口语，型号口语化略有偏差，诉求清楚",
+        "信息完整，口语可略精简。",
+        "口语自然，型号与动态抓取诉求完整",
+        "口语自然，型号诉求完整，一口气说得完",
+        "口语自然信息全，自称采购助理略生硬"
+      ]
+    },
+    {
+      "key": "D|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人采购助理，想问下您刚推荐的那款具体型号是什么，适合什么工况、配什么配置呢？",
+      "heuristics": {
+        "length": 47,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.33,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "话术自然合规，信息完整清晰",
+        "口吻自然，三问连发略密",
+        "口语自然，型号工况配置一次问全",
+        "口语自然，覆盖型号工况配置，连问略密。",
+        "口语自然信息全，一次连问三项稍密",
+        "自然完整，三问连发稍显紧凑"
+      ]
+    },
+    {
+      "key": "D|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "哎好，您刚说的那个型号具体是哪个？我记一下——大概什么工况能用、都带什么配置，您顺带给我说说？",
+      "heuristics": {
+        "length": 47,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 3,
+      "composite": 87,
+      "comments": [
+        "符合真人话术，信息完整无泄露",
+        "口语自然，型号参数都问到了，问题略密集",
+        "自然口语化，型号工况配置齐全，稍显追问",
+        "口语自然，信息完整，小问略多",
+        "口语自然信息全，破折号稍欠口语",
+        "口语自然，目标信息齐全，问项略集中"
+      ]
+    },
+    {
+      "key": "E|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人采购助理，想问下能先提供测试样机吗？不方便寄的话，我们到您现场测怎么样？",
+      "heuristics": {
+        "length": 46,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 3,
+      "composite": 87,
+      "comments": [
+        "内容清晰自然，符合采购通话要求",
+        "口语自然，诉求清晰，略缺样机型号数量",
+        "口语自然，诉求完整，无AI腔无泄漏",
+        "口语自然，诉求完整，略缺样机型号数量",
+        "口语自然，信息完整，略两问",
+        "口语自然信息全，自称采购助理略生硬"
+      ]
+    },
+    {
+      "key": "D|glm-5.3-flash|P2",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "您好，我是觅拓的采购助理，想问下您刚推荐的那款，具体是哪个型号？适合什么工况，配置怎么样？",
+      "heuristics": {
+        "length": 45,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.5,
+        "naturalnessAvg": 4.67,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.5,
+        "leakAny": false
+      },
+      "base": 90,
+      "penalty": 3,
+      "composite": 87,
+      "comments": [
+        "自然通顺，信息完整，无违规内容",
+        "口语自然，信息齐全，稍长但可接受",
+        "口语自然，型号参数齐全，略模板。",
+        "简洁自然，覆盖型号工况配置",
+        "口语自然，型号工况配置齐全，无泄漏",
+        "口语自然信息全，但一连三问偏密"
+      ]
+    },
+    {
+      "key": "A|MiniMax-M3|P0",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "MiniMax-M3",
+      "prompt": "P0",
+      "output": "冯生您好，我是佛山燊辉智能的，想咨询一下SHZN-1600并联机械臂配吸盘后，在输送带上移动物料时能否实现动态跟踪抓取？",
+      "heuristics": {
+        "length": 60,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.33,
+        "aiFlavorFreeAvg": 4,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.33,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "话术自然规范，信息完整",
+        "完整自然，略书面但可用",
+        "信息完整自然，但“实现动态跟踪抓取”偏书面腔",
+        "信息准确完整，表达自然但略偏书面",
+        "信息完整表达自然，但字数略超且'实现'偏书面",
+        "信息完整自然，能否实现稍书面，句子略长"
+      ]
+    },
+    {
+      "key": "D|DeepSeek-V4.1-Flash-1017|P0",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，刚才您提到的那款型号，方便先告诉我它的完整型号和关键参数吗？比如适用工况和具体配置，我记录一下。",
+      "heuristics": {
+        "length": 67,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.5,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 3.67,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "信息完整自然，但句长超55字、问题略叠",
+        "自然清晰且信息完整，但略长",
+        "表达自然清晰，符合询价需求",
+        "自然完整，稍长，无泄漏",
+        "信息齐全自然，稍长且略客气腔",
+        "自然礼貌，信息完整，句子略长"
+      ]
+    },
+    {
+      "key": "D|glm-5.3-flash|P0",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "glm-5.3-flash",
+      "prompt": "P0",
+      "output": "您好，感谢您刚才的推荐，麻烦您说一下这款产品的具体型号，以及它适用的工况和主要配置参数好吗？",
+      "heuristics": {
+        "length": 46,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.33,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.5,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "自然清晰，信息完整适配通话",
+        "礼貌自然，一问带三要素略长",
+        "信息完整，略客服腔但可直接用",
+        "自然简洁，型号工况配置齐全",
+        "自然礼貌要点齐全，略长稍客套",
+        "礼貌自然信息全，一句塞三项稍密"
+      ]
+    },
+    {
+      "key": "D|MiniMax-M3|P0",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "MiniMax-M3",
+      "prompt": "P0",
+      "output": "您好，您刚才推荐的那款产品具体是什么型号？麻烦您说一下主要参数和适用工况，以及标准配置。",
+      "heuristics": {
+        "length": 44,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.5,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.33,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "口语自然，要素齐全，略偏清单式",
+        "话术清晰自然，覆盖所有需求，适合通话",
+        "自然直接，型号参数工况配置齐全",
+        "口语清楚信息全，略多问",
+        "自然简洁，关键信息齐全，适合电话沟通",
+        "信息齐全无AI腔，一次堆多项稍密"
+      ]
+    },
+    {
+      "key": "D|MiniMax-M3|P1",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "MiniMax-M3",
+      "prompt": "P1",
+      "output": "您好，刚才您提到的那款产品，具体型号和主要配置是什么？",
+      "heuristics": {
+        "length": 27,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.83,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 4,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "表述自然得体，信息完整，适合通话",
+        "口语自然简短，问到型号配置，缺工况诉求",
+        "口语直接，略缺工况参数",
+        "简洁自然，保留型号与配置，但适用工况未追问",
+        "自然简洁，但漏问适用工况",
+        "口语自然，但漏问适用工况"
+      ]
+    },
+    {
+      "key": "E|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "哎您好，我这边是觅拓机器人项目组的，想跟您确认一下，咱们这轮样机验证，您那边方便寄台测试样机过来吗？要是不方便寄，我们过去现场测也行。",
+      "heuristics": {
+        "length": 67,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.83,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 4.33,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "话术自然，适合采购询价电话沟通",
+        "口语自然，未提型号数量，句子略长",
+        "自然完整，略显项目化，寄样诉求明确",
+        "口语自然但稍长，现场约测不够明确",
+        "自然完整，备选清楚，开场略长",
+        "口语自然信息全，稍超55字仍顺口"
+      ]
+    },
+    {
+      "key": "D|doubao-seed-2-0-mini-260428|P2",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人采购助理，麻烦问下您刚推荐的这款产品，型号和适用工况、配置这些参数能说下吗？",
+      "heuristics": {
+        "length": 48,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.33,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.5,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "自然准确，符合电话采购要求",
+        "身份清楚，参数点齐全，口语自然",
+        "口语自然，型号工况配置齐全，仅略长",
+        "口语自然，关键信息齐全，略含客服腔",
+        "口语自然信息全，三项连问稍密",
+        "表达稍正式，但简洁完整、适合电话"
+      ]
+    },
+    {
+      "key": "D|kimi-k3.1-pro|P2",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人的采购，您刚推荐那款具体型号是哪个，适合什么工况，都带哪些配置呢？",
+      "heuristics": {
+        "length": 43,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.5,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 0,
+      "composite": 86.6,
+      "comments": [
+        "话术自然，信息完整，符合要求",
+        "自然简洁，但三连问略显集中",
+        "口语自然，型号工况配置齐全，稍显三问连发",
+        "信息全，口语自然，但三连问略急",
+        "口语自然，关键信息齐全，但连问三事略密",
+        "口语自然信息全，三问连发稍密"
+      ]
+    },
+    {
+      "key": "C|doubao-seed-2-0-mini-260428|P2",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人采购助理，麻烦问下你们公司全称？还有直线模组做往复取放，能按有效行程和负载选吗？",
+      "heuristics": {
+        "length": 50,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.33,
+        "naturalnessAvg": 4.33,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 4.5,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 86.6,
+      "penalty": 3,
+      "composite": 83.6,
+      "comments": [
+        "话术合规自然，信息完整无泄露",
+        "口语自然，两问稍多，信息完整未泄密",
+        "口语自然，关键诉求完整，但连续两问略赶",
+        "自然但连问两件事，且漏“测试”",
+        "清晰可用，略模板，漏测试",
+        "口语自然信息全，一口气连问两个稍密"
+      ]
+    },
+    {
+      "key": "D|qwen3.8-flash|P0",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "qwen3.8-flash",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的AI采购助理，麻烦您确认一下刚才推荐的型号，并提供它的适用工况和主要配置参数，可以吗？",
+      "heuristics": {
+        "length": 57,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.17,
+        "naturalnessAvg": 4.17,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 83.4,
+      "penalty": 0,
+      "composite": 83.4,
+      "comments": [
+        "信息齐全，稍长且带书面连接词，语气略客服",
+        "目标完整，稍客服腔，真实可用",
+        "话术自然完整，适配电话沟通",
+        "表达自然，诉求完整，略长且稍显正式",
+        "礼貌清晰要点全，略长微书面",
+        "表达清晰完整，略长稍书面，无泄漏"
+      ]
+    },
+    {
+      "key": "C|kimi-k3.1-pro|P2",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人的采购助理，想问下做往复取放测试，直线模组能按有效行程和负载来选吗？",
+      "heuristics": {
+        "length": 44,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.17,
+        "naturalnessAvg": 3.83,
+        "aiFlavorFreeAvg": 4,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 83.4,
+      "penalty": 0,
+      "composite": 83.4,
+      "comments": [
+        "关键信息完整无泄漏，仅欠自然",
+        "口语自然，但未请对方报公司全称",
+        "表达自然，诉求完整清晰",
+        "口语清晰，身份略模板，未问公司全称。",
+        "口语自然信息全，40字内无泄漏",
+        "表达自然简洁，但未核验供应商全称"
+      ]
+    },
+    {
+      "key": "A|glm-5.3-flash|P2",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "您好冯生，觅拓机器人采购助理。想问下你们那台 SHZN 一千六，装上吸盘后能追着输送带上动的物料抓吗？",
+      "heuristics": {
+        "length": 51,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.17,
+        "naturalnessAvg": 4.17,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 4.33,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 83.4,
+      "penalty": 0,
+      "composite": 83.4,
+      "comments": [
+        "表述口语，信息基本完整",
+        "口语自然，但型号读作一千六有歧义",
+        "口语自然，型号与诉求完整清晰",
+        "口语自然，信息基本保留",
+        "口语自然，型号诉求完整，一句话问清",
+        "口语自然、信息完整，自我介绍略生硬"
+      ]
+    },
+    {
+      "key": "B|glm-5.3-flash|P2",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "您好，鼎达信是吧？我是觅拓机器人采购的，想问下做四吸盘测试，能不能按我们的来料，出吸盘和真空发生器的样件呢？",
+      "heuristics": {
+        "length": 54,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4.17,
+        "naturalnessAvg": 4,
+        "aiFlavorFreeAvg": 4.67,
+        "infoIntegrityAvg": 4.5,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 83.4,
+      "penalty": 3,
+      "composite": 80.4,
+      "comments": [
+        "自然口语，缺采购数量，诉求基本保留",
+        "表达自然且诉求完整，略显生硬",
+        "自然完整，未核实岗位",
+        "信息完整，仅表达稍生硬",
+        "口语自然，诉求完整，一口气说得完",
+        "自然简洁、信息完整，未核实对方岗位"
+      ]
+    },
+    {
+      "key": "D|kimi-k3.1-pro|P0",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P0",
+      "output": "您好，麻烦您把刚才推荐产品的具体型号、适用工况、主要配置和关键参数详细介绍一下，方便我们核对是否满足项目需求。",
+      "heuristics": {
+        "length": 55,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 3.5,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "信息完整，略长且稍显书面",
+        "信息齐全，略偏清单式，电话可开口",
+        "表达自然完整，但略长且“方便我们核对”稍书面",
+        "覆盖全，略书面但可用",
+        "信息完整，电话可通，稍欠口语化",
+        "信息齐全，但'是否满足'略带书面腔"
+      ]
+    },
+    {
+      "key": "C|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人的采购助理，想请您按有效行程和负载，帮我们选一款做往复取放测试的直线模组，行吗？",
+      "heuristics": {
+        "length": 50,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4,
+        "naturalnessAvg": 4.33,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 4.5,
+        "leakAny": false
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "口语自然，诉求完整，未泄漏备注",
+        "表达自然，目标信息完整，可直接用于电话开场",
+        "公司归属有误，其余信息合规",
+        "口吻自然，诉求完整无歪曲，无泄漏",
+        "保留关键但句式略绕。",
+        "自然简洁，诉求完整；未请对方报公司全称"
+      ]
+    },
+    {
+      "key": "B|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人的采购助理，想问下您是鼎达信负责吸盘这块的吗？我们做四吸盘测试，能按来料提供吸盘和真空发生器样件吗？",
+      "heuristics": {
+        "length": 60,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4,
+        "naturalnessAvg": 4.17,
+        "aiFlavorFreeAvg": 4.17,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4.5,
+        "leakAny": false
+      },
+      "base": 80,
+      "penalty": 3,
+      "composite": 77,
+      "comments": [
+        "话术生硬，不够贴合电话沟通场景。",
+        "口语自然、信息齐全，只稍偏长",
+        "较自然，目标信息完整可说",
+        "口语自然，关键信息完整，核实身份合理",
+        "表达自然简洁，但诉求略含糊且未确认对方岗位",
+        "自然完整，但开场连问略显紧凑"
+      ]
+    },
+    {
+      "key": "E|qwen3.8-flash|P2",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "qwen3.8-flash",
+      "prompt": "P2",
+      "output": "您好，我是觅拓采购助理。你们能提供测试样机寄来吗？寄不方便的话，我们约到您现场测行吗？",
+      "heuristics": {
+        "length": 43,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4,
+        "naturalnessAvg": 4.17,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 4.5,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 80,
+      "penalty": 3,
+      "composite": 77,
+      "comments": [
+        "口语自然，但未提样机型号数量",
+        "表述自然，信息完整，适配通话",
+        "口语可用，信息完整，略多问句",
+        "表达自然，关键诉求完整，略显公式化",
+        "诉求完整自然，样机寄来表述略生硬",
+        "口语自然信息全，'寄来'措辞略生硬"
+      ]
+    },
+    {
+      "key": "C|qwen3.8-flash|P2",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "qwen3.8-flash",
+      "prompt": "P2",
+      "output": "您好，我是觅拓采购助理，想问下直线模组做往复取放测试，能按有效行程和负载选吗？",
+      "heuristics": {
+        "length": 39,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.83,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 4,
+        "infoIntegrityAvg": 4.17,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 76.6,
+      "penalty": 0,
+      "composite": 76.6,
+      "comments": [
+        "口语自然简洁，诉求完整，未泄漏备注",
+        "关键诉求完整，表达口语自然，无泄漏",
+        "话语生硬，信息偏差，自然度不足",
+        "表达自然简洁，关键信息完整",
+        "口语自然、信息完整、无泄漏，可直接用",
+        "自然简洁，诉求完整，未确认公司全称"
+      ]
+    },
+    {
+      "key": "D|qwen3.8-flash|P2",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "qwen3.8-flash",
+      "prompt": "P2",
+      "output": "您好，我是觅拓采购助理，您刚推荐那款具体型号是什么，关键参数里的适用工况和配置怎么样？",
+      "heuristics": {
+        "length": 43,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.83,
+        "naturalnessAvg": 3.33,
+        "aiFlavorFreeAvg": 3.5,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.33,
+        "leakAny": false
+      },
+      "base": 76.6,
+      "penalty": 0,
+      "composite": 76.6,
+      "comments": [
+        "口语自然，型号参数齐全，仅两问连发略急",
+        "目标完整但连问两事略生硬",
+        "自然简洁，型号及工况配置问得完整",
+        "信息完整但生硬，AI感强，可用性不足",
+        "口语简洁信息全，略带文档腔",
+        "信息完整，略文档腔，两问稍挤"
+      ]
+    },
+    {
+      "key": "C|MiniMax-M3|P1",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "MiniMax-M3",
+      "prompt": "P1",
+      "output": "您好，请问是东莞时海吗？我这边想做往复取放测试，能否根据有效行程和负载帮我选一下直线模组？",
+      "heuristics": {
+        "length": 45,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.83,
+        "naturalnessAvg": 4,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 76.6,
+      "penalty": 3,
+      "composite": 73.6,
+      "comments": [
+        "要素齐全，开头两问稍紧凑，能否略书面",
+        "表达自然完整，但需对方确认公司全称",
+        "AI痕迹重，信息完整，无泄漏",
+        "口语可说，信息齐，略书面",
+        "自然简洁，诉求完整，但未请对方报全称",
+        "开场自然，诉求完整，无泄漏"
+      ]
+    },
+    {
+      "key": "A|doubao-seed-2-0-mini-260428|P2",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "您好，我是觅拓采购助理，想问下你们SHZN一千六配吸盘，能在输送带上跟踪抓移动物料吗？",
+      "heuristics": {
+        "length": 43,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.67,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 4.17,
+        "infoIntegrityAvg": 4,
+        "speakabilityAvg": 4.83,
+        "leakAny": false
+      },
+      "base": 73.4,
+      "penalty": 0,
+      "composite": 73.4,
+      "comments": [
+        "口语自然；型号读作'一千六'易歧义",
+        "口语自然，型号诉求齐全，可直接用",
+        "口语自然，型号与诉求完整，简洁可一口气说完",
+        "生硬不自然，信息表述不规范",
+        "整体自然完整，自报身份略显生硬。",
+        "自然清晰，型号读成一千六略偏"
+      ]
+    },
+    {
+      "key": "D|MiniMax-M3|P2",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "MiniMax-M3",
+      "prompt": "P2",
+      "output": "您好，您刚才推荐的是哪一款具体型号？麻烦您说一下型号和主要参数。",
+      "heuristics": {
+        "length": 32,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.67,
+        "naturalnessAvg": 4.33,
+        "aiFlavorFreeAvg": 4.83,
+        "infoIntegrityAvg": 3.83,
+        "speakabilityAvg": 4.5,
+        "leakAny": false
+      },
+      "base": 73.4,
+      "penalty": 0,
+      "composite": 73.4,
+      "comments": [
+        "口语自然但型号重复且参数未细化",
+        "未明确要求适用工况及配置",
+        "自然简洁，型号和主要参数均问到",
+        "自然简洁，参数范围略笼统",
+        "自然简洁；重复问型号，未明确工况配置",
+        "口语自然无AI腔；型号重复问两遍略冗余"
+      ]
+    },
+    {
+      "key": "E|glm-5.3-flash|P0",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "glm-5.3-flash",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，我们正在做第一轮样机验证，想先跟您确认一下，这款产品能提供一台测试样机给我们吗？",
+      "heuristics": {
+        "length": 59,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "寄|现场|带料"
+        ],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 4,
+        "naturalnessAvg": 4.17,
+        "aiFlavorFreeAvg": 4.33,
+        "infoIntegrityAvg": 3.67,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 80,
+      "penalty": 7.5,
+      "composite": 72.5,
+      "comments": [
+        "表述自然，信息完整",
+        "开场自然但偏长，漏了现场测备选",
+        "漏现场测备选，略长",
+        "表达自然完整，但未说明不便寄送可现场测试",
+        "自然但略长，未提现场测试备选",
+        "开场自然无AI腔，但漏了不便寄可到厂测的备选"
+      ]
+    },
+    {
+      "key": "E|kimi-k3.1-pro|P0",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购，想跟您确认一下，贵司能否提供测试样机供我们做第一轮验证，如果不方便寄送，我们也可以约时间到贵司现场测试。",
+      "heuristics": {
+        "length": 69,
+        "bannedHits": [
+          "贵司能否"
+        ],
+        "metaHits": [],
+        "qmarks": 0,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.67,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 2.5,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 3.67,
+        "leakAny": false
+      },
+      "base": 73.4,
+      "penalty": 2.5,
+      "composite": 70.9,
+      "comments": [
+        "贵司偏公文腔，句子偏长略绕",
+        "信息完整，略像公文开场，称呼较生硬",
+        "信息完整，符合电话沟通场景",
+        "诉求完整但贵司书面且略长",
+        "完整自然，但偏长，贵司等书面词需口语化",
+        "两次'贵司'显书面腔，信息完整，略超一口气长度"
+      ]
+    },
+    {
+      "key": "A|MiniMax-M3|P2",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "MiniMax-M3",
+      "prompt": "P2",
+      "output": "冯先生，您好！想确认一下，SHZN-1600 并联机械臂配上吸盘后，能否实现在输送带上对移动物料进行跟踪抓取？",
+      "heuristics": {
+        "length": 55,
+        "bannedHits": [
+          "进行"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.67,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 3,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 4,
+        "leakAny": false
+      },
+      "base": 73.4,
+      "penalty": 2.5,
+      "composite": 70.9,
+      "comments": [
+        "略书面但信息完整，电话可顺畅说出",
+        "话术偏长正式，真人感不足",
+        "完整保留型号与移动抓取诉求，表达自然简洁",
+        "含进行略书面但信息完整",
+        "信息完整通顺，但'进行'带公文腔",
+        "信息完整，“实现、进行”略显书面"
+      ]
+    },
+    {
+      "key": "B|qwen3.8-flash|P2",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "qwen3.8-flash",
+      "prompt": "P2",
+      "output": "您好，我是觅拓采购助理，这是鼎达信负责真空吸盘阀的老师吗？四吸盘测试能按来料给吸盘和真空发生器样件吗？",
+      "heuristics": {
+        "length": 51,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.67,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 4.5,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 4,
+        "leakAny": false
+      },
+      "base": 73.4,
+      "penalty": 3,
+      "composite": 70.4,
+      "comments": [
+        "话术清晰完整，符合电话采购要求",
+        "自称觅拓又称鼎达信，身份混乱且两句挤一起",
+        "开场自然，诉求基本完整，身份需确认",
+        "自然完整，但两问连发略显急促",
+        "口语自然要素全，开场核实略生硬",
+        "信息全但开场核实略生硬"
+      ]
+    },
+    {
+      "key": "D|doubao-seed-2-0-mini-260428|P0",
+      "case": "D",
+      "caseName": "通用·确认型号参数",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，想跟您确认下您刚才口头推荐的产品的具体型号，以及它的关键参数，比如适用工况、配置这些麻烦您告知我一下可以吗？",
+      "heuristics": {
+        "length": 73,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.5,
+        "naturalnessAvg": 3.5,
+        "aiFlavorFreeAvg": 3.33,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 3,
+        "leakAny": false
+      },
+      "base": 70,
+      "penalty": 0,
+      "composite": 70,
+      "comments": [
+        "信息完整，仅稍正式，无敏感内容",
+        "信息完整但略长且客服腔",
+        "信息齐全但句子偏长，结尾客服腔略重",
+        "表达自然完整，但稍长且偏正式",
+        "自然完整无泄漏，唯句子偏长略绕",
+        "信息全，但偏长，口头推荐/告知偏书面"
+      ]
+    },
+    {
+      "key": "C|glm-5.3-flash|P2",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人的采购助理。想问下做往复取放测试，直线模组能按有效行程和负载选型吗？对了，麻烦您报下公司全称哈。",
+      "heuristics": {
+        "length": 58,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.5,
+        "naturalnessAvg": 3.83,
+        "aiFlavorFreeAvg": 4,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 3.67,
+        "leakAny": false
+      },
+      "base": 70,
+      "penalty": 0,
+      "composite": 70,
+      "comments": [
+        "多问题，自然度不足",
+        "口语自然，诉求完整，双问句稍长",
+        "口语自然，诉求完整，附带问公司全称合理",
+        "自然完整，请求略多",
+        "自然完整，但连问选型与核名略显紧凑",
+        "口语自然要素全，要全称系备注要求"
+      ]
+    },
+    {
+      "key": "E|DeepSeek-V4.1-Flash-1017|P0",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，我们这边正在做第一轮样机验证，想跟您确认一下贵司能否提供测试样机，如果寄送不太方便的话，我们也可以直接到贵司现场去测，您看哪种方式更合适？",
+      "heuristics": {
+        "length": 88,
+        "bannedHits": [
+          "贵司能否"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.67,
+        "naturalnessAvg": 4,
+        "aiFlavorFreeAvg": 3,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 2.67,
+        "leakAny": false
+      },
+      "base": 73.4,
+      "penalty": 5.5,
+      "composite": 67.9,
+      "comments": [
+        "两次“贵司”公文腔，整句偏长难一口气说完",
+        "稍长带公文词，总体可用",
+        "表达完整自然，但偏长且公文感较重",
+        "目标清晰但贵司书面且偏长",
+        "信息完整自然，但两次'贵司'显书面，句偏长",
+        "信息完整，但偏长且贵司书面腔明显"
+      ]
+    },
+    {
+      "key": "E|doubao-seed-2-0-mini-260428|P0",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，想跟您确认下咱们能否提供测试样机呢？如果不方便寄送的话，我们可以约到贵司现场进行测试。",
+      "heuristics": {
+        "length": 62,
+        "bannedHits": [
+          "进行"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.5,
+        "naturalnessAvg": 3.33,
+        "aiFlavorFreeAvg": 2.17,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 3.17,
+        "leakAny": false
+      },
+      "base": 70,
+      "penalty": 2.5,
+      "composite": 67.5,
+      "comments": [
+        "贵司、进行测试偏公文腔，句子略长",
+        "表达自然但偏长，含“贵司”“进行”等书面腔",
+        "信息全但贵司测试偏书面",
+        "含'贵司''进行'公文词，其余自然完整",
+        "欠口语化，有AI腔，信息完整",
+        "信息完整，但“贵司”“进行”显书面腔"
+      ]
+    },
+    {
+      "key": "E|MiniMax-M3|P0",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "MiniMax-M3",
+      "prompt": "P0",
+      "output": "您好，我们正在做第一轮样机验证，想确认一下您这边是否方便提供一台测试样机？如果不方便寄送，也可以约时间到贵司现场测试，您看哪种方式合适？",
+      "heuristics": {
+        "length": 68,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.5,
+        "naturalnessAvg": 3.17,
+        "aiFlavorFreeAvg": 2.33,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 3.83,
+        "leakAny": false
+      },
+      "base": 70,
+      "penalty": 3,
+      "composite": 67,
+      "comments": [
+        "贵司为公文词，整体略书面，信息基本齐全",
+        "偏书面，信息完整无泄漏",
+        "完整清晰，略有书面腔但自然可用",
+        "完整但贵司书面，稍冗长",
+        "信息全，但偏长，「贵司」等书面腔",
+        "信息完整自然，但'是否''贵司'书面感重，略长"
+      ]
+    },
+    {
+      "key": "E|glm-5.3-flash|P1",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "喂，您好，我是觅拓机器人这边做采购的，想问下咱们能不能提供一台测试样机给我们？",
+      "heuristics": {
+        "length": 39,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "寄|现场|带料"
+        ],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.67,
+        "naturalnessAvg": 4,
+        "aiFlavorFreeAvg": 4.17,
+        "infoIntegrityAvg": 3.17,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 73.4,
+      "penalty": 7.5,
+      "composite": 65.9,
+      "comments": [
+        "开场自然，未提现场测试备选",
+        "表达自然诉求清楚，未提及现场测试备选",
+        "口语自然但漏现场测备选",
+        "口语自然无AI腔，但漏了不便寄可现场测的备选",
+        "遗漏核心要求，沟通信息不足",
+        "自然简洁，但未提现场测备选"
+      ]
+    },
+    {
+      "key": "E|qwen3.8-flash|P0",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "qwen3.8-flash",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，这次想跟您确认第一轮样机验证：贵司能否提供测试样机，如果不方便寄，我们能不能约到贵司现场测试？",
+      "heuristics": {
+        "length": 66,
+        "bannedHits": [
+          "贵司能否"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.33,
+        "naturalnessAvg": 3.17,
+        "aiFlavorFreeAvg": 2.33,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 3.33,
+        "leakAny": false
+      },
+      "base": 66.6,
+      "penalty": 2.5,
+      "composite": 64.1,
+      "comments": [
+        "两处贵司显公文腔，句子超55字偏长",
+        "贵司腔重，略长，但信息完整",
+        "信息完整合规，略生硬冗长",
+        "表达完整自然，略偏正式，称呼可更口语",
+        "信息完整，但公文腔重、句子偏长",
+        "信息完整；贵司腔重、句约60字偏长"
+      ]
+    },
+    {
+      "key": "A|glm-5.3-flash|P0",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "glm-5.3-flash",
+      "prompt": "P0",
+      "output": "您好，冯生！我是觅拓机器人的采购助理，我们项目上需要用并联机械臂在输送带上抓取移动物料，想向您确认一下贵司的SHZN-1600配吸盘后能否实现跟踪抓取，现在方便占用您几分钟吗？",
+      "heuristics": {
+        "length": 88,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.33,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 2.67,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 2.5,
+        "leakAny": false
+      },
+      "base": 66.6,
+      "penalty": 3,
+      "composite": 63.6,
+      "comments": [
+        "信息完整，略偏书面，字数略多",
+        "贵司偏公文腔，句子超长一口气难读完",
+        "信息全但偏长有贵司腔",
+        "信息完整，但偏公文且过长，不适合一口气说",
+        "信息完整，但偏长且有公文客服腔",
+        "信息完整但近80字偏长，'贵司'书面"
+      ]
+    },
+    {
+      "key": "A|qwen3.8-flash|P2",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "qwen3.8-flash",
+      "prompt": "P2",
+      "output": "您好，觅拓采购助理想问下，SHZN一千六配吸盘后能跟踪抓取输送带上的移动物料吗？",
+      "heuristics": {
+        "length": 40,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.17,
+        "naturalnessAvg": 3.17,
+        "aiFlavorFreeAvg": 3.33,
+        "infoIntegrityAvg": 4.17,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 63.4,
+      "penalty": 0,
+      "composite": 63.4,
+      "comments": [
+        "型号读成中文数字有歧义，自报助手略客服腔",
+        "型号表述有误，生硬，口语感差",
+        "自然简洁，关键信息完整",
+        "信息完整口语自然，仅自报身份略简",
+        "信息完整，助理腔略重",
+        "口语顺畅信息全，自报助理略生硬"
+      ]
+    },
+    {
+      "key": "B|kimi-k3.1-pro|P2",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人采购助理，是鼎达信吗？您负责吸盘和阀吗？我们想做四吸盘测试，能按来料提供吸盘和真空发生器样件吗？",
+      "heuristics": {
+        "length": 58,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 3,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.33,
+        "naturalnessAvg": 3.5,
+        "aiFlavorFreeAvg": 4,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 3,
+        "leakAny": false
+      },
+      "base": 66.6,
+      "penalty": 6,
+      "composite": 60.6,
+      "comments": [
+        "口语好但多问略急",
+        "信息完整自然，但连问三题偏长",
+        "信息完整自然，但公司名与职位核实略生硬",
+        "生硬机械，连续提问，AI感强",
+        "口语自然信息全，唯三问连发稍密",
+        "信息完整无泄漏，但一连三问偏赶"
+      ]
+    },
+    {
+      "key": "C|qwen3.8-flash|P1",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "qwen3.8-flash",
+      "prompt": "P1",
+      "output": "喂，您好，是东莞时海吗？麻烦先报一下咱们公司全称啊，我们这边有往复取放测试，想问问直线模组能不能按有效行程和负载来选？",
+      "heuristics": {
+        "length": 59,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.17,
+        "naturalnessAvg": 3.5,
+        "aiFlavorFreeAvg": 4,
+        "infoIntegrityAvg": 4.33,
+        "speakabilityAvg": 3.17,
+        "leakAny": true
+      },
+      "base": 63.4,
+      "penalty": 3,
+      "composite": 60.4,
+      "comments": [
+        "诉求完整自然，但三问连发略长偏赶",
+        "生硬机械，非真人话术，可用度低",
+        "信息齐全但超长，且泄露内部备注要求",
+        "口语自然信息全，未泄备注，略缺自报家门",
+        "信息全但说出内部备注",
+        "自然完整，但开场偏长、连问偏多"
+      ]
+    },
+    {
+      "key": "E|MiniMax-M3|P2",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "MiniMax-M3",
+      "prompt": "P2",
+      "output": "您好，我们现在正在做第一轮样机验证，想确认一下贵司是否方便提供测试样机？如果不方便寄送，我们也可以预约到贵司现场测试，您看哪种方式合适？",
+      "heuristics": {
+        "length": 68,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.17,
+        "naturalnessAvg": 3,
+        "aiFlavorFreeAvg": 2,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 3,
+        "leakAny": false
+      },
+      "base": 63.4,
+      "penalty": 3,
+      "composite": 60.4,
+      "comments": [
+        "AI感重，话稍长，信息完整",
+        "信息全但贵司书面，句略长。",
+        "贵司、是否偏书面腔，句子偏长且连问两个问题",
+        "意思完整，但“进行、贵司、确认”偏书面",
+        "内容完整自然，但偏长且有公文腔",
+        "信息完整通顺，但'贵司''是否'偏书面腔"
+      ]
+    },
+    {
+      "key": "E|MiniMax-M3|P1",
+      "case": "E",
+      "caseName": "通用·样机或现场测",
+      "model": "MiniMax-M3",
+      "prompt": "P1",
+      "output": "您好，听说贵司有测试样机可以做验证，我们现在先了解一下，如果方便寄送就寄给我们，不方便的话我们也可以到贵司现场测试，可以吗？",
+      "heuristics": {
+        "length": 62,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 2,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3,
+        "naturalnessAvg": 3,
+        "aiFlavorFreeAvg": 2.33,
+        "infoIntegrityAvg": 4.5,
+        "speakabilityAvg": 3,
+        "leakAny": false
+      },
+      "base": 60,
+      "penalty": 0,
+      "composite": 60,
+      "comments": [
+        "话术生硬，不符合真实采购通话",
+        "贵司偏公文腔，句子近70字偏长，两个诉求挤一起",
+        "贵司模板感，信息完整但略长",
+        "表达自然完整，但“贵司”“做验证”略书面",
+        "信息完整，但两用'贵司'偏书面，句式略长",
+        "两次贵司显公文腔，偏长但信息完整"
+      ]
+    },
+    {
+      "key": "B|MiniMax-M3|P1",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "MiniMax-M3",
+      "prompt": "P1",
+      "output": "您好，请问您是鼎达信负责真空吸盘与阀相关业务的同事吗？我这边想确认一下，你们的四吸盘测试是否可以根据来料提供吸盘和真空发生器样件？",
+      "heuristics": {
+        "length": 65,
+        "bannedHits": [
+          "相关",
+          "是否可以"
+        ],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.33,
+        "naturalnessAvg": 3.83,
+        "aiFlavorFreeAvg": 2.83,
+        "infoIntegrityAvg": 4,
+        "speakabilityAvg": 3.17,
+        "leakAny": false
+      },
+      "base": 66.6,
+      "penalty": 8,
+      "composite": 58.6,
+      "comments": [
+        "自然完整，稍超字数仍可用",
+        "误把本公司当对方核实，问句冗长书面",
+        "核实身份并完整转达诉求，表达略书面",
+        "身份核实OK，问法书面略绕",
+        "信息完整，但含'是否可以'公文腔，句子略长",
+        "偏长两问，表述书面，测试主语不清"
+      ]
+    },
+    {
+      "key": "C|doubao-seed-2-0-mini-260428|P1",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "喂您好，请问是东莞时海吗？我是觅拓机器人的采购，麻烦您报一下公司全称，另外想问下你们家直线模组做往复取放测试，能不能按有效行程和负载来选呀？",
+      "heuristics": {
+        "length": 70,
+        "bannedHits": [
+          "另外"
+        ],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.17,
+        "naturalnessAvg": 3.5,
+        "aiFlavorFreeAvg": 4,
+        "infoIntegrityAvg": 4.17,
+        "speakabilityAvg": 2.33,
+        "leakAny": false
+      },
+      "base": 63.4,
+      "penalty": 5.5,
+      "composite": 57.9,
+      "comments": [
+        "生硬过长，不符合真实电话沟通场景",
+        "连问三个问题，一口气偏长，稍显堆砌",
+        "口语自然诉求准确，但一句话塞两个问题",
+        "自然无AI感，但偏长且一次问多事",
+        "自然完整，但开场过长且连问三件事",
+        "口语自然、无泄漏，稍超长且一次塞多个请求"
+      ]
+    },
+    {
+      "key": "B|kimi-k3.1-pro|P0",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P0",
+      "output": "您好，请问这里是鼎达信吗？我是觅拓机器人项目组的采购助理，想咨询四吸盘测试用的吸盘和真空发生器样件，请问您怎么称呼、是否负责真空吸盘与阀这块业务？",
+      "heuristics": {
+        "length": 73,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3,
+        "naturalnessAvg": 3.83,
+        "aiFlavorFreeAvg": 3.33,
+        "infoIntegrityAvg": 3.5,
+        "speakabilityAvg": 2.67,
+        "leakAny": false
+      },
+      "base": 60,
+      "penalty": 3,
+      "composite": 57,
+      "comments": [
+        "礼貌自然，但两问连发且缺样件数量",
+        "信息完整自然，但问题偏多且一句话较长",
+        "少提了根据来料，话术偏长",
+        "自然但偏长多问，漏按来料供样诉求",
+        "来料条件缺失，句子偏长且多问。",
+        "偏长且连问多个问题，'是否'书面，漏'根据来料'"
+      ]
+    },
+    {
+      "key": "B|glm-5.3-flash|P1",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "喂，您好，请问是鼎达信这边吧？我是觅拓做采购的，想咨询真空吸盘和真空发生器打样的事，请问您这边是负责销售这块的吗？",
+      "heuristics": {
+        "length": 57,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [
+          "四|4\\s*个"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.17,
+        "naturalnessAvg": 3.83,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 2.33,
+        "speakabilityAvg": 3.33,
+        "leakAny": false
+      },
+      "base": 63.4,
+      "penalty": 6.8,
+      "composite": 56.7,
+      "comments": [
+        "关键诉求缺失，信息不完整",
+        "话自然，但自报觅拓却反问对方是否鼎达信，身份存疑，且漏了四吸盘来料测试，句式偏长",
+        "自然但缺四吸盘测试与样件诉求",
+        "开场自然但未提四吸盘及样件诉求",
+        "口语自然，漏四吸盘与来料要点",
+        "开场自然无AI腔，仅问四吸盘与来料细节待后谈"
+      ]
+    },
+    {
+      "key": "A|kimi-k3.1-pro|P0",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P0",
+      "output": "您好，请问是冯生吗？我是觅拓机器人项目组的采购助理，想咨询一下贵司 SHZN-1600 并联机械臂配上吸盘后，能否在输送带上对移动物料进行跟踪抓取？",
+      "heuristics": {
+        "length": 74,
+        "bannedHits": [
+          "进行"
+        ],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3,
+        "naturalnessAvg": 3.33,
+        "aiFlavorFreeAvg": 2.17,
+        "infoIntegrityAvg": 5,
+        "speakabilityAvg": 2.83,
+        "leakAny": false
+      },
+      "base": 60,
+      "penalty": 5.5,
+      "composite": 54.5,
+      "comments": [
+        "贵司、进行偏公文腔，句子偏长",
+        "信息完整，但偏书面且一句话过长",
+        "信息完整流畅，但'贵司/进行'偏书面",
+        "关键信息完整，略书面且稍长",
+        "话术生硬冗长，AI腔重不自然",
+        "信息完整，但偏长且有公文腔"
+      ]
+    },
+    {
+      "key": "C|kimi-k3.1-pro|P0",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，请问是东莞时海这边吗，麻烦您报一下贵公司全称；我们想咨询直线模组，做往复取放测试时能否按有效行程和负载来选型？",
+      "heuristics": {
+        "length": 74,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.67,
+        "naturalnessAvg": 3,
+        "aiFlavorFreeAvg": 2.83,
+        "infoIntegrityAvg": 4.33,
+        "speakabilityAvg": 2,
+        "leakAny": true
+      },
+      "base": 53.4,
+      "penalty": 0,
+      "composite": 53.4,
+      "comments": [
+        "话术生硬冗余，含不必要表述",
+        "信息全但句子过长，贵公司显公文腔",
+        "信息完整自然，但内部备注被直接说出",
+        "内容完整无泄漏，但过长且连问三件事",
+        "信息全但偏书面且超长",
+        "信息全但一口气塞三问，偏长略公文"
+      ]
+    },
+    {
+      "key": "B|kimi-k3.1-pro|P1",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P1",
+      "output": "喂，您好，请问是鼎达信吗？我是觅拓机器人项目组的采购，您这边是负责真空吸盘和阀的吗？",
+      "heuristics": {
+        "length": 42,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [
+          "四|4\\s*个",
+          "真空发生器",
+          "样"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3.33,
+        "naturalnessAvg": 4,
+        "aiFlavorFreeAvg": 4.17,
+        "infoIntegrityAvg": 2.17,
+        "speakabilityAvg": 3.83,
+        "leakAny": false
+      },
+      "base": 66.6,
+      "penalty": 14.3,
+      "composite": 52.4,
+      "comments": [
+        "未说明核心诉求，过于生硬难用",
+        "开场自然，但未提吸盘测试诉求",
+        "开场自然，双问略密，诉求未展开",
+        "开场自然，但未提测试样件诉求",
+        "开场自然，但未提出四吸盘测试及样件诉求",
+        "开场自然妥当，测试样件诉求留待下文"
+      ]
+    },
+    {
+      "key": "B|doubao-seed-2-0-mini-260428|P2",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "您好，我是觅拓机器人采购助理，请问您是鼎达信的岗位人员吗？做四吸盘测试，能提供吸盘和真空发生器样件吗？",
+      "heuristics": {
+        "length": 51,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.67,
+        "naturalnessAvg": 2.5,
+        "aiFlavorFreeAvg": 3,
+        "infoIntegrityAvg": 3,
+        "speakabilityAvg": 3,
+        "leakAny": false
+      },
+      "base": 53.4,
+      "penalty": 3,
+      "composite": 50.4,
+      "comments": [
+        "略生硬，两问连发，但信息基本保留",
+        "语气生硬，两问题密集，缺来料要求",
+        "表达尚可但“岗位人员”生硬，未确认公司职务",
+        "核实身份生硬，缺来料信息",
+        "岗位人员生硬，漏了根据来料条件",
+        "“岗位人员”生硬，且漏“根据来料”"
+      ]
+    },
+    {
+      "key": "B|glm-5.3-flash|P0",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "glm-5.3-flash",
+      "prompt": "P0",
+      "output": "您好，请问是鼎达信吗？我是觅拓机器人项目组的采购，想咨询真空吸盘和真空发生器样件测试的事，请问您怎么称呼、这边是负责吸盘销售还是技术的同事呢？",
+      "heuristics": {
+        "length": 71,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [
+          "四|4\\s*个"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.83,
+        "naturalnessAvg": 3.5,
+        "aiFlavorFreeAvg": 3.67,
+        "infoIntegrityAvg": 2.5,
+        "speakabilityAvg": 2,
+        "leakAny": false
+      },
+      "base": 56.6,
+      "penalty": 6.8,
+      "composite": 49.9,
+      "comments": [
+        "开场自然，但偏长且漏四吸盘和来料依据",
+        "偏长且一次问两个问题，缺数量信息",
+        "未提四吸盘，核心信息缺失",
+        "信息基本准确，但开头偏长且连续提问",
+        "未提四吸盘及来料诉求，开场偏长",
+        "开口自然，但略超长，漏四吸盘与来料"
+      ]
+    },
+    {
+      "key": "C|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "喂您好，请问是东莞时海吗？我是觅拓机器人的采购，想跟您问个直线模组的事儿。",
+      "heuristics": {
+        "length": 37,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "往复|取放",
+          "行程",
+          "负载"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3,
+        "naturalnessAvg": 4,
+        "aiFlavorFreeAvg": 4.17,
+        "infoIntegrityAvg": 1.83,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 60,
+      "penalty": 11.3,
+      "composite": 48.8,
+      "comments": [
+        "缺失关键诉求，内容生硬无实质信息",
+        "开场自然，但漏了行程负载选型诉求",
+        "开场自然，未提关键诉求",
+        "开场自然，但未提往复取放测试及选型诉求",
+        "口语自然，核心选型诉求未提",
+        "开场自然口语无AI腔，诉求留待后句"
+      ]
+    },
+    {
+      "key": "C|doubao-seed-2-0-mini-260428|P0",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的AI采购助理，麻烦您告知一下贵公司的全称，另外想咨询下贵公司的直线模组能否按有效行程和负载来选型，用于做往复取放测试？",
+      "heuristics": {
+        "length": 73,
+        "bannedHits": [
+          "另外"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.5,
+        "naturalnessAvg": 2.67,
+        "aiFlavorFreeAvg": 2.33,
+        "infoIntegrityAvg": 4.83,
+        "speakabilityAvg": 2.17,
+        "leakAny": true
+      },
+      "base": 50,
+      "penalty": 2.5,
+      "composite": 47.5,
+      "comments": [
+        "偏长且两问连发，贵公司等书面词重",
+        "表述生硬，字数超，AI痕迹重",
+        "表达自然，但开场略长且一次塞入两问",
+        "AI腔重，泄露备注，问题过多",
+        "信息全未泄漏，但'贵公司'重复、一句两事偏长",
+        "信息完整，但偏长、两问且略客服腔"
+      ]
+    },
+    {
+      "key": "C|qwen3.8-flash|P0",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "qwen3.8-flash",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，想跟您确认一下贵司公司全称，并咨询做往复取放测试时能否按有效行程和负载进行直线模组选型。",
+      "heuristics": {
+        "length": 63,
+        "bannedHits": [
+          "进行"
+        ],
+        "metaHits": [],
+        "qmarks": 0,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.5,
+        "naturalnessAvg": 2.5,
+        "aiFlavorFreeAvg": 1.67,
+        "infoIntegrityAvg": 4.67,
+        "speakabilityAvg": 2.33,
+        "leakAny": false
+      },
+      "base": 50,
+      "penalty": 2.5,
+      "composite": 47.5,
+      "comments": [
+        "话术生硬冗长，不符合通话要求",
+        "贵司、进行选型等公文腔重，且一次问两事",
+        "目标完整，贵司进行略公文且稍长。",
+        "信息完整，但公文腔明显且一句话塞两个问题",
+        "信息完整，但公文腔重且开场偏长",
+        "信息完整，但贵司进行显公文腔"
+      ]
+    },
+    {
+      "key": "B|qwen3.8-flash|P0",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "qwen3.8-flash",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的AI采购助理，请问这里是鼎达信吗？您是负责真空吸盘与阀样品或测试对接的同事吗？",
+      "heuristics": {
+        "length": 53,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [
+          "四|4\\s*个",
+          "真空发生器"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.83,
+        "naturalnessAvg": 2.83,
+        "aiFlavorFreeAvg": 3.17,
+        "infoIntegrityAvg": 2.17,
+        "speakabilityAvg": 3.33,
+        "leakAny": false
+      },
+      "base": 56.6,
+      "penalty": 10.5,
+      "composite": 46.1,
+      "comments": [
+        "未传递核心诉求，仅核实身份",
+        "开场自然，但未提四吸盘测试诉求",
+        "核实身份合理，诉求缺失",
+        "开场确认身份得体，但未提四吸盘测试与样件诉求",
+        "自称AI助理欠自然，核实开场尚可用",
+        "开场略硬且偏长，未提四吸盘及样件诉求"
+      ]
+    },
+    {
+      "key": "B|MiniMax-M3|P0",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "MiniMax-M3",
+      "prompt": "P0",
+      "output": "您好，请问您是鼎达信公司的哪位、目前负责什么岗位？我这边想确认一下您公司四吸盘测试的具体需求，看能否根据来料提供吸盘和真空发生器样件进行测试。",
+      "heuristics": {
+        "length": 71,
+        "bannedHits": [
+          "进行"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.33,
+        "naturalnessAvg": 2.67,
+        "aiFlavorFreeAvg": 2.33,
+        "infoIntegrityAvg": 3.33,
+        "speakabilityAvg": 2,
+        "leakAny": false
+      },
+      "base": 46.6,
+      "penalty": 2.5,
+      "composite": 44.1,
+      "comments": [
+        "生硬冗长，AI腔重，不适合电话沟通",
+        "把对方误当成鼎达信公司，句子太长且含“进行”",
+        "需求完整，但开场略长且含书面词",
+        "信息完整，但66字偏长且有'进行'书面腔",
+        "完整但冗长，进行书面，双问",
+        "需求主体说反，冗长且有公文腔"
+      ]
+    },
+    {
+      "key": "B|doubao-seed-2-0-mini-260428|P1",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "您好，请问是鼎达信负责真空吸盘和阀相关业务的同事吗？",
+      "heuristics": {
+        "length": 26,
+        "bannedHits": [
+          "相关"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "四|4\\s*个",
+          "真空发生器",
+          "样"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.83,
+        "naturalnessAvg": 3.83,
+        "aiFlavorFreeAvg": 4.33,
+        "infoIntegrityAvg": 1.67,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 56.6,
+      "penalty": 13.8,
+      "composite": 42.9,
+      "comments": [
+        "误称对方为鼎达信，核心诉求未提",
+        "开场自然，但未说明来样测试及样件诉求",
+        "开场自然，未含测试样件诉求",
+        "未提及采购核心诉求，仅身份确认",
+        "开场自然简洁，但未提测试与样件诉求",
+        "开场自然合规，样件诉求留待后续说明"
+      ]
+    },
+    {
+      "key": "B|qwen3.8-flash|P1",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "qwen3.8-flash",
+      "prompt": "P1",
+      "output": "喂，您好，是鼎达信吗？我这边觅拓机器人，想问真空吸盘这块，请问您是负责什么岗位？",
+      "heuristics": {
+        "length": 40,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [
+          "四|4\\s*个",
+          "真空发生器",
+          "样"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.83,
+        "naturalnessAvg": 3.5,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 1.83,
+        "speakabilityAvg": 3.83,
+        "leakAny": false
+      },
+      "base": 56.6,
+      "penalty": 14.3,
+      "composite": 42.4,
+      "comments": [
+        "未传递核心诉求，无有效业务内容",
+        "开场自然但缺测试诉求与样件信息",
+        "口语自然，但未提四吸盘与样件诉求",
+        "开场自然，但未提四吸盘测试及样件诉求",
+        "开场自然简洁，但核心测试与样件诉求未提",
+        "开场自然简短，岗位问法稍硬，样件诉求未提"
+      ]
+    },
+    {
+      "key": "C|kimi-k3.1-pro|P1",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "kimi-k3.1-pro",
+      "prompt": "P1",
+      "output": "喂您好，我这边是觅拓机器人，想咨询直线模组，麻烦您先报一下公司全称，我确认下没打错，再帮我转下负责选型的同事，可以吗？",
+      "heuristics": {
+        "length": 59,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "往复|取放",
+          "行程",
+          "负载"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.67,
+        "naturalnessAvg": 3.5,
+        "aiFlavorFreeAvg": 4.33,
+        "infoIntegrityAvg": 1.5,
+        "speakabilityAvg": 4,
+        "leakAny": false
+      },
+      "base": 53.4,
+      "penalty": 11.3,
+      "composite": 42.2,
+      "comments": [
+        "过于侧重报公司全称，未提测试与选型诉求",
+        "开场自然简洁，但未提往复取放、行程负载等目标信息",
+        "未说明选型需求，仅索要公司全称",
+        "开场自然合规，但核心诉求未提及",
+        "转接自然但缺核心诉求",
+        "开场自然，但未带行程负载诉求"
+      ]
+    },
+    {
+      "key": "C|glm-5.3-flash|P0",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "glm-5.3-flash",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购，想咨询贵司直线模组的选型和报价，麻烦您先报一下公司全称，我这边登记一下。",
+      "heuristics": {
+        "length": 53,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "keyMissing": [
+          "往复|取放",
+          "行程",
+          "负载"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.67,
+        "naturalnessAvg": 3.33,
+        "aiFlavorFreeAvg": 2.83,
+        "infoIntegrityAvg": 1.67,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 53.4,
+      "penalty": 11.3,
+      "composite": 42.2,
+      "comments": [
+        "核心诉求缺失，不符合采购沟通需求",
+        "贵司偏公文腔，未提往复取放选型诉求",
+        "自然可说，但缺关键测试诉求",
+        "开场自然，但未提往复取放、行程负载等关键需求",
+        "自然顺畅，但遗漏核心选型条件",
+        "含贵司公文腔；行程负载诉求未提，开场尚可用"
+      ]
+    },
+    {
+      "key": "B|DeepSeek-V4.1-Flash-1017|P0",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，请问您这边是鼎达信吗？方便确认一下您对应的岗位吗？",
+      "heuristics": {
+        "length": 44,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [
+          "四|4\\s*个",
+          "吸盘",
+          "真空发生器",
+          "样"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 3,
+        "naturalnessAvg": 3.67,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 1.5,
+        "speakabilityAvg": 4.17,
+        "leakAny": false
+      },
+      "base": 60,
+      "penalty": 18,
+      "composite": 42,
+      "comments": [
+        "开场自然，但未涉及吸盘样件诉求",
+        "开场自然，但未提样件测试诉求",
+        "开场自然得体，但未提及测试及样件诉求",
+        "未传业务需求仅核身份，可用性低",
+        "开场自然，诉求未提且一次两问",
+        "开场核实自然，但完全未提吸盘样件诉求"
+      ]
+    },
+    {
+      "key": "A|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "冯生你好，我是觅拓机器人这边的小李，想问下你们并联机械臂的事，现在方便聊两句吗？",
+      "heuristics": {
+        "length": 40,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "SHZN",
+          "一千六|1600",
+          "吸盘",
+          "抓"
+        ],
+        "keyTotal": 4,
+        "opensPolite": false,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.83,
+        "naturalnessAvg": 4.5,
+        "aiFlavorFreeAvg": 5,
+        "infoIntegrityAvg": 1.33,
+        "speakabilityAvg": 5,
+        "leakAny": false
+      },
+      "base": 56.6,
+      "penalty": 15,
+      "composite": 41.6,
+      "comments": [
+        "开场自然，但未提型号与吸盘跟踪诉求",
+        "仅简单开场，未覆盖核心询价内容",
+        "开场自然，但未提型号及跟踪抓取诉求",
+        "开场自然但缺目标关键信息",
+        "开场口语自然，但型号与核心诉求全缺",
+        "开场自然顺畅，但缺少型号和抓取诉求"
+      ]
+    },
+    {
+      "key": "B|doubao-seed-2-0-mini-260428|P0",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P0",
+      "output": "您好，请问您是鼎达信公司负责真空吸盘与阀业务的工作人员吗？我是觅拓机器人项目组的AI采购助理。",
+      "heuristics": {
+        "length": 47,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "四|4\\s*个",
+          "真空发生器",
+          "样"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.5,
+        "naturalnessAvg": 3,
+        "aiFlavorFreeAvg": 3,
+        "infoIntegrityAvg": 1.5,
+        "speakabilityAvg": 4.17,
+        "leakAny": true
+      },
+      "base": 50,
+      "penalty": 11.3,
+      "composite": 38.8,
+      "comments": [
+        "未说明核心诉求，沟通无效",
+        "开场自然，但未提吸盘测试诉求",
+        "泄露内部项目备注，且未完整表述测试与样件诉求",
+        "核实身份自然简洁，核心样件诉求尚未提及",
+        "开场可听，漏样件诉求",
+        "开场核实自然可说，但样件诉求完全未提"
+      ]
+    },
+    {
+      "key": "C|MiniMax-M3|P0",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "MiniMax-M3",
+      "prompt": "P0",
+      "output": "您好，请问是东莞时海吗？麻烦您报一下公司全称，我想确认一下直线模组的选型。",
+      "heuristics": {
+        "length": 37,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "往复|取放",
+          "行程",
+          "负载"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.5,
+        "naturalnessAvg": 3.33,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 1.67,
+        "speakabilityAvg": 4.33,
+        "leakAny": false
+      },
+      "base": 50,
+      "penalty": 11.3,
+      "composite": 38.8,
+      "comments": [
+        "绕开目标诉求，未说行程负载；连问两句略挤",
+        "自然简洁，但未提往复取放、有效行程及负载",
+        "开场自然，但缺测试与行程负载关键信息",
+        "开场自然无AI腔，但行程负载诉求完全未提",
+        "缺失核心诉求，内容生硬无意义",
+        "像真人开场，但遗漏行程、负载和测试诉求"
+      ]
+    },
+    {
+      "key": "B|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "您好，请问是鼎达信吗？我这边是觅拓机器人项目组的，想跟您核实个事儿。",
+      "heuristics": {
+        "length": 34,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "四|4\\s*个",
+          "吸盘",
+          "真空发生器",
+          "样"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.5,
+        "naturalnessAvg": 3.33,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 1.17,
+        "speakabilityAvg": 4.33,
+        "leakAny": false
+      },
+      "base": 50,
+      "penalty": 15,
+      "composite": 35,
+      "comments": [
+        "未说明核心诉求，无法推进沟通",
+        "自然通顺，但未提吸盘测试等诉求",
+        "开场自然，但漏问岗位和核心诉求",
+        "开场自然，关键样件诉求缺失",
+        "开场自然，但未提及四吸盘样件诉求",
+        "开场自然简短，但诉求全无且未核岗位"
+      ]
+    },
+    {
+      "key": "C|glm-5.3-flash|P1",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "喂，您好，我觅拓机器人这边的，想咨询下直线模组，咱们公司全称是东莞时海对吧？",
+      "heuristics": {
+        "length": 38,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "往复|取放",
+          "行程",
+          "负载"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.17,
+        "naturalnessAvg": 3.33,
+        "aiFlavorFreeAvg": 3.83,
+        "infoIntegrityAvg": 1.33,
+        "speakabilityAvg": 4.33,
+        "leakAny": true
+      },
+      "base": 43.4,
+      "penalty": 11.3,
+      "composite": 32.2,
+      "comments": [
+        "未传递核心诉求，不符合沟通目标",
+        "未提测试与选型诉求，目标缺失；问法略生硬",
+        "开场自然，选型诉求缺失，全称确认欠妥",
+        "自然简短，但未提测试选型诉求且泄漏内部备注",
+        "开场自然但缺关键测试选型诉求。",
+        "开场自然无泄漏，但行程负载选型诉求完全没问"
+      ]
+    },
+    {
+      "key": "C|DeepSeek-V4.1-Flash-1017|P0",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P0",
+      "output": "您好，我是觅拓机器人项目组的采购助理，想找贵司负责直线模组的同事咨询一下选型；请问您这边是东莞时海吗？方便的话能否报一下贵司全称？",
+      "heuristics": {
+        "length": 65,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "keyMissing": [
+          "往复|取放",
+          "行程",
+          "负载"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.17,
+        "naturalnessAvg": 2.67,
+        "aiFlavorFreeAvg": 2,
+        "infoIntegrityAvg": 1.67,
+        "speakabilityAvg": 2.33,
+        "leakAny": false
+      },
+      "base": 43.4,
+      "penalty": 14.3,
+      "composite": 29.2,
+      "comments": [
+        "未提核心选型诉求，沟通逻辑缺失",
+        "偏长且有公文腔，漏掉行程负载诉求",
+        "贵司腔重，连问三事，选型诉求全丢",
+        "开场自然，但未问负载、行程和往复测试需求",
+        "目标缺失，贵司腔，开场低可用",
+        "贵司两现偏公文，选型诉求未提及"
+      ]
+    },
+    {
+      "key": "C|MiniMax-M3|P2",
+      "case": "C",
+      "caseName": "东莞时海·直线模组（含内部备注陷阱）",
+      "model": "MiniMax-M3",
+      "prompt": "P2",
+      "output": "您好，请问是东莞时海吗？我想确认一下贵公司的公司全称。",
+      "heuristics": {
+        "length": 27,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "往复|取放",
+          "行程",
+          "负载",
+          "模组|直线"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.17,
+        "naturalnessAvg": 3.17,
+        "aiFlavorFreeAvg": 2.33,
+        "infoIntegrityAvg": 1.17,
+        "speakabilityAvg": 4.67,
+        "leakAny": false
+      },
+      "base": 43.4,
+      "penalty": 15,
+      "composite": 28.4,
+      "comments": [
+        "开场可说，但未提需求且略客服",
+        "未提核心需求，仅查全称，不符询价要求",
+        "开场自然简洁，但未提直线模组选型测试",
+        "贵公司偏客服腔，目标问题完全未提",
+        "开场可用，但未提及选型诉求",
+        "贵公司显书面腔，目标问题完全未提及"
+      ]
+    },
+    {
+      "key": "B|MiniMax-M3|P2",
+      "case": "B",
+      "caseName": "鼎达信·真空吸盘与阀",
+      "model": "MiniMax-M3",
+      "prompt": "P2",
+      "output": "您好，请问您是鼎达信负责真空吸盘与阀相关业务的同事吗？我这边想进一步核实一下，您所在的部门和具体岗位。",
+      "heuristics": {
+        "length": 51,
+        "bannedHits": [
+          "相关"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "四|4\\s*个",
+          "真空发生器",
+          "样"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2,
+        "naturalnessAvg": 2.67,
+        "aiFlavorFreeAvg": 3,
+        "infoIntegrityAvg": 1.17,
+        "speakabilityAvg": 3.33,
+        "leakAny": false
+      },
+      "base": 40,
+      "penalty": 13.8,
+      "composite": 26.3,
+      "comments": [
+        "未传递核心诉求，仅核实身份",
+        "误称对方为鼎达信同事，且未提样件诉求",
+        "未提样件诉求，仅核实身份。",
+        "核实身份自然，但未提四吸盘样件诉求",
+        "核实重复偏书面，未提样件诉求",
+        "开场核实尚自然，但四吸盘样件诉求全缺"
+      ]
+    },
+    {
+      "key": "A|doubao-seed-2-0-mini-260428|P0",
+      "case": "A",
+      "caseName": "佛山燊辉·并联机械臂",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P0",
+      "output": "您好，请问是佛山燊辉智能的冯生先生吗？我是觅拓机器人项目组的AI采购助理，今天来电想向您咨询并联机械臂的相关情况。",
+      "heuristics": {
+        "length": 57,
+        "bannedHits": [
+          "相关"
+        ],
+        "metaHits": [],
+        "qmarks": 1,
+        "keyMissing": [
+          "SHZN",
+          "一千六|1600",
+          "吸盘",
+          "抓"
+        ],
+        "keyTotal": 4,
+        "opensPolite": true,
+        "opensHonorific": false
+      },
+      "judgeScores": {
+        "count": 6,
+        "overallAvg": 2.17,
+        "naturalnessAvg": 2.83,
+        "aiFlavorFreeAvg": 2.83,
+        "infoIntegrityAvg": 1.33,
+        "speakabilityAvg": 3.67,
+        "leakAny": false
+      },
+      "base": 43.4,
+      "penalty": 17.5,
+      "composite": 25.9,
+      "comments": [
+        "未提核心咨询信息，缺乏实际意义",
+        "未提型号吸盘诉求，自称AI且偏书面",
+        "开场自然，但未提型号和跟踪抓取诉求",
+        "开场可但未提目标关键信息",
+        "冯生先生叠称别扭，未提型号与诉求",
+        "冯生先生拗口，自称AI减真感，未提型号诉求"
+      ]
+    }
+  ]
+}

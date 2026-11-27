@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>3 模型生成时延测试</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#1c1c1e;line-height:1.55}
+  h1{font-size:23px;border-bottom:2px solid #ff9500;padding-bottom:8px}
+  h2{margin-top:28px;border-left:4px solid #ff9500;padding-left:10px;font-size:17.5px}
+  .lead{color:#667;font-size:13px;margin:8px 0 14px}
+  .kpis{display:flex;gap:12px;margin:14px 0}
+  .kpi{flex:1;background:#fffaf2;border:1px solid #f2e3c8;border-radius:10px;padding:10px 14px}
+  .mhead{font-weight:800;font-size:15px;margin-bottom:6px}
+  .kv{font-size:12.5px;color:#445;margin:3px 0}
+  .kv b{font-size:13.5px}
+  .kwarn{font-size:11.5px;color:#c0392b;background:#fde8e8;border-radius:6px;padding:3px 8px;margin-top:6px}
+  .kok{font-size:11.5px;color:#0a7d43;background:#e5f6ec;border-radius:6px;padding:3px 8px;margin-top:6px}
+  .chart{background:#fbfcfe;border:1px solid #e6e9ee;border-radius:10px;padding:14px 16px;margin:14px 0}
+  .ctitle{font-weight:800;font-size:14px;margin-bottom:2px}
+  .cnote{font-size:11.5px;color:#8a8f98;margin-bottom:10px}
+  .grp{margin:10px 0 14px}
+  .gname{font-size:12.5px;font-weight:700;color:#333;margin-bottom:4px}
+  .brow{display:flex;align-items:center;gap:8px;margin:3px 0}
+  .blab{font-size:11.5px;width:150px;text-align:right;white-space:nowrap;font-weight:600}
+  .btrack{flex:1;background:#f0f2f5;border-radius:6px;height:16px;overflow:hidden}
+  .bfill{height:100%;border-radius:6px}
+  .bval{font-size:11.5px;width:190px;color:#333;font-variant-numeric:tabular-nums}
+  table.mini{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0}
+  table.mini th,table.mini td{border:1px solid #e3e6ea;padding:5px 8px}
+  table.mini th{background:#fff7e8}
+  .dim{color:#8a8f98;font-size:12px}
+</style></head><body><!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>3 模型生成时延测试</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#1c1c1e;line-height:1.55}
+  h1{font-size:23px;border-bottom:2px solid #ff9500;padding-bottom:8px}
+  h2{margin-top:28px;border-left:4px solid #ff9500;padding-left:10px;font-size:17.5px}
+  .lead{color:#667;font-size:13px;margin:8px 0 14px}
+  .kpis{display:flex;gap:12px;margin:14px 0}
+  .kpi{flex:1;background:#fffaf2;border:1px solid #f2e3c8;border-radius:10px;padding:10px 14px}
+  .mhead{font-weight:800;font-size:15px;margin-bottom:6px}
+  .kv{font-size:12.5px;color:#445;margin:3px 0}
+  .kv b{font-size:13.5px}
+  .kwarn{font-size:11.5px;color:#c0392b;background:#fde8e8;border-radius:6px;padding:3px 8px;margin-top:6px}
+  .kok{font-size:11.5px;color:#0a7d43;background:#e5f6ec;border-radius:6px;padding:3px 8px;margin-top:6px}
+  .chart{background:#fbfcfe;border:1px solid #e6e9ee;border-radius:10px;padding:14px 16px;margin:14px 0}
+  .ctitle{font-weight:800;font-size:14px;margin-bottom:2px}
+  .cnote{font-size:11.5px;color:#8a8f98;margin-bottom:10px}
+  .grp{margin:10px 0 14px}
+  .gname{font-size:12.5px;font-weight:700;color:#333;margin-bottom:4px}
+  .brow{display:flex;align-items:center;gap:8px;margin:3px 0}
+  .blab{font-size:11.5px;width:150px;text-align:right;white-space:nowrap;font-weight:600}
+  .btrack{flex:1;background:#f0f2f5;border-radius:6px;height:16px;overflow:hidden}
+  .bfill{height:100%;border-radius:6px}
+  .bval{font-size:11.5px;width:190px;color:#333;font-variant-numeric:tabular-nums}
+  table.mini{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0}
+  table.mini th,table.mini td{border:1px solid #e3e6ea;padding:5px 8px}
+  table.mini th{background:#fff7e8}
+  .dim{color:#8a8f98;font-size:12px}
+</style></head><body>
+<h1>速度测试 · 3 模型生成时延（语音通话视角）</h1>
+<div class="lead">sophnet API 流式（SSE）实测 · 141 次调用 · 2026-11-26。核心指标 <b>TTFT 首内容时延</b> = 请求发出 → 第一个可见正文字符，即语音通话里「对方说完话 → AI 开始出声」的等待。</div>
+<div class="kpis"><div class="kpi"><div class="mhead" style="color:#0a84ff">GLM 5.3 Flash</div>
+  <div class="kv">典型轮首内容 <b>24255ms</b> <span class="dim">第3名</span></div>
+  <div class="kv">典型轮总时延 <b>24974ms</b></div>
+  <div class="kv">吐字速度 <b>618 tok/s</b></div>
+  <div class="kv">长上下文首内容 <b>13709ms</b>（8K tok）</div>
+  <div class="kv">并发10路首内容 <b>13914ms</b></div>
+  <div class="kwarn">⚠ 先思考 1707 字才出正文</div></div><div class="kpi"><div class="mhead" style="color:#30b15c">DeepSeek V4.1 Flash</div>
+  <div class="kv">典型轮首内容 <b>4018ms</b> <span class="dim">第2名</span></div>
+  <div class="kv">典型轮总时延 <b>4230ms</b></div>
+  <div class="kv">吐字速度 <b>329 tok/s</b></div>
+  <div class="kv">长上下文首内容 <b>1520ms</b>（8K tok）</div>
+  <div class="kv">并发10路首内容 <b>3076ms</b></div>
+  <div class="kwarn">⚠ 先思考 599 字才出正文</div></div><div class="kpi"><div class="mhead" style="color:#c47312">豆包 Seed2.0 mini</div>
+  <div class="kv">典型轮首内容 <b>3422ms</b> <span class="dim">第1名</span></div>
+  <div class="kv">典型轮总时延 <b>3721ms</b></div>
+  <div class="kv">吐字速度 <b>2029.3 tok/s</b></div>
+  <div class="kv">长上下文首内容 <b>2937ms</b>（8K tok）</div>
+  <div class="kv">并发10路首内容 <b>4494ms</b></div>
+  <div class="kwarn">⚠ 先思考 459 字才出正文</div></div></div>
+<h2>① 首内容时延 TTFT（核心指标，越低越好）</h2><div class="chart"><div class="ctitle">各条件 TTFT（p50，括号内为最差值）</div><div class="cnote">A 典型短轮≈0.9K tok 入参；B≈3K；C≈8K（整份任务书+资料注入+40轮历史）；D 长输出 250-350 字</div><div class="grp"><div class="gname">A 典型短轮</div><div class="brow"><span class="blab" style="color:#0a84ff">GLM 5.3 Flash</span><div class="btrack"><div class="bfill" style="width:19.3505923650724%;background:#0a84ff"></div></div><span class="bval">24255ms (最差 53542)</span></div><div class="brow"><span class="blab" style="color:#30b15c">DeepSeek V4.1 Flash</span><div class="btrack"><div class="bfill" style="width:3.2055526746180543%;background:#30b15c"></div></div><span class="bval">4018ms (最差 7382)</span></div><div class="brow"><span class="blab" style="color:#c47312">豆包 Seed2.0 mini</span><div class="btrack"><div class="bfill" style="width:2.7300650205433006%;background:#c47312"></div></div><span class="bval">3422ms (最差 4283)</span></div></div><div class="grp"><div class="gname">B 长上下文</div><div class="brow"><span class="blab" style="color:#0a84ff">GLM 5.3 Flash</span><div class="btrack"><div class="bfill" style="width:7.7027404363955485%;background:#0a84ff"></div></div><span class="bval">9655ms (最差 23975)</span></div><div class="brow"><span class="blab" style="color:#30b15c">DeepSeek V4.1 Flash</span><div class="btrack"><div class="bfill" style="width:2%;background:#30b15c"></div></div><span class="bval">1787ms (最差 2105)</span></div><div class="brow"><span class="blab" style="color:#c47312">豆包 Seed2.0 mini</span><div class="btrack"><div class="bfill" style="width:2.7930910686505244%;background:#c47312"></div></div><span class="bval">3501ms (最差 3613)</span></div></div><div class="grp"><div class="gname">C 超长上下文</div><div class="brow"><span class="blab" style="color:#0a84ff">GLM 5.3 Flash</span><div class="btrack"><div class="bfill" style="width:10.937013841796642%;background:#0a84ff"></div></div><span class="bval">13709ms (最差 23883)</span></div><div class="brow"><span class="blab" style="color:#30b15c">DeepSeek V4.1 Flash</span><div class="btrack"><div class="bfill" style="width:2%;background:#30b15c"></div></div><span class="bval">1520ms (最差 1718)</span></div><div class="brow"><span class="blab" style="color:#c47312">豆包 Seed2.0 mini</span><div class="btrack"><div class="bfill" style="width:2.343132953049583%;background:#c47312"></div></div><span class="bval">2937ms (最差 4942)</span></div></div><div class="grp"><div class="gname">D 长输出生成</div><div class="brow"><span class="blab" style="color:#0a84ff">GLM 5.3 Flash</span><div class="btrack"><div class="bfill" style="width:100%;background:#0a84ff"></div></div><span class="bval">125345ms (最差 136765)</span></div><div class="brow"><span class="blab" style="color:#30b15c">DeepSeek V4.1 Flash</span><div class="btrack"><div class="bfill" style="width:2.853723722525829%;background:#30b15c"></div></div><span class="bval">3577ms (最差 10395)</span></div><div class="brow"><span class="blab" style="color:#c47312">豆包 Seed2.0 mini</span><div class="btrack"><div class="bfill" style="width:7.57190155171726%;background:#c47312"></div></div><span class="bval">9491ms (最差 12664)</span></div></div></div><div class="chart"><div class="ctitle">隐藏思考耗时（首 chunk vs 首内容）</div><div class="cnote">差值 = 模型先输出 reasoning 不出正文的时间，语音场景用户全程在等</div><div class="grp"><div class="gname">典型短轮：首chunk vs 首可见内容</div><div class="brow"><span class="blab" style="color:#9db4d0">GLM 5.3 Flash 首chunk</span><div class="btrack"><div class="bfill" style="width:12.32735518449804%;background:#9db4d0"></div></div><span class="bval">2990ms</span></div><div class="brow"><span class="blab" style="color:#0a84ff">GLM 5.3 Flash 首内容</span><div class="btrack"><div class="bfill" style="width:100%;background:#0a84ff"></div></div><span class="bval">24255ms（先思考1707字）</span></div><div class="brow"><span class="blab" style="color:#9db4d0">DeepSeek V4.1 Flash 首chunk</span><div class="btrack"><div class="bfill" style="width:5.038136466707895%;background:#9db4d0"></div></div><span class="bval">1222ms</span></div><div class="brow"><span class="blab" style="color:#30b15c">DeepSeek V4.1 Flash 首内容</span><div class="btrack"><div class="bfill" style="width:16.565656565656568%;background:#30b15c"></div></div><span class="bval">4018ms（先思考599字）</span></div><div class="brow"><span class="blab" style="color:#9db4d0">豆包 Seed2.0 mini 首chunk</span><div class="btrack"><div class="bfill" style="width:2.3376623376623376%;background:#9db4d0"></div></div><span class="bval">567ms</span></div><div class="brow"><span class="blab" style="color:#c47312">豆包 Seed2.0 mini 首内容</span><div class="btrack"><div class="bfill" style="width:14.108431251288394%;background:#c47312"></div></div><span class="bval">3422ms（先思考459字）</span></div></div></div></body></html>

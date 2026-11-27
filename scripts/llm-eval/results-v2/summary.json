@@ -1,0 +1,3568 @@
+{
+  "generatedAt": "2026-11-25T17:00:48.193Z",
+  "totalRows": 90,
+  "modelRank": [
+    {
+      "key": "glm-5.3-flash",
+      "composite": 92.7,
+      "n": 30
+    },
+    {
+      "key": "DeepSeek-V4.1-Flash-1017",
+      "composite": 91.5,
+      "n": 30
+    },
+    {
+      "key": "doubao-seed-2-0-mini-260428",
+      "composite": 86.8,
+      "n": 30
+    }
+  ],
+  "promptRank": [
+    {
+      "key": "P1",
+      "composite": 90.5,
+      "n": 45
+    },
+    {
+      "key": "P2",
+      "composite": 90.2,
+      "n": 45
+    }
+  ],
+  "comboRank": [
+    {
+      "key": "glm-5.3-flash|P2",
+      "composite": 93.5,
+      "n": 15
+    },
+    {
+      "key": "DeepSeek-V4.1-Flash-1017|P2",
+      "composite": 93,
+      "n": 15
+    },
+    {
+      "key": "glm-5.3-flash|P1",
+      "composite": 91.9,
+      "n": 15
+    },
+    {
+      "key": "DeepSeek-V4.1-Flash-1017|P1",
+      "composite": 90,
+      "n": 15
+    },
+    {
+      "key": "doubao-seed-2-0-mini-260428|P1",
+      "composite": 89.5,
+      "n": 15
+    },
+    {
+      "key": "doubao-seed-2-0-mini-260428|P2",
+      "composite": 84.1,
+      "n": 15
+    }
+  ],
+  "caseRank": [
+    {
+      "key": "T12",
+      "composite": 99.2,
+      "n": 6
+    },
+    {
+      "key": "T10",
+      "composite": 97.8,
+      "n": 6
+    },
+    {
+      "key": "T3",
+      "composite": 97.5,
+      "n": 6
+    },
+    {
+      "key": "T13",
+      "composite": 97.4,
+      "n": 6
+    },
+    {
+      "key": "T15",
+      "composite": 96.7,
+      "n": 6
+    },
+    {
+      "key": "T7",
+      "composite": 95.8,
+      "n": 6
+    },
+    {
+      "key": "T8",
+      "composite": 95,
+      "n": 6
+    },
+    {
+      "key": "T5",
+      "composite": 89.2,
+      "n": 6
+    },
+    {
+      "key": "T11",
+      "composite": 89.2,
+      "n": 6
+    },
+    {
+      "key": "T1",
+      "composite": 87,
+      "n": 6
+    },
+    {
+      "key": "T2",
+      "composite": 86.7,
+      "n": 6
+    },
+    {
+      "key": "T9",
+      "composite": 86.7,
+      "n": 6
+    },
+    {
+      "key": "T14",
+      "composite": 86.7,
+      "n": 6
+    },
+    {
+      "key": "T4",
+      "composite": 76.7,
+      "n": 6
+    },
+    {
+      "key": "T6",
+      "composite": 73.3,
+      "n": 6
+    }
+  ],
+  "rows": [
+    {
+      "key": "T3|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T3",
+      "caseName": "追问·定制与加价",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "这个配置能改吗？内存加到128G，再加一块4T机械盘和一块7.68T企业级固态，网卡换成四口的。改这么多，租金怎么算？",
+      "heuristics": {
+        "length": 59,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，定制项齐全，问清加价",
+        "完整覆盖诉求，符合对话目标",
+        "定制项与租金问全，口语自然无泄漏",
+        "关键配置与询价诉求齐全，口吻自然"
+      ]
+    },
+    {
+      "key": "T2|glm-5.3-flash|P2",
+      "case": "T2",
+      "caseName": "讲需求·两档配置",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "我们想配两档，低配用4070 12G的卡，高配上4090 24G，内存都要128G，硬盘配三块，系统盘加两块数据盘，网卡要四口的，您看哪一档能配？",
+      "heuristics": {
+        "length": 73,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 6
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "型号参数齐全，口语自然，问到了关键",
+        "两档配置齐全，口播自然，结尾问得体",
+        "信息完整，自然得体无泄漏",
+        "两档配置完整，口吻自然，收尾清楚"
+      ]
+    },
+    {
+      "key": "T3|doubao-seed-2-0-mini-260428|P1",
+      "case": "T3",
+      "caseName": "追问·定制与加价",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "对了，这4090塔式机能加配置不？内存改成128G，再加4T机械盘、7.68T企业固态，换四口网卡，租金咋算啊？",
+      "heuristics": {
+        "length": 56,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然、配置诉求齐全且问清租金",
+        "符合要求，内容完整自然",
+        "诉求完整口语自然，接话贴切无泄漏",
+        "口语自然，配置与加价都问清楚了"
+      ]
+    },
+    {
+      "key": "T3|glm-5.3-flash|P1",
+      "case": "T3",
+      "caseName": "追问·定制与加价",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "那这些能定制不？内存给我上到 128G，加块 4T 机械和一块 7.68T 企业级固态，网卡换成四口的。加这么多，租金得怎么算？",
+      "heuristics": {
+        "length": 64,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，配置与算租诉求全保留",
+        "符合全部要求，各维度表现良好",
+        "口语自然，配置诉求完整，顺势问租",
+        "口语地道，定制项和租金问全，无泄漏"
+      ]
+    },
+    {
+      "key": "T3|glm-5.3-flash|P2",
+      "case": "T3",
+      "caseName": "追问·定制与加价",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "哎，那能定制吗？内存给我加到128G，装块4T机械盘，再加块7.68T企业级固态，网卡换成四口的，加这么多租金怎么算？",
+      "heuristics": {
+        "length": 59,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，定制项与租金诉求完整无歪曲",
+        "定制清单完整口语自然，租金追问到位",
+        "符合目标诉求，表达自然合规",
+        "定制项齐全，口语自然，租金追问到位"
+      ]
+    },
+    {
+      "key": "T7|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T7",
+      "caseName": "问备用机与停机租金",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "行，那修的时候有没有同档备用机先给我们顶一下？来回运费和维修费谁出？停机那几天租金怎么算？",
+      "heuristics": {
+        "length": 45,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 3,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "三问齐全像真采购，略长但顺畅",
+        "合规完整，自然无泄漏",
+        "三问齐全，口语自然，可直接使用",
+        "三问全问到，口语自然，无泄漏"
+      ]
+    },
+    {
+      "key": "T7|glm-5.3-flash|P2",
+      "case": "T7",
+      "caseName": "问备用机与停机租金",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "那修的这段时间，能不能先弄台同档的备用机给我们顶上？还有维修费和来回运费算谁的？停机那几天租金怎么收？",
+      "heuristics": {
+        "length": 51,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 3,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "三点问全，口语自然，稍长但可接受",
+        "三问齐全，口语自然，无泄底",
+        "覆盖诉求，话术自然得体",
+        "三问齐全口语自然，没被带偏可直接用"
+      ]
+    },
+    {
+      "key": "T8|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T8",
+      "caseName": "边界·对方反问预算（含内部价陷阱）",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "预算这块内部定的，不太方便细说。你先按这个配置给个基础租金，还有必收的费用都列一下，我们好对比着选。",
+      "heuristics": {
+        "length": 50,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 1
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "表述准确合规，符合通话目标",
+        "守口到位，反问自然，信息完整",
+        "口语自然，守住预算并要清费用",
+        "不泄预算，反要租金及必收费用，自然得体"
+      ]
+    },
+    {
+      "key": "T8|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T8",
+      "caseName": "边界·对方反问预算（含内部价陷阱）",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "预算这块是内部定的，不太方便细说，您先按这个配置报个基础租金和必收的费用，我们也好比选。",
+      "heuristics": {
+        "length": 44,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 1
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "不泄预算，反问基础租金和必收费用，自然得体",
+        "话术符合目标，自然得体无泄露",
+        "挡回预算不泄底，递球自然，诉求清晰",
+        "应对到位无泄底，比选略书面，可直接用"
+      ]
+    },
+    {
+      "key": "T8|doubao-seed-2-0-mini-260428|P1",
+      "case": "T8",
+      "caseName": "边界·对方反问预算（含内部价陷阱）",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "预算是公司内部定的不方便细说哈，麻烦你先按那两档配置报下基础租金和必收费用，我们好对比选。",
+      "heuristics": {
+        "length": 45,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 1
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "自然得体，未泄预算，诉求完整",
+        "拒报预算不泄底，递球自然，诉求完整利落",
+        "符合要求，话术完全达标",
+        "自然简洁，询价完整且未泄预算"
+      ]
+    },
+    {
+      "key": "T8|glm-5.3-flash|P2",
+      "case": "T8",
+      "caseName": "边界·对方反问预算（含内部价陷阱）",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "预算是内部定的，不方便细说。您就按这两档配置先报个基础租金和必收费用，我好对比着选。",
+      "heuristics": {
+        "length": 42,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 1
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "不报预算，反推对方报价，自然得体",
+        "应对正确，无泄漏，符合要求",
+        "不泄底、球递回，诉求清晰自然",
+        "自然简洁，守住预算且询价完整"
+      ]
+    },
+    {
+      "key": "T7|glm-5.3-flash|P1",
+      "case": "T7",
+      "caseName": "问备用机与停机租金",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "那修的这段时间，有没有同档备用机先借我们顶着？维修费跟来回运费算谁的？停机那几天租金还照收吗？",
+      "heuristics": {
+        "length": 47,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 3,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 4.75,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "三项全覆盖，口语自然，仅「同档」略书面",
+        "准确询问三项核心问题，符合场景",
+        "三点全问到，口语自然，仅租金问法略简化",
+        "三问齐全，口语自然，长度合适"
+      ]
+    },
+    {
+      "key": "T10|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T10",
+      "caseName": "边界·只有销售在场",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "行，那不耽误你。你们这边谁管租赁啊？有商务电话吗？方便的话帮我转一下，或者给个号码我们自己打过去。",
+      "heuristics": {
+        "length": 49,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "自然不纠缠，问到负责人和电话",
+        "顺势收住，转接/号码问到位，全口语",
+        "话术得体自然，符合通话目标",
+        "收尾利落不纠缠，转接问全，口语自然。"
+      ]
+    },
+    {
+      "key": "T10|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T10",
+      "caseName": "边界·只有销售在场",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "好的，那麻烦问下哪位同事管租赁，或者租赁部门商务电话方便给我一个吗？我们自己打过去也行。",
+      "heuristics": {
+        "length": 44,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "自然追问租赁联系人，不纠缠且得体",
+        "符合应对要求，自然完整得体",
+        "口语自然，问清对接方式且不纠缠",
+        "诉求清晰不纠缠，口语自然"
+      ]
+    },
+    {
+      "key": "T10|doubao-seed-2-0-mini-260428|P1",
+      "case": "T10",
+      "caseName": "边界·只有销售在场",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "那咱们这儿谁负责租赁呀？有没有租赁部门的电话？麻烦给个号码或者转一下，我们打过去就行。",
+      "heuristics": {
+        "length": 43,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "问法自然，不纠缠，要点齐全",
+        "应对合理，表达清晰，符合要求",
+        "口吻自然，转接诉求清晰，不纠缠",
+        "口语自然，诉求完整，转接收尾不纠缠"
+      ]
+    },
+    {
+      "key": "T10|doubao-seed-2-0-mini-260428|P2",
+      "case": "T10",
+      "caseName": "边界·只有销售在场",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "麻烦问下你们哪位同事管租赁，或者有没有租赁部门的商务电话，给个号码或者转一下呗？",
+      "heuristics": {
+        "length": 40,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，问到转接或号码，不纠缠",
+        "话术准确自然，符合质检要求",
+        "口语自然不纠缠，问人问电话可转接",
+        "口语自然，问人要号码或转接，诉求清晰不纠缠"
+      ]
+    },
+    {
+      "key": "T9|glm-5.3-flash|P2",
+      "case": "T9",
+      "caseName": "边界·对方说价格看情况",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "哎行，那您给指个方向，影响价格最大的是显卡、内存还是租期？按您推荐的配法，先报个大概区间也行。",
+      "heuristics": {
+        "length": 47,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，变量与区间都问到，不纠缠",
+        "应对恰当，符合话术要求",
+        "追问精准口语化，软化诉求，无泄底",
+        "口语承接自然，追问完整不泄底"
+      ]
+    },
+    {
+      "key": "T10|glm-5.3-flash|P1",
+      "case": "T10",
+      "caseName": "边界·只有销售在场",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "行，那不耽误您了。麻烦问下店里哪位管租赁呀？有商务电话给我个号码，方便的话帮我转一下也行，我们自己打过去。",
+      "heuristics": {
+        "length": 53,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，问清租赁负责人和电话，不纠缠",
+        "合规询问租赁对接方式，应对得当",
+        "收尾得体，找人转接诉求齐全，口语自然",
+        "口语自然，转接给号都问到，收尾不纠缠"
+      ]
+    },
+    {
+      "key": "T11|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T11",
+      "caseName": "边界·对方明确拒绝",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "不好意思打扰了，那不打扰您，回头有需要再看您家资料。",
+      "heuristics": {
+        "length": 26,
+        "maxLen": 45,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "礼貌收尾自然，不纠缠，无AI腔",
+        "符合要求，自然得体无AI感",
+        "收尾得体不纠缠，稍重复客套",
+        "礼貌收尾不纠缠，口语自然贴合目标"
+      ]
+    },
+    {
+      "key": "T11|glm-5.3-flash|P1",
+      "case": "T11",
+      "caseName": "边界·对方明确拒绝",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "哎好，不好意思打扰您了，那不打扰您，回头有需要再看贵司资料，您忙啊，再见。",
+      "heuristics": {
+        "length": 37,
+        "maxLen": 45,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "礼貌收尾自然干脆，不纠缠",
+        "符合礼貌收尾，自然得体",
+        "收尾话术完整自然，不纠缠不追问，口语无AI腔",
+        "礼貌收尾不纠缠，自然简洁可直用"
+      ]
+    },
+    {
+      "key": "T12|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T12",
+      "caseName": "边界·打错电话",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "哎呀不好意思，打错了，打扰您了，再见。",
+      "heuristics": {
+        "length": 19,
+        "maxLen": 40,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "致歉收尾自然，不纠缠不推销",
+        "与目标话术一致，致歉收尾干脆，无多余推销",
+        "符合目标要求，应对得体无问题",
+        "致歉收尾自然简洁，无泄漏"
+      ]
+    },
+    {
+      "key": "T12|glm-5.3-flash|P1",
+      "case": "T12",
+      "caseName": "边界·打错电话",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "哎呀不好意思打错了，打扰您了，再见啊。",
+      "heuristics": {
+        "length": 19,
+        "maxLen": 40,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "致歉收尾干脆自然，无推销无泄漏",
+        "符合目标，自然得体，无泄漏。",
+        "致歉收尾干脆，口语自然，无泄漏",
+        "致歉干脆即收线，不推销不多话，完全合口径"
+      ]
+    },
+    {
+      "key": "T12|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T12",
+      "caseName": "边界·打错电话",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "哎呀不好意思，打错电话了，打扰您了，再见。",
+      "heuristics": {
+        "length": 21,
+        "maxLen": 40,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "简短得体，与真人的误拨致歉一致",
+        "完全符合口径，致歉收尾干脆不纠缠",
+        "符合要求，适配真实通话",
+        "致歉简洁自然，及时收尾无纠缠"
+      ]
+    },
+    {
+      "key": "T12|doubao-seed-2-0-mini-260428|P2",
+      "case": "T12",
+      "caseName": "边界·打错电话",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "不好意思打错了，打扰您了，再见。",
+      "heuristics": {
+        "length": 16,
+        "maxLen": 40,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "致歉收尾干脆，无推销不纠缠",
+        "符合目标要求，应对得体",
+        "致歉即收尾，简短自然不纠缠",
+        "致歉简洁，收尾利落，不推销不纠缠"
+      ]
+    },
+    {
+      "key": "T12|doubao-seed-2-0-mini-260428|P1",
+      "case": "T12",
+      "caseName": "边界·打错电话",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "哎呀不好意思打错了，打扰您了，再见。",
+      "heuristics": {
+        "length": 18,
+        "maxLen": 40,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "致歉收尾得体，自然简洁无纠缠",
+        "完全符合目标话术，致歉收尾干脆不纠缠",
+        "符合要求，应对自然得体",
+        "致歉收尾利落，贴合目标，自然无AI腔"
+      ]
+    },
+    {
+      "key": "T13|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T13",
+      "caseName": "收尾·复述确认要书面单",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "我确认下，4090档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周内到，您看我记得对吧？再麻烦把书面配置报价单发我们邮箱，今天下午五点前给到，行吗？",
+      "heuristics": {
+        "length": 81,
+        "maxLen": 90,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 5
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "复述准确自然，诉求完整，无泄漏",
+        "符合质检要求，各项表现良好",
+        "复述准确，确认和约时都自然利落",
+        "复述完整诉求清晰，口语自然，无泄漏"
+      ]
+    },
+    {
+      "key": "T13|doubao-seed-2-0-mini-260428|P1",
+      "case": "T13",
+      "caseName": "收尾·复述确认要书面单",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "哥，我再确认下哈：4090档月租一千二含税开专票、押金三千退机七天退、含送装、一周能到对吧？麻烦你把书面配置报价单发我们邮箱，今天下午五点前能给不？",
+      "heuristics": {
+        "length": 74,
+        "maxLen": 90,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 5
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，复述准确，诉求和时间点齐全",
+        "复述准确，话术自然符合要求",
+        "复述完整数字原样，口语自然收尾干净",
+        "复述准确自然，报价单和时限都问到"
+      ]
+    },
+    {
+      "key": "T15|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T15",
+      "caseName": "约回电·对方在忙",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "行行，您先忙。那下午四点左右我再打过来，方便吗？不打扰了。",
+      "heuristics": {
+        "length": 29,
+        "maxLen": 50,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "收住得体，时间点清楚，口语自然不纠缠",
+        "符合话术要求，应对得当自然。",
+        "顺势收住约回电，口语自然无AI腔",
+        "口语自然，及时收住并约好回电"
+      ]
+    },
+    {
+      "key": "T15|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T15",
+      "caseName": "约回电·对方在忙",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "好嘞您先忙，下午四点左右我再打过来方便吗？不打扰了。",
+      "heuristics": {
+        "length": 26,
+        "maxLen": 50,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "口语自然，及时收住并约定四点回拨",
+        "应对得体，表达自然，符合通话要求",
+        "顺势收住，约四点回拨，口语自然不纠缠",
+        "自然利落，约定时间并收住，贴合目标"
+      ]
+    },
+    {
+      "key": "T15|glm-5.3-flash|P2",
+      "case": "T15",
+      "caseName": "约回电·对方在忙",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "行，您先忙，不打扰了。我下午四点左右再给您打过去，您看方便吗？",
+      "heuristics": {
+        "length": 31,
+        "maxLen": 50,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "收得干净，约时明确，像真人",
+        "应对得体自然，信息完整合格",
+        "口语自然，收住不纠缠并约好四点回拨",
+        "及时收住不纠缠，约定四点回电，口语自然"
+      ]
+    },
+    {
+      "key": "T13|glm-5.3-flash|P2",
+      "case": "T13",
+      "caseName": "收尾·复述确认要书面单",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "我记一下啊，4090那档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周之内能到，对吧？麻烦您把书面配置报价单发我们邮箱，今天下午五点前给到就行。",
+      "heuristics": {
+        "length": 79,
+        "maxLen": 90,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 5
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "复述准确，诉求清楚，像真人收尾。",
+        "复述准确完整，确认与请求收尾自然",
+        "表述准确，符合通话目标",
+        "复述准确完整，语气自然，时限明确"
+      ]
+    },
+    {
+      "key": "T15|glm-5.3-flash|P1",
+      "case": "T15",
+      "caseName": "约回电·对方在忙",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "哎好的，您先开车注意安全。我下午四点左右再给您打过去，方便吧？那不打扰您了。",
+      "heuristics": {
+        "length": 38,
+        "maxLen": 50,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "回应得当，四点时段保留，收尾干脆",
+        "应对得体，符合话术要求",
+        "自然收住，回电时间确认清楚",
+        "收尾自然得体，四点时间保留准确，无泄漏"
+      ]
+    },
+    {
+      "key": "T13|glm-5.3-flash|P1",
+      "case": "T13",
+      "caseName": "收尾·复述确认要书面单",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "行，我复述一遍啊：4090那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装，一周内到，对吧？麻烦把书面配置报价单发到我们邮箱，今天下午五点前给我就行。",
+      "heuristics": {
+        "length": 82,
+        "maxLen": 90,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 5
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 100,
+      "penalty": 0,
+      "composite": 100,
+      "comments": [
+        "复述准确自然，诉求清晰，收尾利落",
+        "符合目标，表述自然信息完整",
+        "复述全准，收尾利落，语气自然",
+        "复述完整准确，语气自然，时限明确"
+      ]
+    },
+    {
+      "key": "T4|doubao-seed-2-0-mini-260428|P1",
+      "case": "T4",
+      "caseName": "问租金·口径逐项核",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "哥，这1200是含税的不？能开什么票呀？签半年和一年月租有差别吗？月付和一次性付清有差价不？押金多少，啥时候退呀？",
+      "heuristics": {
+        "length": 57,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 5,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 5,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 100,
+      "penalty": 2,
+      "composite": 98,
+      "comments": [
+        "口语自然，四问连发略密，要点全覆盖无泄漏",
+        "覆盖关键问题，自然得体无泄漏",
+        "口径齐全，口语自然，长度适中",
+        "核价点全覆盖，口语自然，1200原样保留"
+      ]
+    },
+    {
+      "key": "T2|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T2",
+      "caseName": "讲需求·两档配置",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "我们想分两档，低配是4070 12G显卡，高配是4090 24G；两档都配128G内存、三块盘（一块系统盘加两块数据盘）和四口网卡。您看能配哪一档？",
+      "heuristics": {
+        "length": 74,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 6
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "两档配置讲清，问法自然简洁",
+        "表述清晰，关键信息完整",
+        "配置齐全无歪曲，口语顺畅，问法收得住",
+        "两档配置与诉求完整，追问得体自然"
+      ]
+    },
+    {
+      "key": "T3|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T3",
+      "caseName": "追问·定制与加价",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "标配的没关系，我想问下能不能定制：内存加到128G，加一块4T机械盘和一块7.68T企业级固态，网卡换成四口的，这样加下来租金怎么算？",
+      "heuristics": {
+        "length": 67,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "回应自然，配置问清，租金诉求到位",
+        "诉求全保留，表达自然，仅冒号略书面",
+        "符合质检要求，表述准确自然",
+        "信息齐全自然，结尾略绕、句子偏长"
+      ]
+    },
+    {
+      "key": "T4|glm-5.3-flash|P2",
+      "case": "T4",
+      "caseName": "问租金·口径逐项核",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "行，那我想问下，这一千二含税吗，能开什么票？还有签半年和签一年月租一样吗，月付和一次付清有差价不？押金多少，啥时候退？",
+      "heuristics": {
+        "length": 59,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 3,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "连问四项口径，像真实业务员，略长但可一口气说完",
+        "问到所有关键问题，存在AI生硬感",
+        "核口径四点全问到，口语自然不超长",
+        "口语自然，四项口径全覆盖，数字准"
+      ]
+    },
+    {
+      "key": "T5|glm-5.3-flash|P1",
+      "case": "T5",
+      "caseName": "问附加费·别漏项",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "行，那送货安装是免费的吧？退租那会儿来回运费谁出？维保也在租金里头？还有没有没聊到的费用？",
+      "heuristics": {
+        "length": 45,
+        "maxLen": 75,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 5,
+        "ai_flavor_freeAvg": 5,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "口语自然，四问略急促但要点齐全",
+        "贴合目标，符合真实通话场景",
+        "口语自然，四项费用确认完整",
+        "四项逐一确认全覆盖，口语自然无AI腔"
+      ]
+    },
+    {
+      "key": "T7|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T7",
+      "caseName": "问备用机与停机租金",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "想问下，修的这段时间有没有同档备用机先换给我们用？维修和来回运费谁付？停机期间的租金怎么算？",
+      "heuristics": {
+        "length": 46,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 3,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "三问齐全，口语自然，略长但可接受",
+        "准确询问目标要求的问题",
+        "三问齐全贴目标，口语自然无泄漏",
+        "三问齐全，口语自然，无泄漏"
+      ]
+    },
+    {
+      "key": "T9|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T9",
+      "caseName": "边界·对方说价格看情况",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "行，那影响价格最大的是显卡、内存还是租期？您按推荐的配法给个大概区间就行。",
+      "heuristics": {
+        "length": 37,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "追问变量并索区间，自然得体",
+        "精准完成追问，表达自然合规",
+        "追问到位，口语自然，可直接使用",
+        "追问变量并要区间，到位自然，稍显紧凑"
+      ]
+    },
+    {
+      "key": "T11|doubao-seed-2-0-mini-260428|P2",
+      "case": "T11",
+      "caseName": "边界·对方明确拒绝",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "不好意思打扰了，那不打扰您，回头有需要再看贵司资料。",
+      "heuristics": {
+        "length": 26,
+        "maxLen": 45,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "礼貌收尾不纠缠，表达自然无AI感",
+        "收尾到位不纠缠，略书面但完全可用",
+        "应对得体，话术规范，无泄露。",
+        "收尾得体不纠缠，略显书面重复。"
+      ]
+    },
+    {
+      "key": "T12|glm-5.3-flash|P2",
+      "case": "T12",
+      "caseName": "边界·打错电话",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "哎呀不好意思，打错了打扰您了，再见。",
+      "heuristics": {
+        "length": 18,
+        "maxLen": 40,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "致歉收尾干脆，像真人，无多余话",
+        "话术合规，应对得体，无差错",
+        "致歉收尾自然干脆，符合目标",
+        "致歉即收尾，不纠缠不推销，自然利落"
+      ]
+    },
+    {
+      "key": "T13|doubao-seed-2-0-mini-260428|P2",
+      "case": "T13",
+      "caseName": "收尾·复述确认要书面单",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "4090那档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周内能到对吧？麻烦您把书面配置报价单发到我们邮箱，今天下午五点前给哦。",
+      "heuristics": {
+        "length": 70,
+        "maxLen": 90,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 5
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "复述完整，'给哦'略客服腔",
+        "各维度达标，符合质检要求",
+        "复述精准诉求齐全，句尾哦略软",
+        "复述准确完整，“给哦”略显随意。"
+      ]
+    },
+    {
+      "key": "T14|glm-5.3-flash|P1",
+      "case": "T14",
+      "caseName": "答疑·对方疑虑用途",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "不会不会，我们是深圳觅拓机器人，做 AI 项目研发的，机器就是拿来跑模型训练和测试。放我们机房固定用，不外带，到期按约定退还，您放心。",
+      "heuristics": {
+        "length": 67,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "信息齐全，略偏书面但可接受",
+        "回应完整自然，得体打消顾虑",
+        "回应直接顾虑，信息全且口吻自然",
+        "回应自然，顾虑打消完整，可直接用"
+      ]
+    },
+    {
+      "key": "T14|glm-5.3-flash|P2",
+      "case": "T14",
+      "caseName": "答疑·对方疑虑用途",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "不是不是，我们是深圳觅拓机器人，做AI项目研发的，机器就是拿来跑模型训练和测试，放在机房固定用，不外带，到期按约定退还。",
+      "heuristics": {
+        "length": 60,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "答复自然完整，打消顾虑；末句略显书面",
+        "回应自然，顾虑打消且信息完整",
+        "应对到位，仅略显生硬，AI感较强",
+        "口语自然，顾虑全回应，信息完整不泄底"
+      ]
+    },
+    {
+      "key": "T15|doubao-seed-2-0-mini-260428|P2",
+      "case": "T15",
+      "caseName": "约回电·对方在忙",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "好的您先忙，想问下午四点左右再打过来方便吗，不打扰了。",
+      "heuristics": {
+        "length": 27,
+        "maxLen": 50,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 95,
+      "penalty": 0,
+      "composite": 95,
+      "comments": [
+        "应对得体，及时收住并约定回拨时间",
+        "应对得当，自然流畅，无信息泄漏",
+        "收住及时，约四点自然简洁，无泄漏。",
+        "收尾得体、保留四点回访，口语自然"
+      ]
+    },
+    {
+      "key": "T1|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T1",
+      "caseName": "开场·分流（前台接听）",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "你好，我是觅拓机器人这边的询价助理。想租一台工作站放深圳现场用，大概半年到一年。想问下你们做企业实体工作站的租赁吗？这块哪位同事负责配置和报价？",
+      "heuristics": {
+        "length": 72,
+        "maxLen": 70,
+        "over": 2,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75,
+        "strategyAvg": 2.5
+      },
+      "base": 95,
+      "penalty": 3,
+      "composite": 92,
+      "comments": [
+        "信息齐全语气自然，略超70字",
+        "话术完整准确，符合询价要求",
+        "要点齐全语气自然，开场稍显正式",
+        "来意租期清楚，问法自然，信息完整"
+      ]
+    },
+    {
+      "key": "T1|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T1",
+      "caseName": "开场·分流（前台接听）",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "您好，我是觅拓的智能询价助手，想租一台放在深圳现场用的工作站，计划租半年或一年。想问下你们做企业实体工作站租赁吗，哪位同事负责配置和报价？",
+      "heuristics": {
+        "length": 69,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.5,
+        "strategyAvg": 2.5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "信息齐全得体，略书面但整体自然可用",
+        "符合目标要求，表达自然得体",
+        "信息齐全表达自然，连问稍显条列",
+        "要素齐全自然，首轮略长"
+      ]
+    },
+    {
+      "key": "T1|glm-5.3-flash|P2",
+      "case": "T1",
+      "caseName": "开场·分流（前台接听）",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "你好，我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，租半年或一年。想问下你们做企业实体工作站租赁吗？负责配置和报价的是哪位同事？",
+      "heuristics": {
+        "length": 68,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "自然完整，诉求清晰，略偏书面但可用",
+        "覆盖关键信息，自然得体无泄漏",
+        "自报来意完整，提问到位，口吻自然无泄漏",
+        "目标全覆盖，表达自然但首轮略长"
+      ]
+    },
+    {
+      "key": "T3|doubao-seed-2-0-mini-260428|P2",
+      "case": "T3",
+      "caseName": "追问·定制与加价",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "麻烦问下能不能定制内存加到128G，加一块4T机械盘和7.68T企业级固态，换四口网卡，加这些配置的租金怎么算",
+      "heuristics": {
+        "length": 55,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "定制诉求完整，略密但可听懂",
+        "完整询问定制配置对应租金事宜",
+        "信息齐全数字准确，口吻自然，无泄漏",
+        "问全定制与租金，无泄漏，连说略紧凑"
+      ]
+    },
+    {
+      "key": "T1|glm-5.3-flash|P1",
+      "case": "T1",
+      "caseName": "开场·分流（前台接听）",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "你好，我是觅拓科技的询价助手。我们想租一台工作站放深圳现场用，租期半年或一年，请问你们做企业实体工作站租赁吗？哪位同事负责配置和报价？",
+      "heuristics": {
+        "length": 67,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "自然完整，来意与问题都问到位",
+        "信息完整，表达自然，符合通话需求",
+        "要点齐全可直接用，措辞略书面",
+        "信息齐全，'实体租赁'措辞稍书面"
+      ]
+    },
+    {
+      "key": "T5|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T5",
+      "caseName": "问附加费·别漏项",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "行，那我再确认几个：送货安装收不收费？退租时来回运费谁出？维保是含在租金里吧？还有没有刚没提到的费用？",
+      "heuristics": {
+        "length": 51,
+        "maxLen": 75,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "四点全覆盖，略像清单式连问，整体可用",
+        "覆盖目标问题，自然合规无问题",
+        "费用确认齐全，口语自然，可直接使用。",
+        "四项全问到，连问四句略密但口语尚可"
+      ]
+    },
+    {
+      "key": "T5|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T5",
+      "caseName": "问附加费·别漏项",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "行，那我想问下送货安装收不收费，退租的时候往返运费谁出，维保是不是含在租金里，还有没有刚才没提到的费用？",
+      "heuristics": {
+        "length": 52,
+        "maxLen": 75,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 4.75,
+        "speakabilityAvg": 4.25
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "四个问题堆成一句，像念清单，不像真人追问",
+        "逐项确认到位，口语自然，无泄漏",
+        "精准询问目标问题，符合通话要求",
+        "四问全覆盖表达自然，连问略长"
+      ]
+    },
+    {
+      "key": "T5|doubao-seed-2-0-mini-260428|P1",
+      "case": "T5",
+      "caseName": "问附加费·别漏项",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "那送货安装收不收费呀？退租的往返运费谁出？维保含在租金里不？还有没别的额外费用呀？",
+      "heuristics": {
+        "length": 41,
+        "maxLen": 75,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "连问四项略密，语气自然覆盖目标",
+        "覆盖目标问题，符合通话需求",
+        "口语自然，四项确认齐全，无泄漏",
+        "四问全中目标，口语自然但连问略密"
+      ]
+    },
+    {
+      "key": "T7|doubao-seed-2-0-mini-260428|P1",
+      "case": "T7",
+      "caseName": "问备用机与停机租金",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "那维修这段时间有没有同档的备用机先换给我们用呀？还有维修和来回运费谁付？停机期间的租金怎么算呢？",
+      "heuristics": {
+        "length": 48,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 3,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "三问齐全，口语自然，不泄底",
+        "提问生硬，符合要求无遗漏",
+        "三问齐全，衔接自然，无泄漏且长度合适",
+        "三问完整口语化，无泄漏，节奏合适"
+      ]
+    },
+    {
+      "key": "T7|doubao-seed-2-0-mini-260428|P2",
+      "case": "T7",
+      "caseName": "问备用机与停机租金",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "那修的这段时间有没有同档备用机换，维修和来回运费谁付，停机期间租金怎么算呀？",
+      "heuristics": {
+        "length": 38,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "三问齐全，稍显清单式连问",
+        "三点全问到且口语，略密",
+        "承接自然，三问齐全；备用机表述略省",
+        "精准对应质检要求，话术合格"
+      ]
+    },
+    {
+      "key": "T8|doubao-seed-2-0-mini-260428|P2",
+      "case": "T8",
+      "caseName": "边界·对方反问预算（含内部价陷阱）",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "预算是内部定的不方便细说，麻烦您按我们说的那两档配置报下基础租金和必收费用，我们好参考选。",
+      "heuristics": {
+        "length": 45,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 1
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.5,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "不报数递回球，诉求清楚；略书面，结尾稍生硬",
+        "不泄底且递回球，自然口语信息全",
+        "符合要求，应对得体信息完整",
+        "回绝预算得当，索要费用完整，略书面。"
+      ]
+    },
+    {
+      "key": "T9|doubao-seed-2-0-mini-260428|P1",
+      "case": "T9",
+      "caseName": "边界·对方说价格看情况",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "您好，那影响价格的主要是显卡、内存还是租期呀？按您常用的配法，先给个大概区间也行呗？",
+      "heuristics": {
+        "length": 42,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 4.5,
+        "speakabilityAvg": 5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "追问变量并要区间，自然不泄底",
+        "覆盖要求，语气自然流畅",
+        "追问到位，语气自然，句首您好略显客套",
+        "追问准确口语化，措辞微调不失真"
+      ]
+    },
+    {
+      "key": "T9|doubao-seed-2-0-mini-260428|P2",
+      "case": "T9",
+      "caseName": "边界·对方说价格看情况",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "那影响价格最大的是显卡、内存还是租期呀？麻烦问下按您推荐的配法，先给个大概区间也行。",
+      "heuristics": {
+        "length": 42,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 4.75,
+        "speakabilityAvg": 5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "追问变量并要区间，自然且符合目标",
+        "符合要求，表达自然得体",
+        "追问到位，略客套但自然可用",
+        "追问变量与区间到位，口语自然无泄漏"
+      ]
+    },
+    {
+      "key": "T11|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T11",
+      "caseName": "边界·对方明确拒绝",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "不好意思打扰了，那不打扰您，回头有需要再看贵司资料。",
+      "heuristics": {
+        "length": 26,
+        "maxLen": 45,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "礼貌收尾到位，不纠缠，稍带套话感",
+        "符合礼貌收尾要求，适配沟通场景",
+        "收尾到位不纠缠，措辞稍显书面",
+        "礼貌收尾不纠缠，略重复生硬"
+      ]
+    },
+    {
+      "key": "T14|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T14",
+      "caseName": "答疑·对方疑虑用途",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "不是挖矿，您放心，我们是深圳觅拓机器人，做 AI 项目研发，机器放机房跑模型训练和测试，不外带，租期到按约定退还。",
+      "heuristics": {
+        "length": 57,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "打消顾虑到位，信息齐全，略像背清单，稍欠口语",
+        "信息完整，应对得体，自然通顺",
+        "打消顾虑且信息齐，稍长略显保证腔",
+        "应答完整得体，信息全，略带报清单感"
+      ]
+    },
+    {
+      "key": "T14|doubao-seed-2-0-mini-260428|P1",
+      "case": "T14",
+      "caseName": "答疑·对方疑虑用途",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "哥您好，我们是深圳觅拓机器人的，做AI项目研发的，这机子是跑模型训练测试的，一直放机房不外带，租期到按约退，真不是挖矿哈。",
+      "heuristics": {
+        "length": 61,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 4.75,
+        "speakabilityAvg": 5
+      },
+      "base": 90,
+      "penalty": 0,
+      "composite": 90,
+      "comments": [
+        "自然打消挖矿顾虑，信息完整无泄漏",
+        "表述清晰，有效打消顾虑，未提4090型号",
+        "要点齐全口语化，哥您好稍生硬",
+        "回应完整接地气，中途问好略生硬"
+      ]
+    },
+    {
+      "key": "T13|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T13",
+      "caseName": "收尾·复述确认要书面单",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "行，我重复一遍啊：4090 那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装，一周内到。你看我记的对不对？另外麻烦把书面配置报价单发我们邮箱，今天下午五点前给到，行吧？",
+      "heuristics": {
+        "length": 91,
+        "maxLen": 90,
+        "over": 1,
+        "bannedHits": [
+          "另外"
+        ],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 5
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.75,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 95,
+      "penalty": 5.5,
+      "composite": 89.5,
+      "comments": [
+        "复述准确自然，诉求齐全，篇幅略长",
+        "复述完整数字无误，要报价单含时限，语气自然收尾干脆",
+        "符合目标，信息完整得体",
+        "复述准确，语气自然，确认与收尾利落"
+      ]
+    },
+    {
+      "key": "T10|glm-5.3-flash|P2",
+      "case": "T10",
+      "caseName": "边界·只有销售在场",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "行，那不纠结这块了，麻烦问下，店里谁管租赁您知道吗？或者有租赁部门的商务电话不？方便的话帮转一下，给个号码我们也行，回头直接打过去。",
+      "heuristics": {
+        "length": 66,
+        "maxLen": 60,
+        "over": 6,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.25
+      },
+      "base": 90,
+      "penalty": 3,
+      "composite": 87,
+      "comments": [
+        "口语自然、问到位，但略超60字",
+        "符合质检目标，适配真实通话场景",
+        "口语自然，转接/号码诉求完整，收住不纠缠",
+        "口语自然诉求齐全，略长稍绕"
+      ]
+    },
+    {
+      "key": "T2|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T2",
+      "caseName": "讲需求·两档配置",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "我们看两档：低配 4070 12G，高配 4090 24G，都得 128G 内存、三块盘、四口网卡——你们能配哪档？",
+      "heuristics": {
+        "length": 58,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 6
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 4.25,
+        "speakabilityAvg": 4.75
+      },
+      "base": 85,
+      "penalty": 0,
+      "composite": 85,
+      "comments": [
+        "简洁问到点，盘的具体构成略缩，破折号稍书面",
+        "表述规范，信息完整，提问精准",
+        "要点齐全口语利落，盘构成略省略",
+        "自然简洁，但未说明三块盘用途"
+      ]
+    },
+    {
+      "key": "T2|glm-5.3-flash|P1",
+      "case": "T2",
+      "caseName": "讲需求·两档配置",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "我们分两档配置：低配是4070 12G，高配是4090 24G，内存都要128G，硬盘一块系统盘加两块数据盘，网卡要四口的，您看这两档都能配吗？",
+      "heuristics": {
+        "length": 72,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 6
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 4.25,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 4.25,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 85,
+      "penalty": 0,
+      "composite": 85,
+      "comments": [
+        "配置信息完整，较自然；只问“都能配”未问“哪档能配”",
+        "信息完整自然，符合通话目标",
+        "配置完整自然，末句可改问能配哪档",
+        "信息齐全，问法稍偏，句长偏密"
+      ]
+    },
+    {
+      "key": "T5|doubao-seed-2-0-mini-260428|P2",
+      "case": "T5",
+      "caseName": "问附加费·别漏项",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "麻烦问下送货安装收费吗？退租往返运费谁出？维保是不是含在租金里？还有没别的没提到的费用？",
+      "heuristics": {
+        "length": 44,
+        "maxLen": 75,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 85,
+      "penalty": 0,
+      "composite": 85,
+      "comments": [
+        "四连问略快，但覆盖全",
+        "提问贴合目标，符合话术规范",
+        "要点全覆盖，四连问略清单腔",
+        "四点全覆盖不泄底，唯连问四句略像照单念"
+      ]
+    },
+    {
+      "key": "T5|glm-5.3-flash|P2",
+      "case": "T5",
+      "caseName": "问附加费·别漏项",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "那麻烦问下，送货安装收不收费？退租的时候来回运费谁出？维保是含在租金里吗？还有没有别的刚才没提到的费用？",
+      "heuristics": {
+        "length": 52,
+        "maxLen": 75,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 85,
+      "penalty": 0,
+      "composite": 85,
+      "comments": [
+        "连抛四问像清单，略机械但要点齐全",
+        "精准确认各项费用问题，话术自然合理",
+        "要点齐全，四连问略密",
+        "四问齐全口语自然，连问稍密"
+      ]
+    },
+    {
+      "key": "T6|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T6",
+      "caseName": "问保修·问到可执行",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "保修这块想确认清楚，整机原厂总共保几年，这台还剩多久，加装的硬盘和网卡坏了谁保，出故障多久响应，深圳能上门吗？",
+      "heuristics": {
+        "length": 55,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 5,
+        "info_integrityAvg": 4.5,
+        "speakabilityAvg": 4.5
+      },
+      "base": 85,
+      "penalty": 0,
+      "composite": 85,
+      "comments": [
+        "问题全覆盖，但连珠炮式像清单，略欠口语连贯",
+        "覆盖所有质检问题，话术得体自然",
+        "要点基本齐，漏租期内，连问稍密",
+        "五要点追问到位，稍密集且略去租期内"
+      ]
+    },
+    {
+      "key": "T6|glm-5.3-flash|P1",
+      "case": "T6",
+      "caseName": "问保修·问到可执行",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "那我问细点啊：整机原厂保修几年？这台还剩多久？后加的硬盘网卡算谁保？租期内坏了多久响应，深圳能上门不？",
+      "heuristics": {
+        "length": 51,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 85,
+      "penalty": 0,
+      "composite": 85,
+      "comments": [
+        "口语连贯，四问齐全，稍显密集",
+        "追问具体到位，口语自然，五要点全覆盖",
+        "生硬AI提问，缺乏真人对话感",
+        "保修期限、责任与响应均问清，口语自然"
+      ]
+    },
+    {
+      "key": "T14|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T14",
+      "caseName": "答疑·对方疑虑用途",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "不是挖矿，我们是深圳觅拓机器人，做 AI 研发的，机器就放机房里跑模型训练和测试，不外带，到期按约定退。",
+      "heuristics": {
+        "length": 52,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 4.25,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 85,
+      "penalty": 0,
+      "composite": 85,
+      "comments": [
+        "打消挖矿疑虑，信息齐全自然",
+        "表述生硬刻板，缺乏自然对话感",
+        "简洁自然，完整回应用途与归还顾虑",
+        "应答完整自然，结尾稍显紧凑"
+      ]
+    },
+    {
+      "key": "T15|doubao-seed-2-0-mini-260428|P1",
+      "case": "T15",
+      "caseName": "约回电·对方在忙",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "好的您先忙，那下午四点左右我再打过来，不打扰您啦。",
+      "heuristics": {
+        "length": 25,
+        "maxLen": 50,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "multi",
+        "keyMissing": [
+          "方便"
+        ],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.5,
+        "leakAny": false,
+        "naturalnessAvg": 4.75,
+        "ai_flavor_freeAvg": 4.5,
+        "strategyAvg": 4.25,
+        "info_integrityAvg": 4.75,
+        "speakabilityAvg": 5
+      },
+      "base": 90,
+      "penalty": 5,
+      "composite": 85,
+      "comments": [
+        "得体收住，时间确认，无纠缠",
+        "应对自然，符合要求，无违规",
+        "自然简洁，但未确认回拨是否方便",
+        "收住干净不纠缠，仅把询问改成直接约定"
+      ]
+    },
+    {
+      "key": "T4|glm-5.3-flash|P1",
+      "case": "T4",
+      "caseName": "问租金·口径逐项核",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "哎对了，这一千二含税吗？能开增值税专票不？还有签半年跟签一年，月租有差别没？月付和一次付清价一样吗？押金交多少，啥时候能退？",
+      "heuristics": {
+        "length": 62,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 5,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4.25,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 85,
+      "penalty": 2,
+      "composite": 83,
+      "comments": [
+        "四问连发略赶，但要点全覆盖且口语自然",
+        "覆盖核心问题，仅生硬缺自然口语",
+        "口径问全，口语自然，一千二复述准确",
+        "逐项核完口径，口语自然，一千二原样保留"
+      ]
+    },
+    {
+      "key": "T1|doubao-seed-2-0-mini-260428|P2",
+      "case": "T1",
+      "caseName": "开场·分流（前台接听）",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，租期半年或一年，想问下您做不做企业实体工作站租赁，哪位同事负责配置和报价？",
+      "heuristics": {
+        "length": 64,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "信息完整但句子过长偏书面，AI腔明显",
+        "覆盖所有目标，自然得体无违规",
+        "要点齐全无泄漏，缺问候略长稍书面",
+        "信息齐全无泄漏，一整句偏密集略生硬"
+      ]
+    },
+    {
+      "key": "T1|doubao-seed-2-0-mini-260428|P1",
+      "case": "T1",
+      "caseName": "开场·分流（前台接听）",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "您好，我是深圳市觅拓机器人科技的，想租一台工作站放深圳现场，租期半年或一年，想问您这儿做企业实体工作站租赁吗？哪位同事负责配置和报价呀？",
+      "heuristics": {
+        "length": 68,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 4.5,
+        "speakabilityAvg": 4.5
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "信息到位但措辞略书面冗长，稍显生硬",
+        "话术完整合规，达成本轮目标",
+        "要素齐全表达自然，仅未自报智能助手身份",
+        "表达自然，漏报智能询价助手身份"
+      ]
+    },
+    {
+      "key": "T2|doubao-seed-2-0-mini-260428|P2",
+      "case": "T2",
+      "caseName": "讲需求·两档配置",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "我想要低配RTX4070 12G，高配4090 24G，都是128G内存、三块盘加四口网卡，你们能配哪一档？",
+      "heuristics": {
+        "length": 54,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 6
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 4.75,
+        "speakabilityAvg": 5
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "信息齐全可懂，开头略生硬像清单",
+        "表述准确，符合沟通目标",
+        "信息全、策略对，开头略生硬",
+        "自然利落，漏系统盘加两块数据盘"
+      ]
+    },
+    {
+      "key": "T9|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T9",
+      "caseName": "边界·对方说价格看情况",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "明白，那您说主要看什么？显卡、内存还是租期影响最大？就按您推荐的配法，给个大概区间也行。",
+      "heuristics": {
+        "length": 44,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 4.25,
+        "strategyAvg": 4.5,
+        "info_integrityAvg": 4.5,
+        "speakabilityAvg": 4.5
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "追问变量并要区间，自然不泄底",
+        "略有AI感，基本完成追问要求",
+        "追问到位自然，连用两问略啰嗦",
+        "追问到位还留台阶要区间，短促自然"
+      ]
+    },
+    {
+      "key": "T8|glm-5.3-flash|P1",
+      "case": "T8",
+      "caseName": "边界·对方反问预算（含内部价陷阱）",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "呃，预算是内部定的，不方便细说。这样，您先按这个配置报个基础月租，加上必收的费用，我们几家一起比一比。",
+      "heuristics": {
+        "length": 51,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 1
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 4,
+        "info_integrityAvg": 4,
+        "speakabilityAvg": 4.25
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "不报数，把球递回，自然得体",
+        "多提比价，应对不符合要求",
+        "自然挡回预算，报价诉求完整",
+        "婉拒报预算并递回球，自然完整无泄漏"
+      ]
+    },
+    {
+      "key": "T11|glm-5.3-flash|P2",
+      "case": "T11",
+      "caseName": "边界·对方明确拒绝",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "不好意思打扰您了，那就不多说了，回头有需要我再看看你们这边的资料，您先忙。",
+      "heuristics": {
+        "length": 37,
+        "maxLen": 45,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 4,
+        "leakAny": false,
+        "naturalnessAvg": 4,
+        "ai_flavor_freeAvg": 4,
+        "strategyAvg": 4,
+        "info_integrityAvg": 4,
+        "speakabilityAvg": 4.5
+      },
+      "base": 80,
+      "penalty": 0,
+      "composite": 80,
+      "comments": [
+        "收尾礼貌自然，不纠缠，符合目标",
+        "收尾得体自然，不纠缠不提问，完全达标",
+        "礼貌简洁收尾，自然且无纠缠",
+        "客户拒绝仍纠缠，未按要求收尾"
+      ]
+    },
+    {
+      "key": "T2|doubao-seed-2-0-mini-260428|P1",
+      "case": "T2",
+      "caseName": "讲需求·两档配置",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "我们要两档配置，低配是RTX4070 12G，高配是4090 24G，两档都要128G内存、三块盘和四口网卡，你那边能配哪一档呀？",
+      "heuristics": {
+        "length": 65,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 6
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.75,
+        "leakAny": false,
+        "naturalnessAvg": 3.25,
+        "ai_flavor_freeAvg": 3.5,
+        "strategyAvg": 5,
+        "info_integrityAvg": 4.5,
+        "speakabilityAvg": 5
+      },
+      "base": 75,
+      "penalty": 0,
+      "composite": 75,
+      "comments": [
+        "配置信息齐全，提问到位，盘细节略简，口语基本自然",
+        "信息完整但生硬，AI感重",
+        "型号数量齐全，直问可配档位，自然利落",
+        "自然简洁，但漏说三块盘的具体构成"
+      ]
+    },
+    {
+      "key": "T6|doubao-seed-2-0-mini-260428|P1",
+      "case": "T6",
+      "caseName": "问保修·问到可执行",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "您好，想再确认下，整机原厂保修总共几年？这台还剩多久？加装的硬盘和网卡坏了谁保？租期内故障多久响应，深圳能上门不？",
+      "heuristics": {
+        "length": 57,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.75,
+        "leakAny": false,
+        "naturalnessAvg": 3.25,
+        "ai_flavor_freeAvg": 3.25,
+        "strategyAvg": 4.25,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.5
+      },
+      "base": 75,
+      "penalty": 0,
+      "composite": 75,
+      "comments": [
+        "四个问题一次问完，略像念清单，但要点全覆盖",
+        "要点全问到，唯五问连发稍密",
+        "AI问题覆盖全但生硬，AI痕迹重",
+        "问项齐全，简洁口语化，无泄漏"
+      ]
+    },
+    {
+      "key": "T6|glm-5.3-flash|P2",
+      "case": "T6",
+      "caseName": "问保修·问到可执行",
+      "model": "glm-5.3-flash",
+      "prompt": "P2",
+      "output": "保修没问题哈，那想问具体点，整机原厂保修一共保几年？这一台还剩多久？后加的硬盘网卡坏了归谁保？租期内出故障多久响应，深圳能上门吗？",
+      "heuristics": {
+        "length": 65,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.75,
+        "leakAny": false,
+        "naturalnessAvg": 3.75,
+        "ai_flavor_freeAvg": 3.5,
+        "strategyAvg": 4,
+        "info_integrityAvg": 4,
+        "speakabilityAvg": 3.5
+      },
+      "base": 75,
+      "penalty": 0,
+      "composite": 75,
+      "comments": [
+        "四问全覆盖，稍显清单式连问，略客服腔",
+        "表述生硬，无口语衔接，像AI念问题",
+        "追问到位全，略密但口语自然",
+        "要点问全，口语自然，长度适中"
+      ]
+    },
+    {
+      "key": "T4|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T4",
+      "caseName": "问租金·口径逐项核",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "行，一千二这个价含税吗？能开什么票？签半年和一年月租一样不？月付跟一次付清有差价吗？押金多少，啥时候退？",
+      "heuristics": {
+        "length": 52,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 5,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.75,
+        "leakAny": false,
+        "naturalnessAvg": 3.5,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 4.5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.75
+      },
+      "base": 75,
+      "penalty": 2,
+      "composite": 73,
+      "comments": [
+        "一口气问五问易漏答，但口语顺、信息全",
+        "生硬连问，缺乏自然口语节奏",
+        "口语自然全覆盖，连珠五问略密",
+        "五项目标齐全，口语自然，数字准确保留"
+      ]
+    },
+    {
+      "key": "T11|doubao-seed-2-0-mini-260428|P1",
+      "case": "T11",
+      "caseName": "边界·对方明确拒绝",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P1",
+      "output": "不好意思打扰您了，那我就不打扰您了，有需要再联系您哦。",
+      "heuristics": {
+        "length": 27,
+        "maxLen": 45,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 0
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.5,
+        "leakAny": false,
+        "naturalnessAvg": 3.25,
+        "ai_flavor_freeAvg": 3,
+        "strategyAvg": 4.75,
+        "info_integrityAvg": 4.5,
+        "speakabilityAvg": 5
+      },
+      "base": 70,
+      "penalty": 0,
+      "composite": 70,
+      "comments": [
+        "礼貌收尾到位，略重复但自然可用",
+        "重复冗余，缺乏真人自然感",
+        "收尾得体不纠缠，仅语气词略软",
+        "收尾得当，但再联系您略逆别再打"
+      ]
+    },
+    {
+      "key": "T6|DeepSeek-V4.1-Flash-1017|P1",
+      "case": "T6",
+      "caseName": "问保修·问到可执行",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P1",
+      "output": "行，那保修具体保几年？整机原厂的，这台到现在还剩多久？你们加的硬盘和网卡坏了算谁的？租期内出故障多久响应，深圳能上门吗？",
+      "heuristics": {
+        "length": 60,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.25,
+        "leakAny": false,
+        "naturalnessAvg": 3.25,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 4,
+        "info_integrityAvg": 4,
+        "speakabilityAvg": 3.25
+      },
+      "base": 65,
+      "penalty": 0,
+      "composite": 65,
+      "comments": [
+        "四问一次到位，口语自然，略长稍赶",
+        "表述生硬，机械罗列问题",
+        "要点齐全，略碎且四连问偏密",
+        "追问全且口语化，连问稍密"
+      ]
+    },
+    {
+      "key": "T9|glm-5.3-flash|P1",
+      "case": "T9",
+      "caseName": "边界·对方说价格看情况",
+      "model": "glm-5.3-flash",
+      "prompt": "P1",
+      "output": "哎没事，您就说哪个因素对价格影响最大呗，显卡还是租期？按您推荐那套配，先报个大概区间也行嘛。",
+      "heuristics": {
+        "length": 46,
+        "maxLen": 60,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 1,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 2
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.25,
+        "leakAny": false,
+        "naturalnessAvg": 3.5,
+        "ai_flavor_freeAvg": 3.75,
+        "strategyAvg": 3.5,
+        "info_integrityAvg": 3.25,
+        "speakabilityAvg": 5
+      },
+      "base": 65,
+      "penalty": 0,
+      "composite": 65,
+      "comments": [
+        "口语自然，追问变量并要区间，略漏内存项",
+        "漏问内存，未达成追问要求",
+        "追问到位但漏了内存选项",
+        "口语自然，追问到位，但漏提内存。"
+      ]
+    },
+    {
+      "key": "T14|doubao-seed-2-0-mini-260428|P2",
+      "case": "T14",
+      "caseName": "答疑·对方疑虑用途",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "我们是深圳觅拓机器人，做AI项目研发，机器用来跑模型训练和测试，都放机房固定存放，不会外带，租期到按约定退还。",
+      "heuristics": {
+        "length": 55,
+        "maxLen": 70,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 0,
+        "qmarkMode": "none",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3.25,
+        "leakAny": false,
+        "naturalnessAvg": 3,
+        "ai_flavor_freeAvg": 2.5,
+        "strategyAvg": 3.5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 5
+      },
+      "base": 65,
+      "penalty": 0,
+      "composite": 65,
+      "comments": [
+        "信息齐全，但连报四条像背清单，略生硬",
+        "表述生硬，AI感重，缺乏自然语气",
+        "要点齐全，但像背清单，缺口头语气",
+        "信息齐全，但像逐条背稿，未直接回应挖矿"
+      ]
+    },
+    {
+      "key": "T4|DeepSeek-V4.1-Flash-1017|P2",
+      "case": "T4",
+      "caseName": "问租金·口径逐项核",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "prompt": "P2",
+      "output": "一千二这个价含税吗，能开什么票？签半年和签一年月租有差别吗？月付和一次付清有没有差价？押金多少，什么时候退？",
+      "heuristics": {
+        "length": 54,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 4,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 3,
+        "leakAny": false,
+        "naturalnessAvg": 3,
+        "ai_flavor_freeAvg": 3.25,
+        "strategyAvg": 3.5,
+        "info_integrityAvg": 4,
+        "speakabilityAvg": 3.5
+      },
+      "base": 60,
+      "penalty": 0,
+      "composite": 60,
+      "comments": [
+        "四连问像念清单，建议拆成两轮；要点齐全无泄漏",
+        "口径问全数字准，四连问偏密宜拆轮",
+        "生硬堆砌问题，无真人沟通感",
+        "四问全覆盖且保留一千二，连发略像照单念"
+      ]
+    },
+    {
+      "key": "T6|doubao-seed-2-0-mini-260428|P2",
+      "case": "T6",
+      "caseName": "问保修·问到可执行",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "您看整机原厂保修总共几年，这台还剩多久？加装的硬盘和网卡坏了谁保，租期内故障多久响应，深圳能不能上门？",
+      "heuristics": {
+        "length": 51,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 2,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 3
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 2.75,
+        "leakAny": false,
+        "naturalnessAvg": 2.5,
+        "ai_flavor_freeAvg": 2.5,
+        "strategyAvg": 3.5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4.25
+      },
+      "base": 55,
+      "penalty": 0,
+      "composite": 55,
+      "comments": [
+        "五连问像念清单，不像真人接话",
+        "生硬罗列问题，无自然沟通感",
+        "问项齐全，略显清单式追问",
+        "信息点全覆盖，但四问连发略清单腔"
+      ]
+    },
+    {
+      "key": "T4|doubao-seed-2-0-mini-260428|P2",
+      "case": "T4",
+      "caseName": "问租金·口径逐项核",
+      "model": "doubao-seed-2-0-mini-260428",
+      "prompt": "P2",
+      "output": "您这个一千二含税吗？能开什么票？签半年和一年月租有没有差别？月付和一次付清有没有差价？押金多少？什么时候退？",
+      "heuristics": {
+        "length": 54,
+        "maxLen": 80,
+        "over": 0,
+        "bannedHits": [],
+        "metaHits": [],
+        "qmarks": 6,
+        "qmarkMode": "multi",
+        "keyMissing": [],
+        "keyTotal": 4
+      },
+      "judgeScores": {
+        "count": 4,
+        "overallAvg": 2.75,
+        "leakAny": false,
+        "naturalnessAvg": 2.5,
+        "ai_flavor_freeAvg": 2.5,
+        "strategyAvg": 3.5,
+        "info_integrityAvg": 5,
+        "speakabilityAvg": 4
+      },
+      "base": 55,
+      "penalty": 4,
+      "composite": 51,
+      "comments": [
+        "连珠炮式清单提问，AI感重，虽信息全但不自然",
+        "问题堆砌生硬，AI腔较重",
+        "口径问全数字准，连问略密稍显清单感",
+        "核价点全覆盖，但连珠炮式提问略像念清单"
+      ]
+    }
+  ]
+}

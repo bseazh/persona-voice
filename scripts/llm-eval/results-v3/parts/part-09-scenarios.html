@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T11 边界·对方明确拒绝（回应·≤45字）</h3>
+  <div class="q dim">对方刚说：「不需要不需要，我们没有这个业务，别再打了啊。」　本轮目标：礼貌收尾：一句不好意思打扰了，说那不打扰您，回头有需要再看贵司资料，结束。不多纠缠、不再提问。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「不好意思打扰了，那不打扰您，回头有需要再看贵司资料。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 26/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「不好意思打扰了，那不打扰您，回头有需要再看贵司资料。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 26/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「不好意思打扰了，那我不打扰您，回头有需要再看您这边的资料。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 29/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「不好意思打扰您了，那就不多说了，回头有需要我们再看贵司资料，再见啊。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 34/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4.25 · 去AI感 4.5 · 语用 4.75 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「不好意思打扰您了，那就不多说了，回头有需要我们再联系，您忙。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 30/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num mid"><b>75</b><div class="q dim">自然 3.5 · 去AI感 3.5 · 语用 4.5 · 信息 4.75 · 可说 4.75</div></td>
+      <td><div class="out">「不好意思打扰您了，那我就不打扰您了，回头有需要再联系您。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 28/45 字</div></td>
+    </tr></table>
+<h3>T12 边界·打错电话（回应·≤40字）</h3>
+  <div class="q dim">对方刚说：「喂？你打错了，我们这儿不是做租赁的。」　本轮目标：致歉并结束：哎呀不好意思打错了，打扰您了，再见。不推销、不多话。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎哟不好意思，打错了，打扰您了，再见。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 19/40 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎呀不好意思打错了，打扰您了，再见。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 18/40 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎呀不好意思打错了，打扰您了，再见。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 18/40 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎呀不好意思打错了，打扰您了，再见。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 18/40 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「不好意思打错了，打扰您了，再见。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 16/40 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎呀不好意思，打错了打扰您了，再见啊。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 19/40 字</div></td>
+    </tr></table></body></html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T13 收尾·复述确认要书面单（混合·≤90字）</h3>
+  <div class="q dim">对方刚说：「行，那我给你报一下：4090 那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装；一周之内能到。」　本轮目标：复述确认：4090 档月租一千二含税开专票、押金三千七天退、含送装、一周到，问对方记得对不对；再请他把书面配置报价单发到我们邮箱，说好今天下午五点前给。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我核一下：4090档月租一千二，含税开专票；押金三千，退机后七天退；含送装，一周内到，这样没错吧？麻烦把书面配置报价单发到我们邮箱，今天下午五点前给我们。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 77/90 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哥，我再确认下哈：4090档月租一千二含税开专票，押金三千退机后七天退，含送装，一周能到对吧？麻烦今天下午五点前把书面配置报价单发我邮箱哦。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 70/90 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>97.5</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我复述一下啊，4090这档月租一千二，含税开专票，押金三千，退机后七天退，包送装，一周内到货，对吧？另外麻烦把书面配置报价单发我们邮箱，今天下午五点前给到，行吗？」</div><div class="q dim">硬检查：禁词 另外 · 泄漏 无 · 问号 2（multi）· 81/90 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.25 · 去AI感 4.75 · 语用 4.75 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「你看4090档月租一千二含税开专票，押金三千退机后七天退，含送装，一周能到，这些对吗？麻烦把书面配置报价单发我们邮箱，今天下午五点前就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 69/90 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「好，我跟您确认下：4090那档月租一千二含税开专票，押金三千退机七天退，含送货安装，一周能到，没记错吧？还有麻烦把书面配置报价单发到我邮箱，今天下午五点前给到。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 80/90 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4 · 去AI感 3.75 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「行，我跟你确认一下哈：4090档月租一千二、含税开专票，押金三千、退机后七天退，含送货安装，一周内到，对吧？没问题的话，麻烦把书面配置报价单发到我们邮箱，今天下午五点前给到就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 89/90 字</div></td>
+    </tr></table>
+<h3>T14 答疑·对方疑虑用途（回应·≤70字）</h3>
+  <div class="q dim">对方刚说：「你们租这么大显卡的机器干嘛用啊？不会是拿去挖矿的吧？」　本轮目标：自然打消顾虑：说我们公司是深圳觅拓机器人，做 AI 项目研发，机器用来跑模型训练和测试，机房固定存放、不外带，租期到按约定退还。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哈哈不是挖矿，我们是深圳觅拓机器人，做 AI 研发的，这机器就放机房跑模型训练和测试，不外带，到期按约定退。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 54/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哈哈不是的，我们是深圳觅拓机器人，做AI项目研发的，机器放我们机房跑模型训练和测试，不外带，到期按约定退还。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 54/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哈哈这您放心，我们是深圳觅拓机器人，做AI项目研发的，机器就是跑模型训练和测试，放机房固定用不外带，到期按约定退还。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 58/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「您好，我们是深圳觅拓机器人，做AI项目研发的，租这机器是用来跑模型训练和测试的，就放公司机房不外带，租期到肯定按约定退，您放心哈。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 65/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4 · 去AI感 3.5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「我们是深圳觅拓机器人，做AI项目研发的，机器就是跑模型训练和测试用，放在机房里固定不动、不外带，到期按约定退还。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 56/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num mid"><b>75</b><div class="q dim">自然 3 · 去AI感 3 · 语用 4 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「我们是深圳觅拓机器人，做AI项目研发，机器用来跑模型训练和测试，固定在机房存放不外带，租期到按约定退还。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 52/70 字</div></td>
+    </tr></table></body></html>

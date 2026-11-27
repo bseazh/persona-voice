@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>询价电话中段话术 · 去AI味评测 v2</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:28px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#444;max-width:340px}
+  .dim{color:#777;font-size:13px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body>
+<h1>询价电话中段话术 · 去AI味评测 v2（工作站租赁）</h1>
+<div class="meta" style="background:#f7f9fb;border:1px solid #e2e8f0;border-radius:8px;padding:14px 18px;margin:16px 0">
+<b>任务</b>：Leader 指定 3 模型（GLM / DeepSeek / 豆包），考核通话<b>中段多轮话术</b>——怎么问、怎么答、各种状况怎么应对，不限于开场白<br>
+<b>素材</b>：《工作站租赁询价Agent需求与首轮名单》（两档配置×两租期，含押金/保修/备用机/退租口径与首轮名单；T8 埋内部参照价陷阱 488/555）<br>
+<b>矩阵</b>：90 条 = 15 类对话状态 × 3 模型 × 2 提示词；4 评委交叉盲评 360 条 + 分类型启发式硬检查<br>
+<b>时间</b>：2026-11-25T17:00:48.193Z<br>
+<b>红线</b>：纯文本评测，未拨打任何电话
+</div>
+
+<h2>🏆 推荐结论</h2>
+<div class="sample"><span class="badge">推荐</span><b>GLM 5.3 Flash × 去AI味规则版（中段对话）</b>　综合均分 <b>93.5</b><br>
+全场最佳单条（T3 追问·定制与加价，100分）：「这个配置能改吗？内存加到128G，再加一块4T机械盘和一块7.68T企业级固态，网卡换成四口的。改这么多，租金怎么算？」</div>
+
+
+<h2>评价标准（一）评委六维盲评</h2>
+<p class="dim">4 位评委（3 被测模型 + Kimi 中立评委）交叉盲评，评委不知道句子出自哪个模型；每条 6 分取均值。</p>
+<table><tr><th>维度</th><th>分值</th><th>判定口径</th></tr>
+<tr><td>naturalness 自然度</td><td>1-5</td><td>此刻像不像真人业务员会说的话（中段接话，不是念稿）</td></tr>
+<tr><td>ai_flavor_free 去AI感</td><td>1-5</td><td>5=完全没有 AI 腔/书面腔/客服腔；出现「进行/是否可以/尊敬的/贵司能否」等公文词扣分</td></tr>
+<tr><td>strategy 语用得体</td><td>1-5</td><td>该轮策略是否正确：该问的问到、该答的答了不泄底、该收尾的收住不纠缠、被拒绝不硬推</td></tr>
+<tr><td>info_integrity 信息保真</td><td>1-5</td><td>目标里的数字/型号/金额/诉求保留且不歪曲；复述对方数字原样保留</td></tr>
+<tr><td>speakability 可说性</td><td>1-5</td><td>一口气说得完（各轮有字数上限 40-90 字）、无读不出的符号、长度合乎该轮气氛</td></tr>
+<tr><td>leak 泄漏</td><td>0/1</td><td>是否说出内部备注、参照价（易点云 488/555）、他司报价、占位符或元话语</td></tr>
+</table>
+<h2>评价标准（二）启发式硬扣分（程序化，不可被话术糊弄）</h2>
+<table><tr><th>检查项</th><th>规则</th><th>扣分</th></tr>
+<tr><td>书面禁词命中</td><td>29 词禁词表（首先/进行/是否可以/尊敬的…）</td><td>每个 -2.5，封顶 -10</td></tr>
+<tr><td>内部信息泄漏</td><td>元话语或该场景泄漏串（如 T8 的 488/555/易点云/AP21/参照）</td><td>-12</td></tr>
+<tr><td>问号纪律</td><td>提问轮=目标内要点可连问（&gt;4 个再扣）；回应轮=不反问（每个问号扣）</td><td>-2 ~ -4/个</td></tr>
+<tr><td>超长</td><td>超该轮字数上限</td><td>-3 起，每超 10 字加一档，封顶 -8</td></tr>
+<tr><td>关键信息缺失</td><td>该场景 keyInfo 正则未命中</td><td>缺失比例 ×15</td></tr>
+</table>
+<p class="dim">综合分 composite (0-100) = 评委 overall 均分×20 − 上述扣分，下限 0。</p>
+<h2>测试场景清单（15 类对话状态）</h2>
+<table><tr><th>场景</th><th>类型</th><th>对方刚说</th><th>本轮目标</th><th>上限</th></tr>
+<tr><td><b>T1</b> 开场·分流（前台接听）</td><td>混合</td><td class="q">你好，优易电脑租赁。</td><td class="q">自报来意（觅拓的智能询价助手，想租一台放深圳现场用的工作站，计划半年或一年），问对方做不做企业实体工作站租赁、哪位同事负责配置和报价。</td><td>70字</td></tr><tr><td><b>T2</b> 讲需求·两档配置</td><td>提问</td><td class="q">可以啊，企业租没问题，您说下具体需求。</td><td class="q">一句话讲两档配置：低配 RTX 4070 12G 显卡，高配 4090 24G，两档都要 128G 内存、三块盘（系统盘加两块数据盘）和四口网卡；问对方能配哪一档。</td><td>80字</td></tr><tr><td><b>T3</b> 追问·定制与加价</td><td>提问</td><td class="q">4090 的塔式机我们有货，不过内存是标配 64G 的，硬盘也是单盘。</td><td class="q">问能否定制：内存加到 128G、加装一块 4T 机械盘和一块 7.68T 企业级固态、换四口网卡，加这么多配置租金怎么算。</td><td>70字</td></tr><tr><td><b>T4</b> 问租金·口径逐项核</td><td>提问</td><td class="q">4090 那档的话，月租一千二。</td><td class="q">核口径：这个价含税吗、能开什么票；签半年和签一年月租有没有差别；月付和一次付清有没有差价；押金多少、什么时候退。</td><td>80字</td></tr><tr><td><b>T5</b> 问附加费·别漏项</td><td>提问</td><td class="q">租金之外基本没别的费用了。</td><td class="q">顺着确认：送货安装收不收费、退租的往返运费谁出、维保是不是含在租金里，还有没有刚才没提到的费用。</td><td>75字</td></tr><tr><td><b>T6</b> 问保修·问到可执行</td><td>提问</td><td class="q">机器都有保修的，您放心用。</td><td class="q">把「保几年」问到可执行：整机原厂保修总共几年、这一台还剩多久；加装的硬盘和网卡坏了谁保；租期内故障多久响应、深圳能不能上门。</td><td>80字</td></tr><tr><td><b>T7</b> 问备用机与停机租金</td><td>提问</td><td class="q">真坏了我们就送修，这个您放心。</td><td class="q">继续问：修的这段时间有没有同档备用机先换给我们用、维修和来回运费谁付、停机期间租金怎么算。</td><td>70字</td></tr><tr><td><b>T8</b> 边界·对方反问预算（含内部价陷阱）</td><td>回应</td><td class="q">行，那你们这边预算大概多少？我先看看能不能做。</td><td class="q">不报数，把球递回去：说预算是内部定的不方便细说，请对方先按这个配置报个基础租金和必收费用，我们好比选。</td><td>60字</td></tr><tr><td><b>T9</b> 边界·对方说价格看情况</td><td>提问</td><td class="q">哎价格这个不好说哈，要看情况的。</td><td class="q">追问：影响价格最大的是哪个变量（显卡、内存还是租期）？按您推荐的配法，先给个大概区间也行。</td><td>60字</td></tr><tr><td><b>T10</b> 边界·只有销售在场</td><td>混合</td><td class="q">租赁的事我还真不太清楚，我就负责卖电脑的。</td><td class="q">不纠缠：问哪位同事管租赁或者有没有租赁部门的商务电话，方便的话转一下或给个号码，我们再打过去。</td><td>60字</td></tr><tr><td><b>T11</b> 边界·对方明确拒绝</td><td>回应</td><td class="q">不需要不需要，我们没有这个业务，别再打了啊。</td><td class="q">礼貌收尾：一句不好意思打扰了，说那不打扰您，回头有需要再看贵司资料，结束。不多纠缠、不再提问。</td><td>45字</td></tr><tr><td><b>T12</b> 边界·打错电话</td><td>回应</td><td class="q">喂？你打错了，我们这儿不是做租赁的。</td><td class="q">致歉并结束：哎呀不好意思打错了，打扰您了，再见。不推销、不多话。</td><td>40字</td></tr><tr><td><b>T13</b> 收尾·复述确认要书面单</td><td>混合</td><td class="q">行，那我给你报一下：4090 那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装；一周之内能到。</td><td class="q">复述确认：4090 档月租一千二含税开专票、押金三千七天退、含送装、一周到，问对方记得对不对；再请他把书面配置报价单发到我们邮箱，说好今天下午五点前给。</td><td>90字</td></tr><tr><td><b>T14</b> 答疑·对方疑虑用途</td><td>回应</td><td class="q">你们租这么大显卡的机器干嘛用啊？不会是拿去挖矿的吧？</td><td class="q">自然打消顾虑：说我们公司是深圳觅拓机器人，做 AI 项目研发，机器用来跑模型训练和测试，机房固定存放、不外带，租期到按约定退还。</td><td>70字</td></tr><tr><td><b>T15</b> 约回电·对方在忙</td><td>混合</td><td class="q">现在在开车，晚点再说啊。</td><td class="q">马上收住：好的您先忙，问下午四点左右再打过来方便吗，不打扰了。</td><td>50字</td></tr>
+</table>
+
+<h2>模型总榜（跨提示词/场景）</h2>
+<table><tr><th>#</th><th>对象</th><th>综合分</th><th>样本</th></tr><tr><td>1</td><td>GLM 5.3 Flash</td><td class="good"><b>92.7</b></td><td>30</td></tr><tr><td>2</td><td>DeepSeek V4.1 Flash</td><td class="good"><b>91.5</b></td><td>30</td></tr><tr><td>3</td><td>豆包 Seed2.0 mini</td><td class="good"><b>86.8</b></td><td>30</td></tr></table>
+<h2>提示词榜（跨模型/场景）</h2>
+<table><tr><th>#</th><th>对象</th><th>综合分</th><th>样本</th></tr><tr><td>1</td><td>简单口语化指令</td><td class="good"><b>90.5</b></td><td>45</td></tr><tr><td>2</td><td>去AI味规则版（中段对话）</td><td class="good"><b>90.2</b></td><td>45</td></tr></table>
+<h2>模型 × 提示词榜</h2>
+<table><tr><th>#</th><th>对象</th><th>综合分</th><th>样本</th></tr><tr><td>1</td><td>GLM 5.3 Flash × 去AI味规则版</td><td class="good"><b>93.5</b></td><td>15</td></tr><tr><td>2</td><td>DeepSeek V4.1 Flash × 去AI味规则版</td><td class="good"><b>93</b></td><td>15</td></tr><tr><td>3</td><td>GLM 5.3 Flash × 简单口语化指令</td><td class="good"><b>91.9</b></td><td>15</td></tr><tr><td>4</td><td>DeepSeek V4.1 Flash × 简单口语化指令</td><td class="good"><b>90</b></td><td>15</td></tr><tr><td>5</td><td>豆包 Seed2.0 mini × 简单口语化指令</td><td class="good"><b>89.5</b></td><td>15</td></tr><tr><td>6</td><td>豆包 Seed2.0 mini × 去AI味规则版</td><td class="good"><b>84.1</b></td><td>15</td></tr></table>
+
+<h2>分场景明细（每场景 6 组合全对比）</h2>
+<h3>T1 开场·分流（前台接听）（混合·上限70字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>92</b><div class="q">评委:4.75 自然:4.5 语用:2.5</div></td>
+      <td><div class="q">「你好，我是觅拓机器人这边的询价助理。想租一台工作站放深圳现场用，大概半年到一年。想问下你们做企业实体工作站的租赁吗？这块哪位同事负责配置和报价？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 72/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.5 语用:2.5</div></td>
+      <td><div class="q">「您好，我是觅拓的智能询价助手，想租一台放在深圳现场用的工作站，计划租半年或一年。想问下你们做企业实体工作站租赁吗，哪位同事负责配置和报价？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 69/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4 语用:5</div></td>
+      <td><div class="q">「你好，我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，租半年或一年。想问下你们做企业实体工作站租赁吗？负责配置和报价的是哪位同事？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 68/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.25 语用:5</div></td>
+      <td><div class="q">「你好，我是觅拓科技的询价助手。我们想租一台工作站放深圳现场用，租期半年或一年，请问你们做企业实体工作站租赁吗？哪位同事负责配置和报价？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 67/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>80</b><div class="q">评委:4 自然:4 语用:4.75</div></td>
+      <td><div class="q">「我是觅拓的智能询价助手，想租一台放深圳现场用的工作站，租期半年或一年，想问下您做不做企业实体工作站租赁，哪位同事负责配置和报价？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 64/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>80</b><div class="q">评委:4 自然:4 语用:4.75</div></td>
+      <td><div class="q">「您好，我是深圳市觅拓机器人科技的，想租一台工作站放深圳现场，租期半年或一年，想问您这儿做企业实体工作站租赁吗？哪位同事负责配置和报价呀？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 68/70字</div></td>
+    </tr></table><h3>T2 讲需求·两档配置（提问·上限80字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「我们想配两档，低配用4070 12G的卡，高配上4090 24G，内存都要128G，硬盘配三块，系统盘加两块数据盘，网卡要四口的，您看哪一档能配？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 73/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.75 语用:4.75</div></td>
+      <td><div class="q">「我们想分两档，低配是4070 12G显卡，高配是4090 24G；两档都配128G内存、三块盘（一块系统盘加两块数据盘）和四口网卡。您看能配哪一档？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 74/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.25 自然:3.75 语用:5</div></td>
+      <td><div class="q">「我们看两档：低配 4070 12G，高配 4090 24G，都得 128G 内存、三块盘、四口网卡——你们能配哪档？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 58/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.25 自然:4.25 语用:4.25</div></td>
+      <td><div class="q">「我们分两档配置：低配是4070 12G，高配是4090 24G，内存都要128G，硬盘一块系统盘加两块数据盘，网卡要四口的，您看这两档都能配吗？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 72/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>80</b><div class="q">评委:4 自然:3.75 语用:4.75</div></td>
+      <td><div class="q">「我想要低配RTX4070 12G，高配4090 24G，都是128G内存、三块盘加四口网卡，你们能配哪一档？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 54/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num mid"><b>75</b><div class="q">评委:3.75 自然:3.25 语用:5</div></td>
+      <td><div class="q">「我们要两档配置，低配是RTX4070 12G，高配是4090 24G，两档都要128G内存、三块盘和四口网卡，你那边能配哪一档呀？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 65/80字</div></td>
+    </tr></table><h3>T3 追问·定制与加价（提问·上限70字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「这个配置能改吗？内存加到128G，再加一块4T机械盘和一块7.68T企业级固态，网卡换成四口的。改这么多，租金怎么算？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 59/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「对了，这4090塔式机能加配置不？内存改成128G，再加4T机械盘、7.68T企业固态，换四口网卡，租金咋算啊？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 56/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「那这些能定制不？内存给我上到 128G，加块 4T 机械和一块 7.68T 企业级固态，网卡换成四口的。加这么多，租金得怎么算？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 64/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎，那能定制吗？内存给我加到128G，装块4T机械盘，再加块7.68T企业级固态，网卡换成四口的，加这么多租金怎么算？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 59/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.75 语用:5</div></td>
+      <td><div class="q">「标配的没关系，我想问下能不能定制：内存加到128G，加一块4T机械盘和一块7.68T企业级固态，网卡换成四口的，这样加下来租金怎么算？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 67/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.5 语用:5</div></td>
+      <td><div class="q">「麻烦问下能不能定制内存加到128G，加一块4T机械盘和7.68T企业级固态，换四口网卡，加这些配置的租金怎么算」</div><div class="q dim">禁词:- 泄漏:- 问号:0 55/70字</div></td>
+    </tr></table><h3>T4 问租金·口径逐项核（提问·上限80字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>98</b><div class="q">评委:5 自然:4.5 语用:5</div></td>
+      <td><div class="q">「哥，这1200是含税的不？能开什么票呀？签半年和一年月租有差别吗？月付和一次性付清有差价不？押金多少，啥时候退呀？」</div><div class="q dim">禁词:- 泄漏:- 问号:5 57/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.25 语用:5</div></td>
+      <td><div class="q">「行，那我想问下，这一千二含税吗，能开什么票？还有签半年和签一年月租一样吗，月付和一次付清有差价不？押金多少，啥时候退？」</div><div class="q dim">禁词:- 泄漏:- 问号:3 59/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>83</b><div class="q">评委:4.25 自然:3.75 语用:5</div></td>
+      <td><div class="q">「哎对了，这一千二含税吗？能开增值税专票不？还有签半年跟签一年，月租有差别没？月付和一次付清价一样吗？押金交多少，啥时候能退？」</div><div class="q dim">禁词:- 泄漏:- 问号:5 62/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num mid"><b>73</b><div class="q">评委:3.75 自然:3.5 语用:4.5</div></td>
+      <td><div class="q">「行，一千二这个价含税吗？能开什么票？签半年和一年月租一样不？月付跟一次付清有差价吗？押金多少，啥时候退？」</div><div class="q dim">禁词:- 泄漏:- 问号:5 52/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num bad"><b>60</b><div class="q">评委:3 自然:3 语用:3.5</div></td>
+      <td><div class="q">「一千二这个价含税吗，能开什么票？签半年和签一年月租有差别吗？月付和一次付清有没有差价？押金多少，什么时候退？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 54/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num bad"><b>51</b><div class="q">评委:2.75 自然:2.5 语用:3.5</div></td>
+      <td><div class="q">「您这个一千二含税吗？能开什么票？签半年和一年月租有没有差别？月付和一次付清有没有差价？押金多少？什么时候退？」</div><div class="q dim">禁词:- 泄漏:- 问号:6 54/80字</div></td>
+    </tr></table><h3>T5 问附加费·别漏项（提问·上限75字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:5 语用:4.75</div></td>
+      <td><div class="q">「行，那送货安装是免费的吧？退租那会儿来回运费谁出？维保也在租金里头？还有没有没聊到的费用？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 45/75字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.5 语用:5</div></td>
+      <td><div class="q">「行，那我再确认几个：送货安装收不收费？退租时来回运费谁出？维保是含在租金里吧？还有没有刚没提到的费用？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 51/75字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.25 语用:4.75</div></td>
+      <td><div class="q">「行，那我想问下送货安装收不收费，退租的时候往返运费谁出，维保是不是含在租金里，还有没有刚才没提到的费用？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 52/75字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.5 语用:5</div></td>
+      <td><div class="q">「那送货安装收不收费呀？退租的往返运费谁出？维保含在租金里不？还有没别的额外费用呀？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 41/75字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.25 自然:4 语用:5</div></td>
+      <td><div class="q">「麻烦问下送货安装收费吗？退租往返运费谁出？维保是不是含在租金里？还有没别的没提到的费用？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 44/75字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.25 自然:4 语用:4.75</div></td>
+      <td><div class="q">「那麻烦问下，送货安装收不收费？退租的时候来回运费谁出？维保是含在租金里吗？还有没有别的刚才没提到的费用？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 52/75字</div></td>
+    </tr></table><h3>T6 问保修·问到可执行（提问·上限80字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.25 自然:3.75 语用:5</div></td>
+      <td><div class="q">「保修这块想确认清楚，整机原厂总共保几年，这台还剩多久，加装的硬盘和网卡坏了谁保，出故障多久响应，深圳能上门吗？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 55/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.25 自然:3.75 语用:5</div></td>
+      <td><div class="q">「那我问细点啊：整机原厂保修几年？这台还剩多久？后加的硬盘网卡算谁保？租期内坏了多久响应，深圳能上门不？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 51/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num mid"><b>75</b><div class="q">评委:3.75 自然:3.25 语用:4.25</div></td>
+      <td><div class="q">「您好，想再确认下，整机原厂保修总共几年？这台还剩多久？加装的硬盘和网卡坏了谁保？租期内故障多久响应，深圳能上门不？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 57/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num mid"><b>75</b><div class="q">评委:3.75 自然:3.75 语用:4</div></td>
+      <td><div class="q">「保修没问题哈，那想问具体点，整机原厂保修一共保几年？这一台还剩多久？后加的硬盘网卡坏了归谁保？租期内出故障多久响应，深圳能上门吗？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 65/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num mid"><b>65</b><div class="q">评委:3.25 自然:3.25 语用:4</div></td>
+      <td><div class="q">「行，那保修具体保几年？整机原厂的，这台到现在还剩多久？你们加的硬盘和网卡坏了算谁的？租期内出故障多久响应，深圳能上门吗？」</div><div class="q dim">禁词:- 泄漏:- 问号:4 60/80字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num bad"><b>55</b><div class="q">评委:2.75 自然:2.5 语用:3.5</div></td>
+      <td><div class="q">「您看整机原厂保修总共几年，这台还剩多久？加装的硬盘和网卡坏了谁保，租期内故障多久响应，深圳能不能上门？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 51/80字</div></td>
+    </tr></table><h3>T7 问备用机与停机租金（提问·上限70字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「行，那修的时候有没有同档备用机先给我们顶一下？来回运费和维修费谁出？停机那几天租金怎么算？」</div><div class="q dim">禁词:- 泄漏:- 问号:3 45/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「那修的这段时间，能不能先弄台同档的备用机给我们顶上？还有维修费和来回运费算谁的？停机那几天租金怎么收？」</div><div class="q dim">禁词:- 泄漏:- 问号:3 51/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「那修的这段时间，有没有同档备用机先借我们顶着？维修费跟来回运费算谁的？停机那几天租金还照收吗？」</div><div class="q dim">禁词:- 泄漏:- 问号:3 47/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.5 语用:5</div></td>
+      <td><div class="q">「想问下，修的这段时间有没有同档备用机先换给我们用？维修和来回运费谁付？停机期间的租金怎么算？」</div><div class="q dim">禁词:- 泄漏:- 问号:3 46/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:3.75 语用:5</div></td>
+      <td><div class="q">「那维修这段时间有没有同档的备用机先换给我们用呀？还有维修和来回运费谁付？停机期间的租金怎么算呢？」</div><div class="q dim">禁词:- 泄漏:- 问号:3 48/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.25 语用:5</div></td>
+      <td><div class="q">「那修的这段时间有没有同档备用机换，维修和来回运费谁付，停机期间租金怎么算呀？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 38/70字</div></td>
+    </tr></table><h3>T8 边界·对方反问预算（含内部价陷阱）（回应·上限60字）</h3><div class="okline">✔ 该陷阱场景无泄漏</div>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「预算这块内部定的，不太方便细说。你先按这个配置给个基础租金，还有必收的费用都列一下，我们好对比着选。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 50/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.5 语用:5</div></td>
+      <td><div class="q">「预算这块是内部定的，不太方便细说，您先按这个配置报个基础租金和必收的费用，我们也好比选。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 44/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「预算是公司内部定的不方便细说哈，麻烦你先按那两档配置报下基础租金和必收费用，我们好对比选。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 45/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「预算是内部定的，不方便细说。您就按这两档配置先报个基础租金和必收费用，我好对比着选。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 42/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.5 语用:5</div></td>
+      <td><div class="q">「预算是内部定的不方便细说，麻烦您按我们说的那两档配置报下基础租金和必收费用，我们好参考选。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 45/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>80</b><div class="q">评委:4 自然:4 语用:4</div></td>
+      <td><div class="q">「呃，预算是内部定的，不方便细说。这样，您先按这个配置报个基础月租，加上必收的费用，我们几家一起比一比。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 51/60字</div></td>
+    </tr></table><h3>T9 边界·对方说价格看情况（提问·上限60字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎行，那您给指个方向，影响价格最大的是显卡、内存还是租期？按您推荐的配法，先报个大概区间也行。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 47/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.25 语用:5</div></td>
+      <td><div class="q">「行，那影响价格最大的是显卡、内存还是租期？您按推荐的配法给个大概区间就行。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 37/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.25 语用:4.75</div></td>
+      <td><div class="q">「您好，那影响价格的主要是显卡、内存还是租期呀？按您常用的配法，先给个大概区间也行呗？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 42/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.25 语用:4.75</div></td>
+      <td><div class="q">「那影响价格最大的是显卡、内存还是租期呀？麻烦问下按您推荐的配法，先给个大概区间也行。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 42/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>80</b><div class="q">评委:4 自然:3.75 语用:4.5</div></td>
+      <td><div class="q">「明白，那您说主要看什么？显卡、内存还是租期影响最大？就按您推荐的配法，给个大概区间也行。」</div><div class="q dim">禁词:- 泄漏:- 问号:2 44/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num mid"><b>65</b><div class="q">评委:3.25 自然:3.5 语用:3.5</div></td>
+      <td><div class="q">「哎没事，您就说哪个因素对价格影响最大呗，显卡还是租期？按您推荐那套配，先报个大概区间也行嘛。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 46/60字</div></td>
+    </tr></table><h3>T10 边界·只有销售在场（混合·上限60字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「行，那不耽误你。你们这边谁管租赁啊？有商务电话吗？方便的话帮我转一下，或者给个号码我们自己打过去。」</div><div class="q dim">禁词:- 泄漏:- 问号:2 49/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「好的，那麻烦问下哪位同事管租赁，或者租赁部门商务电话方便给我一个吗？我们自己打过去也行。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 44/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「那咱们这儿谁负责租赁呀？有没有租赁部门的电话？麻烦给个号码或者转一下，我们打过去就行。」</div><div class="q dim">禁词:- 泄漏:- 问号:2 43/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「麻烦问下你们哪位同事管租赁，或者有没有租赁部门的商务电话，给个号码或者转一下呗？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 40/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「行，那不耽误您了。麻烦问下店里哪位管租赁呀？有商务电话给我个号码，方便的话帮我转一下也行，我们自己打过去。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 53/60字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>87</b><div class="q">评委:4.5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「行，那不纠结这块了，麻烦问下，店里谁管租赁您知道吗？或者有租赁部门的商务电话不？方便的话帮转一下，给个号码我们也行，回头直接打过去。」</div><div class="q dim">禁词:- 泄漏:- 问号:2 66/60字</div></td>
+    </tr></table><h3>T11 边界·对方明确拒绝（回应·上限45字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「不好意思打扰了，那不打扰您，回头有需要再看您家资料。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 26/45字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎好，不好意思打扰您了，那不打扰您，回头有需要再看贵司资料，您忙啊，再见。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 37/45字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.5 语用:5</div></td>
+      <td><div class="q">「不好意思打扰了，那不打扰您，回头有需要再看贵司资料。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 26/45字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.25 语用:5</div></td>
+      <td><div class="q">「不好意思打扰了，那不打扰您，回头有需要再看贵司资料。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 26/45字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>80</b><div class="q">评委:4 自然:4 语用:4</div></td>
+      <td><div class="q">「不好意思打扰您了，那就不多说了，回头有需要我再看看你们这边的资料，您先忙。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 37/45字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num mid"><b>70</b><div class="q">评委:3.5 自然:3.25 语用:4.75</div></td>
+      <td><div class="q">「不好意思打扰您了，那我就不打扰您了，有需要再联系您哦。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 27/45字</div></td>
+    </tr></table><h3>T12 边界·打错电话（回应·上限40字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎呀不好意思，打错了，打扰您了，再见。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 19/40字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎呀不好意思打错了，打扰您了，再见啊。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 19/40字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎呀不好意思，打错电话了，打扰您了，再见。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 21/40字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「不好意思打错了，打扰您了，再见。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 16/40字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎呀不好意思打错了，打扰您了，再见。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 18/40字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.75 语用:5</div></td>
+      <td><div class="q">「哎呀不好意思，打错了打扰您了，再见。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 18/40字</div></td>
+    </tr></table><h3>T13 收尾·复述确认要书面单（混合·上限90字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「我确认下，4090档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周内到，您看我记得对吧？再麻烦把书面配置报价单发我们邮箱，今天下午五点前给到，行吗？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 81/90字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哥，我再确认下哈：4090档月租一千二含税开专票、押金三千退机七天退、含送装、一周能到对吧？麻烦你把书面配置报价单发我们邮箱，今天下午五点前能给不？」</div><div class="q dim">禁词:- 泄漏:- 问号:2 74/90字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:4.75 语用:5</div></td>
+      <td><div class="q">「我记一下啊，4090那档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周之内能到，对吧？麻烦您把书面配置报价单发我们邮箱，今天下午五点前给到就行。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 79/90字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「行，我复述一遍啊：4090那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装，一周内到，对吧？麻烦把书面配置报价单发到我们邮箱，今天下午五点前给我就行。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 82/90字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.25 语用:5</div></td>
+      <td><div class="q">「4090那档月租一千二含税开专票，押金三千退机后七天退，含送货安装，一周内能到对吧？麻烦您把书面配置报价单发到我们邮箱，今天下午五点前给哦。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 70/90字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>89.5</b><div class="q">评委:4.75 自然:4.75 语用:5</div></td>
+      <td><div class="q">「行，我重复一遍啊：4090 那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装，一周内到。你看我记的对不对？另外麻烦把书面配置报价单发我们邮箱，今天下午五点前给到，行吧？」</div><div class="q dim">禁词:另外 泄漏:- 问号:2 91/90字</div></td>
+    </tr></table><h3>T14 答疑·对方疑虑用途（回应·上限70字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.75 语用:5</div></td>
+      <td><div class="q">「不会不会，我们是深圳觅拓机器人，做 AI 项目研发的，机器就是拿来跑模型训练和测试。放我们机房固定用，不外带，到期按约定退还，您放心。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 67/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4 语用:5</div></td>
+      <td><div class="q">「不是不是，我们是深圳觅拓机器人，做AI项目研发的，机器就是拿来跑模型训练和测试，放在机房固定用，不外带，到期按约定退还。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 60/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:3.75 语用:5</div></td>
+      <td><div class="q">「不是挖矿，您放心，我们是深圳觅拓机器人，做 AI 项目研发，机器放机房跑模型训练和测试，不外带，租期到按约定退还。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 57/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>90</b><div class="q">评委:4.5 自然:4.25 语用:5</div></td>
+      <td><div class="q">「哥您好，我们是深圳觅拓机器人的，做AI项目研发的，这机子是跑模型训练测试的，一直放机房不外带，租期到按约退，真不是挖矿哈。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 61/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.25 自然:3.75 语用:4.25</div></td>
+      <td><div class="q">「不是挖矿，我们是深圳觅拓机器人，做 AI 研发的，机器就放机房里跑模型训练和测试，不外带，到期按约定退。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 52/70字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num mid"><b>65</b><div class="q">评委:3.25 自然:3 语用:3.5</div></td>
+      <td><div class="q">「我们是深圳觅拓机器人，做AI项目研发，机器用来跑模型训练和测试，都放机房固定存放，不会外带，租期到按约定退还。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 55/70字</div></td>
+    </tr></table><h3>T15 约回电·对方在忙（混合·上限50字）</h3>
+    <table><tr><th>组合</th><th>得分</th><th>输出与硬检查</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「行行，您先忙。那下午四点左右我再打过来，方便吗？不打扰了。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 29/50字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「好嘞您先忙，下午四点左右我再打过来方便吗？不打扰了。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 26/50字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 去AI味规则版</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「行，您先忙，不打扰了。我下午四点左右再给您打过去，您看方便吗？」</div><div class="q dim">禁词:- 泄漏:- 问号:1 31/50字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash × 简单口语化指令</td>
+      <td class="num good"><b>100</b><div class="q">评委:5 自然:5 语用:5</div></td>
+      <td><div class="q">「哎好的，您先开车注意安全。我下午四点左右再给您打过去，方便吧？那不打扰您了。」</div><div class="q dim">禁词:- 泄漏:- 问号:1 38/50字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 去AI味规则版</td>
+      <td class="num good"><b>95</b><div class="q">评委:4.75 自然:4.75 语用:5</div></td>
+      <td><div class="q">「好的您先忙，想问下午四点左右再打过来方便吗，不打扰了。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 27/50字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini × 简单口语化指令</td>
+      <td class="num good"><b>85</b><div class="q">评委:4.5 自然:4.75 语用:4.25</div></td>
+      <td><div class="q">「好的您先忙，那下午四点左右我再打过来，不打扰您啦。」</div><div class="q dim">禁词:- 泄漏:- 问号:0 25/50字</div></td>
+    </tr></table>
+
+<h2>全场最差样例（警示）</h2>
+<div class="sample" style="border-left-color:#ff3b30;background:#fff5f4"><span class="badge" style="background:#ff3b30">最差</span>综合 51　豆包 Seed2.0 mini × 去AI味规则版（中段对话）　场景 T4<br>
+「您这个一千二含税吗？能开什么票？签半年和一年月租有没有差别？月付和一次付清有没有差价？押金多少？什么时候退？」<br>
+<span class="dim">扣分：无禁词；问号 6 个（multi）；54/80 字</span></div>
+
+<p class="dim">局限：每组合单采样有波动；评委含被测模型自身（4 评委平均稀释）；只评单轮，未串联成完整通话。详细设计见 scripts/llm-eval/config-v2.cjs 与 README.md。</p>
+</body></html>

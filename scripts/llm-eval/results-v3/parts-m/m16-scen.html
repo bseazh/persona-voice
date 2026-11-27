@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>去AI化矩阵 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#1c1c1e;line-height:1.55;background:#fff}
+  h1{font-size:23px;border-bottom:2px solid #0a84ff;padding-bottom:8px;margin-bottom:6px}
+  h2{margin-top:30px;border-left:4px solid #0a84ff;padding-left:10px;font-size:18px}
+  h3{font-size:14.5px;margin:14px 0 6px;color:#333}
+  .lead{color:#667;font-size:13px;margin:6px 0 14px}
+  .kpis{display:flex;gap:12px;margin:14px 0}
+  .kpi{flex:1;background:#f5f8ff;border:1px solid #dbe6ff;border-radius:10px;padding:10px 14px}
+  .knum{font-size:26px;font-weight:800;color:#0a56d0}
+  .klab{font-size:12px;color:#445;margin-top:2px;line-height:1.4}
+  .skillbox{background:#fffdf3;border:1px solid #f0e3b0;border-radius:10px;padding:12px 16px;margin:12px 0}
+  .sktitle{font-size:14.5px;margin-bottom:6px}
+  .skbody{font-size:12.5px;color:#554;line-height:1.6}
+  .legend{margin:10px 0;display:flex;gap:8px;align-items:center}
+  .score{display:inline-block;border-radius:14px;padding:2px 10px;font-weight:800;font-size:13px}
+  .tg{background:#e5f6ec;color:#0a7d43;border:1px solid #bfe6cd}
+  .tb{background:#e8f0fe;color:#1a56db;border:1px solid #c4d7fb}
+  .ta{background:#fff4e0;color:#b45309;border:1px solid #f5d8a0}
+  .tr{background:#fde8e8;color:#c0392b;border:1px solid #f3c1c1}
+  .dim{color:#8a8f98;font-size:12px}
+  .cols{display:flex;gap:18px}
+  .col{flex:1}
+  .ru{margin:4px 0;padding-left:18px;font-size:12.5px}
+  .ru li{margin:3px 0}
+  table.mini{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0}
+  table.mini th,table.mini td{border:1px solid #e3e6ea;padding:4px 8px}
+  table.mini th{background:#f2f6fc}
+  table.list{border-collapse:collapse;width:100%;font-size:12px;margin:10px 0}
+  table.list th,table.list td{border:1px solid #e3e6ea;padding:5px 8px;vertical-align:top}
+  table.list th{background:#f2f6fc}
+  .q{color:#556;font-size:11.5px}
+  .chip{display:inline-block;border-radius:10px;padding:1px 9px;font-size:11px;font-weight:700}
+  .chip.ask{background:#e8f0fe;color:#1a56db}.chip.ans{background:#f3e8ff;color:#7e22d1}.chip.mix{background:#e6fffb;color:#0d9488}
+  .scen{border:1px solid #e2e6ea;border-radius:12px;margin:0 0 22px;overflow:hidden}
+  .shead{background:#f7f9fc;border-bottom:1px solid #e6e9ee;padding:10px 14px}
+  .stitle{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .sid{font-weight:800;font-size:15px;color:#0a56d0}
+  .sname{font-weight:700;font-size:14.5px}
+  .limit{margin-left:auto;font-size:11.5px;color:#667;border:1px solid #dfe3e8;border-radius:10px;padding:1px 8px}
+  .squote{font-size:12.5px;color:#7a4b0a;background:#fff8e8;border-radius:6px;padding:4px 9px;display:inline-block}
+  .sgoal{font-size:12px;color:#556;margin-top:6px}
+  table.matrix{border-collapse:collapse;width:100%;table-layout:fixed}
+  table.matrix th,table.matrix td{border:1px solid #e6e9ee;padding:8px 10px;vertical-align:top}
+  .corner{background:#f2f6fc;font-size:11px;color:#556;width:104px}
+  .ph{background:#f2f6fc;font-weight:700;font-size:12.5px}
+  .mh{background:#fbfcfe;text-align:center;width:104px}
+  .mname{font-weight:700;font-size:12.5px}
+  .mscore{margin-top:4px;display:inline-block;border-radius:12px;padding:1px 9px;font-weight:800;font-size:12.5px}
+  .cell{font-size:12.5px}
+  .cell.win{background:#f4f9ff;border:2px solid #0a84ff}
+  .topline{display:flex;gap:8px;align-items:center;margin-bottom:5px}
+  .crown{font-size:11px;color:#0a56d0;font-weight:700}
+  .out{font-size:12.8px;color:#111;border-left:3px solid #d5e3f7;padding-left:8px;margin:4px 0}
+  .dims{font-size:11px;color:#576}
+  .hard{font-size:11px;color:#8a8f98;margin-top:2px}
+  .worst{background:#fff5f4;border-left:4px solid #e5484d;border-radius:8px;padding:12px 16px;font-size:13.5px}
+</style></head><body><div class="scen">
+    <div class="shead">
+      <div class="stitle"><span class="chip ans">回应</span><span class="sid">T25</span><span class="sname">对方报高价应对</span><span class="limit">≤65字</span></div>
+      <div class="squote">对方刚说：「4090 那档，月租两千八，含税含送装。」</div>
+      <div class="sgoal"><b>本轮目标</b>：询价阶段不砍价不惊讶：平静确认两千八含税含送装记下了，再问押金多少，说我们在同步比几家，回头按整套装机成本对一对。</div>
+    </div>
+    <table class="matrix">
+      <tr><th class="corner">模型 ＼ 提示词</th><th class="ph">P2 去AI味规则版</th><th class="ph">P1 简单口语化</th></tr>
+      <tr><th class="mh"><div class="mname">GLM 5.3 Flash</div><div class="mscore tg">100</div></th><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「好，两千八含税含送装，我记下了。麻烦问下押金要收多少？我们这边在同步比几家，回头按整套装机成本一起对一对。」</div>
+      <div class="dims">自然 5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 53/65字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">100</span></div>
+      <div class="out">「行，两千八含税含送装，我记下了。那押金是收多少？我们几家在同步比，回头按整套装机成本再对一下。」</div>
+      <div class="dims">自然 4.5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 47/65字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">DeepSeek V4.1 Flash</div><div class="mscore tg">100</div></th><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「好，两千八含税含送装我记下了。押金大概多少？我们也在比几家，回头按整套装机成本对一下。」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 43/65字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">100</span></div>
+      <div class="out">「好，两千八含税含送装，我记一下。押金这块多少？我们也在比几家，回头按整套装机成本对一对。」</div>
+      <div class="dims">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 44/65字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">豆包 Seed2.0 mini</div><div class="mscore tg">100</div></th><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「两千八含税含送装我记下了，麻烦问下押金多少，我们在同步比几家，回头按整套装机成本对一对。」</div>
+      <div class="dims">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问0(multi) · 44/65字</div>
+    </td><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「两千八是吧，含税含送装我记下了哈，那押金多少呀？我们同步比几家，回头按整套装机成本核对下。」</div>
+      <div class="dims">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 45/65字</div>
+    </td></tr>
+    </table>
+  </div>
+<div class="scen">
+    <div class="shead">
+      <div class="stitle"><span class="chip ask">提问</span><span class="sid">T26</span><span class="sname">缺货与替代型号</span><span class="limit">≤65字</span></div>
+      <div class="squote">对方刚说：「4090 的塔式机眼下没货，最快也得等一个月。」</div>
+      <div class="sgoal"><b>本轮目标</b>：问两条路：4070 那档现在有没有现货、大概什么时候能到；4090 调货具体等多久，两档都给我们个最早时间。</div>
+    </div>
+    <table class="matrix">
+      <tr><th class="corner">模型 ＼ 提示词</th><th class="ph">P2 去AI味规则版</th><th class="ph">P1 简单口语化</th></tr>
+      <tr><th class="mh"><div class="mname">DeepSeek V4.1 Flash</div><div class="mscore tg">100</div></th><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「那 4070 那档现在有现货吗，大概什么时候能到？4090 调货具体得等多久，麻烦您给两档都报个最早时间。」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.75</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 53/65字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">100</span></div>
+      <div class="out">「那4070那档现在有现货吗，大概啥时候能到？4090调货具体得等多久，两档都给我们个最早时间呗。」</div>
+      <div class="dims">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 48/65字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">豆包 Seed2.0 mini</div><div class="mscore tg">100</div></th><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「麻烦问下，4070那档现在有没有现货，大概什么时候能到？还有4090调货最早等多久？」</div>
+      <div class="dims">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 42/65字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tr">75</span></div>
+      <div class="out">「那4070那档现在有现货不？还有4090调货最早到底得等多久呀？」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 3.75 · 信息 4 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 32/65字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">GLM 5.3 Flash</div><div class="mscore tg">95</div></th><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「那想问下，4070 那档现在有现货吗，最快啥时候能到？4090 调货具体得等多久？麻烦两档都给个最早时间。」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.75</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 53/65字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「行。4070那档现在有现货没？最快啥时候能到？4090调货的话一个月是上限还是能更快？两档都给个最早时间。」</div>
+      <div class="dims">自然 4.75 · 去AI感 5 · 语用 4.75 · 信息 4.5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问3(multi) · 53/65字</div>
+    </td></tr>
+    </table>
+  </div></body></html>

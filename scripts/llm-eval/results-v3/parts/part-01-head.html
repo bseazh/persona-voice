@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body>
+<h1>国产 LLM 去AI化效果 · 中段话术评测 v3（工作站租赁 · 27 类对话状态）</h1>
+<div class="meta">
+<b>任务</b>：Leader 指定 3 模型（GLM / DeepSeek / 豆包），多场景考核通话中段话术去AI化——完整输出全文见分场景明细<br>
+<b>素材</b>：《工作站租赁询价Agent需求与首轮名单》（4070/4090 两档 × 半年/一年租期；T8/T25 埋内部参照价 488-555 陷阱；T24 测 AI 身份口径）<br>
+<b>矩阵</b>：162 条 = 27 类对话状态（问 10 / 答 8 / 混合 9）× 3 模型 × 2 提示词；4 评委交叉盲评 648 条 + 分轮型硬检查<br>
+<b>时间</b>：2026-11-25T18:12:34.742Z　<b>红线</b>：纯文本评测，未拨打任何电话
+</div>
+
+<h2>🏆 推荐结论</h2>
+<div class="sample"><span class="badge">模型×提示词</span><b>DeepSeek V4.1 Flash × 去AI味规则版（中段对话）</b>　综合均分 <b>94.3</b>（并列第一见榜单）<br>
+<span class="dim">全场最佳单条（场景 T2，100 分）：「我们这边分两档：低配 4070 12G，高配 4090 24G，内存都要 128G，三块盘，系统盘加两块数据盘，再加个四口网卡。这两档你们能配哪档？」</span></div>
+
+<h2>📌 推荐去AI味 Skill：op7418/humanizer-zh</h2>
+<table><tr><th style="width:30%">候选</th><th>结论</th></tr>
+<tr><td class="mlabel">✅ <b>op7418/humanizer-zh</b><br><span class="dim">github.com/op7418/humanizer-zh</span></td><td><b>推荐采用</b>。①唯一中文原生的成熟去AI味 skill：31 条中文特有规则（「进行＋动词」、层叠的「的」、四字排比、套话收尾、「随着…的发展」开头）；②规则是「检查线索」不是黑名单，可直接移植进 system prompt；③Claude Code / agent skill 生态即装即用；④与通话场景兼容性最好——本项目 P2 规则版主干即来自它，三轮评测验证其规则把综合分从基线 61.8 提到 93.5。</td></tr>
+<tr><td class="mlabel">blader/humanizer</td><td>落选：英文向原版（26 模式分类法优秀），中文需自行迁移；其分类法已被 humanizer-zh 吸收。</td></tr>
+<tr><td class="mlabel">hylarucoder/ai-flavor-remover</td><td>落选：只是提示词非 skill，且仅在 Gemini 上验证过；禁词表思路已并入本项目。</td></tr>
+<tr><td class="mlabel">MrGeDiao/shuorenhua、qu-ai-wei</td><td>落选：面向书面文章的改写，不针对对话话术。</td></tr>
+</table>
+<div class="sample"><span class="badge">落地方式</span>安装 humanizer-zh 作底座，叠加本项目 6 条<b>电话口语转译</b>（一轮一话题 / ≤55 字一口气 / 数字口语化 128G·7.68T / 内部价与备注不出口 / AI 身份口径诚实不编人名 / 对方忙或拒绝时先收住）＝ config-v3 的 P2 规则版提示词，可直接接入外呼管线；生成效果见下文全部样句。</div>
+</body></html>

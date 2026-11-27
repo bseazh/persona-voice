@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T19 对方报价含糊（提问·≤55字）</h3>
+  <div class="q dim">对方刚说：「4090 那档啊，差不多两千来块一个月吧。」　本轮目标：不逼死对方但要能落表：请他按刚才那个配置给个能签合同的准数，顺便确认含不含税。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「两千来块我记下了，您看按刚才这配置能给个能签合同的准数吗？含税还是不含税？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 37/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哥，麻烦给个准数呗，就4090那档月租能签合同的数，顺便问问含不含税哈？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 36/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「麻烦问下，按刚才4090档的配置给个能签合同的准数，这个价格含不含税呀？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 36/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 4.5 · 可说 4.75</div></td>
+      <td><div class="out">「行，那您按刚才那配置给个准数吧，得能写进合同的那种，含税吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 30/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 4.5 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「行，那麻烦你按刚才那配置给个准数呗，能直接写进合同的那种。对了，这价是含税的吧？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 40/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num mid"><b>70</b><div class="q dim">自然 3.5 · 去AI感 3.75 · 语用 4.25 · 信息 3.75 · 可说 5</div></td>
+      <td><div class="out">「两千来块有点虚，你给我个能签合同的准数呗，按刚才那配置。对了，这价含税不？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 37/55 字</div></td>
+    </tr></table>
+<h3>T20 对方推销升档（回应·≤60字）</h3>
+  <div class="q dim">对方刚说：「我建议你直接上双 4090 一步到位，也就贵一点点。」　本轮目标：不被带偏：说两档是项目里定好的对比方案，先按 4090 单卡这档报价；双卡的方案可以另报一版留档。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「这两档是我们项目里定好要对比的，这次先按 4090 单卡那档报，双卡方案要是方便，也另报一版留着。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 49/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我们也想过，不过两档是项目里定好的对比方案。您先按单卡4090这档报价，双卡麻烦另出一版，我们留档。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 50/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「两档是我们项目定好的对比方案，先按4090单卡的报价哈，双卡的方案你也再出一版留档就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 44/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「两档是项目里定好的对比方案，麻烦您先按4090单卡这档报个价，双卡的您可以另报一版留档。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 44/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「这两档是项目里定好的对比方案，您先按 4090 单卡这档报个价，双卡那版单独报一版我留着。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 45/60 字 · 缺:另报|留档|也行|可以</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 4.75 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「两档是项目里定好的对比方案，我们先按4090单卡这档报价，双卡的方案你也可以另报一版留档」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 44/60 字</div></td>
+    </tr></table></body></html>

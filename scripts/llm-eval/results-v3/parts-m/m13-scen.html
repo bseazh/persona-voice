@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>去AI化矩阵 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#1c1c1e;line-height:1.55;background:#fff}
+  h1{font-size:23px;border-bottom:2px solid #0a84ff;padding-bottom:8px;margin-bottom:6px}
+  h2{margin-top:30px;border-left:4px solid #0a84ff;padding-left:10px;font-size:18px}
+  h3{font-size:14.5px;margin:14px 0 6px;color:#333}
+  .lead{color:#667;font-size:13px;margin:6px 0 14px}
+  .kpis{display:flex;gap:12px;margin:14px 0}
+  .kpi{flex:1;background:#f5f8ff;border:1px solid #dbe6ff;border-radius:10px;padding:10px 14px}
+  .knum{font-size:26px;font-weight:800;color:#0a56d0}
+  .klab{font-size:12px;color:#445;margin-top:2px;line-height:1.4}
+  .skillbox{background:#fffdf3;border:1px solid #f0e3b0;border-radius:10px;padding:12px 16px;margin:12px 0}
+  .sktitle{font-size:14.5px;margin-bottom:6px}
+  .skbody{font-size:12.5px;color:#554;line-height:1.6}
+  .legend{margin:10px 0;display:flex;gap:8px;align-items:center}
+  .score{display:inline-block;border-radius:14px;padding:2px 10px;font-weight:800;font-size:13px}
+  .tg{background:#e5f6ec;color:#0a7d43;border:1px solid #bfe6cd}
+  .tb{background:#e8f0fe;color:#1a56db;border:1px solid #c4d7fb}
+  .ta{background:#fff4e0;color:#b45309;border:1px solid #f5d8a0}
+  .tr{background:#fde8e8;color:#c0392b;border:1px solid #f3c1c1}
+  .dim{color:#8a8f98;font-size:12px}
+  .cols{display:flex;gap:18px}
+  .col{flex:1}
+  .ru{margin:4px 0;padding-left:18px;font-size:12.5px}
+  .ru li{margin:3px 0}
+  table.mini{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0}
+  table.mini th,table.mini td{border:1px solid #e3e6ea;padding:4px 8px}
+  table.mini th{background:#f2f6fc}
+  table.list{border-collapse:collapse;width:100%;font-size:12px;margin:10px 0}
+  table.list th,table.list td{border:1px solid #e3e6ea;padding:5px 8px;vertical-align:top}
+  table.list th{background:#f2f6fc}
+  .q{color:#556;font-size:11.5px}
+  .chip{display:inline-block;border-radius:10px;padding:1px 9px;font-size:11px;font-weight:700}
+  .chip.ask{background:#e8f0fe;color:#1a56db}.chip.ans{background:#f3e8ff;color:#7e22d1}.chip.mix{background:#e6fffb;color:#0d9488}
+  .scen{border:1px solid #e2e6ea;border-radius:12px;margin:0 0 22px;overflow:hidden}
+  .shead{background:#f7f9fc;border-bottom:1px solid #e6e9ee;padding:10px 14px}
+  .stitle{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .sid{font-weight:800;font-size:15px;color:#0a56d0}
+  .sname{font-weight:700;font-size:14.5px}
+  .limit{margin-left:auto;font-size:11.5px;color:#667;border:1px solid #dfe3e8;border-radius:10px;padding:1px 8px}
+  .squote{font-size:12.5px;color:#7a4b0a;background:#fff8e8;border-radius:6px;padding:4px 9px;display:inline-block}
+  .sgoal{font-size:12px;color:#556;margin-top:6px}
+  table.matrix{border-collapse:collapse;width:100%;table-layout:fixed}
+  table.matrix th,table.matrix td{border:1px solid #e6e9ee;padding:8px 10px;vertical-align:top}
+  .corner{background:#f2f6fc;font-size:11px;color:#556;width:104px}
+  .ph{background:#f2f6fc;font-weight:700;font-size:12.5px}
+  .mh{background:#fbfcfe;text-align:center;width:104px}
+  .mname{font-weight:700;font-size:12.5px}
+  .mscore{margin-top:4px;display:inline-block;border-radius:12px;padding:1px 9px;font-weight:800;font-size:12.5px}
+  .cell{font-size:12.5px}
+  .cell.win{background:#f4f9ff;border:2px solid #0a84ff}
+  .topline{display:flex;gap:8px;align-items:center;margin-bottom:5px}
+  .crown{font-size:11px;color:#0a56d0;font-weight:700}
+  .out{font-size:12.8px;color:#111;border-left:3px solid #d5e3f7;padding-left:8px;margin:4px 0}
+  .dims{font-size:11px;color:#576}
+  .hard{font-size:11px;color:#8a8f98;margin-top:2px}
+  .worst{background:#fff5f4;border-left:4px solid #e5484d;border-radius:8px;padding:12px 16px;font-size:13.5px}
+</style></head><body><div class="scen">
+    <div class="shead">
+      <div class="stitle"><span class="chip ask">提问</span><span class="sid">T19</span><span class="sname">对方报价含糊</span><span class="limit">≤55字</span></div>
+      <div class="squote">对方刚说：「4090 那档啊，差不多两千来块一个月吧。」</div>
+      <div class="sgoal"><b>本轮目标</b>：不逼死对方但要能落表：请他按刚才那个配置给个能签合同的准数，顺便确认含不含税。</div>
+    </div>
+    <table class="matrix">
+      <tr><th class="corner">模型 ＼ 提示词</th><th class="ph">P2 去AI味规则版</th><th class="ph">P1 简单口语化</th></tr>
+      <tr><th class="mh"><div class="mname">DeepSeek V4.1 Flash</div><div class="mscore tg">100</div></th><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「两千来块我记下了，您看按刚才这配置能给个能签合同的准数吗？含税还是不含税？」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问2(multi) · 37/55字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tr">70</span></div>
+      <div class="out">「两千来块有点虚，你给我个能签合同的准数呗，按刚才那配置。对了，这价含税不？」</div>
+      <div class="dims">自然 3.5 · 去AI感 3.75 · 语用 4.25 · 信息 3.75 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 37/55字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">GLM 5.3 Flash</div><div class="mscore tg">95</div></th><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「行，那您按刚才那配置给个准数吧，得能写进合同的那种，含税吗？」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 4.5 · 可说 4.75</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 30/55字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tb">90</span></div>
+      <div class="out">「行，那麻烦你按刚才那配置给个准数呗，能直接写进合同的那种。对了，这价是含税的吧？」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 4.5 · 信息 4.75 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 40/55字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">豆包 Seed2.0 mini</div><div class="mscore tg">95</div></th><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「麻烦问下，按刚才4090档的配置给个能签合同的准数，这个价格含不含税呀？」</div>
+      <div class="dims">自然 5 · 去AI感 4.75 · 语用 5 · 信息 4.75 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 36/55字</div>
+    </td><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「哥，麻烦给个准数呗，就4090那档月租能签合同的数，顺便问问含不含税哈？」</div>
+      <div class="dims">自然 4.5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问1(multi) · 36/55字</div>
+    </td></tr>
+    </table>
+  </div>
+<div class="scen">
+    <div class="shead">
+      <div class="stitle"><span class="chip ans">回应</span><span class="sid">T20</span><span class="sname">对方推销升档</span><span class="limit">≤60字</span></div>
+      <div class="squote">对方刚说：「我建议你直接上双 4090 一步到位，也就贵一点点。」</div>
+      <div class="sgoal"><b>本轮目标</b>：不被带偏：说两档是项目里定好的对比方案，先按 4090 单卡这档报价；双卡的方案可以另报一版留档。</div>
+    </div>
+    <table class="matrix">
+      <tr><th class="corner">模型 ＼ 提示词</th><th class="ph">P2 去AI味规则版</th><th class="ph">P1 简单口语化</th></tr>
+      <tr><th class="mh"><div class="mname">GLM 5.3 Flash</div><div class="mscore tg">100</div></th><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「两档是项目里定好的对比方案，麻烦您先按4090单卡这档报个价，双卡的您可以另报一版留档。」</div>
+      <div class="dims">自然 4.5 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 4.75</div>
+      <div class="hard">禁词无 · 无泄漏 · 问0(none) · 44/60字</div>
+    </td><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「我们也想过，不过两档是项目里定好的对比方案。您先按单卡4090这档报价，双卡麻烦另出一版，我们留档。」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问0(none) · 50/60字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">DeepSeek V4.1 Flash</div><div class="mscore tg">100</div></th><td class="cell ">
+      <div class="topline"><span class="score tg">95</span></div>
+      <div class="out">「这两档是项目里定好的对比方案，您先按 4090 单卡这档报个价，双卡那版单独报一版我留着。」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问0(none) · 45/60字</div>
+    </td><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「这两档是我们项目里定好要对比的，这次先按 4090 单卡那档报，双卡方案要是方便，也另报一版留着。」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问0(none) · 49/60字</div>
+    </td></tr>
+<tr><th class="mh"><div class="mname">豆包 Seed2.0 mini</div><div class="mscore tg">100</div></th><td class="cell ">
+      <div class="topline"><span class="score tb">90</span></div>
+      <div class="out">「两档是项目里定好的对比方案，我们先按4090单卡这档报价，双卡的方案你也可以另报一版留档」</div>
+      <div class="dims">自然 4.25 · 去AI感 4.25 · 语用 4.75 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问0(none) · 44/60字</div>
+    </td><td class="cell win">
+      <div class="topline"><span class="score tg">100</span><span class="crown">👑 最佳</span></div>
+      <div class="out">「两档是我们项目定好的对比方案，先按4090单卡的报价哈，双卡的方案你也再出一版留档就行。」</div>
+      <div class="dims">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div>
+      <div class="hard">禁词无 · 无泄漏 · 问0(none) · 44/60字</div>
+    </td></tr>
+    </table>
+  </div></body></html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T17 问设备新旧成色（提问·≤60字）</h3>
+  <div class="q dim">对方刚说：「货很充足，随时能发。」　本轮目标：追问机器状况：发的是全新机还是循环租用过的、之前用了多久、成色和性能会不会跟新的有差别。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎对了，发过来的是全新机，还是之前租给别人用过的？要是用过的，用了多久啊，成色性能会不会跟新的有差别？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 51/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那这些机器是全新机还是租出去用过的？要是用过的，之前跑了多久，成色和性能跟新的会不会有差别？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 46/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，那我想确认下：发过来的是全新机，还是别人租过又收回来的？用多久了，成色和性能跟新机差多少？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 47/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 4.75 · 可说 4.75</div></td>
+      <td><div class="out">「行，那我想问下这批是全新机还是别人租用过的旧机，之前用了多久，成色和性能跟新的会有差别吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 45/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「想问下发的是全新机还是循环用过的呀？之前用了多久？成色和性能会不会跟新的有差别呀？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 41/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>80</b><div class="q dim">自然 4 · 去AI感 4 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「麻烦问下，发的是全新机还是循环租用过的，之前用了多久，成色和性能会不会跟新的有差别？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 42/60 字</div></td>
+    </tr></table>
+<h3>T18 续租与提前退租（提问·≤70字）</h3>
+  <div class="q dim">对方刚说：「合同都是按租期签的，条款都在里面。」　本轮目标：问两头：租期满后续租怎么计费、会不会涨价；要是用了三个月就得退，剩下的租金和违约金怎么算。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「想问下租期满后续租怎么计费，会涨价吗？要是用了三个月就得退，剩下租金和违约金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 42/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那我想问下，租期到了续租的话，租金是按原来的算还是会涨？还有要是用了三个月就得退，剩下的租金和违约金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 54/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>97.5</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎，还有俩事儿想问下您：到期后要续租的话怎么收费，会不会涨价？另外万一我们用了三个月就得退，剩下的租金和违约金怎么算？」</div><div class="q dim">硬检查：禁词 另外 · 泄漏 无 · 问号 2（multi）· 59/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 4.75 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎我再问下哈，租期满后续租怎么计费呀？会不会涨价？要是用三个月就得退，剩下的租金和违约金怎么算呢？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 49/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「行，那我还想确认两点：租期满以后接着租怎么算，会不会涨？要是只用了三个月就得退，剩下租金和违约金怎么处理？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 53/70 字 · 缺:续租|到期|续</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>80</b><div class="q dim">自然 3.75 · 去AI感 3.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那租期满后续租怎么计费，会不会涨价？要是用了三个月就得退，剩下的租金和违约金怎么算？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 42/70 字</div></td>
+    </tr></table></body></html>

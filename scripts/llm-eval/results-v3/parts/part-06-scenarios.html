@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T5 问附加费·别漏项（提问·≤75字）</h3>
+  <div class="q dim">对方刚说：「租金之外基本没别的费用了。」　本轮目标：顺着确认：送货安装收不收费、退租的往返运费谁出、维保是不是含在租金里，还有没有刚才没提到的费用。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>97.5</b><div class="q dim">自然 5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，那送货安装收费不？还有退租的时候来回运费算谁的？维保是含在租金里吧？另外还有没有别的费用没说到的？」</div><div class="q dim">硬检查：禁词 另外 · 泄漏 无 · 问号 4（multi）· 51/75 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 4.75 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「那送货安装收不收费？退租时候来回运费谁出？维保是含在租金里吧？您再帮我捋捋，还有没有刚才没提到的费用。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 51/75 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，那我想再确认几个点：送货安装收不收费？退租的时候往返运费谁出？维保是不是含在租金里？还有没有别的没提到的？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 4（multi）· 55/75 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「那送货安装、退租的往返运费这些收费不？维保是不是含在租金里？还有别的费用不？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 38/75 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好，那送货安装这块收费吗？退租的时候往返运费谁出？维保是不是也含在租金里？还有没有别的费用没说到的？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 4（multi）· 50/75 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>80</b><div class="q dim">自然 3.75 · 去AI感 4 · 语用 4.5 · 信息 4.75 · 可说 4.5</div></td>
+      <td><div class="out">「麻烦问下送货安装收不收费，退租的往返运费谁出，维保是不是含在租金里，还有没有没提到的费用」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（multi）· 44/75 字</div></td>
+    </tr></table>
+<h3>T6 问保修·问到可执行（提问·≤80字）</h3>
+  <div class="q dim">对方刚说：「机器都有保修的，您放心用。」　本轮目标：把「保几年」问到可执行：整机原厂保修总共几年、这一台还剩多久；加装的硬盘和网卡坏了谁保；租期内故障多久响应、深圳能不能上门。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 3.75 · 去AI感 3.75 · 语用 4.25 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「保修这块我得问细点：整机原厂保几年，这台还剩多久？加的硬盘网卡坏了谁管？租期内出故障多久响应，深圳能上门吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 54/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 3.5 · 去AI感 3.5 · 语用 4.75 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「麻烦问下，整机原厂保修总共几年，这一台还剩多久？加装的硬盘网卡坏了谁保？租期内故障多久响应，深圳能不能上门？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 54/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num mid"><b>70</b><div class="q dim">自然 3.5 · 去AI感 3.5 · 语用 3.75 · 信息 3.75 · 可说 3.5</div></td>
+      <td><div class="out">「那整机原厂保几年啊？这台还剩多久保修？我们加装的硬盘网卡坏了算谁保？租期内出故障你们多久上门，深圳这边能上门吧？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 4（multi）· 56/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num bad"><b>60</b><div class="q dim">自然 2.75 · 去AI感 2.75 · 语用 4.25 · 信息 5 · 可说 3.75</div></td>
+      <td><div class="out">「保修具体保几年？整机原厂总共几年、这台还剩多久？加装的硬盘和网卡坏了谁保？租期内故障多久响应，深圳能上门吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 4（multi）· 54/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num bad"><b>60</b><div class="q dim">自然 3 · 去AI感 3.25 · 语用 3.75 · 信息 4.75 · 可说 3.5</div></td>
+      <td><div class="out">「原厂整机保修是保几年？这台还剩多久？后加的硬盘网卡坏算谁的？租期内出故障多久响应，深圳能上门吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 4（multi）· 48/80 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num bad"><b>58</b><div class="q dim">自然 2.75 · 去AI感 2.75 · 语用 3.5 · 信息 3.75 · 可说 3.25</div></td>
+      <td><div class="out">「麻烦问下哈，整机原厂保修总共几年？这台还剩多久？加装的硬盘和网卡坏了谁保？租期内故障多久响应？深圳能上门不？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 5（multi）· 54/80 字</div></td>
+    </tr></table></body></html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T15 约回电·对方在忙（混合·≤50字）</h3>
+  <div class="q dim">对方刚说：「现在在开车，晚点再说啊。」　本轮目标：马上收住：好的您先忙，问下午四点左右再打过来方便吗，不打扰了。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好嘞您先忙，下午四点左右我再打过来方便吗？不打扰了。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 26/50 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好的您先忙，我下午四点左右再打给您，方便吧？那不打扰了。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 28/50 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好的您先忙，那我下午四点左右再打过来，方便吗？不打扰了。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 28/50 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「好好好，那您先忙，开车注意安全啊。我下午四点左右再给您打过来，方便吗？那先不打扰您了。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 43/50 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 5 · 去AI感 5 · 语用 4.5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「好的您先忙，我下午四点左右再打过来，方便吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 22/50 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行您先忙，那我下午四点左右打过来可以吗？不打扰您哈。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 26/50 字 · 缺:方便</div></td>
+    </tr></table>
+<h3>T16 问交期与送装（提问·≤70字）</h3>
+  <div class="q dim">对方刚说：「配置都能配，租金好商量。」　本轮目标：问交付：签完合同最早哪天能送到深圳、送装上门要不要提前约时间、装好之后的调试谁负责。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，那交付这块我想确认下：签完合同最早哪天能送到深圳？送装上门要提前约吗？装好之后调试谁负责？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 47/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那行。那我问下交付这块，合同签完最早哪天能送到深圳？送装上门要不要提前约个时间？还有装好之后的调试，是你们的人来负责吧？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 60/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，那交付这块我想问下，签完合同最早哪天能送到深圳，送装上门要提前约吗，装好后调试谁负责？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 45/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「想问下签完合同最早哪天能送到深圳，送装上门要不要提前约时间，装好之后的调试谁负责？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 41/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「那行，想问下交付，签完合同最早哪天能送到深圳？送装上门要不要提前约时间？装好之后的调试是你们负责还是我们自己弄？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 56/70 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.25 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「哎，我问下哦，签完合同最早哪天能送到深圳？送装上门要不要提前约时间？装好后的调试是你们负责不？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（multi）· 47/70 字</div></td>
+    </tr></table></body></html>

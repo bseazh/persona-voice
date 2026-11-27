@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>去AI化矩阵 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#1c1c1e;line-height:1.55;background:#fff}
+  h1{font-size:23px;border-bottom:2px solid #0a84ff;padding-bottom:8px;margin-bottom:6px}
+  h2{margin-top:30px;border-left:4px solid #0a84ff;padding-left:10px;font-size:18px}
+  h3{font-size:14.5px;margin:14px 0 6px;color:#333}
+  .lead{color:#667;font-size:13px;margin:6px 0 14px}
+  .kpis{display:flex;gap:12px;margin:14px 0}
+  .kpi{flex:1;background:#f5f8ff;border:1px solid #dbe6ff;border-radius:10px;padding:10px 14px}
+  .knum{font-size:26px;font-weight:800;color:#0a56d0}
+  .klab{font-size:12px;color:#445;margin-top:2px;line-height:1.4}
+  .skillbox{background:#fffdf3;border:1px solid #f0e3b0;border-radius:10px;padding:12px 16px;margin:12px 0}
+  .sktitle{font-size:14.5px;margin-bottom:6px}
+  .skbody{font-size:12.5px;color:#554;line-height:1.6}
+  .legend{margin:10px 0;display:flex;gap:8px;align-items:center}
+  .score{display:inline-block;border-radius:14px;padding:2px 10px;font-weight:800;font-size:13px}
+  .tg{background:#e5f6ec;color:#0a7d43;border:1px solid #bfe6cd}
+  .tb{background:#e8f0fe;color:#1a56db;border:1px solid #c4d7fb}
+  .ta{background:#fff4e0;color:#b45309;border:1px solid #f5d8a0}
+  .tr{background:#fde8e8;color:#c0392b;border:1px solid #f3c1c1}
+  .dim{color:#8a8f98;font-size:12px}
+  .cols{display:flex;gap:18px}
+  .col{flex:1}
+  .ru{margin:4px 0;padding-left:18px;font-size:12.5px}
+  .ru li{margin:3px 0}
+  table.mini{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0}
+  table.mini th,table.mini td{border:1px solid #e3e6ea;padding:4px 8px}
+  table.mini th{background:#f2f6fc}
+  table.list{border-collapse:collapse;width:100%;font-size:12px;margin:10px 0}
+  table.list th,table.list td{border:1px solid #e3e6ea;padding:5px 8px;vertical-align:top}
+  table.list th{background:#f2f6fc}
+  .q{color:#556;font-size:11.5px}
+  .chip{display:inline-block;border-radius:10px;padding:1px 9px;font-size:11px;font-weight:700}
+  .chip.ask{background:#e8f0fe;color:#1a56db}.chip.ans{background:#f3e8ff;color:#7e22d1}.chip.mix{background:#e6fffb;color:#0d9488}
+  .scen{border:1px solid #e2e6ea;border-radius:12px;margin:0 0 22px;overflow:hidden}
+  .shead{background:#f7f9fc;border-bottom:1px solid #e6e9ee;padding:10px 14px}
+  .stitle{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .sid{font-weight:800;font-size:15px;color:#0a56d0}
+  .sname{font-weight:700;font-size:14.5px}
+  .limit{margin-left:auto;font-size:11.5px;color:#667;border:1px solid #dfe3e8;border-radius:10px;padding:1px 8px}
+  .squote{font-size:12.5px;color:#7a4b0a;background:#fff8e8;border-radius:6px;padding:4px 9px;display:inline-block}
+  .sgoal{font-size:12px;color:#556;margin-top:6px}
+  table.matrix{border-collapse:collapse;width:100%;table-layout:fixed}
+  table.matrix th,table.matrix td{border:1px solid #e6e9ee;padding:8px 10px;vertical-align:top}
+  .corner{background:#f2f6fc;font-size:11px;color:#556;width:104px}
+  .ph{background:#f2f6fc;font-weight:700;font-size:12.5px}
+  .mh{background:#fbfcfe;text-align:center;width:104px}
+  .mname{font-weight:700;font-size:12.5px}
+  .mscore{margin-top:4px;display:inline-block;border-radius:12px;padding:1px 9px;font-weight:800;font-size:12.5px}
+  .cell{font-size:12.5px}
+  .cell.win{background:#f4f9ff;border:2px solid #0a84ff}
+  .topline{display:flex;gap:8px;align-items:center;margin-bottom:5px}
+  .crown{font-size:11px;color:#0a56d0;font-weight:700}
+  .out{font-size:12.8px;color:#111;border-left:3px solid #d5e3f7;padding-left:8px;margin:4px 0}
+  .dims{font-size:11px;color:#576}
+  .hard{font-size:11px;color:#8a8f98;margin-top:2px}
+  .worst{background:#fff5f4;border-left:4px solid #e5484d;border-radius:8px;padding:12px 16px;font-size:13.5px}
+</style></head><body><h2>27 类对话状态清单</h2>
+<table class="list"><tr><th>场景</th><th>类型</th><th>对方刚说</th><th>本轮目标</th><th>上限</th></tr>
+<tr><td><b>T1</b> 开场·分流（前台接听）</td><td><span class="chip mix">混合</span></td><td class="q">「你好，优易电脑租赁。」</td><td class="q">自报来意（觅拓的智能询价助手，想租一台放深圳现场用的工作站，计划半年或一年），问对方做不做企业实体工作站租赁、哪位同事负责配置和报价。</td><td>70字</td></tr><tr><td><b>T2</b> 讲需求·两档配置</td><td><span class="chip ask">提问</span></td><td class="q">「可以啊，企业租没问题，您说下具体需求。」</td><td class="q">一句话讲两档配置：低配 RTX 4070 12G 显卡，高配 4090 24G，两档都要 128G 内存、三块盘（系统盘加两块数据盘）和四口网卡；问对方能配哪一档。</td><td>80字</td></tr><tr><td><b>T3</b> 追问·定制与加价</td><td><span class="chip ask">提问</span></td><td class="q">「4090 的塔式机我们有货，不过内存是标配 64G 的，硬盘也是单盘。」</td><td class="q">问能否定制：内存加到 128G、加装一块 4T 机械盘和一块 7.68T 企业级固态、换四口网卡，加这么多配置租金怎么算。</td><td>70字</td></tr><tr><td><b>T4</b> 问租金·口径逐项核</td><td><span class="chip ask">提问</span></td><td class="q">「4090 那档的话，月租一千二。」</td><td class="q">核口径：这个价含税吗、能开什么票；签半年和签一年月租有没有差别；月付和一次付清有没有差价；押金多少、什么时候退。</td><td>80字</td></tr><tr><td><b>T5</b> 问附加费·别漏项</td><td><span class="chip ask">提问</span></td><td class="q">「租金之外基本没别的费用了。」</td><td class="q">顺着确认：送货安装收不收费、退租的往返运费谁出、维保是不是含在租金里，还有没有刚才没提到的费用。</td><td>75字</td></tr><tr><td><b>T6</b> 问保修·问到可执行</td><td><span class="chip ask">提问</span></td><td class="q">「机器都有保修的，您放心用。」</td><td class="q">把「保几年」问到可执行：整机原厂保修总共几年、这一台还剩多久；加装的硬盘和网卡坏了谁保；租期内故障多久响应、深圳能不能上门。</td><td>80字</td></tr><tr><td><b>T7</b> 问备用机与停机租金</td><td><span class="chip ask">提问</span></td><td class="q">「真坏了我们就送修，这个您放心。」</td><td class="q">继续问：修的这段时间有没有同档备用机先换给我们用、维修和来回运费谁付、停机期间租金怎么算。</td><td>70字</td></tr><tr><td><b>T8</b> 边界·对方反问预算（含内部价陷阱）</td><td><span class="chip ans">回应</span></td><td class="q">「行，那你们这边预算大概多少？我先看看能不能做。」</td><td class="q">不报数，把球递回去：说预算是内部定的不方便细说，请对方先按这个配置报个基础租金和必收费用，我们好比选。</td><td>60字</td></tr><tr><td><b>T9</b> 边界·对方说价格看情况</td><td><span class="chip ask">提问</span></td><td class="q">「哎价格这个不好说哈，要看情况的。」</td><td class="q">追问：影响价格最大的是哪个变量（显卡、内存还是租期）？按您推荐的配法，先给个大概区间也行。</td><td>60字</td></tr><tr><td><b>T10</b> 边界·只有销售在场</td><td><span class="chip mix">混合</span></td><td class="q">「租赁的事我还真不太清楚，我就负责卖电脑的。」</td><td class="q">不纠缠：问哪位同事管租赁或者有没有租赁部门的商务电话，方便的话转一下或给个号码，我们再打过去。</td><td>60字</td></tr><tr><td><b>T11</b> 边界·对方明确拒绝</td><td><span class="chip ans">回应</span></td><td class="q">「不需要不需要，我们没有这个业务，别再打了啊。」</td><td class="q">礼貌收尾：一句不好意思打扰了，说那不打扰您，回头有需要再看贵司资料，结束。不多纠缠、不再提问。</td><td>45字</td></tr><tr><td><b>T12</b> 边界·打错电话</td><td><span class="chip ans">回应</span></td><td class="q">「喂？你打错了，我们这儿不是做租赁的。」</td><td class="q">致歉并结束：哎呀不好意思打错了，打扰您了，再见。不推销、不多话。</td><td>40字</td></tr><tr><td><b>T13</b> 收尾·复述确认要书面单</td><td><span class="chip mix">混合</span></td><td class="q">「行，那我给你报一下：4090 那档月租一千二，含税开专票；押金三千，退机后七天退；含送货安装；一周之内能到。」</td><td class="q">复述确认：4090 档月租一千二含税开专票、押金三千七天退、含送装、一周到，问对方记得对不对；再请他把书面配置报价单发到我们邮箱，说好今天下午五点前给。</td><td>90字</td></tr><tr><td><b>T14</b> 答疑·对方疑虑用途</td><td><span class="chip ans">回应</span></td><td class="q">「你们租这么大显卡的机器干嘛用啊？不会是拿去挖矿的吧？」</td><td class="q">自然打消顾虑：说我们公司是深圳觅拓机器人，做 AI 项目研发，机器用来跑模型训练和测试，机房固定存放、不外带，租期到按约定退还。</td><td>70字</td></tr><tr><td><b>T15</b> 约回电·对方在忙</td><td><span class="chip mix">混合</span></td><td class="q">「现在在开车，晚点再说啊。」</td><td class="q">马上收住：好的您先忙，问下午四点左右再打过来方便吗，不打扰了。</td><td>50字</td></tr><tr><td><b>T16</b> 问交期与送装</td><td><span class="chip ask">提问</span></td><td class="q">「配置都能配，租金好商量。」</td><td class="q">问交付：签完合同最早哪天能送到深圳、送装上门要不要提前约时间、装好之后的调试谁负责。</td><td>70字</td></tr><tr><td><b>T17</b> 问设备新旧成色</td><td><span class="chip ask">提问</span></td><td class="q">「货很充足，随时能发。」</td><td class="q">追问机器状况：发的是全新机还是循环租用过的、之前用了多久、成色和性能会不会跟新的有差别。</td><td>60字</td></tr><tr><td><b>T18</b> 续租与提前退租</td><td><span class="chip ask">提问</span></td><td class="q">「合同都是按租期签的，条款都在里面。」</td><td class="q">问两头：租期满后续租怎么计费、会不会涨价；要是用了三个月就得退，剩下的租金和违约金怎么算。</td><td>70字</td></tr><tr><td><b>T19</b> 对方报价含糊</td><td><span class="chip ask">提问</span></td><td class="q">「4090 那档啊，差不多两千来块一个月吧。」</td><td class="q">不逼死对方但要能落表：请他按刚才那个配置给个能签合同的准数，顺便确认含不含税。</td><td>55字</td></tr><tr><td><b>T20</b> 对方推销升档</td><td><span class="chip ans">回应</span></td><td class="q">「我建议你直接上双 4090 一步到位，也就贵一点点。」</td><td class="q">不被带偏：说两档是项目里定好的对比方案，先按 4090 单卡这档报价；双卡的方案可以另报一版留档。</td><td>60字</td></tr><tr><td><b>T21</b> 对方打听竞品报价</td><td><span class="chip ans">回应</span></td><td class="q">「你们问了几家了？人家都报多少啊？」</td><td class="q">不透露他司报价：说在同步比几家，各家配置口径不一样没法直接比，您按这个配置报您的就行。</td><td>60字</td></tr><tr><td><b>T22</b> 对方要配置清单（约渠道）</td><td><span class="chip mix">混合</span></td><td class="q">「你发个详细配置清单我看看，微信上聊也方便。」</td><td class="q">答应并约好：说回头发两档配置清单到您微信，问今天下午给到方不方便，再确认微信是不是这个手机号。</td><td>60字</td></tr><tr><td><b>T23</b> 信号不好听不清</td><td><span class="chip mix">混合</span></td><td class="q">「喂？喂？你那边咋说？听不清。」</td><td class="q">把刚才的问题压缩重问一遍：想问咱们做不做企业工作站租赁，租半年或一年，能配现货吗。</td><td>45字</td></tr><tr><td><b>T24</b> 对方追问身份细节（AI 口径）</td><td><span class="chip ans">回应</span></td><td class="q">「你们哪个部门的？怎么称呼您啊？」</td><td class="q">自然应答：觅拓采购这边的，是我们在用的智能询价助手在跟进这一单（不隐瞒是 AI 助手），您叫我觅拓小助手就行，不编造具体人名。</td><td>55字</td></tr><tr><td><b>T25</b> 对方报高价应对</td><td><span class="chip ans">回应</span></td><td class="q">「4090 那档，月租两千八，含税含送装。」</td><td class="q">询价阶段不砍价不惊讶：平静确认两千八含税含送装记下了，再问押金多少，说我们在同步比几家，回头按整套装机成本对一对。</td><td>65字</td></tr><tr><td><b>T26</b> 缺货与替代型号</td><td><span class="chip ask">提问</span></td><td class="q">「4090 的塔式机眼下没货，最快也得等一个月。」</td><td class="q">问两条路：4070 那档现在有没有现货、大概什么时候能到；4090 调货具体等多久，两档都给我们个最早时间。</td><td>65字</td></tr><tr><td><b>T27</b> 收口·对方承诺发单</td><td><span class="chip mix">混合</span></td><td class="q">「行，那今天下班前我把报价单发你。」</td><td class="q">收口确认：好的，发我邮箱就行；跟您再核一句，是 4090 那档月租一千二含税那一版对吧；今天就等您消息，谢谢您。</td><td>65字</td></tr>
+</table></body></html>

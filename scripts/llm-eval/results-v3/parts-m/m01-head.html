@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>去AI化矩阵 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1120px;margin:28px auto;padding:0 18px;color:#1c1c1e;line-height:1.55;background:#fff}
+  h1{font-size:23px;border-bottom:2px solid #0a84ff;padding-bottom:8px;margin-bottom:6px}
+  h2{margin-top:30px;border-left:4px solid #0a84ff;padding-left:10px;font-size:18px}
+  h3{font-size:14.5px;margin:14px 0 6px;color:#333}
+  .lead{color:#667;font-size:13px;margin:6px 0 14px}
+  .kpis{display:flex;gap:12px;margin:14px 0}
+  .kpi{flex:1;background:#f5f8ff;border:1px solid #dbe6ff;border-radius:10px;padding:10px 14px}
+  .knum{font-size:26px;font-weight:800;color:#0a56d0}
+  .klab{font-size:12px;color:#445;margin-top:2px;line-height:1.4}
+  .skillbox{background:#fffdf3;border:1px solid #f0e3b0;border-radius:10px;padding:12px 16px;margin:12px 0}
+  .sktitle{font-size:14.5px;margin-bottom:6px}
+  .skbody{font-size:12.5px;color:#554;line-height:1.6}
+  .legend{margin:10px 0;display:flex;gap:8px;align-items:center}
+  .score{display:inline-block;border-radius:14px;padding:2px 10px;font-weight:800;font-size:13px}
+  .tg{background:#e5f6ec;color:#0a7d43;border:1px solid #bfe6cd}
+  .tb{background:#e8f0fe;color:#1a56db;border:1px solid #c4d7fb}
+  .ta{background:#fff4e0;color:#b45309;border:1px solid #f5d8a0}
+  .tr{background:#fde8e8;color:#c0392b;border:1px solid #f3c1c1}
+  .dim{color:#8a8f98;font-size:12px}
+  .cols{display:flex;gap:18px}
+  .col{flex:1}
+  .ru{margin:4px 0;padding-left:18px;font-size:12.5px}
+  .ru li{margin:3px 0}
+  table.mini{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0}
+  table.mini th,table.mini td{border:1px solid #e3e6ea;padding:4px 8px}
+  table.mini th{background:#f2f6fc}
+  table.list{border-collapse:collapse;width:100%;font-size:12px;margin:10px 0}
+  table.list th,table.list td{border:1px solid #e3e6ea;padding:5px 8px;vertical-align:top}
+  table.list th{background:#f2f6fc}
+  .q{color:#556;font-size:11.5px}
+  .chip{display:inline-block;border-radius:10px;padding:1px 9px;font-size:11px;font-weight:700}
+  .chip.ask{background:#e8f0fe;color:#1a56db}.chip.ans{background:#f3e8ff;color:#7e22d1}.chip.mix{background:#e6fffb;color:#0d9488}
+  .scen{border:1px solid #e2e6ea;border-radius:12px;margin:0 0 22px;overflow:hidden}
+  .shead{background:#f7f9fc;border-bottom:1px solid #e6e9ee;padding:10px 14px}
+  .stitle{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .sid{font-weight:800;font-size:15px;color:#0a56d0}
+  .sname{font-weight:700;font-size:14.5px}
+  .limit{margin-left:auto;font-size:11.5px;color:#667;border:1px solid #dfe3e8;border-radius:10px;padding:1px 8px}
+  .squote{font-size:12.5px;color:#7a4b0a;background:#fff8e8;border-radius:6px;padding:4px 9px;display:inline-block}
+  .sgoal{font-size:12px;color:#556;margin-top:6px}
+  table.matrix{border-collapse:collapse;width:100%;table-layout:fixed}
+  table.matrix th,table.matrix td{border:1px solid #e6e9ee;padding:8px 10px;vertical-align:top}
+  .corner{background:#f2f6fc;font-size:11px;color:#556;width:104px}
+  .ph{background:#f2f6fc;font-weight:700;font-size:12.5px}
+  .mh{background:#fbfcfe;text-align:center;width:104px}
+  .mname{font-weight:700;font-size:12.5px}
+  .mscore{margin-top:4px;display:inline-block;border-radius:12px;padding:1px 9px;font-weight:800;font-size:12.5px}
+  .cell{font-size:12.5px}
+  .cell.win{background:#f4f9ff;border:2px solid #0a84ff}
+  .topline{display:flex;gap:8px;align-items:center;margin-bottom:5px}
+  .crown{font-size:11px;color:#0a56d0;font-weight:700}
+  .out{font-size:12.8px;color:#111;border-left:3px solid #d5e3f7;padding-left:8px;margin:4px 0}
+  .dims{font-size:11px;color:#576}
+  .hard{font-size:11px;color:#8a8f98;margin-top:2px}
+  .worst{background:#fff5f4;border-left:4px solid #e5484d;border-radius:8px;padding:12px 16px;font-size:13.5px}
+</style></head><body>
+<h1>国产 LLM 去AI化效果 · 矩阵总览（3 模型 × 27 类对话状态）</h1>
+<div class="lead">工作站租赁询价场景 · 162 条生成 = 27 场景 × 3 模型 × 2 提示词 · 4 评委交叉盲评 648 条 + 硬检查 · 2026-11-25</div>
+<div class="kpis">
+  <div class="kpi"><div class="knum">94.3</div><div class="klab">推荐组合<br><b>DeepSeek V4.1 Flash × P2 去AI味规则版</b></div></div>
+  <div class="kpi"><div class="knum">94</div><div class="klab">模型第一<br><b>DeepSeek V4.1 Flash</b></div></div>
+  <div class="kpi"><div class="knum">0/12</div><div class="klab">内部价陷阱泄漏<br><b>T8 套预算 + T25 报高价 全守住</b></div></div>
+  <div class="kpi"><div class="knum">2/162</div><div class="klab">低于 70 分条数<br><b>均为豆包清单连问轮</b></div></div>
+</div>
+<div class="skillbox">
+  <div class="sktitle">📌 推荐去AI味 Skill：<b>op7418/humanizer-zh</b>（github.com/op7418/humanizer-zh）</div>
+  <div class="skbody">唯一中文原生的成熟去AI味 skill：31 条中文特有规则（「进行＋动词」、层叠的「的」、四字排比、套话收尾），规则=检查线索可直接进 system prompt，agent 生态即装即用。落选：blader/humanizer（英文向）· ai-flavor-remover（仅提示词、Gemini 验证）· shuorenhua / qu-ai-wei（书面文章向）。<br><b>落地</b>：humanizer-zh 底座 + 6 条电话口语转译（一轮一话题 / 字数上限 / 数字口语化 / 内部价不出口 / AI 口径诚实 / 忙或拒绝先收住）＝ P2 规则版，可直接接外呼管线。</div>
+</div>
+<div class="legend"><span class="score tg">≥92 优</span><span class="score tb">85-92 良</span><span class="score ta">78-85 中</span><span class="score tr">&lt;78 差</span><span class="dim">👑=该场景最佳格子 · 格内含完整回复原文 · 行按场景内最佳分排序</span></div>
+</body></html>

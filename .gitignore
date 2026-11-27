@@ -21,3 +21,7 @@ BigApple输出/
 vendor/
 Assets_/
 .zcode/
+scripts/llm-eval/.env.local
+
+# 飞书配图上传用的 ASCII 文件名临时副本（原图在 docs/ 与 BigApple输出/）
+.tmp-feishu-png/

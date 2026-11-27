@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T9 边界·对方说价格看情况（提问·≤60字）</h3>
+  <div class="q dim">对方刚说：「哎价格这个不好说哈，要看情况的。」　本轮目标：追问：影响价格最大的是哪个变量（显卡、内存还是租期）？按您推荐的配法，先给个大概区间也行。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 4.75 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「明白，那您说说，最影响价格的是啥，显卡、内存还是租期？按您推荐的配法，给个大概区间就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 44/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「想问下影响价格最大的是显卡、内存还是租期呀，按您推荐的配法，您给个大概的月租区间就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（multi）· 43/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「师傅，那影响价格最大的是显卡、内存还是租期呀？按您推荐的配法，先给个大概区间就行呗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 42/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「懂，那麻烦问下，影响价格最大的是显卡、内存还是租期？按您推荐的配法，先给个大概区间也行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 44/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 4.75 · 可说 4.75</div></td>
+      <td><div class="out">「懂，那影响最大的是哪块？显卡、内存还是租期？按您推荐的配法，先给个大概区间也行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 40/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num mid"><b>75</b><div class="q dim">自然 3.5 · 去AI感 3.75 · 语用 4 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那想问下，影响价格最大的是显卡、内存还是租期？您推荐怎么配，先给个大概区间也行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 40/60 字</div></td>
+    </tr></table>
+<h3>T10 边界·只有销售在场（混合·≤60字）</h3>
+  <div class="q dim">对方刚说：「租赁的事我还真不太清楚，我就负责卖电脑的。」　本轮目标：不纠缠：问哪位同事管租赁或者有没有租赁部门的商务电话，方便的话转一下或给个号码，我们再打过去。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「那行，麻烦问下你们哪位同事管租赁？或者租赁部门的商务电话能给我一个不？我们自己打过去。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 43/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>100</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「行，那麻烦问下哪位同事管租赁，或者给我个租赁那边的电话，我们直接打过去。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（multi）· 36/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 4.75 · 可说 4.5</div></td>
+      <td><div class="out">「行，不麻烦您了。那咱这儿哪位同事管租赁啊？或者有租赁部门的商务电话没？方便的话帮我转一下，或给个号码我自己打过去。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 57/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.5 · 去AI感 4.5 · 语用 5 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「麻烦问下您，哪位同事管租赁的事，或者有没有租赁部门的商务电话，能不能给个号码或者转接一下？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 45/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 4.75 · 信息 5 · 可说 4.75</div></td>
+      <td><div class="out">「您好，那请问你们哪位同事负责租赁呢？或者能给个租赁部门的商务电话吗？麻烦帮忙转接下或者给个号码呗。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（multi）· 49/60 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 4.75 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「那不麻烦您了，就问下您店里谁管租赁？有没有租赁那边的商务电话，方便的话帮我转一下，或者给个号码我再打过去。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（multi）· 53/60 字</div></td>
+    </tr></table></body></html>

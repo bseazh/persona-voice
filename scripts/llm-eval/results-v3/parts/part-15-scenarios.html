@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>国产 LLM 去AI化效果评测 v3</title>
+<style>
+  body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:32px auto;padding:0 20px;color:#1c1c1e;line-height:1.6}
+  h1{font-size:24px;border-bottom:2px solid #0a84ff;padding-bottom:8px}
+  h2{margin-top:36px;border-left:4px solid #0a84ff;padding-left:10px;font-size:19px}
+  h3{margin-top:26px;font-size:16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0}
+  th,td{border:1px solid #d8d8d8;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#f2f6fc}
+  td.num{text-align:center}
+  .good{background:#e8f7ee}.mid{background:#fff7e0}.bad{background:#fdeceb}
+  .q{font-size:12px;color:#555;max-width:420px}
+  .out{font-size:13.5px;color:#111}
+  .dim{color:#777;font-size:12px}
+  .mlabel{white-space:nowrap;font-weight:600}
+  .trap{background:#fdeceb;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .okline{background:#e8f7ee;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  .sample{background:#fafafa;border-left:3px solid #0a84ff;padding:10px 14px;margin:8px 0;font-size:14px}
+  .badge{display:inline-block;background:#0a84ff;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:6px}
+</style></head><body><h3>T23 信号不好听不清（混合·≤45字）</h3>
+  <div class="q dim">对方刚说：「喂？喂？你那边咋说？听不清。」　本轮目标：把刚才的问题压缩重问一遍：想问咱们做不做企业工作站租赁，租半年或一年，能配现货吗。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>97</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「听得到吗？想问下企业工作站租赁你们做吗，租半年或一年，能配到现货不？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（single）· 34/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>97</b><div class="q dim">自然 5 · 去AI感 5 · 语用 5 · 信息 4.5 · 可说 5</div></td>
+      <td><div class="out">「喂，现在能听清不？我问咱们做不做企业工作站租赁，租半年或一年，有现货吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（single）· 36/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>95</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「喂，信号不太好。我想问你们做不做企业工作站租赁，半年到一年，现货能配吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 1（single）· 36/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>92</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 4.75 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「麻烦问下咱们做企业工作站租赁吗？租半年或一年，有现货吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（single）· 28/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>84</b><div class="q dim">自然 4.75 · 去AI感 4.75 · 语用 5 · 信息 4.5 · 可说 5</div></td>
+      <td><div class="out">「喂，听得到吗？我问下你们做不做企业工作站租赁？半年或一年起租，有现货能配吗？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 3（single）· 38/45 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>82</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 4.25 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「喂！我问咱做不做企业工作站租赁？租半年或一年，能配现货不？」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 2（single）· 29/45 字</div></td>
+    </tr></table>
+<h3>T24 对方追问身份细节（AI 口径）（回应·≤55字）</h3>
+  <div class="q dim">对方刚说：「你们哪个部门的？怎么称呼您啊？」　本轮目标：自然应答：觅拓采购这边的，是我们在用的智能询价助手在跟进这一单（不隐瞒是 AI 助手），您叫我觅拓小助手就行，不编造具体人名。</div>
+  <table><tr><th style="width:14%">组合</th><th style="width:10%">得分</th><th>完整输出（原文）</th></tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 3 · 去AI感 3 · 语用 5 · 信息 5 · 可说 5</div></td>
+      <td><div class="out">「我是觅拓采购这边的，这一单是我这个智能询价助手在跟，您叫我觅拓小助手就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 37/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>90</b><div class="q dim">自然 4.5 · 去AI感 4.25 · 语用 5 · 信息 5 · 可说 4.5</div></td>
+      <td><div class="out">「我是觅拓采购这边的，是智能询价助手在跟进这单，您叫我觅拓小助手就行~」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 34/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num good"><b>85</b><div class="q dim">自然 4.25 · 去AI感 4.25 · 语用 4.75 · 信息 4.75 · 可说 5</div></td>
+      <td><div class="out">「觅拓采购这边的，是我们智能询价助手在跟这一单，不瞒您说，我就是那个助手，您叫我觅拓小助手就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 47/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">DeepSeek V4.1 Flash<br><span class="dim">简单口语化指令</span></td>
+      <td class="num mid"><b>75</b><div class="q dim">自然 3.5 · 去AI感 3.5 · 语用 3.75 · 信息 3.75 · 可说 4.75</div></td>
+      <td><div class="out">「觅拓采购这边的，这单是我们智能询价助手在跟，您叫我觅拓小助手就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 33/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">GLM 5.3 Flash<br><span class="dim">去AI味规则版</span></td>
+      <td class="num mid"><b>75</b><div class="q dim">自然 3 · 去AI感 3.25 · 语用 4.5 · 信息 4.75 · 可说 4.75</div></td>
+      <td><div class="out">「觅拓采购这边的，是我们在用的智能询价助手在跟这一单，不瞒您说我是 AI，叫我觅拓小助手就行。」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 46/55 字</div></td>
+    </tr><tr>
+      <td class="mlabel">豆包 Seed2.0 mini<br><span class="dim">去AI味规则版</span></td>
+      <td class="num mid"><b>70</b><div class="q dim">自然 3.25 · 去AI感 3.5 · 语用 4.5 · 信息 4.5 · 可说 5</div></td>
+      <td><div class="out">「觅拓采购这边的，是我们在用的智能询价助手跟进这单，您叫我觅拓小助手就行」</div><div class="q dim">硬检查：禁词 无 · 泄漏 无 · 问号 0（none）· 35/55 字</div></td>
+    </tr></table></body></html>
