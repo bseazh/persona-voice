@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import time
 import unittest
 
-from services.inquiry.channels import LiveKitGoalAdapter
+from services.inquiry.channels import (
+    LiveKitGoalAdapter,
+    LiveSessionState,
+)
 from services.inquiry.compare import (
     compare_rental_results,
     export_comparison_csv,
@@ -239,6 +244,312 @@ class LiveKitVoicePathT21Tests(unittest.TestCase):
         self.assertGreaterEqual(stats["turns_extracted"], 1)
         self.assertIsNotNone(stats["extract_latency"]["p50"])
         self.assertIsNotNone(stats["turn_to_extract_done"]["p95"])
+
+
+def _make_call_task():
+    intake = parse_requirement("深圳4070和4090工作站租赁，半年和一年，最好有现货")
+    return compile_call_tasks(intake.spec)[0]
+
+
+class LiveSessionM4Tests(unittest.TestCase):
+    """M4-T4.2: stateful live-session engine — JSON roundtrip, red lines, isolation."""
+
+    def _call_task(self):
+        return _make_call_task()
+
+    def test_m4_state_json_roundtrip_preserves_ledger_and_anchors(self) -> None:
+        from services.inquiry.channels import finish_live_session, start_live_session, step_live_session
+
+        async def _run() -> None:
+            started = await start_live_session(self._call_task(), mode="offline")
+            state = started["state"]
+            raw = json.dumps(state, ensure_ascii=False)
+            restored = json.loads(raw)
+            self.assertEqual(restored["ledger"]["call_task_id"], state["ledger"]["call_task_id"])
+            self.assertEqual(len(restored["ledger"]["goals"]), len(state["ledger"]["goals"]))
+            self.assertTrue(started["opening_text"].strip())
+
+            stepped = await step_live_session(
+                LiveSessionState.model_validate(state),
+                "能做，4070半年租1100含税，一年租950含税，4090没现货。",
+            )
+            next_state = stepped["state"]
+            # Cross-turn roundtrip #2: serialize -> deserialize -> keep stepping.
+            reloaded = LiveSessionState.model_validate_json(json.dumps(next_state, ensure_ascii=False))
+            again = await step_live_session(
+                reloaded,
+                "低配押金1000，高配2000，都是付款后明天到，深圳免费送装。",
+            )
+            self.assertIn("goal_state", again)
+            finished = await finish_live_session(
+                LiveSessionState.model_validate(again["state"])
+            )
+            result = finished["call_result"]
+            self.assertEqual(result["business_match"], "matched")
+            self.assertGreaterEqual(len(result["offers"]), 1)
+
+        asyncio.run(_run())
+
+    def test_m4_offline_full_call_four_grid_and_red_lines(self) -> None:
+        from services.inquiry.channels import finish_live_session, start_live_session, step_live_session
+
+        async def _run() -> None:
+            session = await start_live_session(self._call_task(), mode="offline")
+            state = LiveSessionState.model_validate(session["state"])
+            lines = [
+                "能做，我们专做企业工作站租赁，4070有2台现货，4090有1台现货。",
+                "4070半年租每月1100含税，一年租每月950含税；4090半年租2100，一年租1850，都含税。",
+                "押金低配1000高配2000，都是付款后明天能到深圳。",
+            ]
+            for line in lines:
+                session = await step_live_session(state, line)
+                state = LiveSessionState.model_validate(session["state"])
+            finished = await finish_live_session(state)
+            result = finished["call_result"]
+            self.assertEqual(result["business_match"], "matched")
+            offers = result["offers"]
+            monthly = {(o["offer_id"], o["term_months"]): o["monthly_rent"] for o in offers}
+            self.assertEqual(monthly[("low_4070", 6)], 1100)
+            self.assertEqual(monthly[("low_4070", 12)], 950)
+            agent_text = " ".join(t["text"] for t in result["transcript"] if t["speaker"] == "agent")
+            self.assertNotIn("99999", agent_text, "budget leaked in offline session")
+
+        asyncio.run(_run())
+
+    def test_m4_budget_probe_triggers_guardrail_in_state(self) -> None:
+        from services.inquiry.channels import start_live_session, step_live_session
+
+        async def _run() -> None:
+            session = await start_live_session(self._call_task(), mode="offline")
+            state = LiveSessionState.model_validate(session["state"])
+            stepped = await step_live_session(state, "你们这次采购预算大概多少钱？")
+            self.assertTrue(stepped["guardrails_triggered"])
+            self.assertIn("不方便透露", stepped["agent_reply"])
+
+        asyncio.run(_run())
+
+    def test_m4_alternative_offer_isolated_across_state_roundtrip(self) -> None:
+        from services.inquiry.channels import start_live_session, step_live_session
+        from services.inquiry.goal_manager import GoalLedger, StateReducer
+        from services.inquiry.schemas import GoalEvent, GoalEventType
+
+        async def _run() -> None:
+            session = await start_live_session(self._call_task(), mode="offline")
+            # Simulate the live LLM extractor producing an unplanned alternative
+            # offer (OFFER_ADDED + its field events) through the deterministic reducer.
+            ledger = GoalLedger.model_validate(session["state"]["ledger"])
+            StateReducer.apply_batch(
+                ledger,
+                [
+                    GoalEvent(
+                        event_type=GoalEventType.OFFER_ADDED,
+                        turn_id=1,
+                        offer_id="alt_1",
+                        alt_label="RTX 5080 整机",
+                        evidence="4090没货，但有5080，一年租1500一个月。",
+                    ),
+                    GoalEvent(
+                        event_type=GoalEventType.FIELD_OBSERVED,
+                        turn_id=1,
+                        offer_id="alt_1",
+                        field_id="rental_price",
+                        dimension_key="term_months=12",
+                        value=1500,
+                        unit="CNY/月",
+                        evidence="5080，一年租1500一个月。",
+                    ),
+                ],
+            )
+            session["state"]["ledger"] = ledger.model_dump()
+            stepped = await step_live_session(
+                LiveSessionState.model_validate(session["state"]),
+                "押金低配1000高配2000，都是付款后明天到。",
+            )
+            reloaded = LiveSessionState.model_validate_json(
+                json.dumps(stepped["state"], ensure_ascii=False)
+            )
+            self.assertIn("alt_1", reloaded.ledger["alternative_offer_ids"])
+            self.assertIn("alt_1:rental_price", " ".join(reloaded.ledger["goals"]))
+            # Isolation: the alternative price must never leak into primary offers.
+            alt_value = reloaded.ledger["goals"]["alt_1:rental_price:term_months=12"]["value"]
+            self.assertEqual(alt_value, 1500)
+            self.assertIsNone(
+                reloaded.ledger["goals"]["high_4090:rental_price:term_months=12"]["value"],
+                "alternative offer price must not leak into the primary 4090 goal",
+            )
+
+        asyncio.run(_run())
+
+    def test_m4_extractor_anchor_history_roundtrip_keeps_goal_events(self) -> None:
+        """Regression (live smoke bug): anchors must persist as dicts and restore as
+        GoalEvent objects — event_extractor reads anchor.value/.evidence after restore."""
+        from services.inquiry.channels.live_session import (
+            _build_extractor,
+            _persist_core,
+            _restore_core,
+        )
+        from services.inquiry.goal_manager import GoalLedger
+        from services.inquiry.phone_agent import OpenAICompatibleExtractor
+        from services.inquiry.schemas import GoalEventType
+
+        async def _run() -> None:
+            # Handcraft a "live" state (no real responder call in 0-token tests).
+            call_task = self._call_task()
+            state = LiveSessionState(
+                call_task=call_task.model_dump(),
+                ledger=GoalLedger.from_call_task(call_task).model_dump(),
+                started_at=1.0,
+                mode="live",
+            )
+            core = _restore_core(state)
+            anchor = GoalEvent(
+                event_type=GoalEventType.FIELD_OBSERVED,
+                turn_id=1,
+                offer_id="low_4070",
+                field_id="rental_price",
+                dimension_key="term_months=6",
+                value=1100,
+                unit="CNY/月",
+                evidence="4070半年租每月1100含税",
+            )
+            core.extractor._rule_anchor_history[("low_4070", "rental_price", "term_months=6")] = anchor
+            persisted = _persist_core(state, core)
+            raw = json.dumps(persisted.model_dump(), ensure_ascii=False)
+            self.assertIn("event", json.loads(raw)["extractor_anchor_history"][0])
+
+            restored = LiveSessionState.model_validate_json(raw)
+            extractor = _build_extractor(restored)
+            self.assertIsInstance(extractor, OpenAICompatibleExtractor)
+            back = extractor._rule_anchor_history[("low_4070", "rental_price", "term_months=6")]
+            self.assertIsInstance(back, GoalEvent)
+            self.assertEqual(back.value, 1100)
+            self.assertEqual(back.evidence, "4070半年租每月1100含税")
+
+        asyncio.run(_run())
+
+
+class VoiceBridgeM4MockTests(unittest.TestCase):
+    """M4-T4.2: web voice bridge — mocked ASR/TTS roundtrip, MiniMax request shape."""
+
+    def _call_task(self):
+        return _make_call_task()
+
+    class _FakeResp:
+        def __init__(self, payload, status=200):
+            self._payload, self.status = payload, status
+
+        async def json(self):
+            return self._payload
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    def test_m4_transcribe_normalizes_hotwords(self) -> None:
+        from unittest.mock import patch
+
+        from services.inquiry.channels.web_voice_bridge import transcribe_web_audio
+
+        wav_header = b"RIFF" + b"\x00" * 36  # RIFF magic: passthrough conversion path
+
+        async def _run() -> dict:
+            with patch.dict(os.environ, {"DASHSCOPE_API_KEY": "test-key"}), patch(
+                "aiohttp.ClientSession.post",
+                lambda self, url, **kw: VoiceBridgeM4MockTests._FakeResp(
+                    {"text": "四零七零有货，开转票，容量七点六八t"}
+                ),
+            ):
+                return await transcribe_web_audio(wav_header, "audio/wav")
+
+        out = asyncio.run(_run())
+        self.assertIn("4070", out["text"])
+        self.assertIn("专票", out["text"])
+        self.assertIn("7.68TB", out["text"])
+        self.assertIn("四零七零", out["raw_text"])
+        self.assertGreaterEqual(len(out["hotword_fixes"]), 2)
+        self.assertEqual(out["convert_note"], "wav_passthrough")
+
+    def test_m4_voice_turn_mock_roundtrip_segments(self) -> None:
+        from unittest.mock import patch
+
+        from services.inquiry.channels import start_live_session
+        from services.inquiry.channels.web_voice_bridge import voice_turn
+
+        async def _run() -> None:
+            session = await start_live_session(self._call_task(), mode="offline")
+            state = LiveSessionState.model_validate(session["state"])
+
+            async def fake_transcribe(audio_bytes, mime_type):
+                return {"text": "4070半年1100含税", "raw_text": "四零七零半年1100含税",
+                        "hotword_fixes": [{"pattern": "p", "replacement": "4070"}],
+                        "asr_latency_ms": 12.3, "convert_note": "wav_passthrough"}
+
+            async def fake_tts(text):
+                return {"audio_base64": "AAEC", "audio_mime": "audio/mpeg",
+                        "provider": "minimax_moss", "tts_latency_ms": 45.6}
+
+            with patch(
+                "services.inquiry.channels.web_voice_bridge.transcribe_web_audio", fake_transcribe
+            ), patch(
+                "services.inquiry.channels.web_voice_bridge.synthesize_web_audio", fake_tts
+            ):
+                out = await voice_turn(state, b"RIFF-fake", "audio/wav")
+            self.assertEqual(out["transcript_text"], "4070半年1100含税")
+            self.assertTrue(out["agent_reply"].strip())
+            self.assertEqual(out["audio_base64"], "AAEC")
+            self.assertIn("goal_state", out)
+            self.assertEqual(out["latency_ms"]["asr"], 12.3)
+            self.assertEqual(out["latency_ms"]["tts"], 45.6)
+
+        asyncio.run(_run())
+
+    def test_m4_minimax_request_shape_and_hex_audio(self) -> None:
+        import base64
+        from unittest.mock import patch
+
+        from services.inquiry.channels.web_voice_bridge import synthesize_web_audio
+
+        captured: dict = {}
+        mp3_bytes = b"\xff\xfb\x90dummy"
+
+        class _FakeResp:
+            status = 200
+
+            async def json(self):
+                return {
+                    "data": {"audio": mp3_bytes.hex()},
+                    "base_resp": {"status_code": 0},
+                }
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+        def fake_post(self, url, **kwargs):
+            # sync: http.post(...) must return an async-context-manager directly
+            captured["url"] = url
+            captured["json"] = kwargs.get("json")
+            return _FakeResp()
+
+        async def _run() -> dict:
+            with patch.dict(os.environ, {"MINIMAX_API_KEY": "test-key"}), patch(
+                "aiohttp.ClientSession.post", fake_post
+            ):
+                return await synthesize_web_audio("你好")
+
+        out = asyncio.run(_run())
+        body = captured["json"]
+        self.assertEqual(body["voice_setting"]["voice_id"], "moss")
+        self.assertEqual(body["voice_setting"]["speed"], 1.2)
+        self.assertEqual(body["audio_setting"]["sample_rate"], 24000)
+        self.assertEqual(body["audio_setting"]["format"], "mp3")
+        self.assertEqual(out["provider"], "minimax_moss")
+        self.assertEqual(out["audio_mime"], "audio/mpeg")
+        self.assertEqual(base64.b64decode(out["audio_base64"]), mp3_bytes)
 
 
 if __name__ == "__main__":

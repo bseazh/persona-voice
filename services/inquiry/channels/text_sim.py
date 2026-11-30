@@ -118,7 +118,9 @@ class OpenAICompatibleResponder:
         if not self.api_key:
             raise RuntimeError("agent_b_api_key_missing")
         messages = [{"role": "system", "content": core.system_prompt}]
-        for role, text in core.turns[-12:]:
+        # O4: tightened dialogue window (8 turns) to bound prefill for the
+        # 2.0s first-packet budget; the goal snapshot carries the older context.
+        for role, text in core.turns[-8:]:
             messages.append({"role": "assistant" if role == "agent" else "user", "content": text})
         if context_snapshot:
             messages.append({"role": "system", "content": context_snapshot})
