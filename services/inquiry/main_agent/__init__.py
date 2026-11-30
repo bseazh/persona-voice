@@ -1,4 +1,5 @@
-"""Public exports for M4/T1.4 Agent A intake (offline + optional LLM) & compiler."""
+"""Public exports for M4 Agent A intake & M2/T2.2 auto Feishu reporting."""
+from .auto_report import PublishOutcome, publish_call_result
 from .compiler import FIRST_ROUND_RENTAL_SUPPLIERS, compile_call_tasks
 from .intake import (
     ClarificationQuestion,
@@ -24,6 +25,8 @@ __all__ = [
     "LLMComplete",
     "LLMIntakeDraft",
     "LLMIntakeError",
+    "PublishOutcome",
+    "publish_call_result",
     "apply_clarification_answers",
     "build_intake_prompt",
     "compile_call_tasks",

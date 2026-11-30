@@ -1,0 +1,526 @@
+"""Feishu bitable publishing layer for inquiry comparison results (M2/T2.2).
+
+Field names and select options mirror ``web/lib/feishu-schema.ts`` (read-only
+reference, never modified). The write path goes through a mockable client
+interface: :class:`LarkCliFeishuClient` shells out to ``lark-cli api`` (with the
+军团-韧性 429 backoff), :class:`DryRunFeishuClient` just collects payloads so
+0-token tests and credential-less environments stay deterministic.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import time
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+from services.inquiry.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
+
+# ---------------------------------------------------------------------------
+# Field contract mirrored from web/lib/feishu-schema.ts (READ-ONLY reference).
+# ---------------------------------------------------------------------------
+
+FEISHU_BASE_APP_TOKEN = "RyDcb6yP6amvKEs4T7qcoq1enbh"  # ts FEISHU_BASE_URL
+DEFAULT_CATEGORY = "研发计算设备"
+
+# ts CALL_RESULTS / INTENT / QUOTE_STAGE / WECHAT / LEAD_TYPES / STD_CUSTOM
+CALL_RESULT_OPTIONS = ["已沟通", "约回电", "未接", "错号", "明确拒绝", "未拨打"]
+INTENT_OPTIONS = ["有意向", "待跟进", "无意向", "拒绝", "未明"]
+QUOTE_STAGE_OPTIONS = ["初步单价范围", "需看图纸后详细报价", "已给完整报价", "未报价"]
+CALL_CHANNEL_OPTIONS = ["电话", "语音演练", "文字演练"]
+
+# ts CALL_SECTIONS —— 通话记录表全部字段名（按节分组，value 为该列类型）。
+FEISHU_CALL_FIELD_NAMES: tuple[str, ...] = (
+    "公司", "通话编号", "任务编号", "拨打号码", "联系人及岗位", "对方身份核验",
+    "通话方式", "通话时间", "通话时长（秒）", "结果", "意向", "约回电 / 转接说明",
+    "品类", "品牌及完整型号", "标准款 / 定制款", "数量及单位", "关键参数、单位及工况",
+    "配置和缺项", "样测条件（时间、费用、押金、归还）", "报价阶段",
+    "初步单价范围（币种、是否含税）", "税率", "运费及其他费用", "合计", "有效期",
+    "可否借样 / 寄样测试", "可否带料到贵司场地测试", "样机到货周期", "现货或定制",
+    "交期起算", "预计发货及到货", "质保主体及期限", "售后规则（联调、响应、费用）",
+    "加微信约定", "对方微信号", "待发对方的材料", "口头答复或书面资料",
+    "待收对方的资料及渠道", "供应商待答", "我方待补", "负责人", "具体回访时间",
+    "线索类型", "已收书面报价", "通话摘要", "逐字稿", "回传报告", "工作台链接",
+    "限制声明", "创建时间", "更新时间",
+)
+
+# ts TASK_SECTIONS —— 询价任务表全部字段名。
+FEISHU_TASK_FIELD_NAMES: tuple[str, ...] = (
+    "公司名", "任务编号", "品类", "联系人及岗位", "接听电话", "对方微信号", "号码备注",
+    "首问", "数量", "参考型号", "验证目标", "背景要点", "上次记录", "资料渠道",
+    "任务来源", "优先级", "负责人", "计划拨打时间", "任务状态", "拨打次数",
+    "最近通话时间", "通话结果", "意向", "线索类型", "加微信", "报价阶段",
+    "已收书面报价", "待发对方的材料", "下一步动作", "回访时间", "通话摘要",
+    "逐字稿", "回传报告", "工作台链接", "备注", "创建时间", "更新时间",
+)
+
+# Auto/created/updated columns are system-managed and must never be written.
+_FEISHU_SYSTEM_FIELDS = frozenset({
+    "通话编号", "创建时间", "更新时间", "任务编号（系统）",
+})
+
+_CALL_RESULT_BY_HANGUP: dict[str, str] = {
+    HangupReason.NORMAL_COMPLETION: "已沟通",
+    HangupReason.TIME_LIMIT_REACHED: "已沟通",
+    HangupReason.USER_STOPPED: "已沟通",
+    HangupReason.SUPPLIER_REJECTED: "明确拒绝",
+    HangupReason.SUPPLIER_NOT_MATCHED: "明确拒绝",
+    HangupReason.WRONG_NUMBER: "错号",
+    HangupReason.NO_ANSWER: "未接",
+    HangupReason.VOICEMAIL: "未接",
+    HangupReason.TECHNICAL_ERROR: "未接",
+}
+
+_CHANNEL_BY_VALUE = {
+    "l1_text": "文字演练",
+    "l2_web_voice": "语音演练",
+    "l3_sip_phone": "电话",
+}
+
+
+def map_channel(channel: str) -> str:
+    """CallResult.channel -> ts「通话方式」单选值."""
+    return _CHANNEL_BY_VALUE.get(channel, "电话")
+
+
+def map_call_result(result: CallResult) -> str:
+    """HangupReason/business_match -> ts「结果」单选值 (CALL_RESULTS)."""
+    if result.business_match == "not_matched":
+        return "明确拒绝"
+    mapped = _CALL_RESULT_BY_HANGUP.get(result.hangup_reason, "已沟通")
+    if result.followup_required and mapped == "已沟通":
+        return "约回电"
+    return mapped
+
+
+def map_intent(result: CallResult) -> str:
+    """Business outcome -> ts「意向」单选值 (INTENT_OPTIONS)."""
+    if result.business_match == "not_matched":
+        return "无意向"
+    if result.hangup_reason in (HangupReason.SUPPLIER_REJECTED, HangupReason.SUPPLIER_NOT_MATCHED):
+        return "拒绝"
+    if result.followup_required:
+        return "待跟进"
+    if result.offers:
+        return "有意向"
+    return "未明"
+
+
+def map_quote_stage(offer: OfferQuote) -> str:
+    """OfferQuote -> ts「报价阶段」单选值 (QUOTE_STAGE_OPTIONS)."""
+    if offer.total_tax_included or offer.monthly_rent:
+        return "初步单价范围"
+    return "未报价"
+
+
+def map_tax_rate(invoice_type: str | None) -> str:
+    """'增值税专用发票(13%)' -> ts「税率」文本列值."""
+    if not invoice_type:
+        return ""
+    if "(" in invoice_type and invoice_type.endswith(")"):
+        label, rate = invoice_type[:-1].split("(", 1)
+        return f"{rate}（{label.replace('增值税', '')}）"
+    return invoice_type
+
+
+def _price_text(offer: OfferQuote) -> str:
+    if offer.monthly_rent is not None and offer.term_months:
+        tax = "含税" if offer.tax_included else ("未税" if offer.tax_included is False else "")
+        return f"{offer.monthly_rent:.0f} 元/月 × {offer.term_months} 个月{tax}"
+    if offer.total_tax_included is not None:
+        tax = "含税" if offer.tax_included else ("未税" if offer.tax_included is False else "")
+        return f"{offer.total_tax_included:.0f} 元{tax}".strip()
+    return ""
+
+
+def _delivery_text(offer: OfferQuote) -> str:
+    parts = []
+    if offer.earliest_ship_date:
+        parts.append(f"最早 {offer.earliest_ship_date} 发货")
+    if offer.lead_time_days is not None:
+        parts.append(f"{offer.lead_time_days} 天到现场")
+    return "；".join(parts)
+
+
+def _stock_text(offer: OfferQuote) -> str:
+    if offer.stock_quantity is not None:
+        return f"现货 {offer.stock_quantity} 台"
+    return offer.stock_status or ""
+
+
+def _evidence_text(offer: OfferQuote) -> str:
+    """原话溯源列：逐字透传 grounded evidence，不加工不意译."""
+    return " / ".join(offer.evidence_quotes)
+
+
+def _status_in(statuses: tuple[GoalStatus, ...]) -> frozenset[GoalStatus]:
+    return frozenset(statuses)
+
+
+def build_followup_items(result: CallResult) -> list[dict[str, str]]:
+    """待跟进清单：未解决目标（deferred/partial/declined/pending）逐项展开."""
+    hot = _status_in((GoalStatus.DEFERRED, GoalStatus.PARTIAL, GoalStatus.DECLINED))
+    items = []
+    for goal in result.unresolved_goals:
+        if goal.status not in hot:
+            continue
+        items.append({
+            "offer_id": goal.offer_id,
+            "field_id": goal.field_id,
+            "dimension_key": goal.dimension_key or "",
+            "status": goal.status.value,
+            "reason": goal.reason,
+        })
+    return items
+
+
+def _followup_text_for_offer(result: CallResult, offer_id: str) -> str:
+    reasons = [
+        f"{g.field_id}：{g.reason}" if g.reason else g.field_id
+        for g in result.unresolved_goals
+        if g.offer_id == offer_id and g.status in _status_in((GoalStatus.DEFERRED, GoalStatus.DECLINED))
+        and g.reason
+    ]
+    return "；".join(dict.fromkeys(reasons))
+
+
+def _pending_on_our_side(result: CallResult) -> str:
+    pending = [
+        f"{g.offer_id}·{g.field_id}" + (f"({g.dimension_key})" if g.dimension_key else "")
+        for g in result.unresolved_goals
+        if g.status in _status_in((GoalStatus.PENDING,))
+    ]
+    return "；".join(pending)
+
+
+def _offer_is_placeholder(offer: OfferQuote) -> bool:
+    """Zero-evidence placeholder rows (verifier keeps them) must not pollute the table."""
+    return all(
+        value is None
+        for value in (
+            offer.monthly_rent,
+            offer.total_tax_included,
+            offer.stock_status,
+            offer.stock_quantity,
+            offer.lead_time_days,
+            offer.earliest_ship_date,
+            offer.invoice_type,
+            offer.payment_terms,
+            offer.after_sales,
+            offer.actual_configuration,
+        )
+    )
+
+
+def build_call_records(
+    result: CallResult,
+    *,
+    compare_rows: Sequence[Any] | None = None,
+    supplier_phone: str | None = None,
+    quantity_text: str | None = None,
+    category: str | None = None,
+    call_time_ms: int | None = None,
+    workbench_url: str | None = None,
+) -> list[dict[str, Any]]:
+    """Build 通话记录表 records: one row per offer, skeleton row when nothing was quoted.
+
+    compare_rows (RankedQuoteRow) win over offer fields when provided, so the
+    Feishu records stay consistent with the CSV/Markdown comparison exports.
+    """
+    rows_by_key: dict[tuple[str, int | None], Any] = {}
+    for row in compare_rows or []:
+        rows_by_key.setdefault((row.offer_id, row.term_months), row)
+
+    records: list[dict[str, Any]] = []
+    common: dict[str, Any] = {
+        "公司": result.supplier_name,
+        "任务编号": result.parent_task_id,
+        "品类": category or DEFAULT_CATEGORY,
+    }
+    if supplier_phone:
+        common["拨打号码"] = supplier_phone
+    if result.contact_person:
+        common["联系人及岗位"] = result.contact_person
+    if call_time_ms is not None:
+        common["通话时间"] = call_time_ms  # bitable datetime: epoch milliseconds
+    common["通话方式"] = map_channel(result.channel)
+    common["通话时长（秒）"] = round(float(result.duration_seconds), 1)
+    common["结果"] = map_call_result(result)
+    common["意向"] = map_intent(result)
+    if result.reply_channel:
+        common["约回电 / 转接说明"] = result.reply_channel
+    if workbench_url:
+        common["工作台链接"] = workbench_url
+
+    if not result.offers:
+        # ts 注释：没聊到型号也是一行 —— 输出骨架行保留通话本体信息。
+        records.append(_skeleton_record(common, result))
+        return records
+
+    for offer in result.offers:
+        followup = _followup_text_for_offer(result, offer.offer_id)
+        if _offer_is_placeholder(offer) and not followup:
+            # 零证据占位行不入表，但带待跟进事项的占位档保留以便回访。
+            continue
+        row = rows_by_key.get((offer.offer_id, offer.term_months))
+        record = dict(common)
+        if offer.is_alternative:
+            record["品牌及完整型号"] = f"{offer.subject_label}（替代推荐）"
+        elif offer.term_months:
+            record["品牌及完整型号"] = f"{offer.subject_label}（{offer.term_months} 个月）"
+        else:
+            record["品牌及完整型号"] = offer.subject_label
+        record["数量及单位"] = quantity_text or ""
+        config_bits = [bit for bit in (offer.actual_configuration, offer.config_diff) if bit]
+        if config_bits:
+            record["配置和缺项"] = "；".join(config_bits)
+        record["报价阶段"] = map_quote_stage(offer)
+        price = _price_text(offer)
+        if price:
+            record["初步单价范围（币种、是否含税）"] = price
+        tax = map_tax_rate(offer.invoice_type)
+        if tax:
+            record["税率"] = tax
+        payment = offer.payment_terms or ""
+        shipping = _delivery_text(offer)
+        fees_bits = [bit for bit in (payment, shipping) if bit]
+        if fees_bits:
+            record["运费及其他费用"] = "；".join(fees_bits)
+        total = _total_text(offer, row)
+        if total:
+            record["合计"] = total
+        stock = _stock_text(offer)
+        if stock:
+            record["现货或定制"] = stock
+        if offer.lead_time_days is not None:
+            record["样机到货周期"] = f"{offer.lead_time_days} 天"
+        if offer.after_sales:
+            record["售后规则（联调、响应、费用）"] = offer.after_sales
+        evidence = _evidence_text(offer)
+        if evidence:
+            # 原话溯源：supplier 原话逐字入列，供人工复核比对。
+            record["口头答复或书面资料"] = evidence
+        if followup:
+            record["供应商待答"] = followup
+        pending = _pending_on_our_side(result)
+        if pending:
+            record["我方待补"] = pending
+        record["通话摘要"] = _call_summary_text(result)
+        if result.transcript:
+            record["逐字稿"] = _transcript_text(result)
+        records.append(record)
+
+    if not records:
+        # 全部 offer 行都是零证据占位 → 兜底骨架行，保证「没聊到型号也是一行」。
+        records.append(_skeleton_record(common, result))
+    return records
+
+
+def _skeleton_record(common: dict[str, Any], result: CallResult) -> dict[str, Any]:
+    skeleton = dict(common)
+    skeleton["品牌及完整型号"] = ""
+    skeleton["报价阶段"] = "未报价"
+    skeleton["通话摘要"] = _call_summary_text(result)
+    if result.transcript:
+        skeleton["逐字稿"] = _transcript_text(result)
+    return skeleton
+
+
+def _total_text(offer: OfferQuote, row: Any | None) -> str:
+    total = None
+    if row is not None and getattr(row, "total_cost", None) is not None:
+        total = float(row.total_cost)
+    elif offer.total_tax_included is not None:
+        total = float(offer.total_tax_included) + float(offer.mandatory_extra_fees or 0.0)
+    if total is None:
+        return ""
+    deposit = row.refundable_deposit if row is not None else offer.refundable_deposit
+    text = f"{total:.0f} 元"
+    if deposit is not None:
+        text += f"（押金 {deposit:.0f} 元可退）"
+    return text
+
+
+def _call_summary_text(result: CallResult) -> str:
+    quoted = [
+        f"{o.subject_label} {_price_text(o)}".strip()
+        for o in result.offers
+        if _price_text(o)
+    ]
+    head = f"{map_call_result(result)}（{map_intent(result)}）"
+    if result.business_match == "not_matched":
+        return f"{head}：业务不匹配，未获取报价"
+    if not quoted:
+        return f"{head}：本通未获取到有效报价"
+    return f"{head}：获取 {len(quoted)} 项报价（{'；'.join(quoted)}）"
+
+
+def _transcript_text(result: CallResult, max_turns: int = 40) -> str:
+    lines = []
+    for turn in result.transcript[:max_turns]:
+        speaker = "客服" if turn.get("speaker") == "supplier" else "我方"
+        lines.append(f"{speaker}: {turn.get('text', '')}")
+    return "\n".join(lines)
+
+
+def build_task_update(
+    result: CallResult,
+    *,
+    compare_rows: Sequence[Any] | None = None,
+    call_time_ms: int | None = None,
+    supplier_phone: str | None = None,
+    category: str | None = None,
+    followup_items: Sequence[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Build 询价任务表 progress-section record (取最近一通电话汇总)."""
+    items = list(followup_items) if followup_items is not None else build_followup_items(result)
+    task: dict[str, Any] = {
+        "公司名": result.supplier_name,
+        "品类": category or DEFAULT_CATEGORY,
+        "通话结果": map_call_result(result),
+        "意向": map_intent(result),
+    }
+    if call_time_ms is not None:
+        task["最近通话时间"] = call_time_ms
+    stages = [map_quote_stage(o) for o in result.offers] or ["未报价"]
+    if "初步单价范围" in stages:
+        task["报价阶段"] = "初步单价范围"
+    elif "已给完整报价" in stages:
+        task["报价阶段"] = "已给完整报价"
+    else:
+        task["报价阶段"] = "未报价"
+    if supplier_phone:
+        task["接听电话"] = supplier_phone
+    if items:
+        # 待跟进清单进「下一步动作」，供排期回访。
+        task["下一步动作"] = "待跟进：" + "；".join(
+            f"{i['offer_id']}·{i['field_id']}"
+            + (f"({i['dimension_key']})" if i["dimension_key"] else "")
+            + (f" {i['reason']}" if i["reason"] else "")
+            for i in items
+        )
+        if call_time_ms is not None:
+            task["回访时间"] = call_time_ms
+    task["通话摘要"] = _call_summary_text(result)
+    if result.offers:
+        task["上次记录"] = "；".join(
+            filter(None, (_price_text(o) for o in result.offers))
+        )
+    return task
+
+
+# ---------------------------------------------------------------------------
+# Mockable write clients.
+# ---------------------------------------------------------------------------
+
+class FeishuWriteClient(Protocol):
+    """Minimal write surface; every implementation must be offline-testable."""
+
+    def batch_create_records(self, table: str, records: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        ...
+
+
+class DryRunFeishuClient:
+    """Collects payloads instead of hitting the API — credential-less default."""
+
+    def __init__(self) -> None:
+        self.published: dict[str, list[dict[str, Any]]] = {}
+
+    def batch_create_records(
+        self, table: str, records: Sequence[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        self.published.setdefault(table, []).extend(records)
+        return [{"ok": True, "table": table} for _ in records]
+
+    def to_payload(self) -> dict[str, Any]:
+        return {"mode": "dry-run", "tables": {k: list(v) for k, v in self.published.items()}}
+
+    def to_json(self, *, indent: int = 2, ensure_ascii: bool = False) -> str:
+        return json.dumps(self.to_payload(), indent=indent, ensure_ascii=ensure_ascii)
+
+
+class MockFeishuClient(DryRunFeishuClient):
+    """Alias kept for tests that assert call counting behaviour."""
+
+
+class LarkCliFeishuClient:
+    """Shells out to `lark-cli api` against the bitable batch_create endpoint.
+
+    凭证与表 ID 全部来自环境变量，缺失时在构造期即报错，避免半配置静默写失败。
+    军团韧性：bitable 429 限流时等待 ≥60s 后重试一次，不连续烧配额。
+    """
+
+    BATCH_PATH_TEMPLATE = (
+        "/open-apis/bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_create"
+    )
+    RATE_LIMIT_WAIT_SECONDS = 60
+
+    def __init__(
+        self,
+        *,
+        cli_path: str | None = None,
+        app_token: str | None = None,
+        tasks_table_id: str | None = None,
+        calls_table_id: str | None = None,
+        env: dict[str, str] | None = None,
+        runner: Any | None = None,
+    ) -> None:
+        environment = env if env is not None else os.environ
+        self.cli_path = cli_path or environment.get("LARK_CLI_PATH", "lark-cli")
+        self.app_token = app_token or environment.get("LARK_APP_TOKEN", FEISHU_BASE_APP_TOKEN)
+        self.table_ids = {
+            "tasks": tasks_table_id or environment.get("LARK_TASKS_TABLE_ID", ""),
+            "calls": calls_table_id or environment.get("LARK_CALLS_TABLE_ID", ""),
+        }
+        self._runner = runner or subprocess.run
+        missing = [k for k, v in self.table_ids.items() if not v]
+        if missing:
+            raise ValueError(
+                "Feishu bitable table id missing for: "
+                + ", ".join(missing)
+                + " — set LARK_TASKS_TABLE_ID / LARK_CALLS_TABLE_ID"
+            )
+
+    def batch_create_records(
+        self, table: str, records: Sequence[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        if table not in self.table_ids:
+            raise ValueError(f"Unknown Feishu table key: {table}")
+        if not records:
+            return []
+        payload = {"records": [{"fields": record} for record in records]}
+        path = self.BATCH_PATH_TEMPLATE.format(
+            app_token=self.app_token, table_id=self.table_ids[table]
+        )
+        result = self._runner(
+            [self.cli_path, "api", "POST", path, "--data", json.dumps(payload, ensure_ascii=False)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode != 0 and "TooManyRequests" in (result.stderr or ""):
+            # 军团韧性：限流退避 ≥60s，仅重试一次。
+            time.sleep(self.RATE_LIMIT_WAIT_SECONDS)
+            result = self._runner(
+                [self.cli_path, "api", "POST", path, "--data", json.dumps(payload, ensure_ascii=False)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"lark-cli batch_create failed for table '{table}': {result.stderr or result.stdout}"
+            )
+        return [{"ok": True, "table": table} for _ in records]
+
+
+def make_default_client(env: dict[str, str] | None = None) -> FeishuWriteClient:
+    """凭证在 → 真实 lark-cli 客户端；缺失 → dry-run（不得因凭证阻塞交付）."""
+    environment = env if env is not None else os.environ
+    if environment.get("LARK_CALLS_TABLE_ID") and environment.get("LARK_TASKS_TABLE_ID"):
+        try:
+            return LarkCliFeishuClient(env=environment)
+        except ValueError:
+            pass
+    return DryRunFeishuClient()
