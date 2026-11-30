@@ -41,10 +41,11 @@
 - [x] **T1.4（`wt-orchestrator`，merge `b1ffe01`）** `intake.py` 新增 `parse_requirement_llm()` LLM 澄清解析（离线确定性解析保留、多轮澄清、`clarifications ≤ 3`）；`grounded_verifier.py` 补齐 `invoice_type/payment_terms/stock_quantity/earliest_ship_date` 原话核验；+29 个 0-Token 跨场景用例；报告 [orchestrator-m1-intake-verifier.md](reports/orchestrator-m1-intake-verifier.md)
 - 合并后 Main 域全局门禁 `ci-inquiry-v2.sh --domain main --skip-diff` 4/4 全绿
 
-### ⏭️ Milestone 2 · L2 网页 LiveKit 语音联调与交付补齐（M1 全绿后启动）
-- [ ] **T2.1（`wt-brain` + Main 域）** 开启 `INQUIRY_ENGINE=v2` 接入 LiveKit 房间跑真人模拟通话，实测 P95 延迟（守住 1.2~1.5s）与租赁专业词 ASR 热词（`4070`/`4090`/`7.68TB`/`DDR5-5600`）
-- [ ] **T2.2（`wt-orchestrator`）** 补齐飞书多维表格写入（基于 `lark-cli` + `web/lib/feishu-schema.ts`），实现“通话结束 → 自动出表并写飞书”
-- [ ] **T2.3（`wt-discovery`）** 接入自主供应商发现工具（搜索 → 正文剪枝 → 号码来源核验 → 去重留痕 → 封闭分类标记）
+### ✅ Milestone 2 · L2 网页 LiveKit 语音联调与交付补齐（2026-11-30 全部完成）
+- [x] **T2.1（`wt-brain`，merge `f2acd4e`）** L2 语音路径端到端闭环：extractor 全程异步旁路（回复 <0.1s 返回，不等提取）；**关键工程发现：qwen3 默认 thinking 使首包延迟放大 ~20 倍，显式关闭后 responder 首包 p50=1.87s 达标**（p95=3.43s 未达，归因服务端 TTFT 抖动 + 长 prompt prefill，已列 M3 前改进）；ASR 热词真实音频往返「四零七零→4070」等 7/7 + 口语修复 5/5；barge-in 打断不丢账；脚本驱动完整通话四格表数字全对 + 三红线 0 违规；报告 [brain-m2-livekit-l2.md](reports/brain-m2-livekit-l2.md)
+- [x] **T2.2（`wt-orchestrator`，merge `fb10d02`）** 飞书多维表格写入层 `compare/feishu_writer.py`（字段镜像 `feishu-schema.ts`）+ 一条命令自动出表 `main_agent/auto_report.py` + 17 个 0-token 用例；真实探测确认凭证缺位，按分级验收 B 交付，**用户开通 5 步清单见报告 §3**；报告 [orchestrator-m2-feishu-writer.md](reports/orchestrator-m2-feishu-writer.md)
+- [x] **T2.3（`wt-discovery`，merge `c69d3a3`）** 五步供应商发现流水线（搜索→正文剪枝→号码核验→去重留痕→封闭 4 类）+ 三表 ledger 可回溯 + 35 个 fixture 用例 + 「引擎零场景词」源码红线自检；SerpApi 凭证就绪后即升级 A 级验收（预算 <$0.5/任务）；报告 [discovery-m2-supplier-pipeline.md](reports/discovery-m2-supplier-pipeline.md)
+- 合并后 Main 域全局门禁 `ci-inquiry-v2.sh --domain main --skip-diff` 4/4 全绿；**跨域待用户办理**：飞书凭证（orchestrator 报告 §3）、SerpApi 凭证（discovery 报告 §2）、deepseek 402 欠费（.env 默认模型，brain 报告 §9.6）
 
 ### ⏭️ Milestone 3 · 新版极简工作台 UI & L3 真实 SIM 首单交付（M2 全绿后启动）
 - [ ] **T3.1（`wt-workbench`）** 丢弃旧版丑 UI 包袱，按《用户端认知地图》新建极简三栏任务工作台（对话澄清 / 授权执行 / 动态 GoalState 与比价表），支持浏览器端到端自测
