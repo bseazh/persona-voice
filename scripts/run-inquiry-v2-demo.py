@@ -115,11 +115,18 @@ async def run_demo(mode: str) -> tuple[list[CallResult], str, str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run V2 Inquiry Agent Walking Skeleton Demo")
     parser.add_argument("--mode", choices=["offline", "live"], default="offline")
+    parser.add_argument(
+        "--out-dir",
+        default="docs/spec/reports",
+        help="报告输出目录（CI 门禁传 /tmp 路径以避免污染工作区，O3）",
+    )
     args = parser.parse_args()
 
     results, md_table, csv_content = asyncio.run(run_demo(args.mode))
 
-    out_dir = ROOT / "docs/spec/reports"
+    out_dir = Path(args.out_dir)
+    if not out_dir.is_absolute():
+        out_dir = ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / "demo-workstation-rental-compare.csv"
     md_path = out_dir / "demo-e2e-report.md"

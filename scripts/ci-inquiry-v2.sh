@@ -95,5 +95,8 @@ else
 fi
 
 echo "=== [4/4] Offline E2E Walking Skeleton Smoke Check ==="
-"$PYTHON" scripts/run-inquiry-v2-demo.py --mode offline >/dev/null
+SMOKE_OUT="/tmp/inquiry-ci-smoke"
+rm -rf "$SMOKE_OUT" && mkdir -p "$SMOKE_OUT"
+"$PYTHON" scripts/run-inquiry-v2-demo.py --mode offline --out-dir "$SMOKE_OUT" >/dev/null
+test -s "$SMOKE_OUT/demo-e2e-report.md"
 echo "[OK] All gates passed for domain=$DOMAIN."
