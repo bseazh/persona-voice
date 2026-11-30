@@ -11,13 +11,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 from services.inquiry.compare.feishu_writer import (
+    DEFAULT_CATEGORY,
     DryRunFeishuClient,
+    FEISHU_BASE_APP_TOKEN,
     FeishuWriteClient,
     build_call_records,
     build_followup_items,
@@ -25,7 +28,7 @@ from services.inquiry.compare.feishu_writer import (
     make_default_client,
 )
 from services.inquiry.compare.rental_compare import compare_rental_results
-from services.inquiry.schemas import CallResult
+from services.inquiry.schemas import CallResult, InquiryTaskSpec
 
 
 @dataclass
@@ -106,6 +109,123 @@ def publish_call_result(
         followup_items=followup_items,
         client_payload=payload,
     )
+
+
+FEISHU_BASE_URL_TEMPLATE = "https://zhihui-ai.feishu.cn/base/{app_token}"
+
+
+def _category_from_spec(inquiry_spec: InquiryTaskSpec | None) -> str:
+    """品类列默认「研发计算设备」；spec 显式给出且非 workstation 时透传。"""
+    if inquiry_spec is None:
+        return DEFAULT_CATEGORY
+    explicit = inquiry_spec.constraints.get("category")
+    return str(explicit) if explicit else DEFAULT_CATEGORY
+
+
+def _wiki_url(environment: dict[str, str]) -> str | None:
+    calls_table_id = environment.get("LARK_CALLS_TABLE_ID")
+    if not calls_table_id:
+        return None
+    return (
+        FEISHU_BASE_URL_TEMPLATE.format(app_token=FEISHU_BASE_APP_TOKEN)
+        + f"?table={calls_table_id}"
+    )
+
+
+def publish_call_results_to_feishu(
+    inquiry_spec: InquiryTaskSpec | None,
+    call_results: Sequence[CallResult],
+    ranked_rows: Sequence[Any] | None = None,
+    *,
+    client: FeishuWriteClient | None = None,
+    env: dict[str, str] | None = None,
+    category: str | None = None,
+    call_time_ms: int | None = None,
+    supplier_phones: dict[str, str] | None = None,
+    workbench_url: str | None = None,
+    run_compare: bool = False,
+) -> dict[str, Any]:
+    """M4/T4.1 一键写表入口：一次活对话的多通 CallResult → 飞书两张表。
+
+    - ``ranked_rows`` 是本次对话合并后的比价行（供所有通话共享配对）；
+      ``run_compare=True`` 时按每通 CallResult 现场重算（单通场景更省事）。
+    - 凭证缺失（``LARK_CALLS_TABLE_ID``/``LARK_TASKS_TABLE_ID``）时优雅降级：
+      dry-run 收集记录、``ok=False`` + 明确 ``message``，绝不抛未捕获异常。
+    - 返回 ``{ok, tasks_written, calls_written, wiki_url, mode, message,
+      followup_items, records}``；``wiki_url`` 直达通话记录表视图。
+    """
+    environment = dict(env) if env is not None else dict(os.environ)
+    has_credentials = bool(
+        environment.get("LARK_CALLS_TABLE_ID") and environment.get("LARK_TASKS_TABLE_ID")
+    )
+    degraded = client is None and not has_credentials
+    write_client = client if client is not None else make_default_client(env=environment)
+
+    resolved_category = category or _category_from_spec(inquiry_spec)
+    phones = supplier_phones or {}
+
+    call_records: list[dict[str, Any]] = []
+    task_records: list[dict[str, Any]] = []
+    followup_items: list[dict[str, str]] = []
+    for result in call_results:
+        compare_rows: Sequence[Any] | None = ranked_rows
+        if run_compare:
+            compare_rows = compare_rental_results([result])
+        followups = build_followup_items(result)
+        followup_items.extend(followups)
+        call_records.extend(
+            build_call_records(
+                result,
+                compare_rows=compare_rows,
+                supplier_phone=phones.get(result.supplier_id),
+                category=resolved_category,
+                call_time_ms=call_time_ms,
+                workbench_url=workbench_url,
+            )
+        )
+        task_records.append(
+            build_task_update(
+                result,
+                compare_rows=compare_rows,
+                call_time_ms=call_time_ms,
+                supplier_phone=phones.get(result.supplier_id),
+                category=resolved_category,
+                followup_items=followups,
+            )
+        )
+
+    payload: dict[str, Any] = {}
+    message: str | None = None
+    ok = True
+    try:
+        write_client.batch_create_records("calls", call_records)
+        write_client.batch_create_records("tasks", task_records)
+        to_payload = getattr(write_client, "to_payload", None)
+        if callable(to_payload):
+            payload = to_payload()
+    except Exception as exc:  # noqa: BLE001 - 写表失败必须降级为明确提示
+        ok = False
+        message = f"飞书写入失败: {exc}"
+
+    if degraded:
+        ok = False
+        message = (
+            "未配置飞书凭证（LARK_APP_TOKEN/LARK_CALLS_TABLE_ID/LARK_TASKS_TABLE_ID），"
+            f"已降级 dry-run 预览 {len(call_records)} 条通话记录、"
+            f"{len(task_records)} 条任务记录；配置后可一键真实写入。"
+        )
+
+    mode = "dry-run" if isinstance(write_client, DryRunFeishuClient) else "lark-cli"
+    return {
+        "ok": ok,
+        "tasks_written": len(task_records),
+        "calls_written": len(call_records),
+        "wiki_url": _wiki_url(environment),
+        "mode": mode,
+        "message": message,
+        "followup_items": followup_items,
+        "records": payload,
+    }
 
 
 def _demo_call_result() -> CallResult:

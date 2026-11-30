@@ -2,24 +2,31 @@
 
 Covers the offline deterministic parser (unchanged default), the optional LLM
 clarification parser over free-text requirements, multi-round clarification
-merging, and the workstation-rental + equipment-purchase cross scenarios.
+merging, the workstation-rental + equipment-purchase cross scenarios, and the
+M4/T4.1 cross-industry dynamic schema compilation (`parse_requirement_universal`).
 """
 from __future__ import annotations
 
 import json
 import unittest
 
+from services.inquiry.goal_manager import GoalLedger
 from services.inquiry.main_agent import (
     IntakeResult,
     LLMIntakeError,
+    SpecValidationError,
     apply_clarification_answers,
+    build_dynamic_compile_prompt,
     build_intake_prompt,
     compile_call_tasks,
     load_profile,
+    match_known_profile,
     parse_requirement,
     parse_requirement_llm,
+    parse_requirement_universal,
+    validate_dynamic_spec,
 )
-from services.inquiry.schemas import InquiryTaskSpec, SupplierRef
+from services.inquiry.schemas import CallTaskSpec, InquiryTaskSpec, SupplierRef
 
 
 def _fake_llm(payload: dict):
@@ -37,6 +44,87 @@ def _broken_llm():
         raise RuntimeError("llm backend down")
 
     return _raise
+
+
+# 「深圳办公室每日保洁月度报价」的合法动态编译产物（M4/T4.1 验收 fixture）。
+_CLEANING_COMPILE = {
+    "task_objective": "深圳办公室每日保洁月度报价",
+    "transaction_type": "service",
+    "subjects": [
+        {
+            "id": "cleaning_service",
+            "label": "办公室日常保洁服务",
+            "requirements": {"area": "约300平米", "frequency": "每个工作日一次"},
+        }
+    ],
+    "fields": [
+        {
+            "id": "service_available",
+            "label": "能否承接每日办公室保洁",
+            "scope": "supplier",
+            "priority": "required",
+            "depends_on": [],
+            "order": 10,
+            "completion_hint": "明确答复能或不能承接",
+            "question_hint": "请问贵司能承接每日办公室保洁吗？",
+        },
+        {
+            "id": "monthly_price",
+            "label": "月度保洁报价",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "currency",
+            "unit": "元/月",
+            "depends_on": ["service_available"],
+            "order": 20,
+            "completion_hint": "给出含税月度总价",
+            "question_hint": "每月报价多少，含税吗？",
+        },
+        {
+            "id": "staff_headcount",
+            "label": "驻场保洁人数",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "number",
+            "unit": "人",
+            "depends_on": ["service_available"],
+            "order": 30,
+            "completion_hint": "明确驻场人数",
+            "question_hint": "会安排几个人驻场？",
+        },
+        {
+            "id": "cleaning_scope",
+            "label": "保洁范围与频次",
+            "scope": "offer",
+            "priority": "required",
+            "depends_on": ["service_available"],
+            "order": 40,
+            "completion_hint": "说明覆盖区域与频次",
+            "question_hint": "保洁范围和频次是怎样的？",
+        },
+        {
+            "id": "start_date",
+            "label": "最早进场时间",
+            "scope": "offer",
+            "priority": "preferred",
+            "value_type": "duration",
+            "unit": "天",
+            "depends_on": ["monthly_price"],
+            "order": 50,
+            "completion_hint": "给出最早进场时间",
+            "question_hint": "最快什么时候能进场？",
+        },
+    ],
+    "constraints": {"delivery_city": "深圳", "frequency": "每日"},
+    "clarifications": [
+        {
+            "field": "monthly_price",
+            "question": "月度预算大概什么范围？",
+            "options": ["3000元以内", "3000-6000元", "6000元以上"],
+            "default_value": "按市场价获取",
+        }
+    ],
+}
 
 
 class OfflineIntakeTests(unittest.TestCase):
@@ -300,6 +388,172 @@ class MultiRoundIntakeTests(unittest.TestCase):
         self.assertEqual(restored.spec.constraints["delivery_city"], "深圳")
         self.assertEqual(restored.parser_source, "offline")
         self.assertEqual(restored.rounds[0].user_text, intake.rounds[0].user_text)
+
+
+def _ledger_from_universal(spec: InquiryTaskSpec) -> GoalLedger:
+    """Compile a dynamic spec the way the call pipeline does and instantiate goals."""
+    call_task = CallTaskSpec.from_inquiry_task(
+        spec,
+        SupplierRef(supplier_id="sup_clean", name="深圳某保洁服务有限公司", phone="0755-25518069"),
+        call_task_id="ut_dynamic_001",
+    )
+    return GoalLedger.from_call_task(call_task)
+
+
+class UniversalIntakeTests(unittest.TestCase):
+    """M4/T4.1: tuned profiles win; unknown industries compile at runtime."""
+
+    def test_matched_workstation_profile_stays_offline(self) -> None:
+        intake = parse_requirement_universal("深圳4070和4090工作站租赁，半年，只要现货")
+        self.assertEqual(intake.matched_profile, "workstation_rental")
+        self.assertEqual(intake.spec.profile_id, "workstation_rental")
+        self.assertEqual(intake.parser_source, "offline")
+        self.assertEqual(intake.spec.constraints["delivery_city"], "深圳")
+        self.assertEqual(intake.spec.constraints["rental_terms"], [6])
+
+    def test_matched_equipment_profile(self) -> None:
+        intake = parse_requirement_universal("采购两台37千瓦螺杆空压机，东莞交货")
+        self.assertEqual(intake.matched_profile, "equipment_purchase")
+        self.assertEqual(intake.spec.profile_id, "equipment_purchase")
+        self.assertIsNone(parse_requirement_universal("办公室绿化养护报价").matched_profile)
+
+    def test_offline_unknown_industry_uses_generic_template(self) -> None:
+        intake = parse_requirement_universal(
+            "深圳办公室每日保洁月度报价", mode="offline"
+        )
+        self.assertIsNone(intake.matched_profile)
+        self.assertEqual(intake.parser_source, "offline")
+        self.assertEqual(intake.spec.profile_id, "universal")
+        self.assertEqual(intake.spec.transaction_type.value, "service")
+        self.assertEqual(intake.spec.constraints["delivery_city"], "深圳")
+        fields = intake.spec.target_fields
+        self.assertTrue(4 <= len(fields) <= 8)
+        validate_dynamic_spec(intake.spec)
+        ledger = _ledger_from_universal(intake.spec)
+        self.assertEqual(len(ledger.goals), len(fields))
+        self.assertEqual(intake.spec.task_id, "universal_eb13fc6a")
+
+    def test_live_mock_llm_compiles_cleaning_service(self) -> None:
+        intake = parse_requirement_universal(
+            "深圳办公室每日保洁月度报价",
+            mode="live",
+            llm_complete=_fake_llm(_CLEANING_COMPILE),
+        )
+        self.assertIsNone(intake.matched_profile)
+        self.assertEqual(intake.parser_source, "llm")
+        self.assertEqual(intake.spec.objective, "深圳办公室每日保洁月度报价")
+        self.assertEqual(intake.spec.transaction_type.value, "service")
+        self.assertEqual(len(intake.spec.subjects), 1)
+        fields = intake.spec.target_fields
+        self.assertTrue(4 <= len(fields) <= 8)
+        self.assertEqual(
+            [f.order for f in sorted(fields, key=lambda f: f.order)],
+            [10, 20, 30, 40, 50],
+        )
+        self.assertEqual(fields[0].depends_on, [])
+        self.assertEqual(fields[1].depends_on, ["service_available"])
+        self.assertEqual(len(intake.clarification_questions), 1)
+        self.assertNotIn("internal_budget", intake.spec.constraints)
+        validate_dynamic_spec(intake.spec)
+        ledger = _ledger_from_universal(intake.spec)
+        self.assertEqual(len(ledger.goals), len(fields))
+
+    def test_live_retry_once_after_invalid_payload(self) -> None:
+        calls: list[str] = []
+
+        def flaky(prompt: str) -> str:
+            calls.append(prompt)
+            if len(calls) == 1:
+                return "抱歉，这不是 JSON"  # invalid payload -> one feedback retry
+            body = dict(_CLEANING_COMPILE)
+            body["task_objective"] = "办公室绿化养护月度服务报价"
+            return json.dumps(body, ensure_ascii=False)
+
+        intake = parse_requirement_universal(
+            "办公室绿化养护月度服务报价", mode="live", llm_complete=flaky
+        )
+        self.assertEqual(len(calls), 2)
+        self.assertIn("上一次编译失败原因", calls[1])
+        self.assertEqual(intake.parser_source, "llm")
+        self.assertEqual(intake.spec.objective, "办公室绿化养护月度服务报价")
+
+    def test_live_feedback_prompt_contains_compile_contract(self) -> None:
+        prompt = build_dynamic_compile_prompt("深圳办公室每日保洁月度报价")
+        self.assertIn("深圳办公室每日保洁月度报价", prompt)
+        self.assertIn("transaction_type", prompt)
+        self.assertIn("depends_on", prompt)
+        feedback_prompt = build_dynamic_compile_prompt("保洁", feedback="字段数量不足")
+        self.assertIn("字段数量不足", feedback_prompt)
+
+    def test_live_falls_back_to_template_after_two_failures(self) -> None:
+        calls: list[str] = []
+
+        def always_bad(prompt: str) -> str:
+            calls.append(prompt)
+            return "仍然是坏输出"
+
+        intake = parse_requirement_universal(
+            "园区绿化养护服务月度报价", mode="live", llm_complete=always_bad
+        )
+        self.assertEqual(len(calls), 2)  # exactly one error-feedback retry
+        self.assertEqual(intake.parser_source, "offline")
+        self.assertEqual(intake.spec.profile_id, "universal")
+        validate_dynamic_spec(intake.spec)
+
+        with self.assertRaises(LLMIntakeError):
+            parse_requirement_universal(
+                "园区绿化养护服务月度报价",
+                mode="live",
+                llm_complete=always_bad,
+                fallback_to_template=False,
+            )
+        self.assertEqual(len(calls), 4)
+
+    def test_live_mode_requires_llm_callback(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_requirement_universal("深圳办公室每日保洁月度报价", mode="live")
+
+    def test_internal_budget_routes_into_spec_not_constraints(self) -> None:
+        intake = parse_requirement_universal(
+            "深圳办公室每日保洁月度报价",
+            mode="offline",
+            user_overrides={"internal_budget": {"monthly_max": 5000}},
+        )
+        self.assertEqual(intake.spec.internal_budget, {"monthly_max": 5000})
+        self.assertNotIn("internal_budget", intake.spec.constraints)
+        self.assertNotIn("internal_budget", intake.captured_constraints)
+
+    def test_validate_dynamic_spec_rejects_bad_contracts(self) -> None:
+        spec = parse_requirement_universal(
+            "深圳办公室每日保洁月度报价",
+            mode="live",
+            llm_complete=_fake_llm(_CLEANING_COMPILE),
+        ).spec
+        # too few fields
+        few = spec.model_copy(deep=True)
+        few.target_fields = spec.target_fields[:2]
+        with self.assertRaises(SpecValidationError):
+            validate_dynamic_spec(few)
+        # unknown depends_on reference
+        bad_dep = spec.model_copy(deep=True)
+        bad_dep.target_fields[1].depends_on = ["ghost_field"]
+        with self.assertRaises(SpecValidationError):
+            validate_dynamic_spec(bad_dep)
+        # two dependency-free root fields
+        two_roots = spec.model_copy(deep=True)
+        two_roots.target_fields[2].depends_on = []
+        with self.assertRaises(SpecValidationError):
+            validate_dynamic_spec(two_roots)
+        # duplicate field ids
+        dup = spec.model_copy(deep=True)
+        dup.target_fields[2].id = dup.target_fields[3].id
+        with self.assertRaises(SpecValidationError):
+            validate_dynamic_spec(dup)
+
+    def test_match_known_profile_keyword_table(self) -> None:
+        self.assertEqual(match_known_profile("租两台4090工作站"), "workstation_rental")
+        self.assertEqual(match_known_profile("37千瓦螺杆机采购"), "equipment_purchase")
+        self.assertIsNone(match_known_profile("深圳办公室每日保洁月度报价"))
 
 
 if __name__ == "__main__":

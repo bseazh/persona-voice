@@ -1,5 +1,9 @@
 """Public exports for M4 Agent A intake & M2/T2.2 auto Feishu reporting."""
-from .auto_report import PublishOutcome, publish_call_result
+from .auto_report import (
+    PublishOutcome,
+    publish_call_result,
+    publish_call_results_to_feishu,
+)
 from .compiler import FIRST_ROUND_RENTAL_SUPPLIERS, compile_call_tasks
 from .intake import (
     ClarificationQuestion,
@@ -9,11 +13,17 @@ from .intake import (
     LLMComplete,
     LLMIntakeDraft,
     LLMIntakeError,
+    SpecValidationError,
+    UniversalCompileDraft,
     apply_clarification_answers,
+    build_dynamic_compile_prompt,
     build_intake_prompt,
     load_profile,
+    match_known_profile,
     parse_requirement,
     parse_requirement_llm,
+    parse_requirement_universal,
+    validate_dynamic_spec,
 )
 
 __all__ = [
@@ -26,11 +36,18 @@ __all__ = [
     "LLMIntakeDraft",
     "LLMIntakeError",
     "PublishOutcome",
-    "publish_call_result",
+    "SpecValidationError",
+    "UniversalCompileDraft",
     "apply_clarification_answers",
+    "build_dynamic_compile_prompt",
     "build_intake_prompt",
     "compile_call_tasks",
     "load_profile",
+    "match_known_profile",
     "parse_requirement",
     "parse_requirement_llm",
+    "parse_requirement_universal",
+    "publish_call_result",
+    "publish_call_results_to_feishu",
+    "validate_dynamic_spec",
 ]
