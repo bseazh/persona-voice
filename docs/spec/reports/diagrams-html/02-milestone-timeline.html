@@ -11,7 +11,7 @@
   .hdr .tag { font-size:15px; color:#5AE8C2; border:1px solid rgba(90,232,194,.35); padding:6px 14px; border-radius:20px; background:rgba(90,232,194,.08); }
   .tl { position:relative; height:300px; margin-bottom:34px; }
   .tl .line { position:absolute; left:20px; right:20px; top:150px; height:3px; background:linear-gradient(90deg,#5AB0FF,#5AE8C2,#8F7BFF,#FFB562); border-radius:2px; }
-  .ms { position:absolute; width:232px; }
+  .ms { position:absolute; width:232px; height:100%; }
   .ms .dot { position:absolute; top:141px; left:50%; transform:translateX(-50%); width:20px; height:20px; border-radius:50%; border:3px solid #0B1220; box-shadow:0 0 0 2px currentColor; }
   .ms .card { position:absolute; left:0; right:0; background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.10); border-radius:12px; padding:11px 13px; }
   .ms .card b { font-size:15.5px; display:block; margin-bottom:3px; }
@@ -53,14 +53,14 @@
     <div class="ms ms4 down done"><span class="dot done" style="background:#5AE8C2"></span>
       <div class="card"><b>M3 · consult-v2 工作台</b><span>三栏工作台 + selftest 13/13 + lint/build 0 error + 飞书真实打通(A 级)</span></div>
       <div class="when">11-30</div></div>
-    <div class="ms ms5 up"><span class="dot wip" style="background:#FFB562"></span>
-      <div class="card"><b>M4 · 活 Agent + 网页语音</b><span>live_session + 网页语音桥 + 动态 Schema + consult-v2 真活对练 + O1/O4</span></div>
+    <div class="ms ms5 up done"><span class="dot done" style="background:#5AE8C2"></span>
+      <div class="card"><b>M4 · 活 Agent + 网页语音</b><span>live_session + 网页语音桥 + 动态 Schema + consult-v2 真活对练 · O4 P95 0.435s · O1 表 ID 对齐</span></div>
       <div class="when">11-30</div></div>
-    <div class="ms ms6 down"><span class="dot wip" style="background:#FFB562"></span>
-      <div class="card"><b>M5 · 四大测试集</b><span>25 场景对抗 ≥92% · 跨行业 4/4 · 合成音频 ≥95% · 飞书幂等 [AUTOTEST]</span></div>
+    <div class="ms ms6 down done"><span class="dot done" style="background:#5AE8C2"></span>
+      <div class="card"><b>M5 · 四大测试集</b><span>对抗 25/25=100% · 跨行业 4/4 · 音频 18/18 · 幂等 [AUTOTEST] 零残留 · 成本 ¥0.21</span></div>
       <div class="when">11-30</div></div>
-    <div class="ms ms7 up"><span class="dot wip" style="background:#FFB562"></span>
-      <div class="card"><b>M6 · Playwright E2E + 总战报</b><span>5 条浏览器 E2E 截图留证 · O3 修复 · M0–M6 统一战报 + 飞书 Wiki</span></div>
+    <div class="ms ms7 up done"><span class="dot done" style="background:#5AE8C2"></span>
+      <div class="card"><b>M6 · Playwright E2E + 总战报</b><span>5 条 E2E 19 断言全绿 + 截图落盘 · O3 修复 · 统一战报 + 飞书 Wiki 图文版</span></div>
       <div class="when">11-30</div></div>
     <div class="ms ms7 down lock" style="left:1542px;"><span class="dot lock" style="background:#FF788C; left:106px;"></span>
       <div class="card" style="border-color:rgba(255,120,140,.35);"><b>M7 · 真实 SIM 外呼</b><span>白名单演练 → 首单真实交付 · 人工授权门禁,无头 AI 禁触</span></div>
@@ -68,11 +68,11 @@
   </div>
 
   <div class="kpi">
-    <div class="k"><div class="lab">M5 对抗集通过率<br>(25 场景地狱级)</div><div class="val c-g" id="k-adv">— / 25</div><div class="cmp">门禁 ≥ 92% · 0 虚构 · 0 红线违规</div></div>
+    <div class="k"><div class="lab">M5 对抗集通过率<br>(七轮迭代终态)</div><div class="val c-g" id="k-adv">25 / 25</div><div class="cmp">门禁 ≥ 92% · 0 虚构 · 0 红线违规</div></div>
     <div class="k"><div class="lab">M5 跨行业盲测<br>(保洁/CNC/空压机/团建)</div><div class="val c-b" id="k-cross">4 / 4</div><div class="cmp">动态编译零硬编码 · 引擎零场景词</div></div>
-    <div class="k"><div class="lab">M5 合成音频专业词<br>(TTS→ASR→大脑→TTS)</div><div class="val c-p" id="k-audio">— %</div><div class="cmp">门禁 ≥ 95% · MiniMax 限速 ≥2.5s</div></div>
+    <div class="k"><div class="lab">M5 合成音频专业词<br>(TTS→ASR→大脑→TTS)</div><div class="val c-p" id="k-audio">100 %</div><div class="cmp">门禁 ≥ 95% · MiniMax 限速 ≥2.5s</div></div>
     <div class="k"><div class="lab">LLM 首包延迟<br>(qwen3 关 thinking)</div><div class="val c-o" id="k-p95">P95 0.435s</div><div class="cmp">M2 p95 3.43s → O4 实测 0.435s（达标 ≤2.0s）</div></div>
-    <div class="k"><div class="lab">M6 Playwright E2E<br>(真实浏览器 5 条)</div><div class="val c-b" id="k-e2e">— / 5</div><div class="cmp">截图落盘 docs/spec/reports/screenshots/</div></div>
+    <div class="k"><div class="lab">M6 Playwright E2E<br>(真实浏览器 5 条)</div><div class="val c-b" id="k-e2e">5 / 5</div><div class="cmp">截图落盘 docs/spec/reports/screenshots/</div></div>
     <div class="k"><div class="lab">三红线累计违规<br>(M1–M5 全部压测)</div><div class="val c-g" id="k-red">0</div><div class="cmp">0 虚构报价 · 0 预算泄露 · 0 越权下单</div></div>
   </div>
 

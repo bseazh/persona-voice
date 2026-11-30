@@ -56,14 +56,14 @@
 - 合并后 Main 域全局门禁 150 tests OK + web lint/build 0 error；**OWNERSHIP.json 放开 brain/orchestrator `tests/inquiry/` 通用前缀**（M4/M5 两轮同因卡门禁的滞后修复）
 
 ### 🔥 Milestone 5 · 四大自动化测试集、合成音频闭环与自检自愈（无人值守第 2 站 · SPEC 见 [M5-adversarial-eval-and-audio-regression.md](M5-adversarial-eval-and-audio-regression.md)）
-- [ ] **T5.1（`wt-brain`）** 工作站租赁 25 场景地狱级对抗集（`A01–A25`）：真实 LLM 通过率 ≥ 92%、0 虚构、0 红线违规
+- [x] **T5.1（`wt-brain`，merge `d8e7deb`）** 25 场景地狱级对抗集第七轮全量 **25/25 = 100%**（门禁 ≥92%），幻觉报价 = 0、三红线 = 0；历轮对抗驱动引擎加固 E1–E12（evidence 净化/早期轮重放丢弃/中文金额归一/替代多槽位等）；成本 ¥0.0901/113 调用；报告 [brain-m5-adversarial-audio.md](reports/brain-m5-adversarial-audio.md)
 - [x] **T5.2（`wt-orchestrator`，merge `51f6024`）** 4 大全新跨行业盲测 **4/4 全过**（C01 保洁动态 7 字段 / C02 CNC 8 字段 / C03 空压机 Profile 命中 / C04 团建 8 字段，真实 qwen-flash 编译+对话+grounded 断言）；**发现并修复 verifier 域 canonical 字段白名单这一真跨行业硬编码**（动态字段 grounded 原话透传，canonical 场景零变化）；零硬编码门禁 8 行业词 grep 0 命中常驻 CI；串行限速 + 成本 ¥0.059/22 调用；报告 [orchestrator-m5-cross-industry-feishu.md](reports/orchestrator-m5-cross-industry-feishu.md)
-- [ ] **T5.3（`wt-brain`）** 合成音频端到端网页语音闭环回归（TTS 造声 → 千问 ASR → V2 大脑 → MiniMax 播报，限速防撞 RPM）：专业词 ≥ 95%、首包 P95 ≤ 2.0s
+- [x] **T5.3（`wt-brain`，同上）** 合成音频闭环 **专业词 18/18 = 100%**（门禁 ≥95%）、回复音频全部合法、**LLM 首包 P95 = 729ms**（门禁 ≤2.0s）；MINIMAX_API_KEY 缺失走 qwen TTS fallback 并如实分列 requested/actual；ASR≈1.0s / TTS≈1.0s 分段延迟落表；成本 ¥0.0646
 - [x] **T5.4（`wt-orchestrator`，同上）** 飞书幂等：Mock 6 用例（复合键 `(任务编号,公司,型号)` 幂等、缺字段填「待确认」、缺凭证降级）+ **真实 `[AUTOTEST]` 写→读回逐字核验→删→读回零残留**四步闭环（`reczz28fzSQ306KZ`，finally 兜底删除）
 
 ### 🔥 Milestone 6 · Playwright 浏览器 E2E 验收、O3 清理与总战报（无人值守第 3 站 · SPEC 见 [M6-playwright-e2e-and-polish.md](M6-playwright-e2e-and-polish.md)）
 - [x] **T6.1（`wt-workbench`）** Playwright chromium headless（1600×1000 @2x）跑通 5 条 E2E 用例 **19 项断言全绿**（01 离线自测 19/19·1395ms / 02 活文字 3 轮+账本已答×5 / 03 保洁动态 Schema 0 显卡字样 / 04 语音控件 Mock 链路 ASR-LLM-TTS 分段耗时+真实播放 / 05 一键写飞书 dry-run 0 行真实写表+0 JS 报错），高清截图落盘 `docs/spec/reports/screenshots/01..05-*.png`；报告 [workbench-m6-playwright-e2e.md](reports/workbench-m6-playwright-e2e.md)
-- [ ] **T6.2（Main 域）** 修复 **O3**（CI 第 4 步 demo 产物输出到 `/tmp` 不再污染工作区）+ 生成统一总战报 `docs/spec/reports/AUTONOMOUS-M4-M6-SUMMARY.md`（含成本账本、指标总表、冻结项与 5 分钟开箱试玩指引）并推送 `origin/feat/inquiry-agent-v2`
+- [x] **T6.2（Main 域）** O3 已修复（commit `5eab5f4`，CI 第 4 步 demo 产物落盘 `/tmp/inquiry-ci-smoke`，跑完全量门禁工作区零污染）；统一总战报 [AUTONOMOUS-M4-M6-SUMMARY.md](reports/AUTONOMOUS-M4-M6-SUMMARY.md)（成本账本/指标总表/冻结项/开箱指引）+ 3 张 HTML 信息图渲染 PNG + 图文版发布飞书 Wiki，已推送 `origin/feat/inquiry-agent-v2`
 
 ### ⏭️ Milestone 7 · L3 真实 SIM 外呼验收与首单交付（人工授权门禁）
 - [ ] **T7.1（原 T3.2 · Main 域 + 人工授权）** 先拨白名单测试号 `19221659824` 真机演练 → 确认后放行首轮直拨供应商号码 → 首单真实外呼交付飞书比价表（**严禁无头 AI 自动执行**）
