@@ -3,7 +3,11 @@ import { intake } from "@/lib/inquiry-v2/driver-client";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** POST /api/inquiry-v2/intake — natural-language requirement -> spec + clarifications (offline). */
+/**
+ * POST /api/inquiry-v2/intake — natural-language requirement -> spec + clarifications.
+ * mode defaults to "live" (dynamic compile; 0-token on profile hit, LLM on miss);
+ * the offline selftest passes mode="offline" for the deterministic 0-token regression.
+ */
 export async function POST(req: Request) {
   let body: unknown;
   try {
@@ -11,17 +15,26 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
-  const { request, profile_id } = (body ?? {}) as { request?: unknown; profile_id?: unknown };
+  const { request, profile_id, mode } = (body ?? {}) as {
+    request?: unknown;
+    profile_id?: unknown;
+    mode?: unknown;
+  };
   if (typeof request !== "string" || !request.trim()) {
     return Response.json({ ok: false, error: "request_required" }, { status: 400 });
   }
   if (request.length > 2000) {
     return Response.json({ ok: false, error: "request_too_long" }, { status: 400 });
   }
+  const effectiveMode = typeof mode === "string" && mode ? mode : "live";
+  if (effectiveMode !== "live" && effectiveMode !== "offline") {
+    return Response.json({ ok: false, error: "mode_must_be_live_or_offline" }, { status: 400 });
+  }
   try {
     const out = await intake({
       request: request.trim(),
       profile_id: typeof profile_id === "string" && profile_id ? profile_id : undefined,
+      mode: effectiveMode,
     });
     return Response.json(out);
   } catch (err) {

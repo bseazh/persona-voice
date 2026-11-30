@@ -188,8 +188,14 @@ export type DriverOk<T> = {
   ok: true;
 } & T;
 
-export type IntakeOut = DriverOk<{ result: IntakeResultView }>;
-export type ClarifyOut = IntakeOut;
+export type IntakeOut = DriverOk<{
+  result: IntakeResultView;
+  mode_requested: string;
+  mode_effective: string;
+  matched_profile?: string | null;
+  degraded_reason?: string;
+}>;
+export type ClarifyOut = DriverOk<{ result: IntakeResultView }>;
 export type PlanOut = DriverOk<{ call_tasks: CallTaskView[] }>;
 export type RunOut = DriverOk<{
   results: CallResultView[];
@@ -198,3 +204,127 @@ export type RunOut = DriverOk<{
   markdown: string;
   weights: { price_weight: number; delivery_weight: number };
 }>;
+
+// ---------------------------------------------------------------------------
+// M4-T4.3 additions: discovery, live session bridge, compare, Feishu publish.
+// ---------------------------------------------------------------------------
+
+export interface DiscoveredCandidateView {
+  supplier_id: string;
+  name: string;
+  phone: string;
+  source_url?: string | null;
+  notes?: string | null;
+  status: string;
+}
+
+export type DiscoverOut = DriverOk<{
+  keywords: string[];
+  source: "discovery_pipeline" | "seed_fallback";
+  candidates: DiscoveredCandidateView[];
+  ledger?: Record<string, unknown>;
+  discovery_error?: string;
+}>;
+
+export type SupplierScriptOut = DriverOk<{
+  supplier_id: string;
+  scripted: boolean;
+  lines: string[];
+}>;
+
+/** The JSON session state is opaque to the UI: it is passed back verbatim each turn. */
+export type LiveSessionStateJson = Record<string, unknown>;
+
+export interface LiveDirectiveView {
+  action: string;
+  tier: string;
+}
+
+export interface LiveGoalStateView {
+  business_match: string | null;
+  progress: { done: number; total: number };
+  alternative_offer_ids: string[];
+  focus_goal: { offer_id: string; field_id: string; label: string } | null;
+  directive_action: string;
+}
+
+export type SessionStartOut = DriverOk<{
+  call_task: CallTaskView;
+  state: LiveSessionStateJson;
+  opening_text: string;
+  directive: LiveDirectiveView;
+  goal_state: LiveGoalStateView;
+}>;
+
+export type SessionTurnOut = DriverOk<{
+  state: LiveSessionStateJson;
+  agent_reply: string;
+  directive: LiveDirectiveView;
+  goal_state: LiveGoalStateView;
+  hangup_reason: string | null;
+  can_finish: boolean;
+  guardrails_triggered: boolean;
+  extract_latency_ms: number | null;
+  llm_latency_ms: number | null;
+}>;
+
+export interface VoiceLatencyView {
+  asr?: number | null;
+  llm?: number | null;
+  extract?: number | null;
+  tts?: number | null;
+}
+
+export type SessionVoiceTurnOut = DriverOk<{
+  state: LiveSessionStateJson;
+  transcript_text: string;
+  raw_asr_text: string;
+  hotword_fixes: { pattern: string; replacement: string }[];
+  agent_reply: string;
+  audio_base64: string | null;
+  audio_mime: string | null;
+  tts_provider: string | null;
+  goal_state: LiveGoalStateView;
+  hangup_reason: string | null;
+  can_finish: boolean;
+  guardrails_triggered: boolean;
+  latency_ms: VoiceLatencyView;
+}>;
+
+export type SessionFinishOut = DriverOk<{
+  call_result: CallResultView;
+  goal_state: LiveGoalStateView;
+}>;
+
+export type CompareOut = DriverOk<{
+  ranked_rows: RankedRowView[];
+  markdown: string;
+  weights: { price_weight: number; delivery_weight: number };
+}>;
+
+export interface PublishResultView {
+  ok: boolean;
+  mode: string;
+  message: string;
+  tasks_written: number;
+  calls_written: number;
+  wiki_url?: string | null;
+  followup_items?: { supplier: string; item: string }[];
+  records?: Record<string, unknown>;
+}
+
+export type PublishFeishuOut = DriverOk<{ publish: PublishResultView }>;
+
+/** Per-goal six-status row reconstructed client-side from state.ledger.goals. */
+export interface LedgerGoalView {
+  key: string;
+  offer_id: string;
+  field_id: string;
+  label: string;
+  status: GoalStatusValue;
+  value?: unknown;
+  unit?: string | null;
+  missing_detail?: string | null;
+  is_alternative?: boolean;
+  ask_count?: number;
+}

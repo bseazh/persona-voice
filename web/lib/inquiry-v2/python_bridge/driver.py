@@ -1,22 +1,36 @@
 #!/usr/bin/env python3
-"""Workbench V2 bridge: Next.js API routes -> offline deterministic inquiry pipeline.
+"""Workbench V2 bridge: Next.js API routes -> inquiry-v2 engine (M3 offline + M4 live).
 
 One JSON command object on stdin -> one JSON result object on stdout. Logs go to stderr.
 
-Commands:
-  intake  {request, profile_id?}              -> IntakeResult dump (spec + clarification_questions)
-  clarify {result, answers, follow_up_text?}  -> merged IntakeResult dump (multi-round answers)
-  plan    {result? spec?}                     -> {call_tasks} (CallTaskSpec dumps, internal fields stripped)
-  run     {result? spec?}                     -> {results, goal_states, ranked_rows, markdown, weights}
+Offline (0-token, deterministic) commands:
+  intake  {request, profile_id?, mode?}          -> IntakeResult dump (+ matched_profile)
+  clarify {result, answers, follow_up_text?}     -> merged IntakeResult dump
+  plan    {result? spec?, suppliers?}            -> {call_tasks} (custom roster supported)
+  run     {result? spec?}                        -> {results, goal_states, ranked_rows, ...}
+  discover   {spec}                              -> {keywords, source, candidates} (seed
+                                                    fallback when SERPAPI_API_KEY absent)
+  supplier-script {task}                         -> deterministic demo supplier lines
+  compare   {spec, results}                      -> {ranked_rows, markdown} (60/40)
 
-Deterministic 0-token only: DeterministicDemoResponder + HeuristicRuleExtractor over the
-L1 text channel. This bridge NEVER dials a real phone and NEVER calls an LLM — L2/L3 and
-live modes stay inside the brain domain tooling.
+Live-session commands (M4-T4.2 bridge, stateless — the client passes `state` back):
+  session-start      {task | spec+supplier, mode}   -> {state, opening_text, directive, goal_state}
+  session-turn       {state, supplier_text}          -> {state, agent_reply, goal_state, ...}
+  session-voice-turn {state, audio_base64, mime_type}-> voice bridge (ASR -> turn -> TTS)
+  session-finish     {state}                         -> {call_result, goal_state}
+  publish-feishu     {spec, results, ranked_rows?}   -> auto_report dry-run / real write
+
+mode="live" runs the real qwen responder/extractor (needs provider credentials in env);
+when credentials are absent live intake degrades to the deterministic offline template
+(`mode_effective="offline"` + `degraded_reason`) instead of failing the workbench.
+This bridge NEVER dials a real phone.
 """
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -47,8 +61,15 @@ from services.inquiry.main_agent import (  # noqa: E402
     apply_clarification_answers,
     compile_call_tasks,
     parse_requirement,
+    parse_requirement_universal,
 )
-from services.inquiry.schemas import CallResult, InquiryTaskSpec  # noqa: E402
+from services.inquiry.main_agent.compiler import FIRST_ROUND_RENTAL_SUPPLIERS  # noqa: E402
+from services.inquiry.schemas import (  # noqa: E402
+    CallResult,
+    CallTaskSpec,
+    InquiryTaskSpec,
+    SupplierRef,
+)
 
 # Deterministic supplier reply scripts for the 4 first-round suppliers.
 # Snapshot of scripts/run-inquiry-v2-demo.py DEMO_SUPPLIER_SCRIPTS (Main-domain fixture);
@@ -90,6 +111,17 @@ DEMO_SUPPLIER_SCRIPTS: dict[str, list[str]] = {
     ],
 }
 
+# Neutral lines for roster suppliers that have no demo script (manual/discovered ones),
+# so "AI 自动对打" still works against an arbitrary third-party supplier.
+GENERIC_SUPPLIER_SCRIPT: list[str] = [
+    "您好，可以做企业工作站租赁，具体配置和数量您说一下。",
+    "这个配置能配齐，不过库存和价格我得跟库房确认一下。",
+    "价格可以谈，租期长有优惠，押金和运费按合同来。",
+    "交期大概三到五个工作日，深圳市内可以送装。",
+    "保修整机三年，深圳上门服务。",
+    "好的，没问题，确认。",
+]
+
 
 def _resolve_spec(payload: dict[str, Any]) -> InquiryTaskSpec:
     """Re-validate the spec coming from the client; never trust a hand-built dict."""
@@ -99,13 +131,90 @@ def _resolve_spec(payload: dict[str, Any]) -> InquiryTaskSpec:
     return InquiryTaskSpec.model_validate(raw)
 
 
+def _resolve_live_state(payload: dict[str, Any]) -> Any:
+    """Re-validate the JSON session state passed back by the client (stateless bridge)."""
+    from services.inquiry.channels.live_session import LiveSessionState
+
+    raw = payload.get("state")
+    if not isinstance(raw, dict):
+        raise ValueError("payload requires `state` object from a previous session call")
+    return LiveSessionState.model_validate(raw)
+
+
+def _make_llm_complete():
+    """Build an OpenAI-compatible chat callable from env credentials, or None.
+
+    resolve_llm_endpoint matches the provider key to the endpoint (qwen -> dashscope,
+    deepseek -> deepseek) so live intake behaves like the live session channel.
+    """
+    from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
+
+    base_url, api_key, model = resolve_llm_endpoint()
+    if not api_key:
+        return None
+    try:
+        import aiohttp  # noqa: F401 — same dependency the live channel needs
+    except ImportError:
+        return None
+
+    import aiohttp
+
+    def complete(prompt: str) -> str:
+        body = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.1,
+        }
+
+        async def _call() -> str:
+            timeout = aiohttp.ClientTimeout(total=60)
+            async with aiohttp.ClientSession(timeout=timeout) as http:
+                async with http.post(
+                    f"{base_url}/chat/completions",
+                    json=body,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                ) as resp:
+                    payload = await resp.json()
+                    if resp.status != 200:
+                        raise RuntimeError(f"llm_status_{resp.status}: {str(payload)[:200]}")
+                    return payload["choices"][0]["message"]["content"]
+
+        return asyncio.run(_call())
+
+    return complete
+
+
 def _cmd_intake(payload: dict[str, Any]) -> dict[str, Any]:
     request = str(payload.get("request") or "").strip()
     if not request:
         raise ValueError("payload requires non-empty `request`")
     profile_id = str(payload.get("profile_id") or "workstation_rental")
-    result = parse_requirement(request, profile_id=profile_id)
-    return {"ok": True, "result": result.model_dump(mode="json")}
+    mode = str(payload.get("mode") or "offline")
+    if mode not in ("live", "offline"):
+        raise ValueError("`mode` must be 'live' or 'offline'")
+
+    out: dict[str, Any] = {"ok": True, "mode_requested": mode}
+    if mode == "offline":
+        result = parse_requirement_universal(request, mode="offline")
+        out["mode_effective"] = "offline"
+        out["result"] = result.model_dump(mode="json")
+        out["matched_profile"] = result.matched_profile
+        return out
+
+    # live: profile hit stays 0-token; miss needs an llm_complete callable.
+    llm = _make_llm_complete()
+    if llm is None:
+        result = parse_requirement_universal(request, mode="offline")
+        out["mode_effective"] = "offline"
+        out["degraded_reason"] = "live_llm_credentials_missing"
+        out["result"] = result.model_dump(mode="json")
+        out["matched_profile"] = result.matched_profile
+        return out
+    result = parse_requirement_universal(request, mode="live", llm_complete=llm)
+    out["mode_effective"] = "live"
+    out["result"] = result.model_dump(mode="json")
+    out["matched_profile"] = result.matched_profile
+    return out
 
 
 def _cmd_clarify(payload: dict[str, Any]) -> dict[str, Any]:
@@ -126,9 +235,19 @@ def _cmd_clarify(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "result": merged.model_dump(mode="json")}
 
 
+def _resolve_suppliers(payload: dict[str, Any]) -> list[SupplierRef] | None:
+    """Optional custom roster (discover/manual sources) for compile_call_tasks."""
+    raw = payload.get("suppliers")
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        raise ValueError("`suppliers` must be an array of SupplierRef objects")
+    return [SupplierRef.model_validate(item) for item in raw]
+
+
 def _cmd_plan(payload: dict[str, Any]) -> dict[str, Any]:
     spec = _resolve_spec(payload)
-    call_tasks = compile_call_tasks(spec)
+    call_tasks = compile_call_tasks(spec, suppliers=_resolve_suppliers(payload))
     return {
         "ok": True,
         "call_tasks": [t.model_dump(mode="json") for t in call_tasks],
@@ -175,7 +294,7 @@ def _goal_state_snapshot(ledger: Any, result: CallResult) -> dict[str, Any]:
 
 def _cmd_run(payload: dict[str, Any]) -> dict[str, Any]:
     spec = _resolve_spec(payload)
-    call_tasks = compile_call_tasks(spec)
+    call_tasks = compile_call_tasks(spec, suppliers=_resolve_suppliers(payload))
 
     results: list[CallResult] = []
     goal_states: list[dict[str, Any]] = []
@@ -215,11 +334,209 @@ def _cmd_run(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _cmd_discover(payload: dict[str, Any]) -> dict[str, Any]:
+    """M5 discovery bridge: real SerpApi search when keyed, else seed-list fallback."""
+    from services.inquiry.tools.discovery import derive_search_keywords
+
+    spec = _resolve_spec(payload)
+    keywords = derive_search_keywords(spec)
+    out: dict[str, Any] = {
+        "ok": True,
+        "keywords": keywords,
+        "source": None,
+        "candidates": [],
+    }
+    if os.environ.get("SERPAPI_API_KEY", ""):
+        try:
+            from services.inquiry.tools.discovery import (
+                DiscoveryPipeline,
+                HttpFetcher,
+                SerpApiSearchProvider,
+            )
+
+            pipeline = DiscoveryPipeline(
+                spec, search_provider=SerpApiSearchProvider(), fetcher=HttpFetcher()
+            )
+            ledger = pipeline.run()
+            out["source"] = "discovery_pipeline"
+            out["ledger"] = ledger.to_dict()
+            out["candidates"] = [
+                {
+                    "supplier_id": c.supplier_id or f"discovered_{c.candidate_id}",
+                    "name": c.title,
+                    "phone": (c.phones[0]["normalized"] if c.phones else ""),
+                    "source_url": c.url,
+                    "notes": f"status={c.status} category={c.category}",
+                    "status": c.status,
+                }
+                for c in ledger.candidates
+                if c.status == "kept"
+            ]
+            return out
+        except Exception as err:  # noqa: BLE001 — degrade to seeds, never break the UI
+            out["discovery_error"] = f"{type(err).__name__}: {err}"
+
+    out["source"] = "seed_fallback"
+    out["candidates"] = [
+        {
+            "supplier_id": s.supplier_id,
+            "name": s.name,
+            "phone": s.phone,
+            "source_url": s.source_url,
+            "notes": s.notes,
+            "status": "kept",
+        }
+        for s in FIRST_ROUND_RENTAL_SUPPLIERS
+    ]
+    return out
+
+
+def _cmd_supplier_script(payload: dict[str, Any]) -> dict[str, Any]:
+    """Demo supplier lines for the workbench "AI 自动对打" switch."""
+    task = payload.get("task")
+    if not isinstance(task, dict):
+        raise ValueError("payload requires `task` (CallTaskSpec object)")
+    supplier_id = str((task.get("supplier") or {}).get("supplier_id") or "")
+    scripted = DEMO_SUPPLIER_SCRIPTS.get(supplier_id)
+    lines = scripted if scripted is not None else GENERIC_SUPPLIER_SCRIPT
+    return {
+        "ok": True,
+        "supplier_id": supplier_id,
+        "scripted": scripted is not None,
+        "lines": lines,
+    }
+
+
+def _resolve_session_task(payload: dict[str, Any]) -> CallTaskSpec:
+    """Accept either a full CallTaskSpec, or spec+supplier to compile one on demand."""
+    raw_task = payload.get("task")
+    if isinstance(raw_task, dict):
+        return CallTaskSpec.model_validate(raw_task)
+    spec = _resolve_spec(payload)
+    raw_supplier = payload.get("supplier")
+    if isinstance(raw_supplier, dict):
+        supplier = SupplierRef.model_validate(raw_supplier)
+    else:
+        supplier_id = str(raw_supplier or "")
+        match = next((s for s in FIRST_ROUND_RENTAL_SUPPLIERS if s.supplier_id == supplier_id), None)
+        if match is None:
+            raise ValueError("payload requires `task`, `supplier` object, or known `supplier` id")
+        supplier = match
+    tasks = compile_call_tasks(spec, suppliers=[supplier])
+    return tasks[0]
+
+
+def _cmd_session_start(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.inquiry.channels.live_session import start_live_session
+
+    mode = str(payload.get("mode") or "live")
+    if mode not in ("live", "offline"):
+        raise ValueError("`mode` must be 'live' or 'offline'")
+    task = _resolve_session_task(payload)
+    out = asyncio.run(start_live_session(task, mode=mode))
+    return {"ok": True, "call_task": task.model_dump(mode="json"), **out}
+
+
+def _cmd_session_turn(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.inquiry.channels.live_session import step_live_session
+
+    state = _resolve_live_state(payload)
+    supplier_text = str(payload.get("supplier_text") or "").strip()
+    if not supplier_text:
+        raise ValueError("payload requires non-empty `supplier_text`")
+    remaining = payload.get("remaining_seconds")
+    if remaining is not None and not isinstance(remaining, (int, float)):
+        raise ValueError("`remaining_seconds` must be a number")
+    out = asyncio.run(step_live_session(state, supplier_text, remaining_seconds=remaining))
+    return {"ok": True, **out}
+
+
+def _cmd_session_voice_turn(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.inquiry.channels.web_voice_bridge import voice_turn
+
+    state = _resolve_live_state(payload)
+    audio_b64 = payload.get("audio_base64")
+    if not isinstance(audio_b64, str) or not audio_b64:
+        raise ValueError("payload requires non-empty `audio_base64`")
+    mime = str(payload.get("mime_type") or "audio/webm")
+    try:
+        audio = base64.b64decode(audio_b64, validate=True)
+    except Exception as err:  # noqa: BLE001 — re-raised as bridge ValueError
+        raise ValueError(f"`audio_base64` is not valid base64: {err}") from err
+    out = asyncio.run(voice_turn(state, audio, mime_type=mime))
+    return {"ok": True, **out}
+
+
+def _cmd_session_finish(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.inquiry.channels.live_session import finish_live_session
+
+    state = _resolve_live_state(payload)
+    out = asyncio.run(finish_live_session(state))
+    return {"ok": True, **out}
+
+
+def _cmd_compare(payload: dict[str, Any]) -> dict[str, Any]:
+    """60/40 comparison over live-session CallResults accumulated by the workbench."""
+    spec = _resolve_spec(payload)
+    raw_results = payload.get("results")
+    if not isinstance(raw_results, list) or not raw_results:
+        raise ValueError("payload requires non-empty `results` array of CallResult objects")
+    results = [CallResult.model_validate(r) for r in raw_results]
+    ranked = compare_rental_results(
+        results,
+        price_weight=spec.internal_scoring["price_weight"],
+        delivery_weight=spec.internal_scoring["delivery_weight"],
+    )
+    return {
+        "ok": True,
+        "ranked_rows": [asdict(row) for row in ranked],
+        "markdown": render_comparison_markdown(ranked),
+        "weights": {
+            "price_weight": spec.internal_scoring["price_weight"],
+            "delivery_weight": spec.internal_scoring["delivery_weight"],
+        },
+    }
+
+
+def _cmd_publish_feishu(payload: dict[str, Any]) -> dict[str, Any]:
+    """One-click write-through to the Feishu bitable; degrades to dry-run without keys."""
+    from services.inquiry.main_agent.auto_report import publish_call_results_to_feishu
+    from services.inquiry.compare.rental_compare import RankedQuoteRow
+
+    spec = _resolve_spec(payload)
+    raw_results = payload.get("results")
+    if not isinstance(raw_results, list) or not raw_results:
+        raise ValueError("payload requires non-empty `results` array of CallResult objects")
+    results = [CallResult.model_validate(r) for r in raw_results]
+
+    ranked_rows = None
+    raw_ranked = payload.get("ranked_rows")
+    if isinstance(raw_ranked, list) and raw_ranked:
+        # asdict() round-trip: rebuild the dataclass so auto_report keeps object access.
+        ranked_rows = [RankedQuoteRow(**row) for row in raw_ranked]
+
+    out = publish_call_results_to_feishu(
+        spec,
+        results,
+        ranked_rows=ranked_rows,
+        env=dict(os.environ),
+    )
+    return {"ok": True, "publish": out}
+
+
 COMMANDS = {
     "intake": _cmd_intake,
     "clarify": _cmd_clarify,
     "plan": _cmd_plan,
     "run": _cmd_run,
+    "discover": _cmd_discover,
+    "supplier-script": _cmd_supplier_script,
+    "session-start": _cmd_session_start,
+    "session-turn": _cmd_session_turn,
+    "session-voice-turn": _cmd_session_voice_turn,
+    "session-finish": _cmd_session_finish,
+    "compare": _cmd_compare,
+    "publish-feishu": _cmd_publish_feishu,
 }
 
 

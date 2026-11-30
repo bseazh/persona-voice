@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 DRIVER_PATH = Path(__file__).resolve().parents[1] / "driver.py"
 
@@ -156,6 +158,194 @@ class TestRun(unittest.TestCase):
                 self.assertTrue(offer["evidence_quotes"], offer["offer_id"])
 
 
+class TestIntakeMode(unittest.TestCase):
+    """M4-T4.3: intake mode switch (offline default; live degrades without creds)."""
+
+    def test_intake_explicit_offline_mode(self):
+        out = driver._cmd_intake({"request": STANDARD_REQUEST, "mode": "offline"})
+        self.assertEqual(out["mode_requested"], "offline")
+        self.assertEqual(out["mode_effective"], "offline")
+        self.assertEqual(out["matched_profile"], "workstation_rental")
+
+    def test_intake_live_without_credentials_degrades_offline(self):
+        with patch.dict(
+            os.environ,
+            {"DASHSCOPE_API_KEY": "", "DEEPSEEK_API_KEY": ""},
+        ):
+            out = driver._cmd_intake({"request": STANDARD_REQUEST, "mode": "live"})
+        self.assertEqual(out["mode_requested"], "live")
+        self.assertEqual(out["mode_effective"], "offline")
+        self.assertEqual(out["degraded_reason"], "live_llm_credentials_missing")
+        self.assertEqual(out["matched_profile"], "workstation_rental")
+
+    def test_intake_miss_profile_uses_universal_template(self):
+        out = driver._cmd_intake({"request": "帮我订一份公司午餐", "mode": "offline"})
+        self.assertIsNone(out["matched_profile"])
+        self.assertEqual(out["result"]["spec"]["profile_id"], "universal")
+
+    def test_intake_invalid_mode_rejected(self):
+        with self.assertRaises(ValueError):
+            driver._cmd_intake({"request": STANDARD_REQUEST, "mode": "yolo"})
+
+
+class TestDiscover(unittest.TestCase):
+    def test_discover_seed_fallback_without_serpapi(self):
+        with patch.dict(os.environ, {"SERPAPI_API_KEY": ""}):
+            out = driver._cmd_discover({"spec": _std_spec()})
+        self.assertEqual(out["source"], "seed_fallback")
+        self.assertTrue(out["keywords"])
+        ids = {c["supplier_id"] for c in out["candidates"]}
+        self.assertEqual(
+            ids,
+            {"sup_youyi", "sup_lenovo_daas", "sup_edianyun", "sup_xinanyun"},
+        )
+        for candidate in out["candidates"]:
+            self.assertTrue(candidate["phone"], candidate["supplier_id"])
+
+    def test_discover_requires_spec(self):
+        with self.assertRaises(ValueError):
+            driver._cmd_discover({})
+
+
+class TestSupplierScript(unittest.TestCase):
+    def test_scripted_supplier_lines(self):
+        task = driver._cmd_plan({"spec": _std_spec()})["call_tasks"][0]
+        out = driver._cmd_supplier_script({"task": task})
+        self.assertEqual(out["supplier_id"], "sup_youyi")
+        self.assertTrue(out["scripted"])
+        self.assertEqual(len(out["lines"]), 8)
+
+    def test_generic_fallback_for_unscripted_supplier(self):
+        task = driver._cmd_plan({"spec": _std_spec()})["call_tasks"][0]
+        task["supplier"]["supplier_id"] = "sup_manual_x"
+        out = driver._cmd_supplier_script({"task": task})
+        self.assertFalse(out["scripted"])
+        self.assertEqual(out["lines"], driver.GENERIC_SUPPLIER_SCRIPT)
+
+    def test_requires_task(self):
+        with self.assertRaises(ValueError):
+            driver._cmd_supplier_script({})
+
+
+class TestLiveSessionOffline(unittest.TestCase):
+    """0-token live-session bridge: deterministic responder/extractor, channel l2_web_voice."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.spec = _std_spec()
+        cls.task = driver._cmd_plan({"spec": cls.spec})["call_tasks"][0]
+        cls.started = driver._cmd_session_start({"task": cls.task, "mode": "offline"})
+        cls.turn = driver._cmd_session_turn({
+            "state": cls.started["state"],
+            "supplier_text": "你好，能做，4070和4090都有现货，半年1100一年950。",
+        })
+        cls.finished = driver._cmd_session_finish({"state": cls.turn["state"]})
+
+    def test_start_produces_opening_and_initial_state(self):
+        self.assertTrue(self.started["opening_text"])
+        self.assertEqual(self.started["state"]["mode"], "offline")
+        self.assertGreater(self.started["goal_state"]["progress"]["total"], 0)
+        self.assertTrue(self.started["directive"]["action"])
+
+    def test_turn_advances_progress_and_six_status_ledger(self):
+        self.assertTrue(self.turn["agent_reply"])
+        self.assertGreaterEqual(self.turn["goal_state"]["progress"]["done"], 1)
+        goals = self.turn["state"]["ledger"]["goals"]
+        self.assertGreater(len(goals), 0)
+        valid = {"pending", "partial", "answered", "deferred", "not_applicable", "declined"}
+        for goal in goals.values():
+            self.assertIn(goal["status"], valid)
+
+    def test_finish_builds_grounded_call_result(self):
+        result = self.finished["call_result"]
+        self.assertEqual(result["channel"], "l2_web_voice")
+        self.assertGreaterEqual(result["turn_count"], 1)
+        self.assertGreaterEqual(len(result["offers"]), 1)
+        for offer in result["offers"]:
+            self.assertTrue(offer["evidence_quotes"], offer["offer_id"])
+
+    def test_custom_supplier_compiled_on_demand(self):
+        out = driver._cmd_session_start({
+            "spec": self.spec,
+            "supplier": {
+                "supplier_id": "sup_manual_x",
+                "name": "手动测试供应商A",
+                "phone": "0755-00000000",
+            },
+            "mode": "offline",
+        })
+        self.assertTrue(out["call_task"]["call_task_id"].endswith("sup_manual_x"))
+        self.assertEqual(out["call_task"]["supplier"]["name"], "手动测试供应商A")
+
+    def test_session_commands_require_prior_payloads(self):
+        with self.assertRaises(ValueError):
+            driver._cmd_session_turn({"supplier_text": "hello"})
+        with self.assertRaises(ValueError):
+            driver._cmd_session_turn({"state": self.started["state"], "supplier_text": "  "})
+        with self.assertRaises(ValueError):
+            driver._cmd_session_start({"mode": "offline"})
+
+
+def _finished_offline_call():
+    """One full 0-token session (start -> turn -> finish) shared by compare/publish tests."""
+    spec = _std_spec()
+    task = driver._cmd_plan({"spec": spec})["call_tasks"][0]
+    started = driver._cmd_session_start({"task": task, "mode": "offline"})
+    turn = driver._cmd_session_turn({
+        "state": started["state"],
+        "supplier_text": "你好，能做，4070和4090都有现货，半年1100一年950。",
+    })
+    finished = driver._cmd_session_finish({"state": turn["state"]})
+    return spec, finished["call_result"]
+
+
+class TestCompareLive(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.spec, cls.result = _finished_offline_call()
+
+    def test_compare_ranks_live_result(self):
+        out = driver._cmd_compare({"spec": self.spec, "results": [self.result]})
+        self.assertGreaterEqual(len(out["ranked_rows"]), 1)
+        self.assertEqual(out["weights"]["price_weight"], 60.0)
+        self.assertEqual(out["weights"]["delivery_weight"], 40.0)
+        self.assertIn("|", out["markdown"])
+
+    def test_compare_requires_results(self):
+        with self.assertRaises(ValueError):
+            driver._cmd_compare({"spec": self.spec, "results": []})
+
+
+class TestPublishFeishu(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.spec, cls.result = _finished_offline_call()
+        cls.ranked = driver._cmd_compare(
+            {"spec": cls.spec, "results": [cls.result]}
+        )["ranked_rows"]
+
+    def test_publish_dry_run_without_credentials(self):
+        with patch.dict(
+            os.environ,
+            {"LARK_APP_TOKEN": "", "LARK_CALLS_TABLE_ID": "", "LARK_TASKS_TABLE_ID": ""},
+        ):
+            out = driver._cmd_publish_feishu({
+                "spec": self.spec,
+                "results": [self.result],
+                "ranked_rows": self.ranked,
+            })
+        self.assertTrue(out["ok"])          # bridge command succeeded
+        publish = out["publish"]
+        self.assertFalse(publish["ok"])     # degraded: nothing really written
+        self.assertEqual(publish["mode"], "dry-run")
+        self.assertGreaterEqual(publish["calls_written"], 1)
+        self.assertGreaterEqual(publish["tasks_written"], 1)
+
+    def test_publish_requires_results(self):
+        with self.assertRaises(ValueError):
+            driver._cmd_publish_feishu({"spec": self.spec, "results": []})
+
+
 class TestSubprocessProtocol(unittest.TestCase):
     """Real stdin/stdout round-trip, mirroring the Node spawn path."""
 
@@ -174,6 +364,22 @@ class TestSubprocessProtocol(unittest.TestCase):
         self.assertEqual(
             payload["result"]["spec"]["constraints"]["delivery_city"], "深圳"
         )
+
+    def test_discover_via_subprocess(self):
+        spec = _std_spec()
+        proc = subprocess.run(
+            [sys.executable, str(DRIVER_PATH), "discover"],
+            input=json.dumps({"spec": spec}, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            cwd=str(DRIVER_PATH.parents[4]),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertTrue(payload["ok"])
+        self.assertIn(payload["source"], {"seed_fallback", "discovery_pipeline"})
+        self.assertTrue(payload["candidates"])
 
     def test_bad_command_exit_code(self):
         proc = subprocess.run(
