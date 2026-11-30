@@ -34,11 +34,12 @@
 - [x] **T0.4** M1 精简确定性 Goal Manager（6 状态 + 多 Offer 隔离 + Tier 0–4 无权重选择器）
 - [x] **T0.5** M2/M3/M4(最小版)/M6 代码落地 + L1 12 场景全绿（20/20）+ 离线端到端 Demo 跑通
 
-### 🔥 Milestone 1 · 无头军团落户 `haizhao` & L1 真实大模型端到端跑通（**现阶段立即执行**）
-- [ ] **T1.1（本次自动完成）** 落盘认知地图、总 TodoList、`OWNERSHIP.json`、Main/Worker Skill、Tmux 与门禁脚本
-- [ ] **T1.2（本次自动完成）** 将 `feat/inquiry-agent-v2` 推送至 GitHub，并通过 `ssh haizhao` 初始化 `/Users/haizhao/project/phone`、4 个 Worktree、共享 `.venv-agent` 与 `.env`
-- [ ] **T1.3（你上线后第一件事 · `wt-brain`）** 跑通 **L1 真实大模型压测**（`run-inquiry-v2-demo.py --mode live` + 真实 LLM 供应商模拟器跑 12 场景），导出真实准确率、重复提问率与原话溯源报告
-- [ ] **T1.4（并行 · `wt-orchestrator`）** 升级 Agent A `intake.py` 为真实 LLM 需求理解与多轮澄清（兼容工作站租赁 + 空压机 + 任意新需求），补齐 `OfferQuote` 押金/税票/售后结构化解析
+### ✅ Milestone 1 · 无头军团落户 `haizhao` & L1 真实大模型端到端跑通（2026-11-30 全部完成）
+- [x] **T1.1** 落盘认知地图、总 TodoList、`OWNERSHIP.json`、Main/Worker Skill、Tmux 与门禁脚本（commit `e9bee4e`）
+- [x] **T1.2** `feat/inquiry-agent-v2` 已推送 GitHub；`/Users/haizhao/project/phone` 下 4 个 Worktree、共享 `.venv-agent` 与 `.env` 就绪，`inquiry-legion` Tmux 军团 6 窗口运行
+- [x] **T1.3（`wt-brain`，merge `c193abc`）** L1 真实大模型压测跑通：qwen-flash 真实 AI-vs-AI 12 场景 **11/12（91.7%）**，基线 2/12 → 八轮提示词/hybrid grounding 迭代 → 11/12；**三红线零违规**（0 虚构报价 / 0 预算泄露 / 0 越权下单）；extractor 均延迟 ~6-7s/轮、responder ~2-3s/轮；报告 [brain-m1-live-l1.md](reports/brain-m1-live-l1.md)（含逐场景延迟表与 JSON 产物）
+- [x] **T1.4（`wt-orchestrator`，merge `b1ffe01`）** `intake.py` 新增 `parse_requirement_llm()` LLM 澄清解析（离线确定性解析保留、多轮澄清、`clarifications ≤ 3`）；`grounded_verifier.py` 补齐 `invoice_type/payment_terms/stock_quantity/earliest_ship_date` 原话核验；+29 个 0-Token 跨场景用例；报告 [orchestrator-m1-intake-verifier.md](reports/orchestrator-m1-intake-verifier.md)
+- 合并后 Main 域全局门禁 `ci-inquiry-v2.sh --domain main --skip-diff` 4/4 全绿
 
 ### ⏭️ Milestone 2 · L2 网页 LiveKit 语音联调与交付补齐（M1 全绿后启动）
 - [ ] **T2.1（`wt-brain` + Main 域）** 开启 `INQUIRY_ENGINE=v2` 接入 LiveKit 房间跑真人模拟通话，实测 P95 延迟（守住 1.2~1.5s）与租赁专业词 ASR 热词（`4070`/`4090`/`7.68TB`/`DDR5-5600`）
