@@ -349,6 +349,25 @@ def _compile_universal_template(
     return spec, captured
 
 
+def _harden_supplier_root_fields(spec: InquiryTaskSpec) -> None:
+    """M5/T5.2: make dynamically compiled supplier qualification fields boolean-safe.
+
+    The ledger match rule only flips business_match on a strict True/False value of
+    a root supplier field (depends_on=[]), yet the LLM compiler may emit value_type
+    "string" for it. Force boolean and teach the extractor the value contract via
+    completion_hint (which reaches the extractor prompt through the ledger payload).
+    """
+    for field in spec.target_fields:
+        if field.scope != FieldScope.SUPPLIER or field.depends_on:
+            continue
+        field.value_type = "boolean"
+        contract = "对方确认能做时 value 必须显式填布尔 true，明确不做走 NOT_MATCHED 事件"
+        if contract not in field.completion_hint:
+            field.completion_hint = f"{field.completion_hint}（{contract}）".strip()
+        if not field.question_hint:
+            field.question_hint = f"贵司{field.label.replace('能否', '').replace('是否', '')}吗？"
+
+
 def _spec_from_compile_payload(
     payload: dict[str, Any],
     user_text: str,
@@ -401,6 +420,7 @@ def _spec_from_compile_payload(
     )
     if budget is not None:
         spec.internal_budget = budget
+    _harden_supplier_root_fields(spec)
     validate_dynamic_spec(spec)
 
     questions = [

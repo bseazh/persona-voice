@@ -184,6 +184,47 @@ def _grounded_goal(goal: GoalInstance | None, supplier_corpus: str) -> GoalInsta
     return goal
 
 
+# M5/T5.2: fields the structured OfferQuote columns below already handle verbatim.
+# Anything outside this set is a dynamically compiled (cross-industry) field whose
+# quotes must still land in evidence_quotes — no field-id hardcoding per industry.
+_CANONICAL_FIELD_IDS = frozenset({
+    "stock_status",
+    "config_capability",
+    "delivery_time",
+    "delivery_lead_time",
+    "extra_fees_and_deposit",
+    "after_sales",
+    "warranty_terms",
+    "rental_price",
+    "unit_price_tax_included",
+})
+
+
+def _grounded_dynamic_goals(
+    ledger: GoalLedger, offer_id: str, supplier_corpus: str
+) -> list[GoalInstance]:
+    """Grounded goals on dynamically compiled (non-canonical) fields, in goal order."""
+    grounded: list[GoalInstance] = []
+    for goal in sorted(ledger.goals.values(), key=lambda g: g.order):
+        if goal.offer_id != offer_id or goal.field_id in _CANONICAL_FIELD_IDS:
+            continue
+        if _grounded_goal(goal, supplier_corpus) is not None:
+            grounded.append(goal)
+    return grounded
+
+
+def _dynamic_evidence_quotes(
+    dynamic_grounded: list[GoalInstance],
+) -> list[str]:
+    """Latest verbatim evidence of each grounded dynamic field, deduplicated."""
+    quotes = [
+        goal.evidence_history[-1].evidence
+        for goal in dynamic_grounded
+        if goal.evidence_history
+    ]
+    return list(dict.fromkeys(quotes))
+
+
 def verify_and_build_call_result(
     ledger: GoalLedger,
     transcript: list[dict[str, Any]],
@@ -221,6 +262,7 @@ def verify_and_build_call_result(
             payment_terms = _extract_payment_terms(offer_corpus)
             stock_quantity = _extract_stock_quantity(offer_corpus)
             earliest_ship_date = _extract_ship_date(offer_corpus)
+            dynamic_grounded = _grounded_dynamic_goals(ledger, offer_id, supplier_corpus)
 
             # Check term-based rental prices (6m, 12m) or single purchase price
             term_goals = [
@@ -281,6 +323,7 @@ def verify_and_build_call_result(
                     for g in (unit_price_g, deliv_g, as_g)
                     if g and g.evidence_history
                 ]
+                ev_quotes.extend(_dynamic_evidence_quotes(dynamic_grounded))
                 offers.append(
                     OfferQuote(
                         offer_id=offer_id,
@@ -296,6 +339,20 @@ def verify_and_build_call_result(
                         after_sales=str(as_g.value) if as_g and as_g.value else None,
                         evidence_level=EvidenceLevel.PHONE_VERBAL,
                         evidence_quotes=list(dict.fromkeys(ev_quotes)),
+                    )
+                )
+            elif dynamic_grounded:
+                # M5/T5.2 cross-industry fallback: a dynamically compiled offer has
+                # grounded facts but no canonical price/delivery field. Emit the row
+                # with its verbatim evidence; total_tax_included stays unset because
+                # "6000 元/月" or "399 元/人" is not a comparable total.
+                offers.append(
+                    OfferQuote(
+                        offer_id=offer_id,
+                        is_alternative=is_alt,
+                        subject_label=label,
+                        evidence_level=EvidenceLevel.PHONE_VERBAL,
+                        evidence_quotes=_dynamic_evidence_quotes(dynamic_grounded),
                     )
                 )
 

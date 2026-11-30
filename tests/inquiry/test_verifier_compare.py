@@ -921,6 +921,9 @@ class PublishMultiCallResultsTests(unittest.TestCase):
             def batch_create_records(self, table, records):
                 raise RuntimeError("lark-cli exit 1: app_scope_not_applied")
 
+            def find_existing_rows(self, table, field_values, return_fields):
+                return []  # 幂等查询成功但写入失败 → message 必须是写入错误
+
         spec = _spec_for_publish()
         result = _rental_verified_result()
         outcome = publish_call_results_to_feishu(

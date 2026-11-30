@@ -113,6 +113,36 @@ def publish_call_result(
 
 FEISHU_BASE_URL_TEMPLATE = "https://zhihui-ai.feishu.cn/base/{app_token}"
 
+# M5/T5.4 幂等复合键：同一 (任务编号, 公司, 型号) 通话行 / (任务编号, 公司名) 任务行只落一次。
+CALLS_IDEMPOTENCY_FIELDS: tuple[str, ...] = ("任务编号", "公司", "品牌及完整型号")
+TASKS_IDEMPOTENCY_FIELDS: tuple[str, ...] = ("任务编号", "公司名")
+
+
+def _idempotency_key(record: dict[str, Any], fields: Sequence[str]) -> tuple[str, ...]:
+    return tuple(str(record.get(f, "") if record.get(f) is not None else "") for f in fields)
+
+
+def _filter_duplicate_rows(
+    write_client: FeishuWriteClient,
+    table: str,
+    records: list[dict[str, Any]],
+    key_fields: tuple[str, ...],
+) -> tuple[list[dict[str, Any]], int, str | None]:
+    """Drop rows already present in the table (same composite key); query failure = write through."""
+    if not records:
+        return [], 0, None
+    field_values = {
+        field: sorted({str(r.get(field) or "") for r in records})
+        for field in key_fields
+    }
+    try:
+        existing = write_client.find_existing_rows(table, field_values, key_fields)
+    except Exception as exc:  # noqa: BLE001 - 幂等是护栏不是门闩：查询失败放行写入，防丢数据
+        return records, 0, f"幂等查询失败（已放行写入，不阻塞交付）: {exc}"
+    seen = {_idempotency_key(row, key_fields) for row in existing}
+    fresh = [r for r in records if _idempotency_key(r, key_fields) not in seen]
+    return fresh, len(records) - len(fresh), None
+
 
 def _category_from_spec(inquiry_spec: InquiryTaskSpec | None) -> str:
     """品类列默认「研发计算设备」；spec 显式给出且非 workstation 时透传。"""
@@ -144,15 +174,18 @@ def publish_call_results_to_feishu(
     supplier_phones: dict[str, str] | None = None,
     workbench_url: str | None = None,
     run_compare: bool = False,
+    idempotent: bool = True,
 ) -> dict[str, Any]:
     """M4/T4.1 一键写表入口：一次活对话的多通 CallResult → 飞书两张表。
 
     - ``ranked_rows`` 是本次对话合并后的比价行（供所有通话共享配对）；
       ``run_compare=True`` 时按每通 CallResult 现场重算（单通场景更省事）。
+    - ``idempotent=True``（默认）写入前按复合键查询已有行，同一通电话/任务重发
+      不产生重复脏行（M5/T5.4）；查询失败放行写入并注明。
     - 凭证缺失（``LARK_CALLS_TABLE_ID``/``LARK_TASKS_TABLE_ID``）时优雅降级：
       dry-run 收集记录、``ok=False`` + 明确 ``message``，绝不抛未捕获异常。
-    - 返回 ``{ok, tasks_written, calls_written, wiki_url, mode, message,
-      followup_items, records}``；``wiki_url`` 直达通话记录表视图。
+    - 返回 ``{ok, tasks_written, calls_written, calls_skipped, tasks_skipped,
+      wiki_url, mode, message, followup_items, records}``；``wiki_url`` 直达通话记录表视图。
     """
     environment = dict(env) if env is not None else dict(os.environ)
     has_credentials = bool(
@@ -197,9 +230,20 @@ def publish_call_results_to_feishu(
     payload: dict[str, Any] = {}
     message: str | None = None
     ok = True
+    calls_to_write, calls_skipped, idem_note = call_records, 0, None
+    tasks_to_write, tasks_skipped = task_records, 0
+    if idempotent:
+        calls_to_write, calls_skipped, idem_note = _filter_duplicate_rows(
+            write_client, "calls", call_records, CALLS_IDEMPOTENCY_FIELDS
+        )
+        tasks_to_write, tasks_skipped, note2 = _filter_duplicate_rows(
+            write_client, "tasks", task_records, TASKS_IDEMPOTENCY_FIELDS
+        )
+        if idem_note is None:
+            idem_note = note2
     try:
-        write_client.batch_create_records("calls", call_records)
-        write_client.batch_create_records("tasks", task_records)
+        write_client.batch_create_records("calls", calls_to_write)
+        write_client.batch_create_records("tasks", tasks_to_write)
         to_payload = getattr(write_client, "to_payload", None)
         if callable(to_payload):
             payload = to_payload()
@@ -216,13 +260,16 @@ def publish_call_results_to_feishu(
         )
 
     mode = "dry-run" if isinstance(write_client, DryRunFeishuClient) else "lark-cli"
+    final_message = message or idem_note  # 写入失败优先于幂等备注
     return {
         "ok": ok,
-        "tasks_written": len(task_records),
-        "calls_written": len(call_records),
+        "tasks_written": len(tasks_to_write),
+        "calls_written": len(calls_to_write),
+        "calls_skipped": calls_skipped,
+        "tasks_skipped": tasks_skipped,
         "wiki_url": _wiki_url(environment),
         "mode": mode,
-        "message": message,
+        "message": final_message,
         "followup_items": followup_items,
         "records": payload,
     }

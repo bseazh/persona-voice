@@ -23,6 +23,7 @@ from services.inquiry.schemas import CallResult, GoalStatus, HangupReason, Offer
 
 FEISHU_BASE_APP_TOKEN = "RyDcb6yP6amvKEs4T7qcoq1enbh"  # ts FEISHU_BASE_URL
 DEFAULT_CATEGORY = "研发计算设备"
+PENDING_CONFIRM_TEXT = "待确认"  # M5/T5.4:缺字段的优雅占位值
 
 # ts CALL_RESULTS / INTENT / QUOTE_STAGE / WECHAT / LEAD_TYPES / STD_CUSTOM
 CALL_RESULT_OPTIONS = ["已沟通", "约回电", "未接", "错号", "明确拒绝", "未拨打"]
@@ -276,25 +277,26 @@ def build_call_records(
         if config_bits:
             record["配置和缺项"] = "；".join(config_bits)
         record["报价阶段"] = map_quote_stage(offer)
+        # M5/T5.4:缺字段不再静默缺列,统一优雅填「待确认」,飞书人工复核一眼可见。
         price = _price_text(offer)
-        if price:
-            record["初步单价范围（币种、是否含税）"] = price
+        record["初步单价范围（币种、是否含税）"] = price or PENDING_CONFIRM_TEXT
         tax = map_tax_rate(offer.invoice_type)
-        if tax:
-            record["税率"] = tax
+        record["税率"] = tax or PENDING_CONFIRM_TEXT
         payment = offer.payment_terms or ""
         shipping = _delivery_text(offer)
         fees_bits = [bit for bit in (payment, shipping) if bit]
-        if fees_bits:
-            record["运费及其他费用"] = "；".join(fees_bits)
+        record["运费及其他费用"] = (
+            "；".join(fees_bits) if fees_bits else PENDING_CONFIRM_TEXT
+        )
         total = _total_text(offer, row)
-        if total:
-            record["合计"] = total
+        record["合计"] = total or PENDING_CONFIRM_TEXT
         stock = _stock_text(offer)
-        if stock:
-            record["现货或定制"] = stock
-        if offer.lead_time_days is not None:
-            record["样机到货周期"] = f"{offer.lead_time_days} 天"
+        record["现货或定制"] = stock or PENDING_CONFIRM_TEXT
+        record["样机到货周期"] = (
+            f"{offer.lead_time_days} 天"
+            if offer.lead_time_days is not None
+            else PENDING_CONFIRM_TEXT
+        )
         if offer.after_sales:
             record["售后规则（联调、响应、费用）"] = offer.after_sales
         evidence = _evidence_text(offer)
@@ -420,6 +422,33 @@ class FeishuWriteClient(Protocol):
     def batch_create_records(self, table: str, records: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
         ...
 
+    def find_existing_rows(
+        self,
+        table: str,
+        field_values: dict[str, list[str]],
+        return_fields: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        """Return existing rows whose fields match ANY of the given values (M5/T5.4 idempotency)."""
+        ...
+
+
+def _cell_to_text(value: Any) -> Any:
+    """Normalise one bitable cell: text cells arrive as [{text: ...}, ...] arrays."""
+    if isinstance(value, list):
+        return "".join(
+            part.get("text", "") if isinstance(part, dict) else str(part)
+            for part in value
+        )
+    return value
+
+
+def _rows_match_field_values(row: dict[str, Any], field_values: dict[str, list[str]]) -> bool:
+    for field, values in field_values.items():
+        cell = _cell_to_text(row.get(field))
+        if str(cell if cell is not None else "") not in {str(v) for v in values}:
+            return False
+    return True
+
 
 class DryRunFeishuClient:
     """Collects payloads instead of hitting the API — credential-less default."""
@@ -432,6 +461,19 @@ class DryRunFeishuClient:
     ) -> list[dict[str, Any]]:
         self.published.setdefault(table, []).extend(records)
         return [{"ok": True, "table": table} for _ in records]
+
+    def find_existing_rows(
+        self,
+        table: str,
+        field_values: dict[str, list[str]],
+        return_fields: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        rows = self.published.get(table, [])
+        return [
+            {field: _cell_to_text(row.get(field)) for field in return_fields}
+            for row in rows
+            if _rows_match_field_values(row, field_values)
+        ]
 
     def to_payload(self) -> dict[str, Any]:
         return {"mode": "dry-run", "tables": {k: list(v) for k, v in self.published.items()}}
@@ -454,6 +496,12 @@ class LarkCliFeishuClient:
     BATCH_PATH_TEMPLATE = (
         "/open-apis/bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_create"
     )
+    SEARCH_PATH_TEMPLATE = (
+        "/open-apis/bitable/v1/apps/{app_token}/tables/{table_id}/records/search"
+    )
+    DELETE_PATH_TEMPLATE = (
+        "/open-apis/bitable/v1/apps/{app_token}/tables/{table_id}/records/{record_id}"
+    )
     RATE_LIMIT_WAIT_SECONDS = 60
 
     def __init__(
@@ -465,9 +513,13 @@ class LarkCliFeishuClient:
         calls_table_id: str | None = None,
         env: dict[str, str] | None = None,
         runner: Any | None = None,
+        identity: str | None = None,
     ) -> None:
         environment = env if env is not None else os.environ
         self.cli_path = cli_path or environment.get("LARK_CLI_PATH", "lark-cli")
+        # M5/T5.4：bot 应用身份写读删全通（应用已获 bitable scope + 表协作者）；
+        # user 设备授权缺 bitable:app:readonly 读权限，默认走 bot，可 env 覆盖。
+        self.identity = identity or environment.get("LARK_IDENTITY", "bot")
         self.app_token = app_token or environment.get("LARK_APP_TOKEN", FEISHU_BASE_APP_TOKEN)
         self.table_ids = {
             "tasks": tasks_table_id or environment.get("LARK_TASKS_TABLE_ID", ""),
@@ -490,29 +542,107 @@ class LarkCliFeishuClient:
         if not records:
             return []
         payload = {"records": [{"fields": record} for record in records]}
-        path = self.BATCH_PATH_TEMPLATE.format(
-            app_token=self.app_token, table_id=self.table_ids[table]
+        result = self._post(
+            self.BATCH_PATH_TEMPLATE.format(
+                app_token=self.app_token, table_id=self.table_ids[table]
+            ),
+            payload,
         )
-        result = self._runner(
-            [self.cli_path, "api", "POST", path, "--data", json.dumps(payload, ensure_ascii=False)],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if result.returncode != 0 and "TooManyRequests" in (result.stderr or ""):
-            # 军团韧性：限流退避 ≥60s，仅重试一次。
-            time.sleep(self.RATE_LIMIT_WAIT_SECONDS)
-            result = self._runner(
-                [self.cli_path, "api", "POST", path, "--data", json.dumps(payload, ensure_ascii=False)],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
         if result.returncode != 0:
             raise RuntimeError(
                 f"lark-cli batch_create failed for table '{table}': {result.stderr or result.stdout}"
             )
         return [{"ok": True, "table": table} for _ in records]
+
+    def find_existing_rows(
+        self,
+        table: str,
+        field_values: dict[str, list[str]],
+        return_fields: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        """POST records/search with AND filters; used by the M5/T5.4 idempotency gate."""
+        if table not in self.table_ids:
+            raise ValueError(f"Unknown Feishu table key: {table}")
+        conditions = [
+            {"field_name": field, "operator": "is", "value": values}
+            for field, values in field_values.items()
+            if values
+        ]
+        payload: dict[str, Any] = {
+            "field_names": list(return_fields),
+            "filter": {"conjunction": "and", "conditions": conditions},
+            "page_size": 500,
+        }
+        result = self._post(
+            self.SEARCH_PATH_TEMPLATE.format(
+                app_token=self.app_token, table_id=self.table_ids[table]
+            ),
+            payload,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"lark-cli records/search failed for table '{table}': "
+                f"{result.stderr or result.stdout}"
+            )
+        body = json.loads(result.stdout or "{}")
+        items = ((body.get("data") or {}).get("items")) or []
+        return [
+            {
+                field: _cell_to_text((item.get("fields") or {}).get(field))
+                for field in return_fields
+            }
+            for item in items
+        ]
+
+    def delete_record(self, table: str, record_id: str) -> dict[str, Any]:
+        """DELETE one record by id — the [AUTOTEST] zero-residue cleanup path."""
+        if table not in self.table_ids:
+            raise ValueError(f"Unknown Feishu table key: {table}")
+        path = self.DELETE_PATH_TEMPLATE.format(
+            app_token=self.app_token,
+            table_id=self.table_ids[table],
+            record_id=record_id,
+        )
+        result = self._post(path, None, method="DELETE")
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"lark-cli delete_record failed for table '{table}': "
+                f"{result.stderr or result.stdout}"
+            )
+        return json.loads(result.stdout or "{}")
+
+    def search_all_records(
+        self, table: str, *, filter_payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Raw records/search passthrough returning the full API body (AUTOTEST evidence)."""
+        if table not in self.table_ids:
+            raise ValueError(f"Unknown Feishu table key: {table}")
+        payload = filter_payload if filter_payload is not None else {"page_size": 20}
+        result = self._post(
+            self.SEARCH_PATH_TEMPLATE.format(
+                app_token=self.app_token, table_id=self.table_ids[table]
+            ),
+            payload,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"lark-cli records/search failed for table '{table}': "
+                f"{result.stderr or result.stdout}"
+            )
+        return json.loads(result.stdout or "{}")
+
+    def _post(self, path: str, payload: dict[str, Any] | None, *, method: str = "POST"):
+        cmd = [self.cli_path, "api", method, path, "--as", self.identity]
+        if payload is not None:
+            cmd += ["--data", json.dumps(payload, ensure_ascii=False)]
+        result = self._runner(cmd, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0 and "TooManyRequests" in (result.stderr or ""):
+            # 军团韧性：限流退避 ≥60s，仅重试一次。
+            time.sleep(self.RATE_LIMIT_WAIT_SECONDS)
+            result = self._runner(
+                cmd, capture_output=True, text=True, timeout=120
+            )
+        return result
 
 
 def make_default_client(env: dict[str, str] | None = None) -> FeishuWriteClient:
