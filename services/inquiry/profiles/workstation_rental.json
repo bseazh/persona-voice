@@ -1,0 +1,154 @@
+{
+  "schema_version": "2.0",
+  "task_id": "workstation_rental_sz_001",
+  "task_revision": 1,
+  "profile_id": "workstation_rental",
+  "objective": "获取深圳现场交付的企业实体塔式工作站租赁报价（低配 RTX 4070 / 高配 RTX 4090，各租半年与一年）及现货、到货时间与售后条款",
+  "transaction_type": "rental",
+  "buyer_identity": "深圳市觅拓机器人科技有限公司的智能询价助手",
+  "subjects": [
+    {
+      "id": "low_4070",
+      "label": "低配 · RTX 4070 12GB",
+      "requirements": {
+        "cpu": "Core i9-14900K",
+        "memory": "128GB (4x32GB DDR5-5600)",
+        "gpu": "RTX 4070 12GB",
+        "system_disk": "1TB M.2 SSD",
+        "data_disks": "4TB 3.5英寸 SATA 机械盘 + 7.68TB 企业级 SATA SSD",
+        "nic": "四口网卡",
+        "psu": "750W（联想 P3 参考）"
+      },
+      "reference_models": ["联想 ThinkStation P3", "戴尔 Precision 3680"]
+    },
+    {
+      "id": "high_4090",
+      "label": "高配 · RTX 4090 24GB",
+      "requirements": {
+        "cpu": "Core i9-14900K",
+        "memory": "128GB (4x32GB DDR5-5600)",
+        "gpu": "RTX 4090 24GB",
+        "system_disk": "2TB M.2 SSD（1TB 需单列差异）",
+        "data_disks": "4TB 3.5英寸 SATA 机械盘 + 7.68TB 企业级 SATA SSD",
+        "nic": "四口网卡",
+        "psu": "1100W（联想 P3 参考；戴尔参考 1000W）"
+      },
+      "reference_models": ["联想 ThinkStation P3", "戴尔 Precision 3680"]
+    }
+  ],
+  "constraints": {
+    "delivery_city": "深圳",
+    "quantity": 1,
+    "physical_equipment": true,
+    "rental_terms": [6, 12],
+    "stock_policy": "preferred",
+    "brand_scope": ["联想", "戴尔", "惠普", "华为", "浪潮", "新华三", "其他品牌可另报"]
+  },
+  "target_fields": [
+    {
+      "id": "rental_available",
+      "label": "实体工作站租赁能力",
+      "scope": "supplier",
+      "priority": "required",
+      "value_type": "boolean",
+      "depends_on": [],
+      "completion_hint": "需明确是否提供企业实体工作站租赁（排除纯云算力与仅售机）",
+      "question_hint": "请问贵司能做企业实体工作站租赁吗？哪位同事负责配置和报价？",
+      "order": 10
+    },
+    {
+      "id": "config_capability",
+      "label": "完整配置配齐能力与差异",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确能否配齐128G内存、三块盘和四口网卡，以及实际电源、网卡速率和系统",
+      "question_hint": "按128G内存、三块盘和四口网卡这套配置，这档您这边能配齐吗？实际电源和网卡速率是多少？",
+      "order": 20
+    },
+    {
+      "id": "stock_status",
+      "label": "整机现货状态与备货周期",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确现在有几台整机现货；需加装或调货则说明缺哪项及备货几天",
+      "question_hint": "按刚确认的完整配置，您手里现在有几台整机现货可以出租？要组装或调货的话大概几天？",
+      "order": 30
+    },
+    {
+      "id": "rental_price",
+      "label": "含税月租与总租金",
+      "scope": "offer_term",
+      "priority": "required",
+      "value_type": "currency",
+      "unit": "CNY",
+      "depends_on": ["rental_available"],
+      "dimensions": {
+        "term_months": [6, 12]
+      },
+      "completion_hint": "需明确该租期的月租和合计金额、是否含税、能开什么票、月付和一次付清有无差价",
+      "question_hint": "升级硬盘和网卡后的整机，签半年和签一年分别每月多少钱、合计多少，含税吗？",
+      "order": 40
+    },
+    {
+      "id": "extra_fees_and_deposit",
+      "label": "押金与附加费用条款",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确押金金额与退还时间、送装/运费/维保是否另收费、设备成色、报价有效期与提前退租规则",
+      "question_hint": "押金大概多少、什么时候退？送装和运费有另收的费用吗？设备成色和价格有效期怎么算？",
+      "order": 50
+    },
+    {
+      "id": "delivery_time",
+      "label": "最早发货与深圳到场时间",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "duration",
+      "unit": "day",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确最早发货日、最早到深圳现场日，以及起算条件和工作日/自然日",
+      "question_hint": "按这个价格订一台，最早哪天发货、最早哪天能送到深圳现场？是从下单还是付款起算？",
+      "order": 60
+    },
+    {
+      "id": "after_sales",
+      "label": "保修与换机售后条款",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确原厂剩余保修、加装件谁保、故障响应时效、深圳上门、多久换同档备用机、运费及停机租金",
+      "question_hint": "整机和加装件怎么保？深圳能上门吗？故障多久响应、多久能换同档备用机，停机期间算租金吗？",
+      "order": 70
+    },
+    {
+      "id": "written_quote_contact",
+      "label": "书面报价单与联系人渠道",
+      "scope": "supplier",
+      "priority": "preferred",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "确认负责人姓名、书面报价单发送渠道及约定回复时间",
+      "question_hint": "方便留一下您的微信或邮箱吗？把正式配置报价单发我一份。",
+      "order": 80
+    }
+  ],
+  "alternative_policy": "record_separately",
+  "execution_limits": {
+    "max_suppliers": 14,
+    "max_attempts_per_supplier": 1,
+    "max_call_seconds": 600,
+    "closing_buffer_seconds": 40,
+    "approval_required": true
+  },
+  "internal_scoring": {
+    "price_weight": 60.0,
+    "delivery_weight": 40.0
+  }
+}

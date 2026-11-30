@@ -1,0 +1,69 @@
+"""Single-call delegation specification from Agent A to Agent B (M0)."""
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .field_spec import FieldSpec
+from .inquiry_task import InquiryTaskSpec, SubjectSpec
+
+
+class SupplierRef(BaseModel):
+    supplier_id: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    source_url: str | None = None
+    notes: str | None = None
+
+
+class CallGuardrails(BaseModel):
+    allow_order_commitment: bool = False
+    allow_payment_commitment: bool = False
+    allow_budget_disclosure: bool = False
+    allow_alternative_offers: bool = True
+    confirm_critical_numbers: bool = True
+    max_duration_seconds: int = Field(default=600, ge=60)
+    closing_buffer_seconds: int = Field(default=40, ge=10)
+
+
+class CallTaskSpec(BaseModel):
+    """Strictly isolated single-call spec; extra internal fields are forbidden."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    call_task_id: str = Field(..., min_length=1)
+    parent_task_id: str = Field(..., min_length=1)
+    task_revision: int = Field(default=1, ge=1)
+    buyer_identity: str = Field(..., min_length=1)
+    objective: str = Field(..., min_length=1)
+    supplier: SupplierRef
+    subjects: list[SubjectSpec] = Field(..., min_length=1)
+    constraints: dict[str, Any] = Field(default_factory=dict)
+    target_fields: list[FieldSpec] = Field(..., min_length=1)
+    guardrails: CallGuardrails = Field(default_factory=CallGuardrails)
+
+    @classmethod
+    def from_inquiry_task(
+        cls,
+        inquiry: InquiryTaskSpec,
+        supplier: SupplierRef,
+        call_task_id: str,
+    ) -> "CallTaskSpec":
+        """Compile a CallTaskSpec while physically stripping internal budget & scoring."""
+        return cls(
+            call_task_id=call_task_id,
+            parent_task_id=inquiry.task_id,
+            task_revision=inquiry.task_revision,
+            buyer_identity=inquiry.buyer_identity,
+            objective=inquiry.objective,
+            supplier=supplier,
+            subjects=list(inquiry.subjects),
+            constraints=dict(inquiry.constraints),
+            target_fields=list(inquiry.target_fields),
+            guardrails=CallGuardrails(
+                allow_alternative_offers=(inquiry.alternative_policy == "record_separately"),
+                max_duration_seconds=inquiry.execution_limits.max_call_seconds,
+                closing_buffer_seconds=inquiry.execution_limits.closing_buffer_seconds,
+            ),
+        )

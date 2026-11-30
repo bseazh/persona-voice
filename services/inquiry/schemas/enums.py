@@ -1,0 +1,70 @@
+"""Core enums for the Universal Inquiry Agent (M0)."""
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class TransactionType(StrEnum):
+    RENTAL = "rental"
+    PURCHASE = "purchase"
+    SERVICE = "service"
+    CUSTOM_MANUFACTURING = "custom_manufacturing"
+
+
+class FieldScope(StrEnum):
+    SUPPLIER = "supplier"
+    OFFER = "offer"
+    OFFER_TERM = "offer_term"
+
+
+class FieldPriority(StrEnum):
+    REQUIRED = "required"
+    PREFERRED = "preferred"
+
+
+class GoalStatus(StrEnum):
+    """MVP 6-state goal lifecycle."""
+
+    PENDING = "pending"
+    PARTIAL = "partial"
+    ANSWERED = "answered"
+    DEFERRED = "deferred"
+    NOT_APPLICABLE = "not_applicable"
+    DECLINED = "declined"
+
+
+class GoalEventType(StrEnum):
+    """Finite semantic events emitted by the background extractor."""
+
+    FIELD_OBSERVED = "FIELD_OBSERVED"
+    FIELD_PARTIAL = "FIELD_PARTIAL"
+    FIELD_DEFERRED = "FIELD_DEFERRED"
+    OFFER_ADDED = "OFFER_ADDED"
+    NOT_MATCHED = "NOT_MATCHED"
+    CALL_REJECTED = "CALL_REJECTED"
+
+
+class CallPhase(StrEnum):
+    ESTABLISH = "establish"
+    QUALIFY = "qualify"
+    EXPLORE = "explore"
+    CONFIRM = "confirm"
+    CLOSE = "close"
+
+
+class HangupReason(StrEnum):
+    NORMAL_COMPLETION = "normal_completion"
+    SUPPLIER_NOT_MATCHED = "supplier_not_matched"
+    SUPPLIER_REJECTED = "supplier_rejected"
+    WRONG_NUMBER = "wrong_number"
+    TIME_LIMIT_REACHED = "time_limit_reached"
+    NO_ANSWER = "no_answer"
+    VOICEMAIL = "voicemail"
+    USER_STOPPED = "user_stopped"
+    TECHNICAL_ERROR = "technical_error"
+
+
+class EvidenceLevel(StrEnum):
+    WEB_REFERENCE = "web_reference"
+    PHONE_VERBAL = "phone_verbal"
+    WRITTEN_QUOTE = "written_quote"

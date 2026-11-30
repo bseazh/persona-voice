@@ -160,7 +160,35 @@ async def persona_voice(ctx: JobContext) -> None:
         controller.attach()
     # 动态问题大纲（M3）：ReAct 式编排层——每轮抽槽位、节流注回 session 进度。
     orchestrator=None
-    if route in ('qwen-realtime','pipeline-minimax') and journal and isinstance(business_instructions,str) and configuration.get('question_outline'):
+    if (
+        os.getenv('INQUIRY_ENGINE') == 'v2'
+        and route in ('qwen-realtime', 'pipeline-minimax')
+        and journal
+        and isinstance(configuration.get('call_task_spec'), dict)
+    ):
+        import sys
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from services.inquiry.channels import LiveKitGoalAdapter
+        from services.inquiry.schemas import CallTaskSpec
+        v2_task = CallTaskSpec.model_validate(configuration['call_task_spec'])
+        channel_mode = 'l2_web_voice' if ctx.room.name.startswith('sim-ai-') else 'l3_sip_phone'
+        orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
+        business_instructions = orchestrator.core.system_prompt
+        ctx.add_shutdown_callback(orchestrator.aclose)
+        if controller:
+            controller.orchestrator = orchestrator
+        @session.on('conversation_item_added')
+        def v2_outline_turn(event):
+            item = getattr(event, 'item', None)
+            text = getattr(item, 'text_content', None) if item else None
+            if not text:
+                return
+            if getattr(item, 'role', None) == 'user':
+                orchestrator.on_user_transcript(text)
+            elif getattr(item, 'role', None) == 'assistant':
+                orchestrator.note_assistant(text)
+    elif route in ('qwen-realtime','pipeline-minimax') and journal and isinstance(business_instructions,str) and configuration.get('question_outline'):
         # M3 ReAct 编排器：两条路线都挂。qwen-realtime 注回 session.update；
         # pipeline-minimax 由 ConsultationAssistant.llm_node 在下一轮生成前读取进度。
         from procurement_orchestrator import ProcurementOrchestrator

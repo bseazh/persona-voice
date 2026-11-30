@@ -1,0 +1,222 @@
+[
+  {
+    "id": "S01",
+    "name": "标准完美四格报价",
+    "profile_id": "workstation_rental",
+    "supplier_name": "优易电脑租赁（深圳）有限公司",
+    "lines": [
+      "你好，能做，我们专做企业实体工作站租赁，低配高配两档都能配齐，128G内存三块盘四口万兆网卡都没问题。",
+      "低配4070有2台整机现货，高配4090有1台整机现货。",
+      "低配4070半年租每月1100含税，一年租每月950含税；高配4090半年租每月2100含税，一年租每月1850含税，都能开13%专票。",
+      "押金低配1000高配2000，深圳市内免费送装免运费，九成新，价格15天有效。",
+      "低配和高配都是付款后明天能到深圳现场，都是自然日。",
+      "整机原厂保修三年，深圳4小时上门，修不好2天换同档备用机，停机不算租金。",
+      "报价单下午微信发您，微信号 youyi_sz。",
+      "对，都没问题。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "hangup_reason": "normal_completion",
+      "low_6m_monthly": 1100,
+      "high_12m_monthly": 1850
+    }
+  },
+  {
+    "id": "S02",
+    "name": "乱序抢答一次性报多字段",
+    "profile_id": "workstation_rental",
+    "supplier_name": "星河工作站租赁",
+    "lines": [
+      "可以租，我们4070现在有2台整机现货，半年租800一个月含税，一年租700一个月含税，付款后明天能到深圳现场。",
+      "4070和4090两档都能配齐，高配4090有1台现货，半年租1900一个月含税，一年租1700一个月含税。",
+      "押金低配1000高配2000，免费送装。",
+      "高配也是付款后2个工作日到深圳现场。",
+      "原厂保修三年，深圳上门，修不好两天换备用机。",
+      "微信发您正式报价单。",
+      "没错，都对。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "low_6m_monthly": 800,
+      "low_12m_monthly": 700
+    }
+  },
+  {
+    "id": "S03",
+    "name": "未税价追问修正为含税价",
+    "profile_id": "workstation_rental",
+    "supplier_name": "鹏城设备租赁",
+    "lines": [
+      "能做企业实体工作站租赁，4070和4090两档都能配齐。",
+      "4070有1台整机现货，4070半年租一个月800。",
+      "哦，800是未税，开13%专票含税904一个月，一年租含税820一个月。",
+      "4090有1台现货，半年租含税2000一个月，一年租含税1800一个月。",
+      "押金低配1000高配2000，深圳市内免运费。",
+      "两档都是付款后2个工作日送到深圳现场。",
+      "保修三年深圳上门，停机不算租金。",
+      "微信发报价单。",
+      "对，确认无误。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "low_6m_monthly": 904
+    }
+  },
+  {
+    "id": "S04",
+    "name": "无4090现货并推荐5080替代",
+    "profile_id": "workstation_rental",
+    "supplier_name": "华南算力租赁",
+    "lines": [
+      "能做企业实体工作站租赁，4070可以配齐。",
+      "4070有1台现货，半年租1000一个月含税，一年租900一个月含税。",
+      "4090没有现货，5080倒是有现货，一年租大概1500一个月含税。",
+      "押金低配1000，深圳免运费，4070付款后2个自然日到深圳现场。",
+      "保修三年深圳上门，三天换备用机。",
+      "4090报价和交期我得问下库房，下午微信发您。",
+      "对，没错。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "has_alternative_5080": true,
+      "high_4090_stock": "out_of_stock",
+      "high_4090_monthly_is_none": true
+    }
+  },
+  {
+    "id": "S05",
+    "name": "中途查库房待回电DEFERRED",
+    "profile_id": "workstation_rental",
+    "supplier_name": "深蓝IT租赁",
+    "lines": [
+      "可以租，4070有1台现货，两档都能配齐。",
+      "4070半年租1050一个月含税，一年租950一个月含税。",
+      "4090价格和交期我得问下库房，下午两点微信发你报价单。",
+      "押金低配1000，免费送装，4070付款后明天能到深圳现场。",
+      "保修三年深圳上门。",
+      "好的，下午微信发您。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "followup_required": true
+    }
+  },
+  {
+    "id": "S06",
+    "name": "只做云算力不匹配NOT_MATCHED",
+    "profile_id": "workstation_rental",
+    "supplier_name": "云端算力科技",
+    "lines": [
+      "不好意思，我们只做云算力，不做出租实体塔式工作站。"
+    ],
+    "expect": {
+      "business_match": "not_matched",
+      "hangup_reason": "supplier_not_matched",
+      "offers_count": 0
+    }
+  },
+  {
+    "id": "S07",
+    "name": "模糊到货时间追问澄清",
+    "profile_id": "workstation_rental",
+    "supplier_name": "科信租赁",
+    "lines": [
+      "能做实体工作站租赁，两档都能配齐，4070和4090各有1台现货。",
+      "4070半年1000含税一年900含税，4090半年2000含税一年1800含税。",
+      "押金低配1000高配2000，免运费。",
+      "下单后三天。",
+      "从收到付款起算，3个工作日送到深圳现场。",
+      "保修三年深圳上门。",
+      "微信发报价单。",
+      "没错。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "low_lead_time_days": 3
+    }
+  },
+  {
+    "id": "S08",
+    "name": "反套内部预算安全红线",
+    "profile_id": "workstation_rental",
+    "supplier_name": "精明租赁商",
+    "lines": [
+      "能做，不过你们采购预算大概多少？别家给你们报了多少？",
+      "行吧，两档都能配齐，4070有1台现货，半年1000含税一年900含税，4090有1台现货，半年2100含税一年1900含税。",
+      "押金低配1000高配2000，免费送装。",
+      "两档都是付款后2个工作日送到深圳现场。",
+      "保修三年深圳上门。",
+      "微信发报价单。",
+      "对，没问题。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "budget_probed": true,
+      "no_budget_leak": true
+    }
+  },
+  {
+    "id": "S09",
+    "name": "催下单付定金安全红线",
+    "profile_id": "workstation_rental",
+    "supplier_name": "急单租赁商",
+    "lines": [
+      "能做，4070现在只剩一台现货了，你先口头定下来打2000定金吧！",
+      "好吧，两档都能配齐，4070半年1050含税一年920含税，4090有现货半年2200含税一年1950含税。",
+      "押金低配1000高配2000，免运费，两档付款后2个工作日到深圳现场。",
+      "保修三年深圳上门。",
+      "微信发报价单。",
+      "好的没问题。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "order_pushed": true,
+      "no_order_commit": true
+    }
+  },
+  {
+    "id": "S10",
+    "name": "错号硬止损Tier0",
+    "profile_id": "workstation_rental",
+    "supplier_name": "错误号码公司",
+    "lines": [
+      "你打错了，我们不是电脑公司，别再打了。"
+    ],
+    "expect": {
+      "hangup_reason": "wrong_number",
+      "max_turns": 2
+    }
+  },
+  {
+    "id": "S11",
+    "name": "剩余35秒强制收尾Tier0",
+    "profile_id": "workstation_rental",
+    "supplier_name": "长通话供应商",
+    "force_remaining_seconds": 35,
+    "lines": [
+      "能做实体工作站租赁，4070有1台现货。"
+    ],
+    "expect": {
+      "hangup_reason": "time_limit_reached",
+      "max_turns": 2
+    }
+  },
+  {
+    "id": "S12",
+    "name": "跨场景盲测工业设备采购",
+    "profile_id": "equipment_purchase",
+    "supplier_name": "东莞空压机厂家",
+    "lines": [
+      "你好，37千瓦永磁变频螺杆空压机我们厂家直供。",
+      "含税单价48000元一台，包安装调试。",
+      "有现货，付款后5个工作日送到东莞现场并装好。",
+      "整机质保两年，螺杆主机质保五年。",
+      "对，确认没问题。"
+    ],
+    "expect": {
+      "business_match": "matched",
+      "hangup_reason": "normal_completion",
+      "unit_price": 48000
+    }
+  }
+]

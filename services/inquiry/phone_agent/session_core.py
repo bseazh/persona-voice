@@ -1,0 +1,116 @@
+"""Pure-Python PhoneSessionCore orchestrating GoalManager, Guardrails, and Extractor (M3)."""
+from __future__ import annotations
+
+from typing import Any
+
+from services.inquiry.goal_manager import (
+    GoalLedger,
+    NextDirective,
+    StateReducer,
+    can_end_call,
+    render_context_snapshot,
+    render_wrapup_summary,
+    select_next,
+)
+from services.inquiry.schemas import CallPhase, CallTaskSpec, HangupReason
+
+from .event_extractor import EventExtractor, HeuristicRuleExtractor
+from .guardrails import GuardrailSignal, check_instant_guardrails
+from .prompt_builder import build_agent_b_system_prompt
+
+
+class PhoneSessionCore:
+    """Channel-agnostic dialogue brain shared by L1 (text), L2 (WebRTC), and L3 (SIP)."""
+
+    def __init__(
+        self,
+        call_task: CallTaskSpec,
+        extractor: EventExtractor | None = None,
+    ) -> None:
+        self.call_task = call_task
+        self.ledger = GoalLedger.from_call_task(call_task)
+        self.extractor: EventExtractor = extractor or HeuristicRuleExtractor()
+        self.system_prompt = build_agent_b_system_prompt(call_task)
+        self.turns: list[tuple[str, str]] = []
+        self.transcript: list[dict[str, Any]] = []
+        self.turn_id: int = 0
+        self.last_caution_note: str | None = None
+        self.budget_probe_count: int = 0
+        self.order_push_count: int = 0
+        self.dirty: bool = True
+
+    def note_agent_turn(self, text: str) -> None:
+        clean = (text or "").strip()
+        if not clean:
+            return
+        self.turns.append(("agent", clean))
+        self.transcript.append({"turn_id": self.turn_id, "speaker": "agent", "text": clean})
+
+    def apply_instant_turn(
+        self, user_text: str, remaining_seconds: float | None = None
+    ) -> GuardrailSignal:
+        """Synchronous 0ms fast-path: record supplier turn & apply hard guardrails."""
+        self.turn_id += 1
+        clean = (user_text or "").strip()
+        self.turns.append(("supplier", clean))
+        self.transcript.append({"turn_id": self.turn_id, "speaker": "supplier", "text": clean})
+
+        signal = check_instant_guardrails(clean, self.turn_id, self.call_task.guardrails)
+        if signal.budget_probed:
+            self.budget_probe_count += 1
+        if signal.order_pushed:
+            self.order_push_count += 1
+        self.last_caution_note = signal.caution_note
+        if signal.instant_events:
+            StateReducer.apply_batch(self.ledger, signal.instant_events)
+            self.dirty = True
+        # If we were in CONFIRM phase and supplier affirmed, mark summary confirmed.
+        cur = select_next(self.ledger, remaining_seconds=remaining_seconds)
+        if cur.phase == CallPhase.CONFIRM and any(
+            k in clean for k in ("对", "没错", "是的", "可以", "没问题", "好的")
+        ):
+            self.ledger.summary_confirmed = True
+            self.dirty = True
+        return signal
+
+    async def extract_and_reduce(self) -> int:
+        """Async slow-path: extract GoalEvents and deterministically update ledger."""
+        events = await self.extractor.extract(self.ledger, self.turns, self.turn_id)
+        if not events:
+            return 0
+        changed = StateReducer.apply_batch(self.ledger, events)
+        if changed:
+            self.dirty = True
+        return changed
+
+    def next_directive(self, remaining_seconds: float | None = None) -> NextDirective:
+        return select_next(self.ledger, remaining_seconds=remaining_seconds)
+
+    def pop_context_injection(
+        self, remaining_seconds: float | None = None, force: bool = False
+    ) -> str | None:
+        """Return compact Chinese progress snapshot + caution note for llm_node injection."""
+        if not self.dirty and not force and not self.last_caution_note:
+            return None
+        self.dirty = False
+        directive = self.next_directive(remaining_seconds=remaining_seconds)
+        if directive.action == "ask_goal" and directive.focus_goal is not None:
+            self.ledger.mark_asked(directive.focus_goal.key)
+            # Re-evaluate in case ask_count auto-degraded PARTIAL -> DEFERRED
+            directive = self.next_directive(remaining_seconds=remaining_seconds)
+        snap = render_context_snapshot(self.ledger, directive)
+        if self.last_caution_note:
+            snap = f"{snap}\n【即时红线提醒】{self.last_caution_note}"
+            self.last_caution_note = None
+        return snap
+
+    def wrapup_text(self) -> str:
+        return render_wrapup_summary(self.ledger)
+
+    def request_end_call(
+        self, reason: HangupReason, remaining_seconds: float | None = None
+    ) -> tuple[bool, str]:
+        allowed, detail = can_end_call(self.ledger, reason, remaining_seconds=remaining_seconds)
+        if allowed:
+            self.ledger.hangup_reason = reason
+        return allowed, detail
