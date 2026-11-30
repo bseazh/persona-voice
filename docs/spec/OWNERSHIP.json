@@ -1,0 +1,70 @@
+{
+  "base_branch": "feat/inquiry-agent-v2",
+  "remote_root": "/Users/haizhao/project/phone",
+  "claude_cmd": "cc-d",
+  "domains": {
+    "main": {
+      "branch": "feat/inquiry-agent-v2",
+      "worktree": "persona-voice",
+      "tmux_window": "main",
+      "allowed_prefixes": [
+        "docs/spec/",
+        "services/inquiry/schemas/",
+        "services/inquiry/profiles/",
+        "services/agent/agent.py",
+        "scripts/",
+        ".claude/skills/",
+        "tests/inquiry/test_schemas.py"
+      ]
+    },
+    "brain": {
+      "branch": "wt/brain",
+      "worktree": "../wt-inquiry/wt-brain",
+      "tmux_window": "brain",
+      "allowed_prefixes": [
+        "services/inquiry/goal_manager/",
+        "services/inquiry/phone_agent/",
+        "services/inquiry/channels/",
+        "tests/inquiry/test_goal_manager.py",
+        "tests/inquiry/test_l1_e2e.py",
+        "tests/inquiry/test_livekit_adapter.py",
+        "tests/inquiry/l1_scenarios/",
+        "docs/spec/reports/brain-"
+      ]
+    },
+    "orchestrator": {
+      "branch": "wt/orchestrator",
+      "worktree": "../wt-inquiry/wt-orchestrator",
+      "tmux_window": "orch",
+      "allowed_prefixes": [
+        "services/inquiry/main_agent/",
+        "services/inquiry/verifier/",
+        "services/inquiry/compare/",
+        "tests/inquiry/test_main_agent.py",
+        "tests/inquiry/test_verifier_compare.py",
+        "docs/spec/reports/orchestrator-"
+      ]
+    },
+    "discovery": {
+      "branch": "wt/discovery",
+      "worktree": "../wt-inquiry/wt-discovery",
+      "tmux_window": "disc",
+      "allowed_prefixes": [
+        "services/inquiry/tools/",
+        "tests/inquiry/test_discovery.py",
+        "docs/spec/reports/discovery-"
+      ]
+    },
+    "workbench": {
+      "branch": "wt/workbench",
+      "worktree": "../wt-inquiry/wt-workbench",
+      "tmux_window": "web",
+      "allowed_prefixes": [
+        "web/app/consult-v2/",
+        "web/app/api/inquiry-v2/",
+        "web/lib/inquiry-v2/",
+        "docs/spec/reports/workbench-"
+      ]
+    }
+  }
+}
