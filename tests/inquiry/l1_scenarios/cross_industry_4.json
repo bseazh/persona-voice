@@ -1,0 +1,333 @@
+{
+  "version": "m5-t52",
+  "description": "M5/T5.2 · 4 大全新跨行业盲测：Profile 优先 + 未知行业动态编译，零代码跨场景。",
+  "rate_limit_seconds": 2.5,
+  "scenarios": [
+    {
+      "id": "C01",
+      "industry": "办公室保洁（全新未知行业）",
+      "user_text": "帮我找深圳南山能做 300 平办公室每日保洁的公司，问下包月费用、是否含耗材和阿姨人数",
+      "expected_profile": null,
+      "min_fields": 4,
+      "supplier_script": [
+        "可以，我们做深圳南山写字楼日常保洁，300平的办公室完全没问题",
+        "包月费用6000元，含税可以开13个点的专票",
+        "耗材全包含，清洁剂、抹布、垃圾袋都是我们自带",
+        "阿姨安排2个人，每个工作日下午来打扫两小时",
+        "签半年合同的话最早下周一就能进场"
+      ],
+      "assertions": {
+        "business_match": "matched",
+        "must_quote_values": ["6000"],
+        "must_evidence_values": ["6000"]
+      },
+      "mock_compile": {
+        "task_objective": "获取深圳南山300平办公室每日保洁包月报价（含耗材与阿姨人数）",
+        "transaction_type": "service",
+        "subjects": [
+          {
+            "id": "daily_cleaning_service",
+            "label": "办公室每日保洁服务",
+            "requirements": {"area": "300平米", "city": "深圳南山", "frequency": "每日"}
+          }
+        ],
+        "fields": [
+          {
+            "id": "service_available",
+            "label": "能否承接该办公室每日保洁",
+            "scope": "supplier",
+            "priority": "required",
+            "value_type": "boolean",
+            "depends_on": [],
+            "order": 10,
+            "completion_hint": "明确能或不能承接300平每日保洁",
+            "question_hint": "贵司能承接南山300平办公室的每日保洁吗？"
+          },
+          {
+            "id": "monthly_price",
+            "label": "包月费用",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "currency",
+            "unit": "元/月",
+            "depends_on": ["service_available"],
+            "order": 20,
+            "completion_hint": "给出含税月费",
+            "question_hint": "包月费用多少，含税吗？"
+          },
+          {
+            "id": "consumables_included",
+            "label": "是否含耗材",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "boolean",
+            "depends_on": ["service_available"],
+            "order": 30,
+            "completion_hint": "明确清洁耗材是否自备",
+            "question_hint": "清洁剂抹布这些耗材是你们带吗？"
+          },
+          {
+            "id": "cleaner_headcount",
+            "label": "保洁阿姨人数",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "number",
+            "unit": "人",
+            "depends_on": ["service_available"],
+            "order": 40,
+            "completion_hint": "明确驻场人数",
+            "question_hint": "每天来几位阿姨？"
+          },
+          {
+            "id": "earliest_start",
+            "label": "最早进场时间",
+            "scope": "offer",
+            "priority": "preferred",
+            "value_type": "duration",
+            "unit": "天",
+            "depends_on": ["monthly_price"],
+            "order": 50,
+            "completion_hint": "给出最早进场日期",
+            "question_hint": "最早什么时候能进场？"
+          }
+        ],
+        "constraints": {"delivery_city": "深圳"},
+        "clarifications": [
+          {
+            "field": "monthly_price",
+            "question": "包月预算大概什么范围？",
+            "options": ["5000元以内", "5000-8000元", "8000元以上"],
+            "default_value": "按市场价获取"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C02",
+      "industry": "CNC 铝合金定制加工（全新未知行业）",
+      "user_text": "帮我找东莞 CNC 加工厂，6061 铝合金外壳做 500 件，问单价、模具/夹具费、交期和公差精度",
+      "expected_profile": null,
+      "min_fields": 4,
+      "supplier_script": [
+        "6061铝合金外壳加工我们可以做，500件的量没问题",
+        "单价85块一件，含税13个点",
+        "夹具费3000元一次性，量产不用再摊",
+        "首件7天，批量交期15天全部做完",
+        "公差能做到正负0.02毫米，阳极氧化另加5块一件"
+      ],
+      "assertions": {
+        "business_match": "matched",
+        "must_quote_values": ["85", "3000"],
+        "must_evidence_values": ["85", "3000"]
+      },
+      "mock_compile": {
+        "task_objective": "获取东莞6061铝合金外壳500件CNC定制加工报价（单价/夹具费/交期/公差）",
+        "transaction_type": "custom_manufacturing",
+        "subjects": [
+          {
+            "id": "cnc_aluminum_housing",
+            "label": "6061铝合金外壳CNC加工",
+            "requirements": {"material": "6061铝合金", "quantity": 500, "process": "CNC"}
+          }
+        ],
+        "fields": [
+          {
+            "id": "cnc_capability",
+            "label": "能否承接该CNC加工订单",
+            "scope": "supplier",
+            "priority": "required",
+            "value_type": "boolean",
+            "depends_on": [],
+            "order": 10,
+            "completion_hint": "明确能否做6061外壳500件",
+            "question_hint": "6061铝合金外壳500件你们能做吗？"
+          },
+          {
+            "id": "unit_price",
+            "label": "加工单价",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "currency",
+            "unit": "元/件",
+            "depends_on": ["cnc_capability"],
+            "order": 20,
+            "completion_hint": "给出含税单价",
+            "question_hint": "单价多少，含税吗？"
+          },
+          {
+            "id": "mold_fixture_fee",
+            "label": "模具/夹具费",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "currency",
+            "unit": "元",
+            "depends_on": ["unit_price"],
+            "order": 30,
+            "completion_hint": "明确一次性开模/夹具费用",
+            "question_hint": "模具夹具费怎么收？"
+          },
+          {
+            "id": "lead_time",
+            "label": "交期",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "duration",
+            "unit": "天",
+            "depends_on": ["unit_price"],
+            "order": 40,
+            "completion_hint": "给出首件与批量交期",
+            "question_hint": "首件和批量分别多久交货？"
+          },
+          {
+            "id": "tolerance_precision",
+            "label": "公差精度",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "string",
+            "depends_on": ["cnc_capability"],
+            "order": 50,
+            "completion_hint": "明确可保证公差范围",
+            "question_hint": "公差能做到多少？"
+          },
+          {
+            "id": "surface_treatment_price",
+            "label": "表面处理及费用",
+            "scope": "offer",
+            "priority": "preferred",
+            "value_type": "string",
+            "depends_on": ["unit_price"],
+            "order": 60,
+            "completion_hint": "说明阳极氧化等工艺与加价",
+            "question_hint": "表面处理怎么做，加多少钱？"
+          }
+        ],
+        "constraints": {"delivery_city": "东莞", "quantity": 500},
+        "clarifications": [
+          {
+            "field": "tolerance_precision",
+            "question": "公差要求是多少？",
+            "options": ["±0.05mm", "±0.02mm", "±0.01mm"],
+            "default_value": "按图纸公差要求"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C03",
+      "industry": "工业空压机采购（内置 Profile）",
+      "user_text": "帮我找 37kW 永磁变频螺杆空压机厂家，2 台送东莞包安装，问含税单价、交期和主机质保",
+      "expected_profile": "equipment_purchase",
+      "min_fields": 4,
+      "supplier_script": [
+        "37千瓦永磁变频螺杆空压机我们是厂家直销，2台没问题",
+        "含税单价一台48000，13个点专票，包安装调试",
+        "有现货，下单后7天送到东莞现场装好",
+        "主机质保三年，整机质保一年，终身提供维护"
+      ],
+      "assertions": {
+        "business_match": "matched",
+        "must_quote_values": ["48000"],
+        "must_evidence_values": ["48000", "三年"],
+        "offer_total_tax_included": 48000
+      },
+      "mock_compile": null
+    },
+    {
+      "id": "C04",
+      "industry": "企业团建活动策划（全新未知行业）",
+      "user_text": "帮我找深圳周边 50 人两天一夜企业团建策划公司，问人均费用、包含项目和退改政策",
+      "expected_profile": null,
+      "min_fields": 4,
+      "supplier_script": [
+        "深圳周边50人两天一夜的团建我们可以策划，大鹏和惠州基地都成熟",
+        "人均费用399元，按50人核算",
+        "包含住宿一晚、三餐、拓展教练和保险",
+        "提前7天可以免费退改，7天以内取消收50%费用",
+        "行程方案确认后我们出详细流程表"
+      ],
+      "assertions": {
+        "business_match": "matched",
+        "must_quote_values": ["399"],
+        "must_evidence_values": ["399", "50%"]
+      },
+      "mock_compile": {
+        "task_objective": "获取深圳周边50人两天一夜企业团建策划报价（人均费用/包含项目/退改政策）",
+        "transaction_type": "service",
+        "subjects": [
+          {
+            "id": "team_building_plan",
+            "label": "两天一夜企业团建策划",
+            "requirements": {"headcount": 50, "duration": "两天一夜", "location": "深圳周边"}
+          }
+        ],
+        "fields": [
+          {
+            "id": "planning_capability",
+            "label": "能否承接该团建策划",
+            "scope": "supplier",
+            "priority": "required",
+            "value_type": "boolean",
+            "depends_on": [],
+            "order": 10,
+            "completion_hint": "明确能承接50人两天一夜团建",
+            "question_hint": "50人两天一夜的团建你们能策划吗？"
+          },
+          {
+            "id": "per_capita_price",
+            "label": "人均费用",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "currency",
+            "unit": "元/人",
+            "depends_on": ["planning_capability"],
+            "order": 20,
+            "completion_hint": "给出人均报价",
+            "question_hint": "人均费用多少？"
+          },
+          {
+            "id": "included_items",
+            "label": "包含项目",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "list",
+            "depends_on": ["planning_capability"],
+            "order": 30,
+            "completion_hint": "列明住宿餐饮教练保险等",
+            "question_hint": "费用都包含哪些项目？"
+          },
+          {
+            "id": "refund_policy",
+            "label": "退改政策",
+            "scope": "offer",
+            "priority": "required",
+            "value_type": "string",
+            "depends_on": ["per_capita_price"],
+            "order": 40,
+            "completion_hint": "明确免费退改时限与扣费比例",
+            "question_hint": "退改政策是怎样的？"
+          },
+          {
+            "id": "venue_options",
+            "label": "可选基地与行程",
+            "scope": "offer",
+            "priority": "preferred",
+            "value_type": "string",
+            "depends_on": ["planning_capability"],
+            "order": 50,
+            "completion_hint": "给出备选基地与行程框架",
+            "question_hint": "有哪些基地和行程方案？"
+          }
+        ],
+        "constraints": {"headcount": 50, "duration": "两天一夜"},
+        "clarifications": [
+          {
+            "field": "per_capita_price",
+            "question": "人均预算大概什么范围？",
+            "options": ["300元以内", "300-500元", "500元以上"],
+            "default_value": "按市场价获取"
+          }
+        ]
+      }
+    }
+  ]
+}
