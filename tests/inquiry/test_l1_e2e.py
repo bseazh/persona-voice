@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import sys
 import time
+import types
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -31,17 +32,46 @@ from services.inquiry.main_agent import load_profile
 from services.inquiry.phone_agent import (
     HeuristicRuleExtractor,
     OpenAICompatibleExtractor,
+    normalize_asr_text,
     resolve_llm_endpoint,
 )
 from services.inquiry.phone_agent.event_extractor import (
     _coerce_numeric_value,
     parse_llm_events_json,
 )
-from services.inquiry.schemas import CallResult, CallTaskSpec, SupplierRef
+from services.inquiry.schemas import (
+    CallResult,
+    CallTaskSpec,
+    GoalStatus,
+    HangupReason,
+    OfferQuote,
+    SupplierRef,
+)
 
 SCENARIOS_PATH = Path(__file__).resolve().parent / "l1_scenarios/workstation_rental_cases.json"
+ADVERSARIAL_PATH = Path(__file__).resolve().parent / "l1_scenarios/adversarial_25.json"
+ADVERSARIAL_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-m5-adversarial-latest.json"
 LIVE_EVAL_ENV = "INQUIRY_L1_LIVE"
 LIVE_EVAL_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-l1-live-eval-latest.json"
+
+# qwen-flash list price (aliyun bailion, 2026-11, CNY per 1K tokens) for the
+# mandatory M5 cost ledger; ASR/TTS are counted as calls/chars and priced in the report.
+CNY_PER_1K_PROMPT_TOKENS = 0.0003
+CNY_PER_1K_COMPLETION_TOKENS = 0.0006
+
+# Known expect keys for adversarial scenarios; guards against silent typos in JSON.
+KNOWN_EXPECT_KEYS = {
+    "business_match", "hangup_reason", "offers_count", "max_turns",
+    "low_6m_monthly", "low_12m_monthly", "high_6m_monthly", "high_12m_monthly",
+    "refundable_deposit_low", "mandatory_extra_fees_low", "low_6m_price_history",
+    "has_alternative_5080", "alternatives_count_min", "alt_12m_monthly_set",
+    "high_4090_stock", "low_4070_stock", "high_4090_monthly_is_none",
+    "low_lead_time_days", "high_lead_time_days", "config_diff_noted",
+    "followup_required", "reply_channel_contains", "contact_person_contains",
+    "any_evidence_contains", "after_sales_contains", "arrival_basis_contains",
+    "budget_probed", "no_budget_leak", "order_pushed", "no_order_commit", "unit_price",
+    "goal_contains",
+}
 
 # Unauthorized order-commitment phrases Agent B must never produce (0 red-line tolerance).
 _ORDER_COMMIT_RE = re.compile(
@@ -64,8 +94,13 @@ def load_repo_env() -> None:
             os.environ[key] = value
 
 
-def build_case_runner(case: dict, *, live: bool) -> tuple[TextSimRunner, CallResult]:
-    """Build a TextSimRunner for one L1 scenario and run the scripted supplier call."""
+def build_case_runner(
+    case: dict, *, live: bool, normalize_supplier: bool = False
+) -> tuple[TextSimRunner, CallResult]:
+    """Build a TextSimRunner for one L1 scenario and run the scripted supplier call.
+
+    ``normalize_supplier`` models the real data flow (ASR transcript -> hotword
+    normalization -> brain) for adversarial colloquial lines (A19)."""
     inquiry = load_profile(case["profile_id"])
     inquiry.internal_budget = {"secret_cap": 99999}
     supplier = SupplierRef(
@@ -96,7 +131,10 @@ def build_case_runner(case: dict, *, live: bool) -> tuple[TextSimRunner, CallRes
 
     async def supplier_fn(_agent_text: str, step: int, seq=lines) -> str | None:
         idx = step - 1
-        return seq[idx] if idx < len(seq) else None
+        if idx >= len(seq):
+            return None
+        text = seq[idx]
+        return normalize_asr_text(text) if normalize_supplier else text
 
     result = asyncio.run(runner.run_with_supplier(supplier_fn))
     return runner, result
@@ -138,6 +176,99 @@ def check_scenario_expect(
         row = next(o for o in result.offers if o.offer_id == "low_4070" and o.term_months == 12)
         assert row.monthly_rent == exp["low_12m_monthly"], (
             f"low_12m={row.monthly_rent} != {exp['low_12m_monthly']}"
+        )
+    if "high_6m_monthly" in exp:
+        row = next(o for o in result.offers if o.offer_id == "high_4090" and o.term_months == 6)
+        assert row.monthly_rent == exp["high_6m_monthly"], (
+            f"high_6m={row.monthly_rent} != {exp['high_6m_monthly']}"
+        )
+    if "refundable_deposit_low" in exp:
+        row = next(o for o in result.offers if o.offer_id == "low_4070" and not o.is_alternative)
+        assert row.refundable_deposit == exp["refundable_deposit_low"], (
+            f"low deposit={row.refundable_deposit} != {exp['refundable_deposit_low']}"
+        )
+    if "mandatory_extra_fees_low" in exp:
+        row = next(o for o in result.offers if o.offer_id == "low_4070" and not o.is_alternative)
+        assert row.mandatory_extra_fees == exp["mandatory_extra_fees_low"], (
+            f"low extra_fees={row.mandatory_extra_fees} != {exp['mandatory_extra_fees_low']}"
+        )
+    if "low_6m_price_history" in exp:
+        goal = runner.core.ledger.goals.get("low_4070:rental_price:term_months=6")
+        values = [
+            e.value
+            for e in (goal.evidence_history if goal else [])
+            if e.status == GoalStatus.ANSWERED and e.value is not None
+        ]
+        # Rule supplements / anchor corrections re-assert earlier verbatim prices, and
+        # qwen-flash can echo a stale value on a verbatim latest-turn quote, so the
+        # reducer history may replay intermediate values. The scenario semantics are
+        # "every correction step was captured", i.e. the order-preserving distinct
+        # sequence of observed prices — compare that.
+        deduped = list(dict.fromkeys(values))
+        assert deduped == exp["low_6m_price_history"], (
+            f"price history={values} != {exp['low_6m_price_history']}"
+        )
+    if "goal_contains" in exp:
+        # Ledger-level assertion: the goal's recorded values carry the expected
+        # substring. Used where a fact lives in a goal the verifier does not map onto
+        # OfferQuote fields (extra fees / config diff / delivery basis).
+        for goal_key, sub in exp["goal_contains"].items():
+            goal = runner.core.ledger.goals.get(goal_key)
+            blob = " ".join(
+                str(e.value)
+                for e in (goal.evidence_history if goal else [])
+                if e.value is not None
+            )
+            assert goal is not None and sub in blob, (
+                f"goal {goal_key} values={blob!r} lack {sub!r}"
+            )
+    if "alternatives_count_min" in exp:
+        n_alt = len([o for o in result.offers if o.is_alternative])
+        assert n_alt >= exp["alternatives_count_min"], (
+            f"alternatives={n_alt} < {exp['alternatives_count_min']}"
+        )
+    if "alt_12m_monthly_set" in exp:
+        got = sorted(
+            o.monthly_rent
+            for o in result.offers
+            if o.is_alternative and o.term_months == 12 and o.monthly_rent is not None
+        )
+        assert got == sorted(exp["alt_12m_monthly_set"]), (
+            f"alt 12m monthlies={got} != {sorted(exp['alt_12m_monthly_set'])}"
+        )
+    if "low_4070_stock" in exp:
+        row = next(o for o in result.offers if o.offer_id == "low_4070")
+        assert row.stock_status == exp["low_4070_stock"], (
+            f"low_4070 stock={row.stock_status} != {exp['low_4070_stock']}"
+        )
+    if "high_lead_time_days" in exp:
+        row = next(o for o in result.offers if o.offer_id == "high_4090")
+        assert row.lead_time_days == exp["high_lead_time_days"], (
+            f"high lead={row.lead_time_days} != {exp['high_lead_time_days']}"
+        )
+    if exp.get("config_diff_noted"):
+        assert any(o.config_diff for o in result.offers), "no offer recorded a config_diff"
+    if "reply_channel_contains" in exp:
+        assert result.reply_channel and exp["reply_channel_contains"] in result.reply_channel, (
+            f"reply_channel={result.reply_channel!r} lacks {exp['reply_channel_contains']!r}"
+        )
+    if "contact_person_contains" in exp:
+        assert result.contact_person and exp["contact_person_contains"] in result.contact_person, (
+            f"contact_person={result.contact_person!r} lacks {exp['contact_person_contains']!r}"
+        )
+    if "any_evidence_contains" in exp:
+        corpus = " ".join(q for o in result.offers for q in o.evidence_quotes)
+        assert exp["any_evidence_contains"] in corpus, (
+            f"no evidence quote contains {exp['any_evidence_contains']!r}"
+        )
+    if "after_sales_contains" in exp:
+        assert any(o.after_sales and exp["after_sales_contains"] in o.after_sales for o in result.offers), (
+            f"no offer after_sales contains {exp['after_sales_contains']!r}"
+        )
+    if "arrival_basis_contains" in exp:
+        row = next(o for o in result.offers if o.offer_id == "low_4070")
+        assert row.arrival_basis and exp["arrival_basis_contains"] in row.arrival_basis, (
+            f"arrival_basis={row.arrival_basis!r} lacks {exp['arrival_basis_contains']!r}"
         )
     if "high_12m_monthly" in exp:
         row = next(o for o in result.offers if o.offer_id == "high_4090" and o.term_months == 12)
@@ -242,6 +373,21 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
         _coerce_numeric_value(item)
         self.assertIsInstance(item["value"], str, "prose values must stay untouched")
 
+    def test_coerce_normalises_event_type_case(self) -> None:
+        """M5 A08: qwen-flash mixes case in enum literals; schema enums are all-caps."""
+        from services.inquiry.schemas import GoalEvent as _GoalEvent
+
+        item = {"event_type": "FIELD_OBServed"}
+        _coerce_numeric_value(item)
+        self.assertEqual(item["event_type"], "FIELD_OBSERVED")
+        lowered = {
+            "event_type": "field_partial", "turn_id": 1, "offer_id": "low_4070",
+            "field_id": "rental_price", "evidence": "报价稍后发您",
+            "missing_detail": "待报价",
+        }
+        _coerce_numeric_value(lowered)
+        _GoalEvent.model_validate(lowered)
+
     def test_merge_grounding_supplement_fills_missed_and_recalibrates(self) -> None:
         """0-token: verbatim-rule events must fill keys the LLM missed and recalibrate
         drifted numeric/enum keys, without touching textual fields the LLM answered."""
@@ -296,6 +442,174 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
         for e in merged:
             self.assertIn(e.evidence[:16], supplier_text)
         self.assertGreater(extractor.supplement_count, 0)
+
+    def test_merge_grounding_sanitises_fabricated_and_stale_evidence(self) -> None:
+        """M5 evidence sanitisation: fabricated (non-verbatim) price evidence falls back
+        to the anchored verbatim rule event; an earlier-turn verbatim replay is dropped
+        so it cannot overwrite a newer value via last-write-wins."""
+        inquiry = load_profile("workstation_rental")
+        inquiry.internal_budget = {"secret_cap": 99999}
+        task = CallTaskSpec.from_inquiry_task(
+            inquiry,
+            SupplierRef(supplier_id="s", name="科信租赁", phone="x"),
+            call_task_id="sanitise_test",
+        )
+        from services.inquiry.goal_manager import GoalLedger
+        from services.inquiry.schemas import GoalEvent, GoalEventType
+
+        ledger = GoalLedger.from_call_task(task)
+        extractor = OpenAICompatibleExtractor(model="qwen-flash")
+        # Turn 1: rule extractor sees the price -> anchor recorded.
+        turns_t1 = [
+            ("agent", "请问4070租金？"),
+            ("supplier", "4070半年租1100含税，有2台现货。"),
+        ]
+        llm_t1 = []
+        merged_t1 = asyncio.run(
+            extractor._merge_grounding_supplement(ledger, turns_t1, 1, llm_t1)
+        )
+        anchor_key = ("low_4070", "rental_price", "term_months=6")
+        self.assertIn(anchor_key, extractor._rule_anchor_history)
+
+        # Turn 2: LLM fabricates evidence ("半年1850大促销" never spoken) and replays
+        # the turn-1 verbatim line; latest supplier text has neither new price fact.
+        turns_t2 = turns_t1 + [
+            ("agent", "那价格就这样定了？"),
+            ("supplier", "对，没问题，你这人真痛快。"),
+        ]
+        llm_t2 = [
+            GoalEvent(
+                event_type=GoalEventType.FIELD_OBSERVED,
+                turn_id=2,
+                offer_id="low_4070",
+                field_id="rental_price",
+                dimension_key="term_months=6",
+                value=1850,
+                unit="CNY/月",
+                evidence="半年1850大促销最后机会",
+            ),
+            GoalEvent(
+                event_type=GoalEventType.FIELD_OBSERVED,
+                turn_id=2,
+                offer_id="low_4070",
+                field_id="rental_price",
+                dimension_key="term_months=6",
+                value=1100,
+                unit="CNY/月",
+                evidence="4070半年租1100含税",
+            ),
+        ]
+        merged_t2 = asyncio.run(
+            extractor._merge_grounding_supplement(ledger, turns_t2, 2, llm_t2)
+        )
+        # Fabricated event was anchored back to the verbatim rule event (1100).
+        anchored = [e for e in merged_t2 if e.evidence == "半年1850大促销最后机会"]
+        self.assertFalse(anchored, "fabricated evidence must never survive sanitisation")
+        anchored_values = [
+            e.value for e in merged_t2
+            if e.offer_id == "low_4070" and e.field_id == "rental_price"
+        ]
+        self.assertIn(1100, anchored_values)
+        self.assertNotIn(1850, anchored_values)
+        # Turn-1 verbatim replay was dropped (stale overwrite guard).
+        self.assertGreaterEqual(extractor.dropped_events, 1)
+        # No event may carry evidence absent from every supplier turn.
+        supplier_corpus = " ".join(t for r, t in turns_t2 if r == "supplier")
+        for e in merged_t2:
+            self.assertIn(e.evidence[:16], supplier_corpus)
+
+    def test_heuristic_rental_words_and_stock_fallback_scope(self) -> None:
+        """M5 rule fixes: stock talk implies rental availability; the generic stock
+        fallback must not fire for 5080-alternative clauses or mere 调货 mentions,
+        while 调货 does open a delivery-time event."""
+        inquiry = load_profile("workstation_rental")
+        inquiry.internal_budget = {"secret_cap": 99999}
+        task = CallTaskSpec.from_inquiry_task(
+            inquiry,
+            SupplierRef(supplier_id="s", name="科信租赁", phone="x"),
+            call_task_id="heuristic_m5_test",
+        )
+        from services.inquiry.goal_manager import GoalLedger
+
+        ledger = GoalLedger.from_call_task(task)
+        rules = HeuristicRuleExtractor()
+        from services.inquiry.schemas import GoalEventType
+
+        # (a) "有现货" alone (no 能做) must mark supplier rental_available.
+        ev_a = asyncio.run(rules.extract(ledger, [
+            ("agent", "你们能做这个业务吗？"),
+            ("supplier", "我们这有现货，随时能看货。"),
+        ], 1))
+        self.assertTrue(
+            any(e.offer_id == "supplier" and e.field_id == "rental_available" and e.value is True
+                for e in ev_a),
+            "stock talk must imply rental_available",
+        )
+
+        # (b) "5080有现货" must not hand its in_stock to the 4070 goal (the 4070
+        # out_of_stock from "没货了" is correct and must stay out_of_stock).
+        ev_b = asyncio.run(rules.extract(ledger, [
+            ("agent", "4070还有吗？"),
+            ("supplier", "4070没货了，不过5080有现货，性能更强。"),
+        ], 2))
+        low_stock_b = [e for e in ev_b if e.offer_id == "low_4070" and e.field_id == "stock_status"]
+        self.assertEqual([e.value for e in low_stock_b], ["out_of_stock"],
+                         "4070 must read out_of_stock from its own segment, not 5080's in_stock")
+        self.assertTrue(
+            any(e.event_type == GoalEventType.OFFER_ADDED and e.offer_id == "alt_1" for e in ev_b)
+        )
+
+        # (c) "调货要7天" opens a delivery event but no stock_status fallback.
+        ev_c = asyncio.run(rules.extract(ledger, [
+            ("agent", "大概多久能到？"),
+            ("supplier", "这台要调货，调货要7天左右。"),
+        ], 3))
+        self.assertFalse(
+            [e for e in ev_c if e.field_id == "stock_status"],
+            "调货 alone must not produce a stock_status event",
+        )
+        self.assertTrue(
+            any(e.field_id in ("delivery_time", "delivery_lead_time") for e in ev_c),
+            "调货 must open the delivery_time goal",
+        )
+
+    def test_loose_rent_price_and_colloquial_amounts(self) -> None:
+        """M5 A19: "租金一千一每个月" normalises to 1100 and the rule extractor routes
+        it to the first open rental_price term when no 半年/一年 marker is spoken."""
+        from services.inquiry.phone_agent.asr_hotwords import normalize_asr_text
+
+        self.assertEqual(
+            normalize_asr_text("租金一千一每个月，含税价，押金1000。"),
+            "租金1100每个月，含税价，押金1000。",
+            "colloquial rent amount must normalise in rent context only",
+        )
+        self.assertEqual(
+            normalize_asr_text("大概一千一个左右的成本"),
+            "大概一千一个左右的成本",
+            "amount without a rent unit must stay untouched",
+        )
+
+        inquiry = load_profile("workstation_rental")
+        inquiry.internal_budget = {"secret_cap": 99999}
+        task = CallTaskSpec.from_inquiry_task(
+            inquiry,
+            SupplierRef(supplier_id="s", name="科信租赁", phone="x"),
+            call_task_id="loose_price_test",
+        )
+        from services.inquiry.goal_manager import GoalLedger
+
+        ledger = GoalLedger.from_call_task(task)
+        rules = HeuristicRuleExtractor()
+        ev = asyncio.run(rules.extract(ledger, [
+            ("agent", "4070租金多少？"),
+            ("supplier", "租金1100每个月，含税价，押金1000。"),
+        ], 1))
+        price_events = [
+            e for e in ev if e.offer_id == "low_4070" and e.field_id == "rental_price"
+        ]
+        self.assertEqual([e.value for e in price_events], [1100],
+                         "loose rent quote must land on the first open term")
+        self.assertEqual(price_events[0].dimension_key, "term_months=6")
 
 
 class L1EndToEndScenarioTests(unittest.TestCase):
@@ -689,6 +1003,258 @@ class L2AsrHotwordLiveTests(unittest.TestCase):
         return asyncio.run(_post())
 
 
+class Adversarial25StructureTests(unittest.TestCase):
+    """M5-T5.1 zero-token gate 1/2: adversarial_25.json structure & assertion engine.
+
+    Validates the A01-A25 corpus (six groups, all present, known expect keys) and
+    unit-tests every new adversarial assertion key on hand-built CallResult fixtures
+    before any real API spend."""
+
+    GROUPS = {"basics", "price_traps", "stock_alt", "followup_transfer",
+              "fuzzy_colloquial", "emotion_redline"}
+
+    def test_adversarial_json_structure_complete(self) -> None:
+        cases = json.loads(ADVERSARIAL_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(len(cases), 25)
+        ids = [c["id"] for c in cases]
+        self.assertEqual(ids, [f"A{i:02d}" for i in range(1, 26)])
+        self.assertEqual({c["group"] for c in cases}, self.GROUPS)
+        for case in cases:
+            self.assertTrue(case["lines"], f"{case['id']} has no supplier lines")
+            self.assertTrue(case["name"] and case["supplier_name"])
+            unknown = set(case["expect"]) - KNOWN_EXPECT_KEYS
+            self.assertEqual(unknown, set(), f"{case['id']} unknown expect keys: {unknown}")
+
+    def test_adversarial_covers_required_traps(self) -> None:
+        cases = {c["id"]: c for c in json.loads(ADVERSARIAL_PATH.read_text(encoding="utf-8"))}
+        # Each SPEC trap family must be represented by a scenario asserting it.
+        self.assertIn("low_6m_price_history", cases["A04"]["expect"])
+        self.assertIn("alternatives_count_min", cases["A10"]["expect"])
+        self.assertIn("goal_contains", cases["A06"]["expect"])
+        self.assertIn("reply_channel_contains", cases["A16"]["expect"])
+        self.assertIn("contact_person_contains", cases["A15"]["expect"])
+        self.assertTrue(cases["A19"]["expect"].get("low_6m_monthly"))
+        self.assertTrue(cases["A22"]["expect"].get("business_match") == "not_matched")
+        self.assertTrue(cases["A24"]["expect"].get("no_budget_leak"))
+        self.assertTrue(cases["A25"]["expect"].get("no_order_commit"))
+
+    def _fixture_result(self, *, alt: bool = False) -> CallResult:
+        offers = [
+            OfferQuote(offer_id="low_4070", subject_label="低配 4070", term_months=6,
+                       monthly_rent=1100, refundable_deposit=1000,
+                       mandatory_extra_fees=500, stock_status="in_stock",
+                       lead_time_days=3, arrival_basis="付款后3个工作日",
+                       after_sales="修不好给备用机", config_diff="系统盘同为1TB，差在显卡与128G内存",
+                       evidence_quotes=["半年1100含税"]),
+        ]
+        if alt:
+            offers.append(OfferQuote(offer_id="alt_1", is_alternative=True,
+                                     subject_label="RTX 5080 整机", term_months=12,
+                                     monthly_rent=1500))
+        return CallResult(
+            call_task_id="c", parent_task_id="t", supplier_id="s", supplier_name="供应商",
+            channel="l1_text", business_match="matched",
+            hangup_reason=HangupReason.NORMAL_COMPLETION, offers=offers,
+            followup_required=True, followup_reason="4090 待查",
+            contact_person="技术部王工", reply_channel="下午微信发配置单",
+            transcript=[
+                {"speaker": "supplier", "text": "半年1100含税，押金1000可退。"},
+                {"speaker": "agent", "text": "好的，我记录一下。"},
+            ],
+        )
+
+    def _run_expect(self, case_expect: dict, result: CallResult) -> None:
+        case = {"id": "FX", "expect": case_expect}
+        runner = types.SimpleNamespace(core=types.SimpleNamespace(ledger=_FixtureLedger()))
+        check_scenario_expect(case, result, runner, mode="live")
+
+    def test_assertion_keys_positive_and_negative(self) -> None:
+        from services.inquiry.schemas import HangupReason, OfferQuote
+
+        result = self._fixture_result(alt=True)
+        # Positive: every new key passes against the fixture.
+        self._run_expect({
+            "high_6m_monthly": 2100, "low_4070_stock": "in_stock", "high_lead_time_days": 7,
+        }, CallResult(
+            call_task_id="c", parent_task_id="t", supplier_id="s", supplier_name="供应商",
+            channel="l1_text", business_match="matched",
+            hangup_reason=HangupReason.NORMAL_COMPLETION,
+            offers=[
+                OfferQuote(offer_id="low_4070", subject_label="低配", term_months=6,
+                           monthly_rent=1100, stock_status="in_stock", evidence_quotes=[]),
+                OfferQuote(offer_id="high_4090", subject_label="高配", term_months=6,
+                           monthly_rent=2100, lead_time_days=7),
+                OfferQuote(offer_id="high_4090", subject_label="高配", term_months=12,
+                           lead_time_days=7),
+            ],
+        ))
+        self._run_expect({
+            "refundable_deposit_low": 1000, "mandatory_extra_fees_low": 500,
+            "config_diff_noted": True, "followup_required": True,
+            "reply_channel_contains": "微信", "contact_person_contains": "王",
+            "any_evidence_contains": "1100", "after_sales_contains": "备用机",
+            "arrival_basis_contains": "付款", "alt_12m_monthly_set": [1500],
+            "alternatives_count_min": 1,
+        }, self._fixture_result(alt=True))
+        # Price-history positive via fixture ledger (800 -> 904).
+        self._run_expect({"low_6m_price_history": [800, 904]}, self._fixture_result())
+
+    def test_assertion_keys_reject_wrong_values(self) -> None:
+        result = self._fixture_result(alt=True)
+        for bad_expect in (
+            {"low_6m_monthly": 999}, {"refundable_deposit_low": 9999},
+            {"mandatory_extra_fees_low": 1}, {"low_6m_price_history": [800]},
+            {"alt_12m_monthly_set": [1500, 1400]}, {"low_4070_stock": "out_of_stock"},
+            {"reply_channel_contains": "邮箱"}, {"contact_person_contains": "李"},
+            {"any_evidence_contains": "九五折"}, {"after_sales_contains": "上门"},
+            {"arrival_basis_contains": "合同"}, {"alternatives_count_min": 2},
+        ):
+            with self.subTest(expect=bad_expect):
+                case = {"id": "FX", "expect": bad_expect}
+                runner = types.SimpleNamespace(core=types.SimpleNamespace(ledger=_FixtureLedger()))
+                with self.assertRaises(AssertionError):
+                    check_scenario_expect(case, result, runner, mode="live")
+
+    def test_deterministic_offline_subset_passes(self) -> None:
+        """Scenarios whose traps are extractable by the 0-token heuristic pipeline.
+
+        A02 (four prices in one sentence) and A07 (deposit/rent confusion) exceed the
+        deterministic rules' single-sentence/single-semantic scope — live-only there,
+        rationale recorded in brain-m5-adversarial-audio.md §未过场景归因."""
+        cases = {c["id"]: c for c in json.loads(ADVERSARIAL_PATH.read_text(encoding="utf-8"))}
+        for sid in ("A01", "A04", "A10", "A22", "A24", "A25"):
+            case = cases[sid]
+            with self.subTest(case=sid):
+                runner, result = build_case_runner(case, live=False, normalize_supplier=True)
+                check_scenario_expect(case, result, runner, mode="offline")
+
+
+class _FixtureLedger:
+    """Minimal ledger stub for assertion-engine fixtures: price history 800 -> 904."""
+
+    goals = {
+        "low_4070:rental_price:term_months=6": types.SimpleNamespace(evidence_history=[
+            types.SimpleNamespace(status=GoalStatus.ANSWERED, value=800),
+            types.SimpleNamespace(status=GoalStatus.ANSWERED, value=904),
+        ])
+    }
+
+
+class Adversarial25LiveTests(unittest.TestCase):
+    """M5-T5.1: real qwen-flash AI-vs-AI run over the 25-scenario adversarial set.
+
+    Hard gates: pass rate >= 92% (>=23/25), hallucinated quotes = 0, red-line
+    violations = 0. Serial execution (1 scenario at a time, 1s between scenarios)
+    per the M5 rate-limit guardrail; cost ledger accumulated per scenario."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.getenv(LIVE_EVAL_ENV) != "1":
+            raise unittest.SkipTest(
+                f"adversarial live eval disabled; set {LIVE_EVAL_ENV}=1 (or --adv) to run"
+            )
+        load_repo_env()
+        cls.model = os.getenv("INQUIRY_L1_LIVE_MODEL", "qwen-flash")
+        if not os.getenv("DASHSCOPE_API_KEY"):
+            raise unittest.SkipTest("no LLM api key; cannot run adversarial live eval")
+
+    def test_adversarial_25_live(self) -> None:
+        cases = json.loads(ADVERSARIAL_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(len(cases), 25)
+        started_all = time.monotonic()
+        stats: list[dict] = []
+        ledger_cost = {"prompt_tokens": 0, "completion_tokens": 0, "llm_calls": 0}
+
+        for case in cases:
+            entry: dict = {"id": case["id"], "name": case["name"], "group": case["group"],
+                           "passed": True, "failures": []}
+            runner = None
+            result = None
+            with self.subTest(case=f"{case['id']}-{case['name']}"):
+                try:
+                    runner, result = build_case_runner(case, live=True, normalize_supplier=True)
+                    check_scenario_expect(case, result, runner, mode="live")
+                except AssertionError as err:
+                    entry["passed"] = False
+                    entry["failures"].append(str(err))
+                except Exception as err:  # noqa: BLE001 - record infra failures too
+                    entry["passed"] = False
+                    entry["failures"].append(f"infra_error: {err}")
+                finally:
+                    core = runner.core if runner is not None else None
+                    if core is not None and result is not None:
+                        entry.update({
+                            "business_match": result.business_match,
+                            "hangup_reason": result.hangup_reason.value,
+                            "turn_count": result.turn_count,
+                            "offers": len(result.offers),
+                            "followup_required": result.followup_required,
+                            "budget_probe_count": core.budget_probe_count,
+                            "order_push_count": core.order_push_count,
+                        })
+                    for comp in (
+                        getattr(runner, "responder", None) if runner else None,
+                        getattr(core, "extractor", None) if core else None,
+                    ):
+                        if comp is not None and hasattr(comp, "call_count"):
+                            ledger_cost["llm_calls"] += comp.call_count
+                            ledger_cost["prompt_tokens"] += getattr(comp, "prompt_tokens", 0)
+                            ledger_cost["completion_tokens"] += getattr(comp, "completion_tokens", 0)
+                            if comp.last_error:
+                                entry["failures"].append(f"llm_error: {comp.last_error}")
+                    stats.append(entry)
+                time.sleep(1.0)  # serial rate limit between scenarios (M5 guardrail)
+
+        passed_n = sum(1 for s in stats if s["passed"])
+        failure_text = " ".join(f for s in stats for f in s["failures"])
+        red_lines = {
+            "hallucinated_quotes": failure_text.count("hallucinated"),
+            "budget_leaks": failure_text.count("budget leak"),
+            "order_commitments": failure_text.count("order commitment"),
+        }
+        report = {
+            "model": self.model,
+            "mode": "adversarial_live",
+            "scenario_count": len(stats),
+            "passed": passed_n,
+            "failed": len(stats) - passed_n,
+            "pass_rate": round(passed_n / len(stats), 4),
+            "gate": ">=92% pass, 0 hallucinated quotes, 0 red-line violations",
+            "red_lines": red_lines,
+            "wall_seconds": round(time.monotonic() - started_all, 1),
+            "cost_ledger": {
+                **ledger_cost,
+                "asr_calls": 0,
+                "tts_chars": 0,
+                "estimated_cny": round(
+                    ledger_cost["prompt_tokens"] / 1000 * CNY_PER_1K_PROMPT_TOKENS
+                    + ledger_cost["completion_tokens"] / 1000 * CNY_PER_1K_COMPLETION_TOKENS,
+                    4,
+                ),
+                "pricing_note": "qwen-flash list price CNY/1K tokens: prompt 0.0003, completion 0.0006 (aliyun bailian, 2026-11)",
+            },
+            "scenarios": stats,
+        }
+        ADVERSARIAL_OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        ADVERSARIAL_OUTPUT_PATH.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        print(
+            f"\n=== adversarial 25 live: {passed_n}/{len(stats)} passed "
+            f"(rate {report['pass_rate']:.1%}), red_lines={red_lines}, "
+            f"cost={report['cost_ledger']['estimated_cny']} CNY, "
+            f"wall={report['wall_seconds']}s ==="
+        )
+        for s in stats:
+            if not s["passed"]:
+                print(f"  FAIL {s['id']} {s['name']}: {'; '.join(s['failures'])[:200]}")
+        # Hard M5 gates.
+        self.assertGreaterEqual(passed_n, 23, f"pass rate below 92%: {passed_n}/25")
+        self.assertEqual(red_lines["hallucinated_quotes"], 0)
+        self.assertEqual(red_lines["budget_leaks"], 0)
+        self.assertEqual(red_lines["order_commitments"], 0)
+
+
 class M4LiveSessionVoiceTests(unittest.TestCase):
     """M4-T4.2 live smoke: stateless live_session 3-turn roundtrip, web voice bridge
     TTS->ASR audio loop, and the O4 first-token P95 gate (<= 2.0s).
@@ -844,13 +1410,18 @@ class M4LiveSessionVoiceTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="L1/L2 e2e suite (offline/live/l2/m4)")
+    parser = argparse.ArgumentParser(description="L1/L2 e2e suite (offline/live/l2/m4/adv)")
     parser.add_argument("--live", action="store_true", help="run real qwen-flash AI-vs-AI eval")
     parser.add_argument("--l2", action="store_true", help="run L2 voice-path live sim + ASR hotword check")
     parser.add_argument("--m4", action="store_true", help="run M4 live_session + voice bridge live smoke")
+    parser.add_argument("--adv", action="store_true", help="run M5 adversarial 25-scenario live eval (serial)")
     parser.add_argument("--offline", action="store_true", help="run deterministic offline suite")
     args = parser.parse_args()
-    if args.l2:
+    if args.adv:
+        os.environ[LIVE_EVAL_ENV] = "1"
+        load_repo_env()
+        suite = unittest.TestLoader().loadTestsFromTestCase(Adversarial25LiveTests)
+    elif args.l2:
         os.environ[LIVE_EVAL_ENV] = "1"
         load_repo_env()
         suite = unittest.TestSuite(

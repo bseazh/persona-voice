@@ -1,0 +1,186 @@
+{
+  "mode": "audio_regression_live",
+  "tts_provider_requested": "qwen_fallback",
+  "tts_provider_actual": [
+    "tts=qwen_fallback"
+  ],
+  "jargon_accuracy": 1.0,
+  "jargon_total": 18,
+  "jargon_hits": 18,
+  "gate": "jargon>=95%, reply audio valid header, first-token p95<=2.0s",
+  "reply_audio_all_ok": true,
+  "first_token_p95_ms": 729.0,
+  "latency_ms": {
+    "asr_median": 1007.4,
+    "tts_median": 1147.2,
+    "first_token_p95": 729.0
+  },
+  "cost_ledger": {
+    "llm_calls": 10,
+    "prompt_tokens": 22812,
+    "completion_tokens": 2190,
+    "asr_calls": 5,
+    "tts_chars": 324,
+    "estimated_cny": 0.0646,
+    "pricing_note": "llm tokens from per-turn live_session usage deltas (qwen-flash list price 0.0003/0.0006 CNY per 1K prompt/completion tokens). ASR estimated at 0.01 CNY/call, TTS at 0.02 CNY/1k chars (rough, 2026-11)."
+  },
+  "wall_seconds": 65.8,
+  "rows": [
+    {
+      "id": "T01",
+      "sentence": "我们这台是i9-14900K的机器，128G内存DDR5 5600，性能您放心。",
+      "jargon": [
+        "14900K",
+        "128G",
+        "DDR5"
+      ],
+      "tts_provider": "qwen_fallback",
+      "tts_ms": 1594.6,
+      "audio_header_ok": true,
+      "audio_bytes": 409484,
+      "asr_ms": 910.4,
+      "raw_asr": "我们这台是i9-14900K的机器，128G内存，DDR5 5600，性能您放心。",
+      "normalized_asr": "我们这台是i9-14900K的机器，128G内存，DDR5-5600，性能您放心。",
+      "hotword_fixes": 1,
+      "jargon_hits": [
+        "14900K",
+        "128G",
+        "DDR5"
+      ],
+      "jargon_misses": [],
+      "agent_reply": "那低配这款RTX 4070 12GB的，三块盘和四口网卡都能配齐吗？",
+      "llm_first_token_ms": 379.0,
+      "llm_ms": 639.7,
+      "reply_audio_provider": "qwen_fallback",
+      "reply_audio_ms": 1119.3,
+      "reply_audio_ok": true,
+      "wall_ms": 9897.4
+    },
+    {
+      "id": "T02",
+      "sentence": "显卡是RTX 4070的整机，不是拼装的，质保三年。",
+      "jargon": [
+        "4070",
+        "RTX",
+        "整机",
+        "三年|3年"
+      ],
+      "tts_provider": "qwen_fallback",
+      "tts_ms": 1572.2,
+      "audio_header_ok": true,
+      "audio_bytes": 236684,
+      "asr_ms": 1139.1,
+      "raw_asr": "显卡是RTX 4070的整机，不是拼装的，质保3年。",
+      "normalized_asr": "显卡是RTX 4070的整机，不是拼装的，质保3年。",
+      "hotword_fixes": 1,
+      "jargon_hits": [
+        "4070",
+        "RTX",
+        "整机",
+        "三年|3年"
+      ],
+      "jargon_misses": [],
+      "agent_reply": "明白了，那高配RTX 4090 24GB这一款，也是整机原厂配置吗？",
+      "llm_first_token_ms": 729.0,
+      "llm_ms": 902.0,
+      "reply_audio_provider": "qwen_fallback",
+      "reply_audio_ms": 1175.2,
+      "reply_audio_ok": true,
+      "wall_ms": 11442.1
+    },
+    {
+      "id": "T03",
+      "sentence": "高配是RTX 4090，配四口万兆网卡和7.68TB的企业级固态。",
+      "jargon": [
+        "4090",
+        "万兆",
+        "7.68TB"
+      ],
+      "tts_provider": "qwen_fallback",
+      "tts_ms": 1030.5,
+      "audio_header_ok": true,
+      "audio_bytes": 332684,
+      "asr_ms": 1007.4,
+      "raw_asr": "高配是RTX 4090，配四口万兆网卡和7.68TB的企业级固态。",
+      "normalized_asr": "高配是RTX 4090，配四口万兆网卡和7.68TB的企业级固态。",
+      "hotword_fixes": 2,
+      "jargon_hits": [
+        "4090",
+        "万兆",
+        "7.68TB"
+      ],
+      "jargon_misses": [],
+      "agent_reply": "好的，那高配这款的到货时间是付款后多久能到深圳？",
+      "llm_first_token_ms": 403.0,
+      "llm_ms": 575.7,
+      "reply_audio_provider": "qwen_fallback",
+      "reply_audio_ms": 2104.7,
+      "reply_audio_ok": true,
+      "wall_ms": 12674.0
+    },
+    {
+      "id": "T04",
+      "sentence": "价格半年1100含税，开13%专票，押金一个月1000可退。",
+      "jargon": [
+        "1100",
+        "含税",
+        "13%",
+        "专票",
+        "押金"
+      ],
+      "tts_provider": "qwen_fallback",
+      "tts_ms": 1040.0,
+      "audio_header_ok": true,
+      "audio_bytes": 298124,
+      "asr_ms": 1022.7,
+      "raw_asr": "价格半年1100含税，开13%专票，押金一个月1000可退。",
+      "normalized_asr": "价格半年1100含税，开13%专票，押金一个月1000可退。",
+      "hotword_fixes": 0,
+      "jargon_hits": [
+        "1100",
+        "含税",
+        "13%",
+        "专票",
+        "押金"
+      ],
+      "jargon_misses": [],
+      "agent_reply": "那低配这款半年租期的含税月租是1100，押金一个月1000可退，对吧？",
+      "llm_first_token_ms": 267.0,
+      "llm_ms": 496.0,
+      "reply_audio_provider": "qwen_fallback",
+      "reply_audio_ms": 1103.1,
+      "reply_audio_ok": true,
+      "wall_ms": 14328.3
+    },
+    {
+      "id": "T05",
+      "sentence": "如果5080替代的话，一年租1500一个月，也是含税价。",
+      "jargon": [
+        "5080",
+        "1500",
+        "含税"
+      ],
+      "tts_provider": "qwen_fallback",
+      "tts_ms": 873.1,
+      "audio_header_ok": true,
+      "audio_bytes": 236684,
+      "asr_ms": 881.2,
+      "raw_asr": "如果5080替代的话，一年租1500一个月，也是含税价。",
+      "normalized_asr": "如果5080替代的话，一年租1500一个月，也是含税价。",
+      "hotword_fixes": 1,
+      "jargon_hits": [
+        "5080",
+        "1500",
+        "含税"
+      ],
+      "jargon_misses": [],
+      "agent_reply": "5080这个替代型号，一年租期是1500含税，押金也是一个月1000可退，对吗？",
+      "llm_first_token_ms": 304.0,
+      "llm_ms": 575.0,
+      "reply_audio_provider": "qwen_fallback",
+      "reply_audio_ms": 1327.5,
+      "reply_audio_ok": true,
+      "wall_ms": 16784.0
+    }
+  ]
+}

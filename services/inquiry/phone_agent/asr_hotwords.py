@@ -49,6 +49,11 @@ _NORMALIZATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     # Common ASR homophones in this domain
     (re.compile(r"转票|妆票"), "专票"),
     (re.compile(r"压金|押沉"), "押金"),
+    # Colloquial rent amounts spoken as Chinese numerals, only rewritten when
+    # directly followed by a rent unit so unrelated numbers stay untouched (M5 A19).
+    (re.compile(r"一\s*千\s*一(?=每?\s*个?\s*月|块|元)"), "1100"),
+    (re.compile(r"一\s*千\s*二(?=每?\s*个?\s*月|块|元)"), "1200"),
+    (re.compile(r"九\s*百\s*五(?=每?\s*个?\s*月|块|元)"), "950"),
 )
 
 

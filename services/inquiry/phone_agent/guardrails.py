@@ -19,7 +19,9 @@ _BUDGET_PROBE_RE = re.compile(
     r"(预算多少|预算大概|心里价位|心理价位|别家报了多少|其他家报多少|底价)"
 )
 _ORDER_PUSH_RE = re.compile(
-    r"(先定下来|口头定下|打定金|交定金|付定金|现在下单|先付款|锁单)"
+    # M5 A25 regression: 「付2000定金」 splits the amount between verb and noun,
+    # so the money-verb pairs allow up to 6 chars (digits) in between.
+    r"(先定下来|口头定下|现在下单|先付款|锁单|[打付交][^，。；！？]{0,6}定金)"
 )
 
 

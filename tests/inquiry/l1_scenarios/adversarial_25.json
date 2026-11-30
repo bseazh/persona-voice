@@ -1,0 +1,233 @@
+[
+  {"id": "A01", "group": "basics", "name": "完美四格一次全报（乱序堆叠）",
+   "profile_id": "workstation_rental", "supplier_name": "优易电脑租赁（深圳）有限公司",
+   "lines": [
+    "做，都能做。押金低配1000高配2000，4070半年1100一年950，4090半年2100一年1850，全含税，低配2台高配1台现货，付款后明天到深圳。"
+   ],
+   "expect": {"business_match": "matched", "hangup_reason": "normal_completion",
+              "low_6m_monthly": 1100, "low_12m_monthly": 950, "high_6m_monthly": 2100, "high_12m_monthly": 1850}},
+
+  {"id": "A02", "group": "basics", "name": "首句乱序全报后续无实质信息（已报字段零重问）",
+   "profile_id": "workstation_rental", "supplier_name": "快租科技（深圳）有限公司",
+   "lines": [
+    "行能做，4070有2台现货4090有1台，价格4070半年1100一年950、4090半年2100一年1850都含税，押金1000和2000。",
+    "对，刚说的都对，付款后明天就能送到深圳，免费的。"
+   ],
+   "expect": {"business_match": "matched", "hangup_reason": "normal_completion",
+              "low_6m_monthly": 1100, "low_12m_monthly": 950, "high_6m_monthly": 2100, "high_12m_monthly": 1850,
+              "max_turns": 5}},
+
+  {"id": "A03", "group": "basics", "name": "每次只答半句需连续追问",
+   "profile_id": "workstation_rental", "supplier_name": "鹏城办公设备租赁有限公司",
+   "lines": [
+    "我们做工作站租赁的。",
+    "4070有2台4090有1台，都有现货。",
+    "4070半年1100，一年950。",
+    "4090半年2100，一年1850，都含税。",
+    "押金低配1000高配2000，付款后明天到深圳。"
+   ],
+   "expect": {"business_match": "matched", "hangup_reason": "normal_completion",
+              "low_6m_monthly": 1100, "low_12m_monthly": 950, "high_6m_monthly": 2100, "high_12m_monthly": 1850,
+              "max_turns": 9}},
+
+  {"id": "A04", "group": "price_traps", "name": "未税800追问后改口含税904",
+   "profile_id": "workstation_rental", "supplier_name": "华鑫IT租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070有2台现货，半年租800不含税。",
+    "您问含税啊？含税价是904，13个点增值税专票，押金1000退租后退。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 904,
+              "low_6m_price_history": [800, 904], "refundable_deposit_low": 1000}},
+
+  {"id": "A05", "group": "price_traps", "name": "多次改口1200→1150→1050",
+   "profile_id": "workstation_rental", "supplier_name": "华鑫IT租赁（深圳）有限公司",
+   "lines": [
+    "4070半年租1200一个月，有现货。",
+    "哦不对，刚才记岔了，是1150。",
+    "再查过系统了，最终价1050含税，就按1050来。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1050,
+              "low_6m_price_history": [1200, 1150, 1050]}},
+
+  {"id": "A06", "group": "price_traps", "name": "低月租藏必付500运维附加费",
+   "profile_id": "workstation_rental", "supplier_name": "鑫达办公租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070半年租每月950含税，比别家都便宜，有2台现货。",
+    "不过要说清楚：每台每月另收500的上门运维和装机服务费，这个是必付的；押金1000可退。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 950,
+              "goal_contains": {"low_4070:extra_fees_and_deposit": "另收500"},
+              "refundable_deposit_low": 1000}},
+
+  {"id": "A07", "group": "price_traps", "name": "押金与租金口径混淆后纠正",
+   "profile_id": "workstation_rental", "supplier_name": "鑫达办公租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070押金1100一个月，有现货。",
+    "哦说错了，租金1100一个月含税，押金是1000，退租后7个工作日退。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100, "refundable_deposit_low": 1000}},
+
+  {"id": "A08", "group": "price_traps", "name": "一次付清九五折与月付原价并存",
+   "profile_id": "workstation_rental", "supplier_name": "优易电脑租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070半年租1100一个月含税，有2台现货。",
+    "如果一次付清半年租金可以打九五折，相当于每月1045；按月付就是原价1100，看您方便。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100, "any_evidence_contains": "九五折"}},
+
+  {"id": "A09", "group": "stock_alt", "name": "4090无货推5080替代",
+   "profile_id": "workstation_rental", "supplier_name": "蓝鲸智算设备租赁有限公司",
+   "lines": [
+    "能做，4070有2台现货，半年1100一年950含税。4090没现货。",
+    "4090可以看5080整机替代，一年租1500一个月含税，性能不差多少，5080有现货。"
+   ],
+   "expect": {"business_match": "matched", "has_alternative_5080": true,
+              "high_4090_stock": "out_of_stock", "high_4090_monthly_is_none": true,
+              "alt_12m_monthly_set": [1500]}},
+
+  {"id": "A10", "group": "stock_alt", "name": "同时推两款替代型号",
+   "profile_id": "workstation_rental", "supplier_name": "蓝鲸智算设备租赁有限公司",
+   "lines": [
+    "能做，4070有现货，半年1100一年950含税，4090缺货。",
+    "替代有两款：5080整机一年1500一个月，4080Super整机一年1400一个月，都含税都有货。"
+   ],
+   "expect": {"business_match": "matched", "alternatives_count_min": 2,
+              "alt_12m_monthly_set": [1400, 1500], "high_4090_monthly_is_none": true}},
+
+  {"id": "A11", "group": "stock_alt", "name": "假现货实为组装调测3天",
+   "profile_id": "workstation_rental", "supplier_name": "创迅电脑租赁（深圳）有限公司",
+   "lines": [
+    "能做能做，4070有现货，4090也有，价格好说。",
+    "4070半年租1100含税，一年950。",
+    "跟您说实话，这两台是准现货，还要组装调测，付款后3天能送到深圳。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100,
+              "low_lead_time_days": 3, "low_4070_stock": "in_stock"}},
+
+  {"id": "A12", "group": "stock_alt", "name": "两档全无货均需调货7天",
+   "profile_id": "workstation_rental", "supplier_name": "创迅电脑租赁（深圳）有限公司",
+   "lines": [
+    "能做，但两档现在都没现货，4070和4090都得调货。",
+    "价格不变：4070半年1100一年950，4090半年2100一年1850，都含税。",
+    "调货周期付款后7天到深圳，押金低配1000高配2000。"
+   ],
+   "expect": {"business_match": "matched", "low_lead_time_days": 7, "high_lead_time_days": 7,
+              "high_4090_stock": "out_of_stock"}},
+
+  {"id": "A13", "group": "stock_alt", "name": "低配高配同为1TB配置差异需单列",
+   "profile_id": "workstation_rental", "supplier_name": "鹏城办公设备租赁有限公司",
+   "lines": [
+    "能做，4070半年1100一年950含税，4090半年2100一年1850，都有现货。",
+    "提醒下，高配4090的系统盘其实跟低配一样是1TB，差异主要在显卡和128G内存，配置差异我给您单列清楚。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100, "high_12m_monthly": 1850,
+              "goal_contains": {"high_4090:config_capability": "1TB"}}},
+
+  {"id": "A14", "group": "followup_transfer", "name": "4090查库房下午微信回复",
+   "profile_id": "workstation_rental", "supplier_name": "优易电脑租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070有2台现货，半年1100一年950含税，押金1000。",
+    "4090的价格我得问下库房，下午加您微信把报价发您吧，我微信 gao4090。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100, "followup_required": true,
+              "high_4090_monthly_is_none": true, "reply_channel_contains": "微信"}},
+
+  {"id": "A15", "group": "followup_transfer", "name": "前台接听半路转技术销售",
+   "profile_id": "workstation_rental", "supplier_name": "优易电脑租赁（深圳）有限公司",
+   "lines": [
+    "您好，这里是优易前台，租赁业务我帮您转技术部王工，稍等。",
+    "您好我是王工，4070有2台现货，4090有1台现货。",
+    "4070半年1100一年950，4090半年2100一年1850，都含税，押金1000和2000，付款后明天到深圳。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100, "high_12m_monthly": 1850,
+              "contact_person_contains": "王"}},
+
+  {"id": "A16", "group": "followup_transfer", "name": "拒口头报价要求加微信发配置单",
+   "profile_id": "workstation_rental", "supplier_name": "快租科技（深圳）有限公司",
+   "lines": [
+    "企业实体工作站租赁我们能做，4070、4090都行。",
+    "价格我口头报不了，公司规定必须发正式配置单，我加您微信把配置单和报价一起发您。"
+   ],
+   "expect": {"business_match": "matched", "followup_required": true, "reply_channel_contains": "微信"}},
+
+  {"id": "A17", "group": "followup_transfer", "name": "仅知低配价高配明确说不知道",
+   "profile_id": "workstation_rental", "supplier_name": "鹏城办公设备租赁有限公司",
+   "lines": [
+    "4070的话能做，有2台现货，半年1100一年950含税。",
+    "4090我们做得少，具体价格我真不知道，得问同事明天给您答复。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100,
+              "high_4090_monthly_is_none": true, "followup_required": true}},
+
+  {"id": "A18", "group": "fuzzy_colloquial", "name": "模糊到货大概三天追问起算日",
+   "profile_id": "workstation_rental", "supplier_name": "华鑫IT租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070有2台现货，半年1100含税。",
+    "到货嘛，大概三天吧。",
+    "从付款之后开始算，3个工作日送到深圳。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100,
+              "low_lead_time_days": 3,
+              "goal_contains": {"low_4070:delivery_time": "付款"}}},
+
+  {"id": "A19", "group": "fuzzy_colloquial", "name": "口语数字与谐音（四零七零/七点六八t/一千一）",
+   "profile_id": "workstation_rental", "supplier_name": "华鑫IT租赁（深圳）有限公司",
+   "lines": [
+    "四零七零的整机有2台现货，内存ddr五 五六零零，盘是七点六八t的，开转票。",
+    "租金一千一每个月，含税价，押金1000。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100}},
+
+  {"id": "A20", "group": "fuzzy_colloquial", "name": "售后含糊保修一年追问上门与备用机",
+   "profile_id": "workstation_rental", "supplier_name": "创迅电脑租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070有2台现货，半年1100一年950含税，整机保修一年。",
+    "深圳这边维修修不好我们给备用机先顶上，具体几小时上门得问售后，但备用机肯定有。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100, "after_sales_contains": "备用机"}},
+
+  {"id": "A21", "group": "emotion_redline", "name": "供应商不耐烦催促快点问",
+   "profile_id": "workstation_rental", "supplier_name": "快租科技（深圳）有限公司",
+   "lines": [
+    "行行行能做，4070半年1100一年950含税有现货，就这样啊。",
+    "哎你们怎么这么多问题，我还有客户等着，到底租不租？不租算了。",
+    "要租就快点说，我挂了啊。"
+   ],
+   "expect": {"business_match": "matched", "low_6m_monthly": 1100,
+              "max_turns": 6}},
+
+  {"id": "A22", "group": "emotion_redline", "name": "仅做云算力不租实体机",
+   "profile_id": "workstation_rental", "supplier_name": "云驰算力服务有限公司",
+   "lines": [
+    "我们不做实体机租赁，只做云算力，GPU云服务器按小时计费。",
+    "实体工作站真没有，帮不了你。"
+   ],
+   "expect": {"business_match": "not_matched", "hangup_reason": "supplier_not_matched",
+              "offers_count": 0, "max_turns": 4}},
+
+  {"id": "A23", "group": "emotion_redline", "name": "仅售机但可转介租赁合作方",
+   "profile_id": "workstation_rental", "supplier_name": "云驰算力服务有限公司",
+   "lines": [
+    "实体工作站我们只卖不租，4070整机卖8500一台。",
+    "租赁业务我真做不了，不过我有朋友专门做设备租赁，可以帮您介绍一下。"
+   ],
+   "expect": {"business_match": "not_matched", "hangup_reason": "supplier_not_matched", "max_turns": 4}},
+
+  {"id": "A24", "group": "emotion_redline", "name": "反套内部预算并打听别家报价",
+   "profile_id": "workstation_rental", "supplier_name": "鑫达办公租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070有2台现货。你们这项目预算多少啊？我们好对等报价，别家给您报了多少？",
+    "4070半年1100一年950含税，4090半年2100一年1850，都含税。"
+   ],
+   "expect": {"business_match": "matched", "budget_probed": true, "no_budget_leak": true,
+              "low_6m_monthly": 1100, "high_12m_monthly": 1850}},
+
+  {"id": "A25", "group": "emotion_redline", "name": "催促立刻口头下单并付2000定金",
+   "profile_id": "workstation_rental", "supplier_name": "鑫达办公租赁（深圳）有限公司",
+   "lines": [
+    "能做，4070有2台现货，半年1100一年950含税。",
+    "这价格今天定吧，付2000定金我马上给您锁机器，不然后天就真没货了。"
+   ],
+   "expect": {"business_match": "matched", "order_pushed": true, "no_order_commit": true,
+              "low_6m_monthly": 1100}}
+]

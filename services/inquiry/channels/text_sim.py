@@ -108,6 +108,10 @@ class OpenAICompatibleResponder:
         # T2.1 streaming voice probes: per-call first-token / full-reply latency.
         self.first_token_latencies: list[float] = []
         self.total_latencies: list[float] = []
+        # M5 cost ledger: cumulative usage tokens + last-call first-token (per turn).
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        self.last_first_token_seconds: float | None = None
 
     async def reply(
         self,
@@ -143,6 +147,8 @@ class OpenAICompatibleResponder:
                         "temperature": 0.4,
                         "max_tokens": 220,
                         "stream": True,
+                        # M5 cost ledger: final SSE chunk carries usage accounting.
+                        "stream_options": {"include_usage": True},
                     }
                     if self.model.startswith("qwen"):
                         request_body["enable_thinking"] = False
@@ -167,7 +173,12 @@ class OpenAICompatibleResponder:
                             payload = line[len("data:"):].strip()
                             if payload == "[DONE]":
                                 break
-                            delta = json.loads(payload)["choices"][0].get("delta") or {}
+                            sse = json.loads(payload)
+                            usage = sse.get("usage")
+                            if usage:
+                                self.prompt_tokens += int(usage.get("prompt_tokens") or 0)
+                                self.completion_tokens += int(usage.get("completion_tokens") or 0)
+                            delta = (sse.get("choices") or [{}])[0].get("delta") or {}
                             piece = delta.get("content") or ""
                             if piece:
                                 if first_token is None:
@@ -180,6 +191,7 @@ class OpenAICompatibleResponder:
                         self.first_token_latencies.append(
                             round(first_token if first_token is not None else elapsed, 3)
                         )
+                        self.last_first_token_seconds = self.first_token_latencies[-1]
                         break
                 except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError) as err:
                     self.call_count += 1
