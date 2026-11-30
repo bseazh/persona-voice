@@ -49,13 +49,17 @@
 
 ### 🔥 Milestone 3 · 新版极简工作台 UI & L3 真实 SIM 首单交付（T3.1 已完成 · 2026-11-30）
 - [x] **T3.1（`wt-workbench`，merge `0a32a3b`）** consult-v2 极简三栏任务工作台交付：左栏对话澄清（intake + ≤3 问多轮合并）/ 中栏授权执行（名单+红线面板+L1 离线演练 GoalState 进度）/ 右栏 GoalState 六状态卡 + 60/40 四格比价表 + 原话证据展开 + 待跟进清单；Next.js API 桥（`web/app/api/inquiry-v2/` 4 路由 → python driver，0-Token 确定性）；内置 `?selftest=1` 自测钩子 13/13 通过；lint 0 error + build 成功（老 `/consult` 回归完好，两套页面并存）；16 个桥单测 + 域门禁 4/4 全绿；报告 [workbench-m3-consult-v2.md](reports/workbench-m3-consult-v2.md)
-- [ ] **T3.2（Main 域 + 人工授权）** 服务器四层号码放行（座机/400）→ 白名单真机测试 → 首轮 4 家真实外呼交付比价表（**等用户人工授权，严禁自动执行**）
+### 🔥 Milestone 4 · 活 Agent 双视角自由交互 + 零部署网页语音 + 跨场景动态 Schema（当前主战场 · SPEC 见 [M4-live-agent-and-web-voice.md](M4-live-agent-and-web-voice.md)）
+- [ ] **T4.1（`wt-orchestrator`，Wave 1）** 跨场景动态 Schema 编译（Profile 优先 + 未知行业真 LLM 现场生成 `InquiryTaskSpec`/`FieldSpec`）+ `publish_call_results_to_feishu()` 一键写表接口
+- [ ] **T4.2（`wt-brain`，Wave 1）** 有状态逐轮活会话引擎 `live_session.py` + 零部署轻量网页语音桥 `web_voice_bridge.py`（千问 ASR + V2 真大脑 + MiniMax `moss` 24k，零 LiveKit/Asterisk 依赖）+ 同步收掉 **O4**（L2 首包延迟压至 P95 ≤ 2.0s）
+- [ ] **T4.3（`wt-workbench`，Wave 2）** `/consult-v2` 升级为真活 Agent 双视角工作台（自由文字聊天 + 🎤 网页语音对练 + 名单三源 + 实时 GoalState 跳动 + 一键写飞书）+ 同步收掉 **O1**（`feishu-schema.ts` 表 ID 对齐）
 
-### 📋 后续优化项（非阻塞 · 2026-11-30 飞书打通后备案）
-- [ ] **O1（`wt-workbench`）** `web/lib/feishu-schema.ts` 对齐真实表：`FEISHU_BASE_URL` 仍指旧 base `RyDcb…` 应改为 wiki base `XBONb47rFaqrYosUpmRc6GoSnsg`；`FEISHU_TABLES.tasks/calls.id` 填入 `tblgJXe661oktyPF` / `tblrHHOr4kI7ISqh`；「逐字稿/回传报告」类型注释 attachment → text（真实列已改文本，`feishu_writer` 写文本预览）
-- [ ] **O2（`wt-orchestrator`）** 逐字稿附件真传：当前 `feishu_writer` 写文本预览；如需以附件形式传逐字稿文件，按飞书 drive 上传拿 `file_token` 后写 attachment 列（需先把真实列改回 attachment 类型）
-- [ ] **O3（Main 域）** CI 第 4 步 offline demo 重写受跟踪文件 `docs/spec/reports/demo-e2e-report.md` 时间戳导致门禁自污染（brain/orchestrator/workbench 三域独立复现），建议时间戳不入库或产物改写 `/tmp`
-- [ ] **O4（M3 后）** L2 首包 p95=3.43s 未达 2.0s：responder prompt 瘦身 + turns 窗口收紧（brain 报告 §9.1）；账本滞后 ~10s 的增量提取优化（§9.2）
+### ⏭️ Milestone 5 · L3 真实 SIM 外呼验收与首单交付（需人工授权）
+- [ ] **T5.1（原 T3.2 · Main 域 + 人工授权）** 先拨白名单测试号 `19221659824` 真机演练 → 确认后放行首轮直拨供应商号码 → 首单真实外呼交付飞书比价表（**严禁无头 AI 自动执行**）
+
+### 📋 其余非阻塞优化项
+- [ ] **O2（`wt-orchestrator`）** 逐字稿附件真传：按飞书 drive 上传拿 `file_token` 后写 attachment 列
+- [ ] **O3（Main 域）** CI 第 4 步 offline demo 重写受跟踪文件 `docs/spec/reports/demo-e2e-report.md` 时间戳导致门禁自污染，建议产物改写 `/tmp`
 
 ---
 
