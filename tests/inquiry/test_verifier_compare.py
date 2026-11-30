@@ -32,7 +32,7 @@ from services.inquiry.compare import (
     render_comparison_markdown,
 )
 from services.inquiry.goal_manager import GoalLedger, StateReducer
-from services.inquiry.main_agent import publish_call_result
+from services.inquiry.main_agent import publish_call_result, publish_call_results_to_feishu
 from services.inquiry.main_agent import auto_report
 from services.inquiry.schemas import (
     CallResult,
@@ -856,6 +856,96 @@ class AutoReportPipelineTests(unittest.TestCase):
         self.assertTrue(payload["calls_written"] >= 2)
         self.assertEqual(payload["tasks_written"], 1)
         self.assertTrue(payload["records"]["tables"]["calls"])
+
+
+def _spec_for_publish(category: str | None = None) -> InquiryTaskSpec:
+    raw = json.loads((PROFILES_DIR / "workstation_rental.json").read_text("utf-8"))
+    spec = InquiryTaskSpec.model_validate(raw)
+    if category is not None:
+        spec.constraints["category"] = category
+    return spec
+
+
+class PublishMultiCallResultsTests(unittest.TestCase):
+    """M4/T4.1: one-shot Feishu publishing for a whole live session."""
+
+    def test_publish_two_call_results_with_injected_client(self) -> None:
+        spec = _spec_for_publish()
+        result_a = _rental_verified_result(
+            supplier_name="优易电脑租赁（深圳）有限公司"
+        )
+        result_b = _rental_verified_result(
+            supplier_name="快达 workstation 设备租赁有限公司",
+            monthly_6m=850,
+            monthly_12m=760,
+        )
+        rows = compare_rental_results([result_a, result_b])
+        client = DryRunFeishuClient()
+        outcome = publish_call_results_to_feishu(
+            spec,
+            [result_a, result_b],
+            rows,
+            client=client,
+            env={},
+            call_time_ms=1700000000000,
+            supplier_phones={"sup_001": "0755-25518069"},
+        )
+        self.assertTrue(outcome["ok"])
+        self.assertEqual(outcome["tasks_written"], 2)
+        self.assertEqual(outcome["calls_written"], len(client.published["calls"]))
+        self.assertTrue(outcome["calls_written"] >= 2)
+        self.assertEqual(len(client.published["tasks"]), 2)
+        # 供应商各自一行任务表，共享同一份比价行配对。
+        company_names = {row["公司名"] for row in client.published["tasks"]}
+        self.assertEqual(
+            company_names,
+            {"优易电脑租赁（深圳）有限公司", "快达 workstation 设备租赁有限公司"},
+        )
+        self.assertEqual(client.published["calls"][0]["拨打号码"], "0755-25518069")
+
+    def test_publish_without_credentials_degrades_gracefully(self) -> None:
+        spec = _spec_for_publish()
+        result = _rental_verified_result()
+        outcome = publish_call_results_to_feishu(spec, [result], None, env={})
+        self.assertFalse(outcome["ok"])
+        self.assertIn("未配置飞书凭证", outcome["message"] or "")
+        self.assertIn("LARK_CALLS_TABLE_ID", outcome["message"])
+        self.assertEqual(outcome["mode"], "dry-run")
+        self.assertIsNone(outcome["wiki_url"])
+        self.assertEqual(outcome["tasks_written"], 1)
+        self.assertTrue(outcome["calls_written"] >= 2)
+        self.assertTrue(outcome["records"]["tables"]["calls"])
+
+    def test_publish_client_failure_is_captured_not_raised(self) -> None:
+        class ExplodingClient:
+            def batch_create_records(self, table, records):
+                raise RuntimeError("lark-cli exit 1: app_scope_not_applied")
+
+        spec = _spec_for_publish()
+        result = _rental_verified_result()
+        outcome = publish_call_results_to_feishu(
+            spec, [result], None, client=ExplodingClient()
+        )
+        self.assertFalse(outcome["ok"])
+        self.assertIn("飞书写入失败", outcome["message"])
+        self.assertIn("app_scope_not_applied", outcome["message"])
+
+    def test_publish_wiki_url_and_spec_category_passthrough(self) -> None:
+        spec = _spec_for_publish(category="研发计算设备")
+        result = _rental_verified_result()
+        outcome = publish_call_results_to_feishu(
+            spec,
+            [result],
+            None,
+            client=DryRunFeishuClient(),
+            env={"LARK_CALLS_TABLE_ID": "tblCalls", "LARK_TASKS_TABLE_ID": "tblTasks"},
+        )
+        self.assertTrue(outcome["ok"])
+        self.assertIn("RyDcb6yP6amvKEs4T7qcoq1enbh", outcome["wiki_url"])
+        self.assertIn("table=tblCalls", outcome["wiki_url"])
+        records = outcome["records"]["tables"]["calls"]
+        for record in records:
+            self.assertEqual(record["品类"], "研发计算设备")
 
 
 if __name__ == "__main__":

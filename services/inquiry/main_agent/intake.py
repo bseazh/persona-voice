@@ -4,9 +4,15 @@ Offline parsing stays the default so 0-token unit tests remain deterministic. Th
 parser is opt-in via `parse_requirement_llm`, accepts any free-text requirement, and
 falls back to the offline parser on client or payload failure unless
 `fallback_to_offline=False`.
+
+M4/T4.1 adds cross-industry dynamic compilation (`parse_requirement_universal`):
+tuned profiles win when the text matches; otherwise a live LLM compiles a brand-new
+InquiryTaskSpec + FieldSpec list on the spot (validated, one error-feedback retry),
+or a deterministic generic template runs in offline mode.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -15,6 +21,9 @@ from typing import Any, Callable, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from services.inquiry.schemas import InquiryTaskSpec
+from services.inquiry.schemas.enums import FieldPriority, FieldScope, TransactionType
+from services.inquiry.schemas.field_spec import FieldSpec
+from services.inquiry.schemas.inquiry_task import SubjectSpec
 
 PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
 
@@ -63,10 +72,347 @@ class IntakeResult(BaseModel):
     captured_constraints: dict[str, Any] = Field(default_factory=dict)
     parser_source: Literal["offline", "llm"] = "offline"
     rounds: list[IntakeRound] = Field(default_factory=list)
+    matched_profile: str | None = None
 
 
 class LLMIntakeError(ValueError):
     """LLM intake failed (client error / invalid payload) and fallback was disabled."""
+
+
+class SpecValidationError(ValueError):
+    """A dynamically compiled spec violates the GoalLedger-runnable contract."""
+
+
+# ---------------------------------------------------------------------------
+# M4/T4.1 cross-scenario dynamic schema compilation
+# ---------------------------------------------------------------------------
+
+MIN_DYNAMIC_FIELDS = 4
+MAX_DYNAMIC_FIELDS = 8
+
+KNOWN_PROFILE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("workstation_rental", ("工作站", "4070", "4090", "5080")),
+    ("equipment_purchase", ("空压机", "螺杆机", "螺杆空压机", "压缩机")),
+)
+
+
+class UniversalSubjectDraft(BaseModel):
+    """One subject inside an LLM dynamic-compile payload."""
+
+    id: str = Field(..., min_length=1, pattern=r"^[a-z0-9_]+$")
+    label: str = Field(..., min_length=1)
+    requirements: dict[str, Any] = Field(default_factory=dict)
+
+
+class UniversalFieldDraft(BaseModel):
+    """One target field inside an LLM dynamic-compile payload."""
+
+    id: str = Field(..., min_length=1, pattern=r"^[a-z0-9_]+$")
+    label: str = Field(..., min_length=1)
+    scope: Literal["supplier", "offer", "offer_term"]
+    priority: Literal["required", "preferred"] = "required"
+    value_type: Literal[
+        "string", "number", "boolean", "duration", "currency", "list"
+    ] = "string"
+    unit: str | None = None
+    depends_on: list[str] = Field(default_factory=list)
+    completion_hint: str = ""
+    question_hint: str = ""
+    order: int = 100
+
+
+class UniversalCompileDraft(BaseModel):
+    """Validated JSON contract the LLM must return for a brand-new industry."""
+
+    task_objective: str = Field(..., min_length=1)
+    transaction_type: Literal[
+        "rental", "purchase", "service", "custom_manufacturing"
+    ] = "purchase"
+    subjects: list[UniversalSubjectDraft] = Field(..., min_length=1)
+    fields: list[UniversalFieldDraft] = Field(..., min_length=1)
+    constraints: dict[str, Any] = Field(default_factory=dict)
+    clarifications: list[LLMClarification] = Field(default_factory=list)
+
+
+def match_known_profile(user_text: str) -> str | None:
+    """Return the tuned profile id the text hits, or None for a brand-new industry."""
+    text = (user_text or "").strip()
+    for profile_id, keywords in KNOWN_PROFILE_KEYWORDS:
+        if any(keyword in text for keyword in keywords):
+            return profile_id
+    return None
+
+
+def build_dynamic_compile_prompt(user_text: str, *, feedback: str | None = None) -> str:
+    """Render the deterministic Chinese prompt that makes the LLM compile a new spec."""
+    feedback_block = ""
+    if feedback:
+        feedback_block = (
+            "\n# 上一次编译失败原因（必须修复后重新输出完整 JSON）\n"
+            f"{feedback}\n"
+        )
+    return (
+        "你是询价 Agent A 的跨行业需求编译器。用户给了一个仓库里没有预置 profile 的"
+        "全新询价需求，你需要现场编译出可直接驱动外呼目标管线的 JSON 规格。\n\n"
+        "# 用户需求原文\n"
+        f"{user_text}\n"
+        f"{feedback_block}\n"
+        "# 输出要求\n"
+        "只输出一个 JSON 对象，不要输出任何解释性文字，结构如下：\n"
+        "{\n"
+        '  "task_objective": "一句话目标（中文）",\n'
+        '  "transaction_type": "rental|purchase|service|custom_manufacturing 之一",\n'
+        '  "subjects": [  // 至少 1 个询价标的\n'
+        '    {"id": "snake_case_id", "label": "标的中文名", "requirements": {"关键要求": "值"}}\n'
+        "  ],\n"
+        f"  \"fields\": [  // {MIN_DYNAMIC_FIELDS}~{MAX_DYNAMIC_FIELDS} 个采集字段，按 order 升序\n"
+        '    {\n'
+        '      "id": "snake_case_id", "label": "字段中文名",\n'
+        '      "scope": "supplier|offer|offer_term 之一",\n'
+        '      "priority": "required|preferred",\n'
+        '      "value_type": "string|number|boolean|duration|currency|list",\n'
+        '      "unit": "单位（如 元/月、台、天），无则 null",\n'
+        '      "depends_on": ["依赖的前置字段 id"],\n'
+        '      "order": 10,  // 10 起步，每个字段 +10\n'
+        '      "completion_hint": "什么算回答完整",\n'
+        '      "question_hint": "Agent B 的口语问法"\n'
+        "    }\n"
+        "  ],\n"
+        '  "constraints": {},  // 从原文能确定的约束，禁止编造\n'
+        "  \"clarifications\": [  // ≤ "
+        f"{MAX_CLARIFICATION_QUESTIONS}"
+        " 个，按对报价影响排序\n"
+        '    {"field": "字段id", "question": "口语化澄清问题", "options": ["可选答案"], "default_value": "默认口径"}\n'
+        "  ]\n"
+        "}\n"
+        "硬性规则：\n"
+        f"1. fields 数量 {MIN_DYNAMIC_FIELDS}~{MAX_DYNAMIC_FIELDS} 个；\n"
+        "2. 恰好 1 个 depends_on 为空的资格类字段，且其 scope 必须是 supplier"
+        "（先确认能不能做，再问价格）；\n"
+        "3. 其余字段的 depends_on 只能引用 fields 里已出现的 id；\n"
+        "4. scope 用 offer 表达每个报价方案一行，不要随意用 offer_term"
+        "（除非需求天然按租期/分期分组）；\n"
+        "5. 所有 id 用小写 snake_case，禁止重复。"
+    )
+
+
+def validate_dynamic_spec(spec: InquiryTaskSpec) -> None:
+    """Assert the compiled spec can run through GoalLedger.from_call_task unmodified.
+
+    Contract: >=1 subject, 4~8 target fields, exactly one dependency-free root field
+    (supplier-scoped), every depends_on referencing an existing field id, no cycles.
+    """
+    fields = spec.target_fields
+    if not MIN_DYNAMIC_FIELDS <= len(fields) <= MAX_DYNAMIC_FIELDS:
+        raise SpecValidationError(
+            f"动态编译字段数量必须在 {MIN_DYNAMIC_FIELDS}~{MAX_DYNAMIC_FIELDS} 之间，"
+            f"实际 {len(fields)} 个"
+        )
+    ids = [f.id for f in fields]
+    if len(ids) != len(set(ids)):
+        raise SpecValidationError(f"字段 id 重复: {ids}")
+    id_set = set(ids)
+    roots = []
+    for f in fields:
+        if f.id in f.depends_on:
+            raise SpecValidationError(f"字段 {f.id} 依赖自身")
+        unknown = [dep for dep in f.depends_on if dep not in id_set]
+        if unknown:
+            raise SpecValidationError(
+                f"字段 {f.id} 的 depends_on 引用了不存在的字段: {unknown}"
+            )
+        if not f.depends_on:
+            roots.append(f)
+    if len(roots) != 1:
+        raise SpecValidationError(
+            f"必须恰好有 1 个无依赖的资格类根字段，实际 {len(roots)} 个: "
+            f"{[r.id for r in roots]}"
+        )
+    if roots[0].scope != FieldScope.SUPPLIER:
+        raise SpecValidationError(
+            f"根字段 {roots[0].id} 必须是 supplier scope（先确认能否承接），"
+            f"实际 {roots[0].scope.value}"
+        )
+
+
+def _universal_transaction_type(text: str) -> TransactionType:
+    if "租" in text:
+        return TransactionType.RENTAL
+    if any(k in text for k in ("定制", "开模", "加工", "打样")):
+        return TransactionType.CUSTOM_MANUFACTURING
+    if any(k in text for k in ("保洁", "保养", "维修", "服务", "月度", "外包")):
+        return TransactionType.SERVICE
+    return TransactionType.PURCHASE
+
+
+def _universal_subject_label(text: str) -> str:
+    label = re.sub(r"\s+", "", text)
+    return label[:20] or "通用询价标的"
+
+
+def _compile_universal_template(
+    user_text: str,
+    overrides: dict[str, Any],
+) -> tuple[InquiryTaskSpec, dict[str, Any]]:
+    """Deterministic generic spec for offline mode and live-mode final fallback."""
+    text = (user_text or "").strip()
+    task_id = "universal_" + hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
+    subject = SubjectSpec(
+        id="main_target",
+        label=_universal_subject_label(text),
+        requirements={},
+    )
+    fields = [
+        FieldSpec(
+            id="supply_available",
+            label="能否提供或承接该产品/服务",
+            scope=FieldScope.SUPPLIER,
+            priority=FieldPriority.REQUIRED,
+            order=10,
+            completion_hint="明确答复能或不能承接",
+            question_hint="请问贵司能承接这个需求吗？",
+        ),
+        FieldSpec(
+            id="offer_specification",
+            label="具体规格/型号/服务内容",
+            scope=FieldScope.OFFER,
+            priority=FieldPriority.REQUIRED,
+            depends_on=["supply_available"],
+            order=20,
+            completion_hint="给出具体规格或服务清单",
+            question_hint="具体规格或服务内容是怎样的？",
+        ),
+        FieldSpec(
+            id="unit_price_tax_included",
+            label="含税单价或总报价",
+            scope=FieldScope.OFFER,
+            priority=FieldPriority.REQUIRED,
+            value_type="currency",
+            unit="元",
+            depends_on=["supply_available"],
+            order=30,
+            completion_hint="给出含税价格与币种",
+            question_hint="价格多少，含税吗？",
+        ),
+        FieldSpec(
+            id="quantity_or_capacity",
+            label="可供应数量/服务容量",
+            scope=FieldScope.OFFER,
+            priority=FieldPriority.REQUIRED,
+            value_type="number",
+            depends_on=["supply_available"],
+            order=40,
+            completion_hint="明确可供应量或容量",
+            question_hint="这个量你们能供应吗？",
+        ),
+        FieldSpec(
+            id="delivery_or_start",
+            label="交付周期或最早进场/到货时间",
+            scope=FieldScope.OFFER,
+            priority=FieldPriority.REQUIRED,
+            value_type="duration",
+            unit="天",
+            depends_on=["unit_price_tax_included"],
+            order=50,
+            completion_hint="给出明确时间口径",
+            question_hint="最快什么时候能交付/进场？",
+        ),
+        FieldSpec(
+            id="payment_and_warranty",
+            label="付款方式与质保/售后",
+            scope=FieldScope.OFFER,
+            priority=FieldPriority.PREFERRED,
+            depends_on=["unit_price_tax_included"],
+            order=60,
+            completion_hint="付款条件与质保口径任一即可",
+            question_hint="付款方式和质保是怎么样的？",
+        ),
+    ]
+    constraints: dict[str, Any] = dict(overrides)
+    budget = constraints.pop("internal_budget", None)
+    city_match = _CITY_PATTERN.search(text)
+    if city_match and "delivery_city" not in constraints:
+        constraints["delivery_city"] = city_match.group(1)
+    spec = InquiryTaskSpec(
+        task_id=task_id,
+        profile_id="universal",
+        objective=text or _universal_subject_label(text),
+        transaction_type=_universal_transaction_type(text),
+        subjects=[subject],
+        constraints=constraints,
+        target_fields=fields,
+    )
+    if budget is not None:
+        spec.internal_budget = budget
+    captured = dict(constraints)
+    captured.pop("internal_budget", None)
+    return spec, captured
+
+
+def _spec_from_compile_payload(
+    payload: dict[str, Any],
+    user_text: str,
+    overrides: dict[str, Any],
+) -> tuple[InquiryTaskSpec, list[ClarificationQuestion], dict[str, Any]]:
+    """Validate an LLM compile payload into a GoalLedger-runnable InquiryTaskSpec."""
+    try:
+        draft = UniversalCompileDraft.model_validate(payload)
+    except ValidationError as exc:
+        raise SpecValidationError(f"动态编译 JSON 未通过 Pydantic 校验: {exc}") from exc
+
+    subjects = [
+        SubjectSpec(
+            id=s.id,
+            label=s.label,
+            requirements=dict(s.requirements),
+        )
+        for s in draft.subjects
+    ]
+    fields = [
+        FieldSpec(
+            id=f.id,
+            label=f.label,
+            scope=FieldScope(f.scope),
+            priority=FieldPriority(f.priority),
+            value_type=f.value_type,
+            unit=f.unit,
+            depends_on=list(f.depends_on),
+            completion_hint=f.completion_hint,
+            question_hint=f.question_hint,
+            evidence_required=True,
+            order=f.order,
+        )
+        for f in draft.fields
+    ]
+    constraints: dict[str, Any] = dict(draft.constraints)
+    constraints.update(overrides)
+    budget = constraints.pop("internal_budget", None)
+    task_id = "universal_" + hashlib.md5(
+        (user_text or "").strip().encode("utf-8")
+    ).hexdigest()[:8]
+    spec = InquiryTaskSpec(
+        task_id=task_id,
+        profile_id="universal",
+        objective=draft.task_objective,
+        transaction_type=TransactionType(draft.transaction_type),
+        subjects=subjects,
+        constraints=constraints,
+        target_fields=fields,
+    )
+    if budget is not None:
+        spec.internal_budget = budget
+    validate_dynamic_spec(spec)
+
+    questions = [
+        ClarificationQuestion(
+            field=c.field, question=c.question, default_value=c.default_value
+        )
+        for c in draft.clarifications
+    ][:MAX_CLARIFICATION_QUESTIONS]
+    captured = dict(draft.constraints)
+    captured.update(overrides)
+    captured.pop("internal_budget", None)
+    return spec, questions, captured
 
 
 def load_profile(profile_id: str) -> InquiryTaskSpec:
@@ -373,4 +719,105 @@ def parse_requirement_llm(
                 user_text=text, parser_source="llm", resolved_fields=sorted(captured)
             )
         ],
+    )
+
+
+def parse_requirement_universal(
+    user_text: str,
+    *,
+    mode: Literal["live", "offline"] = "offline",
+    user_overrides: dict[str, Any] | None = None,
+    llm_complete: LLMComplete | None = None,
+    fallback_to_template: bool = True,
+) -> IntakeResult:
+    """Cross-industry intake: tuned profiles win, unknown industries get compiled.
+
+    - Profile hit (`workstation_rental` / `equipment_purchase`) → deterministic M1
+      intake, `matched_profile` set, no LLM call, 0-token.
+    - Miss + `mode="offline"` → deterministic generic template spec (still
+      GoalLedger-runnable), `matched_profile=None`.
+    - Miss + `mode="live"` → `llm_complete` (required, injectable for 0-token tests)
+      compiles a brand-new InquiryTaskSpec + FieldSpec list; the payload is validated
+      with Pydantic plus `validate_dynamic_spec`, and one failed attempt is fed back
+      to the LLM verbatim for a single retry. After a second failure the generic
+      template takes over unless `fallback_to_template=False` (then LLMIntakeError).
+    """
+    text = (user_text or "").strip()
+    overrides = dict(user_overrides or {})
+
+    profile_id = match_known_profile(text)
+    if profile_id is not None:
+        result = parse_requirement(text, profile_id=profile_id, user_overrides=overrides)
+        result.matched_profile = profile_id
+        return result
+
+    if mode == "offline":
+        spec, captured = _compile_universal_template(text, overrides)
+        return IntakeResult(
+            spec=spec,
+            clarification_questions=[],
+            captured_constraints=captured,
+            parser_source="offline",
+            rounds=[
+                IntakeRound(
+                    user_text=text,
+                    parser_source="offline",
+                    resolved_fields=sorted(captured),
+                )
+            ],
+            matched_profile=None,
+        )
+
+    if llm_complete is None:
+        raise ValueError(
+            "mode='live' requires an llm_complete callable "
+            "(inject a fake in tests to stay 0-token)"
+        )
+
+    feedback: str | None = None
+    last_error: Exception | None = None
+    for attempt in range(2):  # initial attempt + exactly 1 error-feedback retry
+        prompt = build_dynamic_compile_prompt(text, feedback=feedback)
+        try:
+            payload = _extract_json_payload(llm_complete(prompt))
+            spec, questions, captured = _spec_from_compile_payload(
+                payload, text, overrides
+            )
+        except (LLMIntakeError, SpecValidationError) as exc:
+            feedback = str(exc)[:600]
+            last_error = exc
+            continue
+        return IntakeResult(
+            spec=spec,
+            clarification_questions=questions,
+            captured_constraints=captured,
+            parser_source="llm",
+            rounds=[
+                IntakeRound(
+                    user_text=text,
+                    parser_source="llm",
+                    resolved_fields=sorted(captured),
+                )
+            ],
+            matched_profile=None,
+        )
+
+    if not fallback_to_template:
+        raise LLMIntakeError(
+            f"动态编译两次均失败: {last_error}"
+        ) from last_error
+    spec, captured = _compile_universal_template(text, overrides)
+    return IntakeResult(
+        spec=spec,
+        clarification_questions=[],
+        captured_constraints=captured,
+        parser_source="offline",
+        rounds=[
+            IntakeRound(
+                user_text=text,
+                parser_source="offline",
+                resolved_fields=sorted(captured),
+            )
+        ],
+        matched_profile=None,
     )
