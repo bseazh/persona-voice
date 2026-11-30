@@ -49,16 +49,18 @@
 
 ### 🔥 Milestone 3 · 新版极简工作台 UI & L3 真实 SIM 首单交付（T3.1 已完成 · 2026-11-30）
 - [x] **T3.1（`wt-workbench`，merge `0a32a3b`）** consult-v2 极简三栏任务工作台交付：左栏对话澄清（intake + ≤3 问多轮合并）/ 中栏授权执行（名单+红线面板+L1 离线演练 GoalState 进度）/ 右栏 GoalState 六状态卡 + 60/40 四格比价表 + 原话证据展开 + 待跟进清单；Next.js API 桥（`web/app/api/inquiry-v2/` 4 路由 → python driver，0-Token 确定性）；内置 `?selftest=1` 自测钩子 13/13 通过；lint 0 error + build 成功（老 `/consult` 回归完好，两套页面并存）；16 个桥单测 + 域门禁 4/4 全绿；报告 [workbench-m3-consult-v2.md](reports/workbench-m3-consult-v2.md)
-### 🔥 Milestone 4 · 活 Agent 双视角自由交互 + 零部署网页语音 + 跨场景动态 Schema（无人值守第 1 站 · SPEC 见 [M4-live-agent-and-web-voice.md](M4-live-agent-and-web-voice.md)）
-- [ ] **T4.1（`wt-orchestrator`，Wave 1）** 跨场景动态 Schema 编译（Profile 优先 + 未知行业真 LLM 现场生成 `InquiryTaskSpec`/`FieldSpec`）+ `publish_call_results_to_feishu()` 一键写表接口
-- [ ] **T4.2（`wt-brain`，Wave 1）** 有状态逐轮活会话引擎 `live_session.py` + 零部署轻量网页语音桥 `web_voice_bridge.py`（千问 ASR + V2 真大脑 + MiniMax `moss` 24k，零 LiveKit/Asterisk 依赖）+ 同步收掉 **O4**（首包延迟压至 P95 ≤ 2.0s）
-- [ ] **T4.3（`wt-workbench`，Wave 2）** `/consult-v2` 升级为真活 Agent 双视角工作台（自由文字聊天 + 🎤 网页语音对练 + 名单三源 + 实时 GoalState 跳动 + 一键写飞书）+ 同步收掉 **O1**（`feishu-schema.ts` 表 ID 对齐）
+### ✅ Milestone 4 · 活 Agent 双视角自由交互 + 零部署网页语音 + 跨场景动态 Schema（2026-11-30 无人值守全部完成 · SPEC 见 [M4-live-agent-and-web-voice.md](M4-live-agent-and-web-voice.md)）
+- [x] **T4.1（`wt-orchestrator`，merge `51f6024` 之前为独立提交 `367ce06`）** `parse_requirement_universal()` 三路径动态编译（Profile 命中 0-token → offline 确定性模板 → live 真 LLM 现场编译 + Pydantic 严格校验 + 1 次错误回喂 + 双失败兜底）+ `publish_call_results_to_feishu()` 一键写表（缺凭证 dry-run 优雅降级）；+14 个 0-token 用例；真实 qwen-flash 实测保洁/CNC 两个全新行业一次通过（8~9s，产物直喂 `GoalLedger`）；报告 [orchestrator-m4-dynamic-schema-feishu.md](reports/orchestrator-m4-dynamic-schema-feishu.md)
+- [x] **T4.2 + O4（`wt-brain`，merge `6bf50f2`）** `LiveSessionState` JSON 往返 + start/step/finish（live/offline 双模式）+ `web_voice_bridge`（千问 ASR+热词 / MiniMax moss 24k 缺 key 自动 qwen TTS 降级 / 单次 voice_turn 分段耗时）；**O4 首包 P95 3.43s → 0.435s**（prompt 瘦身 + turns 12→8）；冒烟抓修跨轮 anchor 序列化真 bug + 回归用例；报告 [brain-m4-live-session-voice.md](reports/brain-m4-live-session-voice.md)
+- [x] **T4.3 + O1（`wt-workbench`）** `/consult-v2` 真活 Agent 双视角工作台（顶栏活/离线切换 · 名单三源 · 自由聊天+快捷胶囊 · 🎤 按住说话+静音断句+自动播报 · AI 自动对打 · 六状态账本实时跳动 · 一键写飞书）+ 8 条新 API 路由（driver 4→12 子命令）；`?selftest=1` 13→**19/19 全绿**；桥单测 16→**35**；lint/build 0 error；**O1** `feishu-schema.ts` 对齐 wiki base + 真实表 ID；报告 [workbench-m4-live-voice-ui.md](reports/workbench-m4-live-voice-ui.md)
+- 合并后 Main 域全局门禁 150 tests OK + web lint/build 0 error；**OWNERSHIP.json 放开 brain/orchestrator `tests/inquiry/` 通用前缀**（M4/M5 两轮同因卡门禁的滞后修复）
 
 ### 🔥 Milestone 5 · 四大自动化测试集、合成音频闭环与自检自愈（无人值守第 2 站 · SPEC 见 [M5-adversarial-eval-and-audio-regression.md](M5-adversarial-eval-and-audio-regression.md)）
 - [ ] **T5.1（`wt-brain`）** 工作站租赁 25 场景地狱级对抗集（`A01–A25`）：真实 LLM 通过率 ≥ 92%、0 虚构、0 红线违规
-- [ ] **T5.2（`wt-orchestrator` + `wt-brain`）** 4 大全新跨行业盲测（办公室保洁 / CNC 加工 / 工业空压机 / 企业团建）：动态编译 + 零硬编码通过率 4/4
+- [ ] **T5.1（`wt-brain`）** 工作站租赁 25 场景地狱级对抗集（`A01–A25`）：真实 LLM 通过率 ≥ 92%、0 虚构、0 红线违规
+- [x] **T5.2（`wt-orchestrator`，merge `51f6024`）** 4 大全新跨行业盲测 **4/4 全过**（C01 保洁动态 7 字段 / C02 CNC 8 字段 / C03 空压机 Profile 命中 / C04 团建 8 字段，真实 qwen-flash 编译+对话+grounded 断言）；**发现并修复 verifier 域 canonical 字段白名单这一真跨行业硬编码**（动态字段 grounded 原话透传，canonical 场景零变化）；零硬编码门禁 8 行业词 grep 0 命中常驻 CI；串行限速 + 成本 ¥0.059/22 调用；报告 [orchestrator-m5-cross-industry-feishu.md](reports/orchestrator-m5-cross-industry-feishu.md)
 - [ ] **T5.3（`wt-brain`）** 合成音频端到端网页语音闭环回归（TTS 造声 → 千问 ASR → V2 大脑 → MiniMax 播报，限速防撞 RPM）：专业词 ≥ 95%、首包 P95 ≤ 2.0s
-- [ ] **T5.4（`wt-orchestrator`）** 飞书写入幂等防重回归（Mock 全覆盖 + 单条 `[AUTOTEST]` 真实核验后自动清理）
+- [x] **T5.4（`wt-orchestrator`，同上）** 飞书幂等：Mock 6 用例（复合键 `(任务编号,公司,型号)` 幂等、缺字段填「待确认」、缺凭证降级）+ **真实 `[AUTOTEST]` 写→读回逐字核验→删→读回零残留**四步闭环（`reczz28fzSQ306KZ`，finally 兜底删除）
 
 ### 🔥 Milestone 6 · Playwright 浏览器 E2E 验收、O3 清理与总战报（无人值守第 3 站 · SPEC 见 [M6-playwright-e2e-and-polish.md](M6-playwright-e2e-and-polish.md)）
 - [ ] **T6.1（`wt-workbench`）** Playwright 真实浏览器跑通 5 条 E2E 用例（离线自测 / 活文字自由对练 / 未知行业动态 Schema / 🎤 网页语音控件 / 一键写飞书），落盘截图到 `docs/spec/reports/screenshots/`
