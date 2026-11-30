@@ -1,0 +1,351 @@
+{
+  "profile_id": "workstation_rental",
+  "generated_at": "2026-11-30T13:13:00+00:00",
+  "keywords": [
+    "深圳 RTX 4070 12GB 租赁",
+    "深圳 RTX 4070 12GB 出租",
+    "深圳 RTX 4090 24GB 租赁",
+    "深圳 RTX 4090 24GB 出租"
+  ],
+  "candidates": [
+    {
+      "candidate_id": "cand_128131afba",
+      "query": "深圳 RTX 4070 12GB 租赁",
+      "rank": 1,
+      "url": "https://www.fixture-rental-a.example.com/",
+      "title": "蓝驰科技-深圳设备租赁",
+      "hit_queries": [
+        "深圳 RTX 4070 12GB 租赁",
+        "深圳 RTX 4070 12GB 出租"
+      ],
+      "status": "kept",
+      "category": "实体租赁",
+      "supplier_id": "sup_0aa425b100",
+      "source_id": "src_1d8469284c",
+      "phones": [
+        {
+          "raw": "0755-88991234",
+          "normalized": "0755-88991234",
+          "kind": "landline",
+          "context": "取退租即退，租期灵活，签一年享九折。 租赁热线：0755-88991234（工作日 9:00-18:00）"
+        }
+      ],
+      "detail": null
+    },
+    {
+      "candidate_id": "cand_960e395e32",
+      "query": "深圳 RTX 4070 12GB 租赁",
+      "rank": 2,
+      "url": "https://empty.fixture.example.com/",
+      "title": "星辰数码批发",
+      "hit_queries": [
+        "深圳 RTX 4070 12GB 租赁"
+      ],
+      "status": "dropped_no_phone",
+      "category": null,
+      "supplier_id": null,
+      "source_id": "src_a9dafc51a1",
+      "phones": [],
+      "detail": null
+    },
+    {
+      "candidate_id": "cand_195c0f6a8a",
+      "query": "深圳 RTX 4070 12GB 出租",
+      "rank": 1,
+      "url": "https://branch.fixture.example.com/",
+      "title": "蓝驰租赁服务部",
+      "hit_queries": [
+        "深圳 RTX 4070 12GB 出租"
+      ],
+      "status": "merged_same_phone",
+      "category": "实体租赁",
+      "supplier_id": "sup_0aa425b100",
+      "source_id": "src_0c507e7b13",
+      "phones": [
+        {
+          "raw": "0755-88991234",
+          "normalized": "0755-88991234",
+          "kind": "landline",
+          "context": "人张经理 13800138000。 固话同总机：0755-88991234"
+        },
+        {
+          "raw": "13800138000",
+          "normalized": "13800138000",
+          "kind": "mobile",
+          "context": "蓝驰租赁服务部负责设备出租与送装，联系人张经理 13800138000。 固话同总机：0755-88991234"
+        }
+      ],
+      "detail": null
+    },
+    {
+      "candidate_id": "cand_e568ee5303",
+      "query": "深圳 RTX 4090 24GB 租赁",
+      "rank": 1,
+      "url": "https://cloud.fixture.example.com/",
+      "title": "蓝驰云算力 GPU 平台",
+      "hit_queries": [
+        "深圳 RTX 4090 24GB 租赁"
+      ],
+      "status": "kept",
+      "category": "云算力",
+      "supplier_id": "sup_18741da2cf",
+      "source_id": "src_4d5ef21871",
+      "phones": [
+        {
+          "raw": "400-888-6123",
+          "normalized": "400-888-6123",
+          "kind": "hotline_400",
+          "context": "弹性算力秒级交付，支持数据中心托管。 咨询热线 400-888-6123"
+        }
+      ],
+      "detail": null
+    },
+    {
+      "candidate_id": "cand_ef8e8158b7",
+      "query": "深圳 RTX 4090 24GB 出租",
+      "rank": 1,
+      "url": "https://sale.fixture.example.com/",
+      "title": "启航信息-新机出售",
+      "hit_queries": [
+        "深圳 RTX 4090 24GB 出租"
+      ],
+      "status": "kept",
+      "category": "仅售机",
+      "supplier_id": "sup_1da4c08f73",
+      "source_id": "src_668e00333d",
+      "phones": [
+        {
+          "raw": "0755-2600 1122",
+          "normalized": "0755-26001122",
+          "kind": "landline",
+          "context": "联保，现货销售当日发顺丰，拒绝翻新。 销售专线 0755-2600 1122"
+        }
+      ],
+      "detail": null
+    },
+    {
+      "candidate_id": "cand_c029048c43",
+      "query": "深圳 RTX 4090 24GB 出租",
+      "rank": 2,
+      "url": "https://shop.fixture.example.com/",
+      "title": "蓝驰科技网销部",
+      "hit_queries": [
+        "深圳 RTX 4090 24GB 出租"
+      ],
+      "status": "merged_same_company",
+      "category": "仅售机",
+      "supplier_id": "sup_0aa425b100",
+      "source_id": "src_1b992b9c77",
+      "phones": [
+        {
+          "raw": "0755-26001555",
+          "normalized": "0755-26001555",
+          "kind": "landline",
+          "context": "城，台式主机出售，整机销售当天发货。 商城电话 0755-26001555"
+        }
+      ],
+      "detail": null
+    },
+    {
+      "candidate_id": "cand_7c5f02538a",
+      "query": "深圳 RTX 4090 24GB 出租",
+      "rank": 3,
+      "url": "https://dead.fixture.example.com/",
+      "title": "打不开的站点",
+      "hit_queries": [
+        "深圳 RTX 4090 24GB 出租"
+      ],
+      "status": "dropped_fetch_failed",
+      "category": null,
+      "supplier_id": null,
+      "source_id": "src_4d43d50829",
+      "phones": [],
+      "detail": "http 500"
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "src_1d8469284c",
+      "url": "https://www.fixture-rental-a.example.com/",
+      "fetched_at": "2026-11-30T13:13:00+00:00",
+      "http_status": 200,
+      "title": "蓝驰科技-深圳设备租赁",
+      "text_chars": 128,
+      "phones": [
+        {
+          "raw": "0755-88991234",
+          "normalized": "0755-88991234",
+          "kind": "landline",
+          "context": "取退租即退，租期灵活，签一年享九折。 租赁热线：0755-88991234（工作日 9:00-18:00）"
+        }
+      ],
+      "supplier_ids": [
+        "sup_0aa425b100"
+      ],
+      "error": null
+    },
+    {
+      "source_id": "src_a9dafc51a1",
+      "url": "https://empty.fixture.example.com/",
+      "fetched_at": "2026-11-30T13:13:00+00:00",
+      "http_status": 200,
+      "title": "星辰数码批发",
+      "text_chars": 26,
+      "phones": [],
+      "supplier_ids": [],
+      "error": null
+    },
+    {
+      "source_id": "src_0c507e7b13",
+      "url": "https://branch.fixture.example.com/",
+      "fetched_at": "2026-11-30T13:13:00+00:00",
+      "http_status": 200,
+      "title": "蓝驰租赁服务部",
+      "text_chars": 64,
+      "phones": [
+        {
+          "raw": "0755-88991234",
+          "normalized": "0755-88991234",
+          "kind": "landline",
+          "context": "人张经理 13800138000。 固话同总机：0755-88991234"
+        },
+        {
+          "raw": "13800138000",
+          "normalized": "13800138000",
+          "kind": "mobile",
+          "context": "蓝驰租赁服务部负责设备出租与送装，联系人张经理 13800138000。 固话同总机：0755-88991234"
+        }
+      ],
+      "supplier_ids": [],
+      "error": null
+    },
+    {
+      "source_id": "src_4d5ef21871",
+      "url": "https://cloud.fixture.example.com/",
+      "fetched_at": "2026-11-30T13:13:00+00:00",
+      "http_status": 200,
+      "title": "蓝驰云算力 GPU 平台",
+      "text_chars": 89,
+      "phones": [
+        {
+          "raw": "400-888-6123",
+          "normalized": "400-888-6123",
+          "kind": "hotline_400",
+          "context": "弹性算力秒级交付，支持数据中心托管。 咨询热线 400-888-6123"
+        }
+      ],
+      "supplier_ids": [
+        "sup_18741da2cf"
+      ],
+      "error": null
+    },
+    {
+      "source_id": "src_668e00333d",
+      "url": "https://sale.fixture.example.com/",
+      "fetched_at": "2026-11-30T13:13:00+00:00",
+      "http_status": 200,
+      "title": "启航信息-新机出售",
+      "text_chars": 65,
+      "phones": [
+        {
+          "raw": "0755-2600 1122",
+          "normalized": "0755-26001122",
+          "kind": "landline",
+          "context": "联保，现货销售当日发顺丰，拒绝翻新。 销售专线 0755-2600 1122"
+        }
+      ],
+      "supplier_ids": [
+        "sup_1da4c08f73"
+      ],
+      "error": null
+    },
+    {
+      "source_id": "src_1b992b9c77",
+      "url": "https://shop.fixture.example.com/",
+      "fetched_at": "2026-11-30T13:13:00+00:00",
+      "http_status": 200,
+      "title": "蓝驰科技网销部",
+      "text_chars": 68,
+      "phones": [
+        {
+          "raw": "0755-26001555",
+          "normalized": "0755-26001555",
+          "kind": "landline",
+          "context": "城，台式主机出售，整机销售当天发货。 商城电话 0755-26001555"
+        }
+      ],
+      "supplier_ids": [],
+      "error": null
+    },
+    {
+      "source_id": "src_4d43d50829",
+      "url": "https://dead.fixture.example.com/",
+      "fetched_at": "2026-11-30T13:13:00+00:00",
+      "http_status": 500,
+      "title": "打不开的站点",
+      "text_chars": 0,
+      "phones": [],
+      "supplier_ids": [],
+      "error": null
+    }
+  ],
+  "dedups": [
+    {
+      "kept_supplier_id": "sup_0aa425b100",
+      "dropped_candidate_id": "cand_195c0f6a8a",
+      "reason": "same_phone",
+      "matched_key": "075588991234",
+      "dropped_url": "https://branch.fixture.example.com/"
+    },
+    {
+      "kept_supplier_id": "sup_0aa425b100",
+      "dropped_candidate_id": "cand_c029048c43",
+      "reason": "same_company",
+      "matched_key": "深圳市蓝驰科技",
+      "dropped_url": "https://shop.fixture.example.com/"
+    }
+  ],
+  "suppliers": [
+    {
+      "supplier_id": "sup_0aa425b100",
+      "name": "深圳市蓝驰科技有限公司",
+      "phone": "0755-88991234",
+      "source_url": "https://www.fixture-rental-a.example.com/",
+      "notes": "[实体租赁] 来源页《蓝驰科技-深圳设备租赁》首号=landline；别名=蓝驰租赁服务部；备选号码=13800138000、0755-26001555"
+    },
+    {
+      "supplier_id": "sup_18741da2cf",
+      "name": "蓝驰云算力（深圳）有限公司",
+      "phone": "400-888-6123",
+      "source_url": "https://cloud.fixture.example.com/",
+      "notes": "[云算力] 来源页《蓝驰云算力 GPU 平台》首号=hotline_400"
+    },
+    {
+      "supplier_id": "sup_1da4c08f73",
+      "name": "深圳市启航信息技术有限公司",
+      "phone": "0755-26001122",
+      "source_url": "https://sale.fixture.example.com/",
+      "notes": "[仅售机] 来源页《启航信息-新机出售》首号=landline"
+    }
+  ],
+  "stats": {
+    "keywords": 4,
+    "unique_urls": 7,
+    "candidates": 7,
+    "kept": 3,
+    "merged_same_phone": 1,
+    "merged_same_company": 1,
+    "dropped_no_phone": 1,
+    "dropped_unclassified": 0,
+    "dropped_fetch_failed": 1,
+    "sources": 7,
+    "dedups": 2,
+    "suppliers": 3,
+    "categories": {
+      "实体租赁": 1,
+      "纯代理": 0,
+      "云算力": 1,
+      "仅售机": 1
+    }
+  }
+}

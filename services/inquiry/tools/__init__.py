@@ -1,0 +1,38 @@
+"""Supplier discovery toolkit (M5)."""
+from .discovery import (
+    CANDIDATE_CATEGORIES,
+    DEFAULT_CATEGORY_SIGNALS,
+    FetchOutcome,
+    PolitenessPolicy,
+    SearchCredentialError,
+    SerpApiSearchProvider,
+    DiscoveryLedger,
+    DiscoveryPipeline,
+    FixtureFetcher,
+    FixtureSearchProvider,
+    HttpFetcher,
+    classify_supplier,
+    derive_search_keywords,
+    extract_phones,
+    extract_main_text,
+    normalize_company,
+)
+
+__all__ = [
+    "CANDIDATE_CATEGORIES",
+    "DEFAULT_CATEGORY_SIGNALS",
+    "FetchOutcome",
+    "PolitenessPolicy",
+    "SearchCredentialError",
+    "SerpApiSearchProvider",
+    "DiscoveryLedger",
+    "DiscoveryPipeline",
+    "FixtureFetcher",
+    "FixtureSearchProvider",
+    "HttpFetcher",
+    "classify_supplier",
+    "derive_search_keywords",
+    "extract_phones",
+    "extract_main_text",
+    "normalize_company",
+]
