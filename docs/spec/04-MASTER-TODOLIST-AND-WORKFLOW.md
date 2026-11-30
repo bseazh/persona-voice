@@ -47,9 +47,9 @@
 - [x] **T2.3（`wt-discovery`，merge `c69d3a3`）** 五步供应商发现流水线（搜索→正文剪枝→号码核验→去重留痕→封闭 4 类）+ 三表 ledger 可回溯 + 35 个 fixture 用例 + 「引擎零场景词」源码红线自检；SerpApi 凭证就绪后即升级 A 级验收（预算 <$0.5/任务）；报告 [discovery-m2-supplier-pipeline.md](reports/discovery-m2-supplier-pipeline.md)
 - 合并后 Main 域全局门禁 `ci-inquiry-v2.sh --domain main --skip-diff` 4/4 全绿；**跨域待用户办理**：飞书凭证（orchestrator 报告 §3）、SerpApi 凭证（discovery 报告 §2）、deepseek 402 欠费（.env 默认模型，brain 报告 §9.6）
 
-### ⏭️ Milestone 3 · 新版极简工作台 UI & L3 真实 SIM 首单交付（M2 全绿后启动）
-- [ ] **T3.1（`wt-workbench`）** 丢弃旧版丑 UI 包袱，按《用户端认知地图》新建极简三栏任务工作台（对话澄清 / 授权执行 / 动态 GoalState 与比价表），支持浏览器端到端自测
-- [ ] **T3.2（Main 域 + 人工授权）** 服务器四层号码放行（座机/400）→ 白名单真机测试 → 首轮 4 家真实外呼交付比价表
+### 🔥 Milestone 3 · 新版极简工作台 UI & L3 真实 SIM 首单交付（T3.1 已完成 · 2026-11-30）
+- [x] **T3.1（`wt-workbench`，merge `0a32a3b`）** consult-v2 极简三栏任务工作台交付：左栏对话澄清（intake + ≤3 问多轮合并）/ 中栏授权执行（名单+红线面板+L1 离线演练 GoalState 进度）/ 右栏 GoalState 六状态卡 + 60/40 四格比价表 + 原话证据展开 + 待跟进清单；Next.js API 桥（`web/app/api/inquiry-v2/` 4 路由 → python driver，0-Token 确定性）；内置 `?selftest=1` 自测钩子 13/13 通过；lint 0 error + build 成功（老 `/consult` 回归完好，两套页面并存）；16 个桥单测 + 域门禁 4/4 全绿；报告 [workbench-m3-consult-v2.md](reports/workbench-m3-consult-v2.md)
+- [ ] **T3.2（Main 域 + 人工授权）** 服务器四层号码放行（座机/400）→ 白名单真机测试 → 首轮 4 家真实外呼交付比价表（**等用户人工授权，严禁自动执行**）
 
 ---
 
