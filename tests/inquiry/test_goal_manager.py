@@ -376,6 +376,36 @@ class GoalManagerTests(unittest.TestCase):
         wrapup = render_wrapup_summary(ledger)
         self.assertIn("含税单价", wrapup)
 
+    def test_gm11_wrong_number_verdict_not_downgraded_by_generic_rejection(self) -> None:
+        """Instant guardrail verdict WRONG_NUMBER must survive a later generic CALL_REJECTED
+        (LLM extractors default is_wrong_number to False and would overwrite the reason)."""
+        ledger = GoalLedger.from_call_task(_load_call_task())
+        StateReducer.apply(
+            ledger,
+            GoalEvent(
+                event_type=GoalEventType.CALL_REJECTED,
+                turn_id=1,
+                is_wrong_number=True,
+                evidence="你打错了，我们不是电脑公司",
+            ),
+        )
+        self.assertEqual(ledger.hangup_reason, HangupReason.WRONG_NUMBER)
+
+        StateReducer.apply(
+            ledger,
+            GoalEvent(
+                event_type=GoalEventType.CALL_REJECTED,
+                turn_id=2,
+                is_wrong_number=False,
+                evidence="别再打了",
+            ),
+        )
+        self.assertEqual(
+            ledger.hangup_reason,
+            HangupReason.WRONG_NUMBER,
+            "generic rejection must not downgrade an established wrong-number verdict",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

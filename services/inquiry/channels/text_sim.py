@@ -1,7 +1,7 @@
 """L1 pure-text simulation channel for fast AI-vs-AI end-to-end testing (M2)."""
 from __future__ import annotations
 
-import os
+import asyncio
 import time
 from typing import Awaitable, Callable, Protocol
 
@@ -12,6 +12,7 @@ from services.inquiry.phone_agent import (
     EventExtractor,
     HeuristicRuleExtractor,
     PhoneSessionCore,
+    resolve_llm_endpoint,
 )
 from services.inquiry.schemas import CallResult, CallTaskSpec, HangupReason
 from services.inquiry.verifier import verify_and_build_call_result
@@ -94,10 +95,15 @@ class OpenAICompatibleResponder:
         model: str | None = None,
         timeout_seconds: float = 20.0,
     ) -> None:
-        self.base_url = (base_url or os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")).rstrip("/")
-        self.api_key = api_key or os.getenv("DASHSCOPE_API_KEY") or os.getenv("DEEPSEEK_API_KEY") or ""
-        self.model = model or os.getenv("LLM_MODEL", "qwen-flash")
+        self.base_url, self.api_key, self.model = resolve_llm_endpoint(
+            base_url=base_url, api_key=api_key, model=model
+        )
         self.timeout_seconds = timeout_seconds
+        # Live-eval observability: total LLM calls and cumulative latency.
+        self.call_count = 0
+        self.total_latency_seconds = 0.0
+        self.retry_count = 0
+        self.last_error: str | None = None
 
     async def reply(
         self,
@@ -113,21 +119,42 @@ class OpenAICompatibleResponder:
         if context_snapshot:
             messages.append({"role": "system", "content": context_snapshot})
 
+        last_error: Exception | None = None
+        body: dict | None = None
         async with aiohttp.ClientSession() as http:
-            async with http.post(
-                f"{self.base_url}/chat/completions",
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "temperature": 0.4,
-                    "max_tokens": 220,
-                },
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
-            ) as resp:
-                if resp.status != 200:
-                    raise RuntimeError(f"agent_b_llm_status_{resp.status}")
-                body = await resp.json()
+            for attempt in range(2):
+                started = time.monotonic()
+                try:
+                    async with http.post(
+                        f"{self.base_url}/chat/completions",
+                        json={
+                            "model": self.model,
+                            "messages": messages,
+                            "temperature": 0.4,
+                            "max_tokens": 220,
+                        },
+                        headers={"Authorization": f"Bearer {self.api_key}"},
+                        timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
+                    ) as resp:
+                        self.call_count += 1
+                        self.total_latency_seconds += time.monotonic() - started
+                        if attempt > 0:
+                            self.retry_count += 1
+                        if resp.status >= 400:
+                            last_error = RuntimeError(f"agent_b_llm_status_{resp.status}")
+                            if resp.status >= 500 or resp.status == 429:
+                                continue  # transient upstream error: retry once
+                            break  # non-retryable client error (auth/quota/bad request)
+                        body = await resp.json()
+                        break
+                except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+                    self.call_count += 1
+                    self.total_latency_seconds += time.monotonic() - started
+                    last_error = err
+                    continue
+        if body is None:
+            self.last_error = str(last_error)
+            raise RuntimeError(f"agent_b_llm_failed_after_retry: {last_error}")
         text = body["choices"][0]["message"]["content"].strip()
         hangup: HangupReason | None = None
         if directive.action in ("hard_hangup", "wrapup_close"):

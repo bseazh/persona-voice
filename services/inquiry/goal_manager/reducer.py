@@ -32,11 +32,15 @@ class StateReducer:
         """Apply a single GoalEvent to ledger. Returns True if ledger changed."""
         if event.event_type == GoalEventType.CALL_REJECTED:
             ledger.rejected = True
-            ledger.hangup_reason = (
-                HangupReason.WRONG_NUMBER
-                if event.is_wrong_number
-                else HangupReason.SUPPLIER_REJECTED
-            )
+            # Wrong-number verdict from the instant guardrail must not be downgraded by a
+            # later generic CALL_REJECTED event (LLM defaults is_wrong_number to False).
+            already_wrong_number = ledger.hangup_reason == HangupReason.WRONG_NUMBER
+            if not (already_wrong_number and not event.is_wrong_number):
+                ledger.hangup_reason = (
+                    HangupReason.WRONG_NUMBER
+                    if event.is_wrong_number
+                    else HangupReason.SUPPLIER_REJECTED
+                )
             return True
 
         if event.event_type == GoalEventType.NOT_MATCHED:
