@@ -1454,9 +1454,16 @@ function SpecSummary({ intake }: { intake: IntakeResultView }) {
       </div>
       <div className="cv2-kv">
         <span className="cv2-k">目标字段</span>
-        <span>
-          {spec.target_fields.length} 个（必填 {spec.target_fields.filter((f) => f.priority === "required").length}
-          ）
+        <span className="cv2-chips">
+          {spec.target_fields.map((f) => (
+            <span className="cv2-chip" key={f.id}>
+              {f.label}
+              {f.priority === "required" ? " *" : ""}
+            </span>
+          ))}
+          <span className="cv2-muted">
+            共 {spec.target_fields.length} 个（必填 {spec.target_fields.filter((f) => f.priority === "required").length}）
+          </span>
         </span>
       </div>
       <div className="cv2-kv">
