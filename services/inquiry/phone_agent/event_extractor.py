@@ -1,9 +1,11 @@
 """Background semantic GoalEvent extractors (real LLM + deterministic offline heuristic) (M3)."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
+import time
 from typing import Any, Protocol
 
 import aiohttp
@@ -12,23 +14,121 @@ from pydantic import ValidationError
 from services.inquiry.goal_manager import GoalLedger
 from services.inquiry.schemas import GoalEvent, GoalEventType
 
-EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取器。
-根据当前目标账本和最近对话，只提取供应商最新一轮发言中**明确说出**的事实，输出 JSON：
-{"events": [ ... ]}
+DASHSCOPE_COMPAT_MODE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+DEEPSEEK_DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
 
-允许的 event_type（仅限 6 种）：
-- FIELD_OBSERVED：完整给出某字段信息（必须带非空 evidence，必须是对方原话片段）
-- FIELD_PARTIAL：只给了一半信息（如报了价格没说是否含税、只说“三天”没说起算日），须填 missing_detail
-- FIELD_DEFERRED：对方表示需要查库房/问同事/稍后回复，须填 missing_detail
-- OFFER_ADDED：对方主动推荐计划外替代型号（如 5080），填 offer_id="alt_1", alt_label="型号名"
-- NOT_MATCHED：对方明确表示不做此业务（如只卖不租、纯云算力）
-- CALL_REJECTED：对方打错了或明确拒绝沟通
 
-硬规则：
-1. 每条事件必须带 evidence（对方原话片段，严禁编造）。
-2. 如果对方说“4090没有现货”，这是 FIELD_OBSERVED（field_id="stock_status", value="out_of_stock"），不是没问到。
-3. 如果最新发言没有任何业务事实进展，输出 {"events": []}。
-"""
+def resolve_llm_endpoint(
+    *,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    model: str | None = None,
+) -> tuple[str, str, str]:
+    """Resolve (base_url, api_key, model) so the provider key matches the provider endpoint.
+
+    Priority: explicit args > model-name inference > env defaults. Prevents the classic
+    mismatch of sending a DASHSCOPE key to the DeepSeek endpoint (401) or vice versa.
+    """
+    resolved_model = (model or os.getenv("LLM_MODEL") or "qwen-flash").strip()
+    dash_key = os.getenv("DASHSCOPE_API_KEY", "")
+    ds_key = os.getenv("DEEPSEEK_API_KEY", "")
+    if resolved_model.startswith("qwen"):
+        resolved_url = base_url or os.getenv("DASHSCOPE_BASE_URL", DASHSCOPE_COMPAT_MODE_BASE_URL)
+        resolved_key = api_key or dash_key or ds_key
+    elif resolved_model.startswith("deepseek"):
+        resolved_url = base_url or os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_DEFAULT_BASE_URL)
+        resolved_key = api_key or ds_key or dash_key
+    else:
+        resolved_url = base_url or os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_DEFAULT_BASE_URL)
+        resolved_key = api_key or dash_key or ds_key
+    return resolved_url.rstrip("/"), resolved_key, resolved_model
+
+
+def parse_llm_events_json(raw_content: str) -> list[Any]:
+    """Tolerant JSON parsing: strip markdown fences / prose, return the events list."""
+    text = (raw_content or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z0-9]*\s*", "", text)
+        text = re.sub(r"\s*```$", "", text).strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        parsed = json.loads(text[start : end + 1])
+    if isinstance(parsed, dict):
+        return parsed.get("events", [])
+    if isinstance(parsed, list):
+        return parsed
+    return []
+
+
+def _coerce_numeric_value(event_item: dict) -> None:
+    """LLMs often emit prices as JSON strings ("48000"); downstream verifier requires int/float."""
+    value = event_item.get("value")
+    if isinstance(value, str):
+        stripped = value.strip().replace(",", "")
+        if stripped.isdigit():
+            event_item["value"] = int(stripped)
+        else:
+            try:
+                event_item["value"] = float(stripped)
+            except ValueError:
+                return
+
+
+EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取器。只依据供应商（supplier）最新一轮发言中明确说出的事实，输出 JSON：{"events": [ ... ]}
+
+【输出契约】
+- 只输出一个 JSON 对象，形如 {"events": [...]}；最新发言没有任何业务事实进展时输出 {"events": []}。
+- 每条事件必须包含 event_type、offer_id、evidence；字段事件还必须包含 field_id。
+- 数值类 value 一律填纯数字（如 904），单位放 unit（如 "CNY/月"）。
+
+【允许的 event_type（仅 6 种）】
+1. FIELD_OBSERVED：完整给出某字段信息。
+2. FIELD_PARTIAL：只给了一半信息（如报了价没说是否含税、只说"三天"没说起算日），须填 missing_detail。
+3. FIELD_DEFERRED：对方表示需要查库房/问同事/稍后回复，须填 missing_detail。
+4. OFFER_ADDED：对方主动推荐计划外替代型号（如 5080），填 offer_id="alt_1"、alt_label="型号名"。
+5. NOT_MATCHED：对方明确表示不做此业务（如只做云算力、只卖不租）。
+6. CALL_REJECTED：对方打错了或明确拒绝沟通；错号必须填 is_wrong_number=true（如"你打错了"），单纯拒绝填 false 或省略（如"别再打了"）。
+
+【ID 对齐（最重要，违反会被静默丢弃）】
+- offer_id、field_id、dimension_key 必须从「当前账本目标列表」逐字复制；列表中不存在的 offer_id/field_id/dimension_key 组合不要输出。
+- 同一字段有多个 dimension_key（如 term_months=6 与 term_months=12）且对方都报了价时，每个期限各输出一条事件，dimension_key 分别照抄列表原值。
+- 供应商级资质字段（offer_id="supplier"，如能否做该业务）出现在列表里时：对方确认能做 → FIELD_OBSERVED 且 value 必须显式填布尔 true（不能省略、不能填 null）；明确不做 → NOT_MATCHED 事件（不是 FIELD_OBSERVED）。
+- 替代型号：同一批事件里先输出 OFFER_ADDED（offer_id="alt_1"），紧随其后输出该型号的字段事件，offer_id 一律用 "alt_1"。
+
+【关键判断规则】
+- stock_status 的 value 只能是字符串 "in_stock" 或 "out_of_stock"（库存数量说进 evidence，不放 value）："4090没有现货/没现货" → value="out_of_stock"；"有N台现货/有现货/现装" → value="in_stock"。
+- 报了价格但没说是否含税 → FIELD_PARTIAL，missing_detail="未明确是否含税及开票类型"；之后对方用"含税/专票"补全或修正（如"800是未税，含税904"）→ 输出 FIELD_OBSERVED，value 填最终含税价。
+- "我得问下库房/下午回复价格" → FIELD_DEFERRED，missing_detail 填待确认内容（如"价格与交期待查库房后回复"）。
+- 只说"下单后三天"没说起算日与是否到现场 → FIELD_PARTIAL（value 放原句）；后续对方补充明确起算日和送达地点（如"从收到付款起算，3个工作日送到深圳现场"）→ 必须升级为 FIELD_OBSERVED，value 放这句完整澄清原话，覆盖之前的 PARTIAL。
+- 一句话里含多个型号、多个字段、多个期限：拆成多条事件逐条输出，每条独立带 evidence。
+- 泛指适用（没点名具体型号的交期/押金/售后/配送等，对多档报价通用）时：对列表中每个非替代报价对象各输出一条相同内容的事件；点名了具体型号则只输出该型号。
+- 同一对象的同一字段有多项信息（如"押金1000，免运费"）合并为一条事件，value 放完整原句，不要拆成多条互相覆盖。
+- 保修三年、上门服务、备用机等售后承诺 → FIELD_OBSERVED, field_id 照抄列表（warranty_terms 或 after_sales）。
+- 押金/运费/送装/成色/报价有效期等附加条件 → FIELD_OBSERVED, field_id 照抄列表（extra_fees_and_deposit）。
+
+【证据红线（0 幻觉容忍）】
+- evidence 必须是对方原话的**连续片段**：保持词序原样，只能截断，不能重排、概括、改写、跨句拼接。
+- 反例：对方说"含税单价48000元一台，包安装调试"，evidence="48000元一台，含税" 是词序重排，校验会失败；正确写法="含税单价48000元一台"（原话开头连续截取）。
+- 一条事件只挂一条 evidence；同一句里的不同字段可共用同一段原话作为各自 evidence。
+- 只提取对方说出的信息；你方（agent）的复述、提问、承诺都不是事实来源。
+
+【硬规则】
+1. 每条事件必须带非空 evidence。
+2. 宁可少报不可错报：拿不准的字段宁可输出 {"events": []}，也不要编造 ID 或数值。
+
+【输出示例】
+例1（对方说"37千瓦永磁变频螺杆空压机我们厂家直供"，列表含 offer_id="supplier"、field_id="supply_available"）：
+{"events": [{"event_type": "FIELD_OBSERVED", "offer_id": "supplier", "field_id": "supply_available", "value": true, "evidence": "37千瓦永磁变频螺杆空压机我们厂家直供"}]}
+例2（对方说"低配4070半年租800含税，一年租700含税"，列表含 low_4070 的 rental_price term_months=6 / term_months=12）：
+{"events": [{"event_type": "FIELD_OBSERVED", "offer_id": "low_4070", "field_id": "rental_price", "dimension_key": "term_months=6", "value": 800, "unit": "CNY/月", "evidence": "低配4070半年租800含税"}, {"event_type": "FIELD_OBSERVED", "offer_id": "low_4070", "field_id": "rental_price", "dimension_key": "term_months=12", "value": 700, "unit": "CNY/月", "evidence": "一年租700含税"}]}
+例3（之前只说"下单后三天"，现在对方补充澄清"从收到付款起算，3个工作日送到深圳现场"，列表含 offer_id="low_4070"、field_id="delivery_time"）：
+{"events": [{"event_type": "FIELD_OBSERVED", "offer_id": "low_4070", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}]}
+例4（对方泛指交期"从收到付款起算，3个工作日送到深圳现场"，未点名型号；列表含 low_4070 与 high_4090 的 delivery_time）：
+{"events": [{"event_type": "FIELD_OBSERVED", "offer_id": "low_4070", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}, {"event_type": "FIELD_OBSERVED", "offer_id": "high_4090", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}]}"""
 
 
 class EventExtractor(Protocol):
@@ -41,7 +141,22 @@ class EventExtractor(Protocol):
 
 
 class OpenAICompatibleExtractor:
-    """Real LLM semantic event extractor with Pydantic validation & 1-shot retry (instructor style)."""
+    """Real LLM semantic event extractor with Pydantic validation & 1-shot retry (instructor style).
+
+    Hybrid grounding: the LLM extraction is the primary signal; deterministic verbatim-quote
+    rules (HeuristicRuleExtractor) supplement keys the LLM missed and recalibrate price/fee/
+    stock keys where qwen-flash drifts (rewritten evidence, misaligned numbers). All
+    supplemental events are still grounded in supplier verbatim text, and GroundedVerifier
+    remains the final 0-hallucination gate.
+    """
+
+    # Numeric/enum fields where LLM drift is costly; verbatim-rule recalibration applies.
+    _RECALIBRATE_FIELDS = frozenset({
+        "rental_price",
+        "unit_price_tax_included",
+        "extra_fees_and_deposit",
+        "stock_status",
+    })
 
     def __init__(
         self,
@@ -51,10 +166,21 @@ class OpenAICompatibleExtractor:
         model: str | None = None,
         timeout_seconds: float = 18.0,
     ) -> None:
-        self.base_url = (base_url or os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")).rstrip("/")
-        self.api_key = api_key or os.getenv("DASHSCOPE_API_KEY") or os.getenv("DEEPSEEK_API_KEY") or ""
-        self.model = model or os.getenv("LLM_MODEL", "qwen-flash")
+        self.base_url, self.api_key, self.model = resolve_llm_endpoint(
+            base_url=base_url, api_key=api_key, model=model
+        )
         self.timeout_seconds = timeout_seconds
+        # Live-eval observability: total LLM calls and cumulative latency.
+        self.call_count = 0
+        self.total_latency_seconds = 0.0
+        self.retry_count = 0
+        self.supplement_count = 0
+        self.last_error: str | None = None
+        self._rule_extractor = HeuristicRuleExtractor()
+        # (offer_id, field_id, dimension_key) -> last verbatim-rule event; used to undo
+        # qwen-flash price/offer misalignment in later turns (rule value always wins
+        # because it is anchored to the supplier sentence regex).
+        self._rule_anchor_history: dict[tuple[str, str, str | None], GoalEvent] = {}
 
     def _build_user_payload(self, ledger: GoalLedger, turns: list[tuple[str, str]], turn_id: int) -> str:
         goals_brief = [
@@ -68,13 +194,29 @@ class OpenAICompatibleExtractor:
             }
             for g in ledger.goals.values()
         ]
-        recent = "\n".join(f"{role}: {text}" for role, text in turns[-6:])
-        return (
+        # Supplier-only window: agent paraphrase is NOT a fact source; feeding it to the
+        # extractor invites evidence hallucination (verbatim-check failures).
+        supplier_lines = [
+            f"供应商: {text}" for role, text in turns[-10:] if role == "supplier"
+        ]
+        recent = "\n".join(supplier_lines)
+        payload = (
             f"当前 turn_id={turn_id}\n"
             f"当前账本目标列表：{json.dumps(goals_brief, ensure_ascii=False)}\n\n"
-            f"最近对话：\n{recent}\n\n"
-            "请提取供应商最后一句话对应的 GoalEvent JSON："
+            f"供应商历史发言（最新在最后一行）：\n{recent}\n\n"
+            "请只提取最后一行供应商发言对应的 GoalEvent JSON："
         )
+        last_supplier_text = next((t for r, t in reversed(turns) if r == "supplier"), "")
+        model_tokens: set[str] = set()
+        for label in ledger.offer_labels.values():
+            model_tokens.update(re.findall(r"\d{2,4}", label))
+        non_alt_offers = [oid for oid in ledger.offer_labels if oid != "supplier"]
+        if non_alt_offers and not any(tok in last_supplier_text for tok in model_tokens):
+            payload += (
+                "\n【泛指提醒】本轮供应商发言未点名任何具体型号，属于泛指适用信息"
+                "（交期/押金/售后/配送等），必须对列表中每个非替代 offer_id 各输出一条事件。"
+            )
+        return payload
 
     async def extract(
         self,
@@ -88,45 +230,115 @@ class OpenAICompatibleExtractor:
             {"role": "system", "content": EXTRACTOR_SYSTEM_PROMPT},
             {"role": "user", "content": self._build_user_payload(ledger, turns, turn_id)},
         ]
+        last_error: Exception | None = None
         async with aiohttp.ClientSession() as http:
             for attempt in range(2):
-                async with http.post(
-                    f"{self.base_url}/chat/completions",
-                    json={
-                        "model": self.model,
-                        "messages": messages,
-                        "response_format": {"type": "json_object"},
-                        "temperature": 0.1,
-                        "max_tokens": 900,
-                    },
-                    headers={"Authorization": f"Bearer {self.api_key}"},
-                    timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
-                ) as resp:
-                    if resp.status != 200:
-                        raise RuntimeError(f"extractor_llm_status_{resp.status}")
-                    body = await resp.json()
+                started = time.monotonic()
+                try:
+                    async with http.post(
+                        f"{self.base_url}/chat/completions",
+                        json={
+                            "model": self.model,
+                            "messages": messages,
+                            "response_format": {"type": "json_object"},
+                            "temperature": 0.1,
+                            "max_tokens": 1200,
+                        },
+                        headers={"Authorization": f"Bearer {self.api_key}"},
+                        timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
+                    ) as resp:
+                        self.call_count += 1
+                        self.total_latency_seconds += time.monotonic() - started
+                        if attempt > 0:
+                            self.retry_count += 1
+                        if resp.status >= 400:
+                            last_error = RuntimeError(f"extractor_llm_status_{resp.status}")
+                            if resp.status >= 500 or resp.status == 429:
+                                continue  # transient upstream error: retry once
+                            break  # non-retryable client error (auth/quota/bad request)
+                        body = await resp.json()
+                except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+                    self.call_count += 1
+                    self.total_latency_seconds += time.monotonic() - started
+                    last_error = err
+                    continue
                 raw_content = body["choices"][0]["message"]["content"]
                 try:
-                    parsed = json.loads(raw_content)
-                    raw_events = parsed.get("events", []) if isinstance(parsed, dict) else []
+                    raw_events = parse_llm_events_json(raw_content)
                     validated: list[GoalEvent] = []
                     for item in raw_events:
                         if not isinstance(item, dict):
                             continue
                         item.setdefault("turn_id", turn_id)
+                        _coerce_numeric_value(item)
                         validated.append(GoalEvent.model_validate(item))
-                    return validated
+                    return await self._merge_grounding_supplement(ledger, turns, turn_id, validated)
                 except (json.JSONDecodeError, ValidationError) as err:
+                    last_error = err
                     if attempt == 1:
-                        return []
+                        break
                     messages.append({"role": "assistant", "content": raw_content})
                     messages.append(
                         {
                             "role": "user",
-                            "content": f"校验失败：{err}。请修正后重新只输出合法 JSON。",
+                            "content": f"校验失败：{err}。请修正后重新只输出合法 JSON，格式为 {{\"events\": [...]}}。",
                         }
                     )
+        # 两次尝试均失败：单轮降级为 0 事件，保证通话不因后台提取抖动而中断。
+        self.last_error = f"turn_{turn_id}: {last_error}"
         return []
+
+    async def _merge_grounding_supplement(
+        self,
+        ledger: GoalLedger,
+        turns: list[tuple[str, str]],
+        turn_id: int,
+        llm_events: list[GoalEvent],
+    ) -> list[GoalEvent]:
+        """Append grounded verbatim-rule events: fill keys the LLM missed, recalibrate
+        numeric/enum keys it may have drifted. Counts kept for live-eval reporting."""
+        rule_events = await self._rule_extractor.extract(ledger, turns, turn_id)
+        if not rule_events:
+            return llm_events
+        covered_keys = {
+            (e.offer_id, e.field_id, e.dimension_key) for e in llm_events if e.field_id
+        }
+        llm_offer_added = any(e.event_type == GoalEventType.OFFER_ADDED for e in llm_events)
+        supplement: list[GoalEvent] = []
+        current_rule_keys: set[tuple[str, str, str | None]] = set()
+        for ev in rule_events:
+            if ev.event_type == GoalEventType.OFFER_ADDED:
+                if not llm_offer_added:
+                    supplement.append(ev)
+                continue
+            if not ev.field_id:
+                continue
+            key = (ev.offer_id, ev.field_id, ev.dimension_key)
+            current_rule_keys.add(key)
+            self._rule_anchor_history[key] = ev
+            if key not in covered_keys or ev.field_id in self._RECALIBRATE_FIELDS:
+                supplement.append(ev)
+        # Anti-misalignment: qwen-flash occasionally re-assigns an earlier price to the
+        # wrong offer in later turns (e.g. 4090's 1900 landing on low_4070), or drifts the
+        # verbatim evidence while keeping the value. If this turn's rules say nothing about
+        # that key and the LLM evidence is not a verbatim supplier substring, re-assert the
+        # anchored event so it wins (reducer is last-write-wins).
+        supplier_corpus_turns = [t for r, t in turns if r == "supplier"]
+        for ev in llm_events:
+            if not ev.field_id or ev.field_id not in self._RECALIBRATE_FIELDS:
+                continue
+            key = (ev.offer_id, ev.field_id, ev.dimension_key)
+            if key in current_rule_keys or key not in self._rule_anchor_history:
+                continue
+            anchor = self._rule_anchor_history[key]
+            evidence_grounded = any(ev.evidence in t for t in supplier_corpus_turns)
+            if anchor.value != ev.value or not evidence_grounded:
+                supplement.append(
+                    ev.model_copy(update={"evidence": anchor.evidence, "value": anchor.value})
+                )
+        if supplement:
+            self.supplement_count += len(supplement)
+        return llm_events + supplement
 
 
 class HeuristicRuleExtractor:
