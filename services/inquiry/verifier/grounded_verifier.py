@@ -54,6 +54,119 @@ def _parse_cn_or_num(token: str) -> float | None:
     return cn.get(token)
 
 
+_CN_DIGIT = {"零": 0, "一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+_PAYMENT_TERM_PATTERNS = (
+    r"押[零一两二三四五六七八九\d]付[一两二三四五六七八九\d]",
+    r"货到付款",
+    r"发货前(?:付清|付全款|结清|付尾款)",
+    r"(?:一次性)?(?:付清|结清)",
+    r"款到发货|先款后货|先付后发",
+    r"月付|按月付款?|月结",
+    r"季付|按季付款?",
+    r"半年付",
+    r"年付|按年付款?",
+)
+
+_SHIP_TRIGGER = re.compile(r"发货|发出|出货|寄出|安排发|送出")
+_SHIP_DATE_TOKEN = re.compile(
+    r"今天(?:上午|下午)?|明天(?:上午|下午)?|后天"
+    r"|\d{1,2}月\d{1,2}[号日]"
+    r"|(?:本|下)?周[一二三四五六日天末]"
+    r"|星期[一二三四五六日天]"
+)
+
+
+def _cn_number_to_int(token: str) -> int | None:
+    token = token.strip()
+    if token.isdigit():
+        return int(token)
+    if token in _CN_DIGIT:
+        return _CN_DIGIT[token]
+    if token == "十":
+        return 10
+    m = re.fullmatch(r"([一二三四五六七八九])?十([一二三四五六七八九])?", token)
+    if m:
+        tens = _CN_DIGIT.get(m.group(1), 1)
+        ones = _CN_DIGIT.get(m.group(2), 0)
+        return tens * 10 + ones
+    return None
+
+
+def _extract_invoice_type(text: str | None) -> str | None:
+    """Verbatim-grounded invoice type, e.g. '开13个点专票' -> '增值税专用发票(13%)'."""
+    if not text:
+        return None
+    label = None
+    if re.search(r"专票|专用发票|增值税专", text):
+        label = "增值税专用发票"
+    elif re.search(r"普票|普通发票", text):
+        label = "增值税普通发票"
+    if label is None:
+        return None
+    rate = re.search(r"(\d{1,2})\s*(?:%|个点|点)", text)
+    return f"{label}({rate.group(1)}%)" if rate else label
+
+
+def _extract_payment_terms(text: str | None) -> str | None:
+    """Verbatim-grounded payment term, e.g. '支持月付' -> '月付', '押一付三' as-is."""
+    if not text:
+        return None
+    for pattern in _PAYMENT_TERM_PATTERNS:
+        m = re.search(pattern, text)
+        if m:
+            return m.group(0)
+    return None
+
+
+def _extract_stock_quantity(text: str | None) -> int | None:
+    """Verbatim-grounded on-hand unit count, e.g. '有2台整机现货' -> 2, '现货有两台' -> 2."""
+    if not text:
+        return None
+    for pattern in (
+        r"(?:现货|库存|备货)[^。,，]{0,8}?([零一两二三四五六七八九十\d]+)\s*台",
+        r"([零一两二三四五六七八九十\d]+)\s*台[^。,，]{0,6}?(?:现货|整机|可以出租|能租|可租)",
+    ):
+        m = re.search(pattern, text)
+        if m:
+            qty = _cn_number_to_int(m.group(1))
+            if qty is not None:
+                return qty
+    return None
+
+
+def _extract_ship_date(text: str | None) -> str | None:
+    """Verbatim-grounded earliest ship date, e.g. '明天就能发货' -> '明天', '3月5号发货' -> '3月5号'."""
+    if not text:
+        return None
+    for sentence in re.split(r"[。;；\n]", text):
+        if not _SHIP_TRIGGER.search(sentence):
+            continue
+        m = _SHIP_DATE_TOKEN.search(sentence)
+        if m:
+            return m.group(0)
+    return None
+
+
+def _offer_evidence_corpus(
+    ledger: GoalLedger, offer_id: str, supplier_corpus: str
+) -> str:
+    """Concatenate all verbatim-grounded evidence/values recorded for one offer."""
+    texts: list[str] = []
+    for goal in ledger.goals.values():
+        if goal.offer_id != offer_id:
+            continue
+        grounded_entries = [
+            e for e in goal.evidence_history
+            if _evidence_in_transcript(e.evidence, supplier_corpus)
+        ]
+        for entry in grounded_entries:
+            texts.append(entry.evidence)
+        if grounded_entries and goal.value is not None:
+            texts.append(str(goal.value))
+    return "\n".join(dict.fromkeys(texts))
+
+
 def _evidence_in_transcript(evidence: str, supplier_corpus: str) -> bool:
     clean = (evidence or "").strip()
     if not clean:
@@ -102,6 +215,12 @@ def verify_and_build_call_result(
                 or ledger.get_goal(offer_id, "warranty_terms"),
                 supplier_corpus,
             )
+            # T1.4: verbatim-grounded structured extraction of invoicing / payment / stock / ship date.
+            offer_corpus = _offer_evidence_corpus(ledger, offer_id, supplier_corpus)
+            invoice_type = _extract_invoice_type(offer_corpus)
+            payment_terms = _extract_payment_terms(offer_corpus)
+            stock_quantity = _extract_stock_quantity(offer_corpus)
+            earliest_ship_date = _extract_ship_date(offer_corpus)
 
             # Check term-based rental prices (6m, 12m) or single purchase price
             term_goals = [
@@ -143,8 +262,12 @@ def verify_and_build_call_result(
                                 str(fee_g.value) if fee_g else None, offer_id
                             ),
                             tax_included=True if grounded_tg else None,
+                            invoice_type=invoice_type,
+                            payment_terms=payment_terms,
                             stock_status=str(stock_g.value) if stock_g and stock_g.value else None,
+                            stock_quantity=stock_quantity,
                             lead_time_days=_extract_days(str(deliv_g.value) if deliv_g else None),
+                            earliest_ship_date=earliest_ship_date,
                             earliest_arrival_date=str(deliv_g.value) if deliv_g and deliv_g.value else None,
                             after_sales=str(as_g.value) if as_g and as_g.value else None,
                             evidence_level=EvidenceLevel.PHONE_VERBAL,
@@ -165,7 +288,11 @@ def verify_and_build_call_result(
                         subject_label=label,
                         total_tax_included=total_val,
                         tax_included=True if unit_price_g else None,
+                        invoice_type=invoice_type,
+                        payment_terms=payment_terms,
+                        stock_quantity=stock_quantity,
                         lead_time_days=_extract_days(str(deliv_g.value) if deliv_g else None),
+                        earliest_ship_date=earliest_ship_date,
                         after_sales=str(as_g.value) if as_g and as_g.value else None,
                         evidence_level=EvidenceLevel.PHONE_VERBAL,
                         evidence_quotes=list(dict.fromkeys(ev_quotes)),
