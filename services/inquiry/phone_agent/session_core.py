@@ -1,6 +1,7 @@
 """Pure-Python PhoneSessionCore orchestrating GoalManager, Guardrails, and Extractor (M3)."""
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from services.inquiry.goal_manager import (
@@ -14,6 +15,7 @@ from services.inquiry.goal_manager import (
 )
 from services.inquiry.schemas import CallPhase, CallTaskSpec, HangupReason
 
+from .asr_hotwords import normalize_asr_text
 from .event_extractor import EventExtractor, HeuristicRuleExtractor
 from .guardrails import GuardrailSignal, check_instant_guardrails
 from .prompt_builder import build_agent_b_system_prompt
@@ -38,6 +40,9 @@ class PhoneSessionCore:
         self.budget_probe_count: int = 0
         self.order_push_count: int = 0
         self.dirty: bool = True
+        # T2.1 latency probes: per-pass async extraction duration (seconds).
+        self.last_extract_latency: float | None = None
+        self.extract_latencies: list[float] = []
 
     def note_agent_turn(self, text: str) -> None:
         clean = (text or "").strip()
@@ -51,7 +56,10 @@ class PhoneSessionCore:
     ) -> GuardrailSignal:
         """Synchronous 0ms fast-path: record supplier turn & apply hard guardrails."""
         self.turn_id += 1
-        clean = (user_text or "").strip()
+        # ASR hotword replacement table applies at the single shared utterance
+        # entry so every channel (L1 text / L2 WebRTC / L3 SIP) sees canonical
+        # rental jargon ("四零七零" -> "4070") before guardrails/extraction.
+        clean = normalize_asr_text((user_text or "").strip())
         self.turns.append(("supplier", clean))
         self.transcript.append({"turn_id": self.turn_id, "speaker": "supplier", "text": clean})
 
@@ -75,7 +83,10 @@ class PhoneSessionCore:
 
     async def extract_and_reduce(self) -> int:
         """Async slow-path: extract GoalEvents and deterministically update ledger."""
+        started = time.monotonic()
         events = await self.extractor.extract(self.ledger, self.turns, self.turn_id)
+        self.last_extract_latency = time.monotonic() - started
+        self.extract_latencies.append(self.last_extract_latency)
         if not events:
             return 0
         changed = StateReducer.apply_batch(self.ledger, events)

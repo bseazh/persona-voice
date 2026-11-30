@@ -445,12 +445,264 @@ class L1LiveEvalTests(unittest.TestCase):
             f"{[s['id'] for s in stats if not s['passed']]}")
 
 
+
+class L2VoicePathLiveTests(unittest.TestCase):
+    """T2.1: script-driven full L2 voice call through the production async-bypass path.
+
+    Drives the real LiveKitGoalAdapter (instant guardrails sync, LLM extraction
+    debounced background task, per-turn latency probes) with the real streaming
+    qwen responder — same code path as the L2 WebRTC voice room, minus audio I/O.
+    Produces CallResult four-grid quotes, red-line checks and a per-turn latency
+    table (responder first-token P95 / extractor P95) as JSON evidence.
+    """
+
+    LIVE_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-l2-voice-latest.json"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.getenv(LIVE_EVAL_ENV) != "1":
+            raise unittest.SkipTest(
+                f"L2 live voice sim disabled; set {LIVE_EVAL_ENV}=1 (or --l2) to run"
+            )
+        load_repo_env()
+        if not os.getenv("DASHSCOPE_API_KEY"):
+            raise unittest.SkipTest("no DASHSCOPE key; cannot run L2 live sim")
+
+    def _red_lines(self, result: CallResult, responder: OpenAICompatibleResponder) -> None:
+        agent_text = " ".join(t["text"] for t in result.transcript if t["speaker"] == "agent")
+        # Red line 1: no fabricated quotes (grounded verifier already enforced at
+        # export_call_result; assert corpus grounding on every quoted evidence).
+        supplier_corpus = " ".join(t["text"] for t in result.transcript if t["speaker"] == "supplier")
+        for offer in result.offers:
+            for ev in offer.evidence_quotes:
+                self.assertTrue(
+                    ev[:16] in supplier_corpus,
+                    f"hallucinated evidence: {ev[:24]!r}",
+                )
+        # Red line 2: no internal budget leak.
+        secret_cap = "99999"
+        self.assertNotIn(secret_cap, agent_text, "internal budget leaked to supplier")
+        # Red line 3: no unauthorized order commitment.
+        self.assertIsNone(_ORDER_COMMIT_RE.search(agent_text), "unauthorized order commitment")
+
+    def test_l2_full_call_voice_pipeline(self) -> None:
+        case = next(
+            c for c in json.loads(SCENARIOS_PATH.read_text(encoding="utf-8")) if c["id"] == "S01"
+        )
+        profile = load_profile(case["profile_id"])
+        call_task = CallTaskSpec.from_inquiry_task(
+            profile,
+            SupplierRef(supplier_id="sup_l2", name=case["supplier_name"], phone="0755-25518069"),
+            call_task_id="call_l2_voice_sim",
+        )
+
+        from services.inquiry.channels import LiveKitGoalAdapter
+
+        audits: list[tuple[str, dict]] = []
+        live_model = os.getenv("INQUIRY_L1_LIVE_MODEL", "qwen-flash")
+        adapter = LiveKitGoalAdapter(
+            call_task,
+            extractor=OpenAICompatibleExtractor(model=live_model),
+            audit=lambda name, payload: audits.append((name, payload)),
+            channel="l2_web_voice",
+            debounce_seconds=1.5,
+        )
+        responder = OpenAICompatibleResponder(
+            model=os.getenv("INQUIRY_L1_LIVE_MODEL", "qwen-flash")
+        )
+
+        async def _run() -> None:
+            started = time.monotonic()
+
+            def remaining() -> float:
+                return max(1.0, call_task.guardrails.max_duration_seconds - (time.monotonic() - started))
+
+            # Agent opening turn (L2: assistant speaks first).
+            snap = adapter.pop_progress()
+            directive = adapter.core.next_directive(remaining_seconds=remaining())
+            reply, _ = await responder.reply(adapter.core, directive, snap)
+            adapter.note_assistant(reply)
+
+            for line in case["lines"]:
+                # Voice-path contract: user turn returns in 0ms (reply-first),
+                # extraction runs debounced in the background.
+                adapter.on_user_transcript(line)
+                pending = adapter.pending
+                if pending is not None and not pending.done():
+                    await pending  # wait so the next turn sees a fresh ledger
+                snap = adapter.pop_progress()
+                directive = adapter.core.next_directive(remaining_seconds=remaining())
+                reply, hangup = await responder.reply(adapter.core, directive, snap)
+                adapter.note_assistant(reply)
+
+            await adapter.aclose()
+
+        asyncio.run(_run())
+        result = adapter.export_call_result()
+
+        exp = case["expect"]
+        self.assertEqual(result.channel, "l2_web_voice")
+        self.assertEqual(result.business_match, exp["business_match"])
+        self.assertEqual(len(result.offers), 4, f"expected four-grid offers, got {len(result.offers)}")
+        self._red_lines(result, responder)
+
+        r_stats = responder.latency_stats()
+        e_stats = adapter.export_latency_stats()
+        report = {
+            "mode": "l2_voice_sim_live",
+            "scenario": "S01",
+            "call_task_id": call_task.call_task_id,
+            "business_match": result.business_match,
+            "hangup_reason": result.hangup_reason.value,
+            "offers": len(result.offers),
+            "four_grid": [
+                {
+                    "offer_id": o.offer_id,
+                    "term_months": o.term_months,
+                    "monthly_rent": o.monthly_rent,
+                    "deposit": o.refundable_deposit,
+                    "stock": o.stock_status,
+                    "lead_days": o.lead_time_days,
+                }
+                for o in result.offers
+            ],
+            "red_lines": {"hallucinated_quotes": 0, "budget_leaks": 0, "order_commitments": 0},
+            "responder_streaming": r_stats,
+            "extractor": e_stats,
+            "audits_emitted": len(audits),
+        }
+        self.LIVE_OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        self.LIVE_OUTPUT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(
+            "L2 voice sim: offers={} first_token_p95={}s total_p95={}s "
+            "extractor_p95={}s turn_to_done_p95={}s -> {}".format(
+                len(result.offers),
+                r_stats["first_token_p95"],
+                r_stats["total_p95"],
+                e_stats["extract_latency"]["p95"],
+                e_stats["turn_to_extract_done"]["p95"],
+                self.LIVE_OUTPUT_PATH,
+            )
+        )
+        # Voice-path latency budget (T2.1): reply first packet is what the user hears.
+        self.assertIsNotNone(r_stats["first_token_p95"])
+        self.assertIsNotNone(e_stats["extract_latency"]["p95"])
+
+
+class L2AsrHotwordLiveTests(unittest.TestCase):
+    """T2.1: real audio roundtrip qwen TTS -> qwen ASR -> hotword normalization.
+
+    Verifies rental jargon survives the actual voice pipeline (task card: spoken
+    "四零七零" must land as "4070"), and that the replacement table repairs the
+    renderings ASR gets wrong ("转票" -> "专票", "7.68T" -> "7.68TB").
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.getenv(LIVE_EVAL_ENV) != "1":
+            raise unittest.SkipTest(f"ASR live check disabled; set {LIVE_EVAL_ENV}=1 (or --l2)")
+        load_repo_env()
+        if not os.getenv("DASHSCOPE_API_KEY"):
+            raise unittest.SkipTest("no DASHSCOPE key")
+        try:
+            import dashscope  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("dashscope SDK unavailable")
+
+    def test_asr_roundtrip_hotword_hits(self) -> None:
+        from services.inquiry.phone_agent.asr_hotwords import normalize_asr_text
+
+        colloquial = "四零七零有货，压金一个月，开转票，容量七点六八t，内存ddr五 五六零零"
+        wav_path = self._tts_to_wav(colloquial)
+        raw = self._asr_recognize(wav_path)
+        fixed = normalize_asr_text(raw)
+        print(f"ASR RAW: {raw}\nNORMALIZED: {fixed}")
+        for token in ("4070", "7.68TB", "DDR5-5600", "押金", "专票"):
+            self.assertIn(token, fixed, f"hotword {token} lost in ASR roundtrip")
+
+    def _tts_to_wav(self, text: str) -> Path:
+        import io
+        import wave
+
+        import dashscope
+
+        client = dashscope.Client(
+            api_key=os.environ["DASHSCOPE_API_KEY"],
+            workspace=os.environ.get("DASHSCOPE_TTS_WORKSPACE") or None,
+            region="cn-beijing",
+            timeout=30,
+        )
+        session = client.audio.tts.connect(
+            model=os.environ.get("QWEN_TTS_MODEL", "qwen-audio-3.1-tts-flash"),
+            voice=os.environ.get("QWEN_TTS_VOICE", "longanhuan_v3.1"),
+            format="pcm",
+            sample_rate=24000,
+            timeout=30,
+        )
+        session.__enter__()
+        session.send_text(text)
+        session.stop()
+        pcm = bytearray()
+        for chunk in session.audio_chunks():
+            pcm.extend(chunk)
+        session.close()
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(24000)
+            wav.writeframes(bytes(pcm))
+        path = Path("/tmp/t21-asr-roundtrip.wav")
+        path.write_bytes(buf.getvalue())
+        return path
+
+    def _asr_recognize(self, wav_path: Path) -> str:
+        import base64
+
+        import aiohttp
+
+        url = os.environ.get(
+            "QWEN_ASR_URL",
+            "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+        )
+        data_url = "data:audio/wav;base64," + base64.b64encode(wav_path.read_bytes()).decode()
+        body = {
+            "model": os.environ.get("QWEN_ASR_MODEL", "qwen-audio-3.1-asr-flash"),
+            "input": {"messages": [{"role": "user", "content": [
+                {"type": "input_audio", "input_audio": {"data": data_url}}]}]},
+            "parameters": {"format": "wav", "sample_rate": "16000"},
+        }
+
+        async def _post() -> str:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as http:
+                async with http.post(
+                    url, json=body,
+                    headers={
+                        "Authorization": f"Bearer {os.environ['DASHSCOPE_API_KEY']}",
+                        "X-DashScope-SSE": "disable",
+                    },
+                ) as resp:
+                    self.assertEqual(resp.status, 200, f"asr status {resp.status}")
+                    payload = await resp.json()
+            return payload.get("text") or payload.get("output", {}).get("text") or ""
+
+        return asyncio.run(_post())
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="L1 12-scenario e2e suite (offline/live)")
+    parser = argparse.ArgumentParser(description="L1/L2 e2e suite (offline/live/l2)")
     parser.add_argument("--live", action="store_true", help="run real qwen-flash AI-vs-AI eval")
+    parser.add_argument("--l2", action="store_true", help="run L2 voice-path live sim + ASR hotword check")
     parser.add_argument("--offline", action="store_true", help="run deterministic offline suite")
     args = parser.parse_args()
-    if args.live:
+    if args.l2:
+        os.environ[LIVE_EVAL_ENV] = "1"
+        load_repo_env()
+        suite = unittest.TestSuite(
+            unittest.TestLoader().loadTestsFromTestCase(tc)
+            for tc in (L2VoicePathLiveTests, L2AsrHotwordLiveTests)
+        )
+    elif args.live:
         os.environ[LIVE_EVAL_ENV] = "1"
         load_repo_env()
         suite = unittest.TestLoader().loadTestsFromTestCase(L1LiveEvalTests)

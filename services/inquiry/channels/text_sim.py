@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from typing import Awaitable, Callable, Protocol
 
@@ -104,6 +105,9 @@ class OpenAICompatibleResponder:
         self.total_latency_seconds = 0.0
         self.retry_count = 0
         self.last_error: str | None = None
+        # T2.1 streaming voice probes: per-call first-token / full-reply latency.
+        self.first_token_latencies: list[float] = []
+        self.total_latencies: list[float] = []
 
     async def reply(
         self,
@@ -120,24 +124,33 @@ class OpenAICompatibleResponder:
             messages.append({"role": "system", "content": context_snapshot})
 
         last_error: Exception | None = None
-        body: dict | None = None
+        text: str | None = None
         async with aiohttp.ClientSession() as http:
             for attempt in range(2):
                 started = time.monotonic()
+                first_token: float | None = None
+                chunks: list[str] = []
                 try:
+                    # Streaming SSE: first content delta is the voice-path
+                    # "first packet" — the metric the 1.2-1.5s budget bounds.
+                    # qwen3-family: thinking phase must be off (it delays the
+                    # first audible packet by ~6s in live probes).
+                    request_body: dict = {
+                        "model": self.model,
+                        "messages": messages,
+                        "temperature": 0.4,
+                        "max_tokens": 220,
+                        "stream": True,
+                    }
+                    if self.model.startswith("qwen"):
+                        request_body["enable_thinking"] = False
                     async with http.post(
                         f"{self.base_url}/chat/completions",
-                        json={
-                            "model": self.model,
-                            "messages": messages,
-                            "temperature": 0.4,
-                            "max_tokens": 220,
-                        },
+                        json=request_body,
                         headers={"Authorization": f"Bearer {self.api_key}"},
                         timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
                     ) as resp:
                         self.call_count += 1
-                        self.total_latency_seconds += time.monotonic() - started
                         if attempt > 0:
                             self.retry_count += 1
                         if resp.status >= 400:
@@ -145,17 +158,35 @@ class OpenAICompatibleResponder:
                             if resp.status >= 500 or resp.status == 429:
                                 continue  # transient upstream error: retry once
                             break  # non-retryable client error (auth/quota/bad request)
-                        body = await resp.json()
+                        async for raw in resp.content:
+                            line = raw.decode("utf-8", "ignore").strip()
+                            if not line.startswith("data:"):
+                                continue
+                            payload = line[len("data:"):].strip()
+                            if payload == "[DONE]":
+                                break
+                            delta = json.loads(payload)["choices"][0].get("delta") or {}
+                            piece = delta.get("content") or ""
+                            if piece:
+                                if first_token is None:
+                                    first_token = time.monotonic() - started
+                                chunks.append(piece)
+                        elapsed = time.monotonic() - started
+                        text = "".join(chunks).strip()
+                        self.total_latency_seconds += elapsed
+                        self.total_latencies.append(round(elapsed, 3))
+                        self.first_token_latencies.append(
+                            round(first_token if first_token is not None else elapsed, 3)
+                        )
                         break
-                except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+                except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError) as err:
                     self.call_count += 1
                     self.total_latency_seconds += time.monotonic() - started
                     last_error = err
                     continue
-        if body is None:
+        if not text:
             self.last_error = str(last_error)
             raise RuntimeError(f"agent_b_llm_failed_after_retry: {last_error}")
-        text = body["choices"][0]["message"]["content"].strip()
         hangup: HangupReason | None = None
         if directive.action in ("hard_hangup", "wrapup_close"):
             hangup = core.ledger.hangup_reason or (
@@ -164,6 +195,26 @@ class OpenAICompatibleResponder:
                 else HangupReason.NORMAL_COMPLETION
             )
         return text, hangup
+
+    def latency_stats(self) -> dict[str, float | int | None]:
+        """P50/P95 over per-call streaming latencies (T2.1 delay table)."""
+        first = sorted(self.first_token_latencies)
+        total = sorted(self.total_latencies)
+
+        def _pct(values: list[float], q: float) -> float | None:
+            if not values:
+                return None
+            idx = min(len(values) - 1, max(0, round(q * (len(values) - 1))))
+            return round(values[idx], 3)
+
+        return {
+            "calls": len(total),
+            "first_token_p50": _pct(first, 0.5),
+            "first_token_p95": _pct(first, 0.95),
+            "total_p50": _pct(total, 0.5),
+            "total_p95": _pct(total, 0.95),
+            "retries": self.retry_count,
+        }
 
 
 class TextSimRunner:
