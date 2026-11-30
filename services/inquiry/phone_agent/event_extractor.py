@@ -170,6 +170,10 @@ class OpenAICompatibleExtractor:
             base_url=base_url, api_key=api_key, model=model
         )
         self.timeout_seconds = timeout_seconds
+        # qwen3-family models stream a thinking phase before JSON output; it
+        # tripled extraction latency in live runs with identical event output,
+        # so it is disabled for qwen models (other providers: field omitted).
+        self.disable_thinking: bool = self.model.startswith("qwen")
         # Live-eval observability: total LLM calls and cumulative latency.
         self.call_count = 0
         self.total_latency_seconds = 0.0
@@ -231,19 +235,22 @@ class OpenAICompatibleExtractor:
             {"role": "user", "content": self._build_user_payload(ledger, turns, turn_id)},
         ]
         last_error: Exception | None = None
+        request_body: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "response_format": {"type": "json_object"},
+            "temperature": 0.1,
+            "max_tokens": 1200,
+        }
+        if self.disable_thinking:
+            request_body["enable_thinking"] = False
         async with aiohttp.ClientSession() as http:
             for attempt in range(2):
                 started = time.monotonic()
                 try:
                     async with http.post(
                         f"{self.base_url}/chat/completions",
-                        json={
-                            "model": self.model,
-                            "messages": messages,
-                            "response_format": {"type": "json_object"},
-                            "temperature": 0.1,
-                            "max_tokens": 1200,
-                        },
+                        json=request_body,
                         headers={"Authorization": f"Bearer {self.api_key}"},
                         timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
                     ) as resp:

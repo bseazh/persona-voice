@@ -32,15 +32,23 @@ class LiveKitGoalAdapter:
         audit: Callable[[str, dict[str, Any]], None] | None = None,
         channel: Literal["l2_web_voice", "l3_sip_phone"] = "l2_web_voice",
         debounce_seconds: float = 1.8,
+        max_debounce_restarts: int = 3,
     ) -> None:
         self.core = PhoneSessionCore(call_task, extractor=extractor or OpenAICompatibleExtractor())
         self.audit = audit
         self.channel = channel
         self.debounce_seconds = debounce_seconds
+        self.max_debounce_restarts = max_debounce_restarts
         self.started_at = time.monotonic()
         self.pending: asyncio.Task[None] | None = None
         self.enabled = True
         self.on_instructions = None  # optional hook for qwen-realtime route
+        # Barge-in bookkeeping: how many times the running debounce was
+        # cancelled and restarted by a newer utterance.
+        self._debounce_restarts = 0
+        # T2.1 per-turn latency ledger: received_at -> extract_done timings.
+        self.latency_events: list[dict[str, Any]] = []
+        self._turn_received_at: float | None = None
 
     def _remaining_seconds(self) -> float:
         elapsed = time.monotonic() - self.started_at
@@ -56,9 +64,22 @@ class LiveKitGoalAdapter:
     def on_user_transcript(self, text: str) -> None:
         if not self.enabled or not (text or "").strip():
             return
+        received = time.monotonic()
+        if self._turn_received_at is None:
+            self._turn_received_at = received
         self.core.apply_instant_turn(text, remaining_seconds=self._remaining_seconds())
         if self.pending and not self.pending.done():
-            return
+            # Barge-in / continuing speech: restart the debounce so the newest
+            # utterance defines the extraction window, but only up to a cap —
+            # after ``max_debounce_restarts`` restarts let the in-flight
+            # extraction finish so the ledger can never stall forever.
+            if self._debounce_restarts < self.max_debounce_restarts:
+                self.pending.cancel()
+                self._debounce_restarts += 1
+            else:
+                return
+        else:
+            self._debounce_restarts = 0
         try:
             loop = asyncio.get_running_loop()
             self.pending = loop.create_task(self._extract_async())
@@ -69,25 +90,71 @@ class LiveKitGoalAdapter:
         self.core.note_agent_turn(text)
 
     async def _extract_async(self) -> None:
+        received_at = self._turn_received_at
         try:
             if self.debounce_seconds > 0:
                 await asyncio.sleep(self.debounce_seconds)
+            self._turn_received_at = None
+            extract_started = time.monotonic()
             changed = await self.core.extract_and_reduce()
-            if changed and self.audit:
-                done, total = self.core.ledger.progress_counts()
-                self.audit(
-                    "goal_manager_updated",
-                    {
-                        "done": done,
-                        "total": total,
-                        "business_match": self.core.ledger.business_match,
-                        "alternatives": list(self.core.ledger.alternative_offer_ids),
-                    },
-                )
+            now = time.monotonic()
+            event: dict[str, Any] = {
+                "turn_id": self.core.turn_id,
+                "debounce_seconds": self.debounce_seconds,
+                "debounce_restarts": self._debounce_restarts,
+                "extract_latency": self.core.last_extract_latency,
+                "turn_to_extract_done": (
+                    now - received_at if received_at is not None else None
+                ),
+                "events_applied": changed,
+            }
+            self.latency_events.append(event)
+            if self.audit:
+                self.audit("v2_extract_latency", event)
+                if changed:
+                    done, total = self.core.ledger.progress_counts()
+                    self.audit(
+                        "goal_manager_updated",
+                        {
+                            "done": done,
+                            "total": total,
+                            "business_match": self.core.ledger.business_match,
+                            "alternatives": list(self.core.ledger.alternative_offer_ids),
+                        },
+                    )
         except asyncio.CancelledError:
             raise
         except Exception as err:
             logger.warning("v2_goal_extract_skipped: %s", err)
+
+    def export_latency_stats(self) -> dict[str, Any]:
+        """P50/P95 summary over per-turn latency events (T2.1 delay table)."""
+        events = self.latency_events
+        extract = sorted(
+            e["extract_latency"] for e in events if e.get("extract_latency") is not None
+        )
+        turn_to_done = sorted(
+            e["turn_to_extract_done"]
+            for e in events
+            if e.get("turn_to_extract_done") is not None
+        )
+
+        def _pct(values: list[float], q: float) -> float | None:
+            if not values:
+                return None
+            idx = min(len(values) - 1, max(0, round(q * (len(values) - 1))))
+            return round(values[idx], 3)
+
+        return {
+            "turns_extracted": len(events),
+            "extract_latency": {"p50": _pct(extract, 0.5), "p95": _pct(extract, 0.95)},
+            "turn_to_extract_done": {
+                "p50": _pct(turn_to_done, 0.5),
+                "p95": _pct(turn_to_done, 0.95),
+            },
+            "debounce_seconds": self.debounce_seconds,
+            "events": events,
+        }
 
     def export_call_result(self) -> CallResult:
         return verify_and_build_call_result(
