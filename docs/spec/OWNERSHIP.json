@@ -64,7 +64,9 @@
         "web/app/api/inquiry-v2/",
         "web/lib/inquiry-v2/",
         "web/lib/feishu-schema.ts",
-        "docs/spec/reports/workbench-"
+        "web/scripts/",
+        "docs/spec/reports/workbench-",
+        "docs/spec/reports/screenshots/"
       ]
     }
   }

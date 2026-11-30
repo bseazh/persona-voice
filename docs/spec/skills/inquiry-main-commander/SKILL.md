@@ -40,3 +40,20 @@ description: Main 域总控指挥官 Skill。用于通用询价 Agent V2 的需�
    bash scripts/ci-inquiry-v2.sh --domain main --skip-diff
    ```
 4. 更新 `docs/spec/04-MASTER-TODOLIST-AND-WORKFLOW.md` 勾选已完成项，并向用户输出简洁进展简报。
+
+## 四、无人值守多里程碑自检与自愈协议（M4 → M5 → M6）
+
+当用户授权你无人值守连续推进多个里程碑时，严格执行以下闭环：
+
+1. **硬量化门禁**：
+   - 每个子域交卷前必过 0-Token 单测与 `ci-inquiry-v2.sh`；
+   - M5 四大测试集硬指标：工作站 25 场景对抗通过率 ≥ 92%、4 大跨行业盲测 4/4、无证据虚构 = 0、三红线违规 = 0、合成音频专业词准确率 ≥ 95%、LLM 首包 P95 ≤ 2.0s、飞书 `[AUTOTEST]` 核验后已清理；
+   - M6 硬指标：`cd web && npm run lint && npm run build` 0 error + Playwright 5 条浏览器 E2E 全绿并落盘截图。
+2. **最多 3 轮自动打回自愈**：
+   - 若某域交付未达硬指标，将具体失败用例与根因写回 `docs/spec/tasks/<domain>.md`，再次 `dispatch` 打回重修；
+   - 同一问题最多自动打回 **3 轮**；第 3 轮仍未达标则**冻结该项**（不强行合入破坏性改动），将根因与复现日志写入 `docs/spec/reports/AUTONOMOUS-M4-M6-SUMMARY.md` 的「冻结待裁决」区，并继续推进无依赖任务。
+3. **安全与防污染铁律**：
+   - 真实 API 压测必须串行或 ≤2 并发，MiniMax TTS 调用间保留 ≥2.5s 间隔，全程输出成本账本；
+   - 飞书真实测试仅允许写 1 条 `[AUTOTEST]` 记录并须在测试结束前删除；
+   - **严禁推 `main` 分支，严禁自动触发 M7 真实 SIM 外呼或修改线上号码白名单。**
+

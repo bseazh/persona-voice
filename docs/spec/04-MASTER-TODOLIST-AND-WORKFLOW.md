@@ -49,17 +49,26 @@
 
 ### 🔥 Milestone 3 · 新版极简工作台 UI & L3 真实 SIM 首单交付（T3.1 已完成 · 2026-11-30）
 - [x] **T3.1（`wt-workbench`，merge `0a32a3b`）** consult-v2 极简三栏任务工作台交付：左栏对话澄清（intake + ≤3 问多轮合并）/ 中栏授权执行（名单+红线面板+L1 离线演练 GoalState 进度）/ 右栏 GoalState 六状态卡 + 60/40 四格比价表 + 原话证据展开 + 待跟进清单；Next.js API 桥（`web/app/api/inquiry-v2/` 4 路由 → python driver，0-Token 确定性）；内置 `?selftest=1` 自测钩子 13/13 通过；lint 0 error + build 成功（老 `/consult` 回归完好，两套页面并存）；16 个桥单测 + 域门禁 4/4 全绿；报告 [workbench-m3-consult-v2.md](reports/workbench-m3-consult-v2.md)
-### 🔥 Milestone 4 · 活 Agent 双视角自由交互 + 零部署网页语音 + 跨场景动态 Schema（当前主战场 · SPEC 见 [M4-live-agent-and-web-voice.md](M4-live-agent-and-web-voice.md)）
+### 🔥 Milestone 4 · 活 Agent 双视角自由交互 + 零部署网页语音 + 跨场景动态 Schema（无人值守第 1 站 · SPEC 见 [M4-live-agent-and-web-voice.md](M4-live-agent-and-web-voice.md)）
 - [ ] **T4.1（`wt-orchestrator`，Wave 1）** 跨场景动态 Schema 编译（Profile 优先 + 未知行业真 LLM 现场生成 `InquiryTaskSpec`/`FieldSpec`）+ `publish_call_results_to_feishu()` 一键写表接口
-- [ ] **T4.2（`wt-brain`，Wave 1）** 有状态逐轮活会话引擎 `live_session.py` + 零部署轻量网页语音桥 `web_voice_bridge.py`（千问 ASR + V2 真大脑 + MiniMax `moss` 24k，零 LiveKit/Asterisk 依赖）+ 同步收掉 **O4**（L2 首包延迟压至 P95 ≤ 2.0s）
+- [ ] **T4.2（`wt-brain`，Wave 1）** 有状态逐轮活会话引擎 `live_session.py` + 零部署轻量网页语音桥 `web_voice_bridge.py`（千问 ASR + V2 真大脑 + MiniMax `moss` 24k，零 LiveKit/Asterisk 依赖）+ 同步收掉 **O4**（首包延迟压至 P95 ≤ 2.0s）
 - [ ] **T4.3（`wt-workbench`，Wave 2）** `/consult-v2` 升级为真活 Agent 双视角工作台（自由文字聊天 + 🎤 网页语音对练 + 名单三源 + 实时 GoalState 跳动 + 一键写飞书）+ 同步收掉 **O1**（`feishu-schema.ts` 表 ID 对齐）
 
-### ⏭️ Milestone 5 · L3 真实 SIM 外呼验收与首单交付（需人工授权）
-- [ ] **T5.1（原 T3.2 · Main 域 + 人工授权）** 先拨白名单测试号 `19221659824` 真机演练 → 确认后放行首轮直拨供应商号码 → 首单真实外呼交付飞书比价表（**严禁无头 AI 自动执行**）
+### 🔥 Milestone 5 · 四大自动化测试集、合成音频闭环与自检自愈（无人值守第 2 站 · SPEC 见 [M5-adversarial-eval-and-audio-regression.md](M5-adversarial-eval-and-audio-regression.md)）
+- [ ] **T5.1（`wt-brain`）** 工作站租赁 25 场景地狱级对抗集（`A01–A25`）：真实 LLM 通过率 ≥ 92%、0 虚构、0 红线违规
+- [ ] **T5.2（`wt-orchestrator` + `wt-brain`）** 4 大全新跨行业盲测（办公室保洁 / CNC 加工 / 工业空压机 / 企业团建）：动态编译 + 零硬编码通过率 4/4
+- [ ] **T5.3（`wt-brain`）** 合成音频端到端网页语音闭环回归（TTS 造声 → 千问 ASR → V2 大脑 → MiniMax 播报，限速防撞 RPM）：专业词 ≥ 95%、首包 P95 ≤ 2.0s
+- [ ] **T5.4（`wt-orchestrator`）** 飞书写入幂等防重回归（Mock 全覆盖 + 单条 `[AUTOTEST]` 真实核验后自动清理）
+
+### 🔥 Milestone 6 · Playwright 浏览器 E2E 验收、O3 清理与总战报（无人值守第 3 站 · SPEC 见 [M6-playwright-e2e-and-polish.md](M6-playwright-e2e-and-polish.md)）
+- [ ] **T6.1（`wt-workbench`）** Playwright 真实浏览器跑通 5 条 E2E 用例（离线自测 / 活文字自由对练 / 未知行业动态 Schema / 🎤 网页语音控件 / 一键写飞书），落盘截图到 `docs/spec/reports/screenshots/`
+- [ ] **T6.2（Main 域）** 修复 **O3**（CI 第 4 步 demo 产物输出到 `/tmp` 不再污染工作区）+ 生成统一总战报 `docs/spec/reports/AUTONOMOUS-M4-M6-SUMMARY.md`（含成本账本、指标总表、冻结项与 5 分钟开箱试玩指引）并推送 `origin/feat/inquiry-agent-v2`
+
+### ⏭️ Milestone 7 · L3 真实 SIM 外呼验收与首单交付（人工授权门禁）
+- [ ] **T7.1（原 T3.2 · Main 域 + 人工授权）** 先拨白名单测试号 `19221659824` 真机演练 → 确认后放行首轮直拨供应商号码 → 首单真实外呼交付飞书比价表（**严禁无头 AI 自动执行**）
 
 ### 📋 其余非阻塞优化项
 - [ ] **O2（`wt-orchestrator`）** 逐字稿附件真传：按飞书 drive 上传拿 `file_token` 后写 attachment 列
-- [ ] **O3（Main 域）** CI 第 4 步 offline demo 重写受跟踪文件 `docs/spec/reports/demo-e2e-report.md` 时间戳导致门禁自污染，建议产物改写 `/tmp`
 
 ---
 
