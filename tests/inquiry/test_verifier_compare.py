@@ -1,25 +1,45 @@
-"""Deterministic 0-token unit tests for M6/T1.4 grounded verifier + 60/40 compare.
+"""Deterministic 0-token unit tests for M6/T1.4 verifier + 60/40 compare + M2/T2.2 Feishu writer.
 
 Cross-scenario coverage: workstation rental (T1.4 invoice/payment/stock-qty/ship-date
-extraction) and equipment purchase (air compressor), plus grounded-gate negatives,
-alternative-offer isolation, and deterministic ranking/exports.
+extraction), equipment purchase (air compressor), grounded-gate negatives,
+alternative-offer isolation, deterministic ranking/exports, and the Feishu bitable
+publishing layer (schema alignment, verbatim evidence passthrough, follow-up list,
+CSV consistency, mocked clients — no real API).
 """
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 
 from services.inquiry.compare import (
+    CALL_RESULT_OPTIONS,
+    CALL_CHANNEL_OPTIONS,
+    FEISHU_CALL_FIELD_NAMES,
+    FEISHU_TASK_FIELD_NAMES,
+    INTENT_OPTIONS,
+    QUOTE_STAGE_OPTIONS,
+    DryRunFeishuClient,
+    LarkCliFeishuClient,
+    build_call_records,
+    build_followup_items,
+    build_task_update,
     compare_rental_results,
     export_comparison_csv,
+    make_default_client,
     render_comparison_markdown,
 )
 from services.inquiry.goal_manager import GoalLedger, StateReducer
+from services.inquiry.main_agent import publish_call_result
+from services.inquiry.main_agent import auto_report
 from services.inquiry.schemas import (
+    CallResult,
     CallTaskSpec,
     GoalEvent,
     GoalEventType,
+    HangupReason,
     InquiryTaskSpec,
     SupplierRef,
 )
@@ -514,6 +534,328 @@ class RentalCompareTests(unittest.TestCase):
         self.assertEqual(result.business_match, "not_matched")
         self.assertEqual(result.offers, [])
         self.assertEqual(compare_rental_results([result]), [])
+
+
+def _rental_verified_result(
+    supplier_name: str = "优易电脑租赁（深圳）有限公司",
+    monthly_6m: int = 800,
+    monthly_12m: int = 700,
+    with_followup: bool = False,
+) -> CallResult:
+    ledger = GoalLedger.from_call_task(
+        _make_call_task("workstation_rental.json", supplier_name=supplier_name)
+    )
+    events = _rental_events(monthly_6m=monthly_6m, monthly_12m=monthly_12m)
+    if with_followup:
+        events.append(
+            GoalEvent(
+                event_type=GoalEventType.FIELD_DEFERRED,
+                turn_id=7,
+                offer_id="high_4090",
+                field_id="delivery_time",
+                missing_detail="需查库房，下午两点回复",
+                evidence="4090调货多久得问库房，下午给你答复",
+            )
+        )
+    _apply(ledger, events)
+    transcript = _supplier_transcript(
+        "可以，我们做深圳企业实体工作站租赁",
+        "4070现在有2台整机现货",
+        f"4070半年租{monthly_6m}一个月含税，开13个点专票，支持月付",
+        f"一年租{monthly_12m}一个月含税",
+        "下单后3个工作日到深圳，明天就能发货",
+        "押金2000，退租后7天内退",
+        "4090调货多久得问库房，下午给你答复" if with_followup else "",
+    )
+    return verify_and_build_call_result(ledger, transcript, channel="l1_text")
+
+
+class FeishuWriterTests(unittest.TestCase):
+    """M2/T2.2: field alignment with web/lib/feishu-schema.ts (read-only)."""
+
+    def test_call_records_field_names_align_with_web_schema(self) -> None:
+        result = _rental_verified_result()
+        records = build_call_records(result, compare_rows=compare_rental_results([result]))
+        task = build_task_update(result)
+        allowed_calls = set(FEISHU_CALL_FIELD_NAMES)
+        allowed_tasks = set(FEISHU_TASK_FIELD_NAMES)
+        for record in records:
+            self.assertTrue(set(record) <= allowed_calls, set(record) - allowed_calls)
+        self.assertTrue(set(task) <= allowed_tasks, set(task) - allowed_tasks)
+
+    def test_select_values_within_schema_options(self) -> None:
+        result = _rental_verified_result(with_followup=True)
+        records = build_call_records(result)
+        task = build_task_update(result)
+        for record in records:
+            self.assertIn(record["结果"], CALL_RESULT_OPTIONS)
+            self.assertIn(record["意向"], INTENT_OPTIONS)
+            self.assertIn(record["报价阶段"], QUOTE_STAGE_OPTIONS)
+            self.assertIn(record["通话方式"], CALL_CHANNEL_OPTIONS)
+        self.assertIn(task["通话结果"], CALL_RESULT_OPTIONS)
+        self.assertIn(task["意向"], INTENT_OPTIONS)
+        self.assertIn(task["报价阶段"], QUOTE_STAGE_OPTIONS)
+
+    def test_evidence_quotes_passthrough_verbatim(self) -> None:
+        result = _rental_verified_result()
+        records = build_call_records(result)
+        price_row = [r for r in records if "（6 个月）" in r["品牌及完整型号"]][0]
+        evidence = price_row["口头答复或书面资料"]
+        self.assertIn("4070半年租800一个月含税，开13个点专票，支持月付", evidence)
+        self.assertIn("4070现在有2台整机现货", evidence)
+
+    def test_t14_structured_fields_mapped_to_feishu_columns(self) -> None:
+        result = _rental_verified_result()
+        records = build_call_records(result)
+        row = records[0]
+        self.assertEqual(row["税率"], "13%（专用发票）")
+        self.assertIn("月付", row["运费及其他费用"])
+        self.assertEqual(row["现货或定制"], "现货 2 台")
+        self.assertIn("最早 明天 发货", row["运费及其他费用"])
+        self.assertEqual(row["样机到货周期"], "3 天")
+
+    def test_term_rows_keep_their_own_totals(self) -> None:
+        result = _rental_verified_result()
+        records = build_call_records(result, compare_rows=compare_rental_results([result]))
+        totals = {r["品牌及完整型号"]: r.get("合计") for r in records}
+        self.assertEqual(totals["低配 · RTX 4070 12GB（6 个月）"], "4800 元（押金 2000 元可退）")
+        self.assertEqual(totals["低配 · RTX 4070 12GB（12 个月）"], "8400 元（押金 2000 元可退）")
+
+    def test_followup_required_enters_followup_list(self) -> None:
+        result = _rental_verified_result(with_followup=True)
+        self.assertTrue(result.followup_required)
+        items = build_followup_items(result)
+        self.assertEqual(items[0]["offer_id"], "high_4090")
+        self.assertEqual(items[0]["field_id"], "delivery_time")
+        self.assertIn("需查库房", items[0]["reason"])
+        records = build_call_records(result)
+        deferred_rows = [r for r in records if "供应商待答" in r]
+        self.assertTrue(deferred_rows)
+        for row in deferred_rows:
+            self.assertIn("delivery_time：需查库房，下午两点回复", row["供应商待答"])
+        price_row = [r for r in records if "（6 个月）" in r["品牌及完整型号"]][0]
+        self.assertIn("4070半年租800一个月含税", price_row["口头答复或书面资料"])
+        task = build_task_update(result)
+        self.assertEqual(task["意向"], "待跟进")
+        self.assertIn("high_4090·delivery_time", task["下一步动作"])
+
+    def test_empty_offers_yields_skeleton_row(self) -> None:
+        ledger = GoalLedger.from_call_task(_make_call_task("workstation_rental.json"))
+        _apply(ledger, [])
+        result = verify_and_build_call_result(ledger, [], channel="l1_text")
+        records = build_call_records(result)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["品牌及完整型号"], "")
+        self.assertIn("本通未获取到有效报价", records[0]["通话摘要"])
+
+    def test_purchase_scenario_feishu_records(self) -> None:
+        ledger = GoalLedger.from_call_task(
+            _make_call_task(
+                "equipment_purchase.json",
+                supplier_id="sup_comp",
+                supplier_name="东莞某空压机厂",
+            )
+        )
+        _apply(
+            ledger,
+            [
+                GoalEvent(
+                    event_type=GoalEventType.FIELD_OBSERVED,
+                    turn_id=1,
+                    offer_id="supplier",
+                    field_id="supply_available",
+                    value=True,
+                    evidence="37千瓦的空压机我们厂家直供",
+                ),
+                GoalEvent(
+                    event_type=GoalEventType.FIELD_OBSERVED,
+                    turn_id=2,
+                    offer_id="compressor_37kw",
+                    field_id="unit_price_tax_included",
+                    value=58000,
+                    unit="CNY",
+                    evidence="含13%专票一台58000，现货有两台，发货前付清，3月5号发货",
+                ),
+            ],
+        )
+        transcript = _supplier_transcript(
+            "37千瓦的空压机我们厂家直供",
+            "含13%专票一台58000，现货有两台，发货前付清，3月5号发货",
+        )
+        result = verify_and_build_call_result(ledger, transcript, channel="l1_text")
+        records = build_call_records(result, quantity_text="2 台")
+        self.assertEqual(len(records), 1)
+        row = records[0]
+        self.assertEqual(row["品牌及完整型号"], "37kW 永磁变频螺杆空压机")
+        self.assertEqual(row["税率"], "13%（专用发票）")
+        self.assertIn("发货前付清", row["运费及其他费用"])
+        self.assertEqual(row["现货或定制"], "现货 2 台")
+        self.assertIn("3月5号", row["运费及其他费用"])
+        self.assertEqual(row["合计"], "58000 元")
+        self.assertEqual(row["数量及单位"], "2 台")
+
+    def test_csv_and_feishu_records_consistency(self) -> None:
+        fast = _rental_verified_result(supplier_name="快达租赁", monthly_6m=800, monthly_12m=700)
+        cheap = _rental_verified_result(supplier_name="实惠租赁", monthly_6m=760, monthly_12m=660)
+        rows = compare_rental_results([fast, cheap])
+        csv_text = export_comparison_csv(rows)
+        records = build_call_records(fast, compare_rows=[r for r in rows if r.supplier_name == "快达租赁"])
+        by_model = {r["品牌及完整型号"]: r for r in records}
+        six = by_model["低配 · RTX 4070 12GB（6 个月）"]
+        # CSV 行值与飞书记录值一一对应。
+        self.assertIn("快达租赁", csv_text)
+        self.assertEqual(six["初步单价范围（币种、是否含税）"], "800 元/月 × 6 个月含税")
+        self.assertEqual(six["合计"], "4800 元（押金 2000 元可退）")
+        self.assertIn("3 天到现场", six["运费及其他费用"])
+        twelve = by_model["低配 · RTX 4070 12GB（12 个月）"]
+        self.assertEqual(twelve["初步单价范围（币种、是否含税）"], "700 元/月 × 12 个月含税")
+        self.assertEqual(twelve["合计"], "8400 元（押金 2000 元可退）")
+
+    def test_datetime_columns_omitted_without_call_time(self) -> None:
+        result = _rental_verified_result()
+        record = build_call_records(result)[0]
+        task = build_task_update(result)
+        self.assertNotIn("通话时间", record)
+        self.assertNotIn("最近通话时间", task)
+        record_timed = build_call_records(result, call_time_ms=1700000000000)[0]
+        task_timed = build_task_update(result, call_time_ms=1700000000000)
+        self.assertEqual(record_timed["通话时间"], 1700000000000)
+        self.assertEqual(task_timed["最近通话时间"], 1700000000000)
+
+
+class FeishuClientTests(unittest.TestCase):
+    def test_dry_run_client_collects_tables_and_serializes(self) -> None:
+        client = DryRunFeishuClient()
+        client.batch_create_records("calls", [{"公司": "甲"}, {"公司": "甲"}])
+        client.batch_create_records("tasks", [{"公司名": "甲"}])
+        self.assertEqual(len(client.published["calls"]), 2)
+        self.assertEqual(len(client.published["tasks"]), 1)
+        payload = json.loads(client.to_json())
+        self.assertEqual(payload["mode"], "dry-run")
+        self.assertIn("calls", payload["tables"])
+
+    def test_lark_cli_client_builds_batch_create_request(self) -> None:
+        commands: list[list[str]] = []
+
+        def fake_runner(cmd, **kwargs):
+            commands.append(cmd)
+
+            class R:
+                returncode = 0
+                stdout = "{}"
+                stderr = ""
+
+            return R()
+
+        client = LarkCliFeishuClient(
+            cli_path="/fake/lark-cli",
+            app_token="app123",
+            tasks_table_id="tbl_task",
+            calls_table_id="tbl_call",
+            runner=fake_runner,
+        )
+        client.batch_create_records("calls", [{"公司": "甲"}])
+        self.assertEqual(len(commands), 1)
+        cmd = commands[0]
+        self.assertEqual(cmd[0], "/fake/lark-cli")
+        self.assertIn("/open-apis/bitable/v1/apps/app123/tables/tbl_call/records/batch_create", cmd)
+        data_index = cmd.index("--data") + 1
+        payload = json.loads(cmd[data_index])
+        self.assertEqual(payload["records"][0]["fields"], {"公司": "甲"})
+
+    def test_lark_cli_client_requires_table_ids(self) -> None:
+        with self.assertRaises(ValueError):
+            LarkCliFeishuClient(
+                app_token="app123",
+                tasks_table_id="tbl_task",
+                calls_table_id="",
+            )
+
+    def test_lark_cli_client_backs_off_on_rate_limit(self) -> None:
+        attempts: list[list[str]] = []
+
+        def flaky_runner(cmd, **kwargs):
+            attempts.append(cmd)
+
+            class R:
+                returncode = 0 if len(attempts) >= 2 else 1
+                stdout = "{}" if len(attempts) >= 2 else ""
+                stderr = "" if len(attempts) >= 2 else "TooManyRequests: rate limited"
+
+            return R()
+
+        client = LarkCliFeishuClient(
+            app_token="app", tasks_table_id="t1", calls_table_id="t2", runner=flaky_runner
+        )
+        # 军团韧性：429 必须 ≥60s 退避，且只重试一次。
+        self.assertGreaterEqual(client.RATE_LIMIT_WAIT_SECONDS, 60)
+        with mock.patch("services.inquiry.compare.feishu_writer.time.sleep") as slept:
+            client.batch_create_records("calls", [{"公司": "甲"}])
+        self.assertEqual(len(attempts), 2)
+        slept.assert_called_once_with(client.RATE_LIMIT_WAIT_SECONDS)
+
+    def test_default_client_selection_by_env(self) -> None:
+        self.assertIsInstance(make_default_client(env={}), DryRunFeishuClient)
+        partial = make_default_client(env={"LARK_CALLS_TABLE_ID": "t1"})
+        self.assertIsInstance(partial, DryRunFeishuClient)
+        full = make_default_client(
+            env={"LARK_CALLS_TABLE_ID": "t1", "LARK_TASKS_TABLE_ID": "t2"}
+        )
+        self.assertIsInstance(full, LarkCliFeishuClient)
+
+
+class AutoReportPipelineTests(unittest.TestCase):
+    def test_publish_call_result_uses_mock_client_end_to_end(self) -> None:
+        result = _rental_verified_result(with_followup=True)
+        client = DryRunFeishuClient()
+        outcome = publish_call_result(
+            result,
+            client=client,
+            supplier_phone="0755-25518069",
+            call_time_ms=1700000000000,
+        )
+        self.assertEqual(outcome.mode, "dry-run")
+        self.assertEqual(outcome.tasks_written, 1)
+        self.assertTrue(outcome.calls_written >= 2)
+        self.assertEqual(len(client.published["calls"]), outcome.calls_written)
+        self.assertEqual(len(client.published["tasks"]), 1)
+        self.assertTrue(outcome.followup_items)
+        payload = json.loads(outcome.to_json())
+        self.assertEqual(payload["mode"], "dry-run")
+        self.assertIn("calls", payload["records"]["tables"])
+        # 电话号码透传 phone 列；原话溯源在通话记录里。
+        self.assertEqual(client.published["calls"][0]["拨打号码"], "0755-25518069")
+        any_evidence = any("口头答复或书面资料" in r for r in client.published["calls"])
+        self.assertTrue(any_evidence)
+
+    def test_publish_not_matched_call_still_writes_one_skeleton_row(self) -> None:
+        ledger = GoalLedger.from_call_task(_make_call_task("workstation_rental.json"))
+        _apply(
+            ledger,
+            [GoalEvent(
+                event_type=GoalEventType.NOT_MATCHED,
+                turn_id=1,
+                evidence="我们只做整机销售，不做租赁业务",
+            )],
+        )
+        transcript = _supplier_transcript("我们只做整机销售，不做租赁业务")
+        result = verify_and_build_call_result(ledger, transcript, channel="l1_text")
+        client = DryRunFeishuClient()
+        outcome = publish_call_result(result, client=client)
+        self.assertEqual(outcome.calls_written, 1)
+        self.assertEqual(client.published["calls"][0]["结果"], "明确拒绝")
+        self.assertEqual(client.published["tasks"][0]["意向"], "无意向")
+
+    def test_demo_cli_dry_run_end_to_end(self) -> None:
+        buf = io.StringIO()
+        with mock.patch("sys.stdout", buf):
+            exit_code = auto_report.main(["--demo", "--dry-run", "--pretty"])
+        self.assertEqual(exit_code, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertEqual(payload["mode"], "dry-run")
+        self.assertTrue(payload["calls_written"] >= 2)
+        self.assertEqual(payload["tasks_written"], 1)
+        self.assertTrue(payload["records"]["tables"]["calls"])
 
 
 if __name__ == "__main__":

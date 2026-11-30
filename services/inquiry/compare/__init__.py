@@ -1,4 +1,26 @@
-"""Public exports for M6 deterministic rental comparison engine."""
+"""Public exports for M6 comparison engine & M2/T2.2 Feishu publishing layer."""
+from .feishu_writer import (
+    CALL_CHANNEL_OPTIONS,
+    CALL_RESULT_OPTIONS,
+    DEFAULT_CATEGORY,
+    FEISHU_BASE_APP_TOKEN,
+    FEISHU_CALL_FIELD_NAMES,
+    FEISHU_TASK_FIELD_NAMES,
+    INTENT_OPTIONS,
+    QUOTE_STAGE_OPTIONS,
+    DryRunFeishuClient,
+    FeishuWriteClient,
+    LarkCliFeishuClient,
+    build_call_records,
+    build_followup_items,
+    build_task_update,
+    make_default_client,
+    map_call_result,
+    map_channel,
+    map_intent,
+    map_quote_stage,
+    map_tax_rate,
+)
 from .rental_compare import (
     RankedQuoteRow,
     compare_rental_results,
@@ -7,8 +29,28 @@ from .rental_compare import (
 )
 
 __all__ = [
+    "CALL_CHANNEL_OPTIONS",
+    "CALL_RESULT_OPTIONS",
+    "DEFAULT_CATEGORY",
+    "DryRunFeishuClient",
+    "FEISHU_BASE_APP_TOKEN",
+    "FEISHU_CALL_FIELD_NAMES",
+    "FEISHU_TASK_FIELD_NAMES",
+    "FeishuWriteClient",
+    "INTENT_OPTIONS",
+    "LarkCliFeishuClient",
+    "QUOTE_STAGE_OPTIONS",
     "RankedQuoteRow",
+    "build_call_records",
+    "build_followup_items",
+    "build_task_update",
     "compare_rental_results",
     "export_comparison_csv",
+    "make_default_client",
+    "map_call_result",
+    "map_channel",
+    "map_intent",
+    "map_quote_stage",
+    "map_tax_rate",
     "render_comparison_markdown",
 ]
