@@ -30,4 +30,6 @@
    - **4. 无人值守自愈记录与冻结项**（记录触发过几轮打回修复；如有满 3 轮未达标冻结项，清晰列出根因与建议）；
    - **5. 全程 API 调用与估算费用账本**；
    - **6. 给用户的「5 分钟开箱试玩指引」**（本机 `git pull` → 启动 `next dev` → 打开 `/consult-v2` 亲自体验自由文字聊天 + 🎤 开口语音对练 + 一键写飞书）。
-3. **最终推送**：确认 `git status` 干净、全量门禁全绿后，推送到 `origin feat/inquiry-agent-v2`（**严禁推送 `main`，严禁触发 M7 真机外呼**）。
+3. **自动提交、重试推送与飞书文档交付**：
+   - 每个里程碑（M4 / M5 / M6）合并并过全量门禁后，自动 `git commit` 并 `git push origin feat/inquiry-agent-v2`（遇网络抖动自动重试最多 3 次；**严禁推 `main`，严禁触发 M7 真机外呼**）；
+   - 生成统一总战报 `docs/spec/reports/AUTONOMOUS-M4-M6-SUMMARY.md` 后，使用 `lark-cli` 将总结（跑通了什么、四大测试集实测指标、Playwright 5 项截图结果、自愈/冻结项、成本账本、开箱试玩指引）直接写入并更新飞书 Wiki 文档：`https://zhihui-ai.feishu.cn/wiki/HCNTwCwGeiUaXGkljEDcRXg4nJg`（若 `lark-cli` 不可用或未登录，则用 `services/inquiry/compare/feishu_writer.py` 的飞书凭证或清晰记录原因到总战报，不丢弃本地报告）。

@@ -55,5 +55,7 @@ description: Main 域总控指挥官 Skill。用于通用询价 Agent V2 的需�
 3. **安全与防污染铁律**：
    - 真实 API 压测必须串行或 ≤2 并发，MiniMax TTS 调用间保留 ≥2.5s 间隔，全程输出成本账本；
    - 飞书真实测试仅允许写 1 条 `[AUTOTEST]` 记录并须在测试结束前删除；
+   - 每个里程碑完成并通过全量门禁后，自动 `git commit` 并 `git push origin feat/inquiry-agent-v2`（遇代理抖动自动重试 3 次）；
+   - 全部跑完生成 `docs/spec/reports/AUTONOMOUS-M4-M6-SUMMARY.md` 后，调用 `lark-cli` 将最终总结写入飞书 Wiki：`https://zhihui-ai.feishu.cn/wiki/HCNTwCwGeiUaXGkljEDcRXg4nJg`；
    - **严禁推 `main` 分支，严禁自动触发 M7 真实 SIM 外呼或修改线上号码白名单。**
 
