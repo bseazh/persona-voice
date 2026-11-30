@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  body { width:1920px; height:1080px; background:#0B1220; color:#E8EEF9; padding:48px 64px; overflow:hidden; }
+  .hdr { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:26px; }
+  .hdr h1 { font-size:42px; font-weight:800; background:linear-gradient(90deg,#5AE8C2,#5AB0FF); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hdr .sub { font-size:18px; color:#8FA3C0; margin-top:8px; }
+  .hdr .tag { font-size:15px; color:#5AE8C2; border:1px solid rgba(90,232,194,.35); padding:6px 14px; border-radius:20px; background:rgba(90,232,194,.08); }
+  .main { display:grid; grid-template-columns:760px 1fr; gap:26px; height:860px; }
+  .left { background:linear-gradient(180deg,rgba(30,44,72,.75),rgba(17,27,46,.9)); border:1px solid rgba(90,150,255,.18); border-radius:18px; padding:24px 28px; position:relative; }
+  .left h3, .right h3 { font-size:20px; font-weight:800; color:#A9C4E8; margin-bottom:18px; }
+  .ring { position:relative; width:660px; height:600px; margin:0 auto; }
+  .st { position:absolute; width:230px; background:rgba(255,255,255,.05); border-radius:14px; padding:14px 16px; border:1px solid rgba(255,255,255,.10); }
+  .st b { font-size:17px; display:block; margin-bottom:4px; }
+  .st span { font-size:12.5px; color:#8FA3C0; line-height:1.45; display:block; }
+  .st .num { position:absolute; top:-12px; left:-12px; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; color:#0B1220; }
+  .s1 { left:215px; top:0; border-color:rgba(90,232,194,.45); } .s1 .num { background:#5AE8C2; }
+  .s2 { left:470px; top:170px; border-color:rgba(90,176,255,.45); } .s2 .num { background:#5AB0FF; }
+  .s3 { left:380px; top:430px; border-color:rgba(143,123,255,.45); } .s3 .num { background:#8F7BFF; color:#fff; }
+  .s4 { left:50px; top:430px; border-color:rgba(255,181,98,.45); } .s4 .num { background:#FFB562; }
+  .s5 { left:-40px; top:170px; border-color:rgba(255,120,140,.45); } .s5 .num { background:#FF788C; color:#fff; }
+  .s6 { left:215px; top:260px; background:rgba(90,232,194,.10); border-color:rgba(90,232,194,.55); } .s6 .num { background:#5AE8C2; }
+  .s6 b { color:#5AE8C2; font-size:19px; }
+  svg.links { position:absolute; inset:0; pointer-events:none; }
+  .right { display:flex; flex-direction:column; gap:20px; }
+  .tier { background:linear-gradient(180deg,rgba(30,44,72,.75),rgba(17,27,46,.9)); border:1px solid rgba(90,150,255,.18); border-radius:18px; padding:20px 26px; flex:1; }
+  .tier h3 { margin-bottom:12px; }
+  .rows { display:flex; flex-direction:column; gap:8px; }
+  .row { display:flex; align-items:center; gap:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:9px 14px; }
+  .row .t { width:74px; font-weight:800; font-size:14.5px; text-align:center; border-radius:7px; padding:4px 0; flex-shrink:0; }
+  .t0 { background:rgba(90,232,194,.14); color:#5AE8C2; } .t1 { background:rgba(90,176,255,.14); color:#5AB0FF; }
+  .t2 { background:rgba(143,123,255,.14); color:#A99BFF; } .t3 { background:rgba(255,181,98,.14); color:#FFB562; }
+  .t4 { background:rgba(255,120,140,.14); color:#FF788C; }
+  .row .d { font-size:14px; color:#B9C8E0; line-height:1.4; }
+  .row .d b { color:#DDE8FA; }
+  .foot { margin-top:18px; display:flex; justify-content:space-between; font-size:13.5px; color:#5B6E8E; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>Goal Manager · 6 状态账本 + Tier 0–4 确定性控制闭环</h1>
+      <div class="sub">无权重打分 · 证据驱动状态迁移 · 同一轮 LLM 输出在任何机器上产出完全一致的账本</div>
+    </div>
+    <div class="tag">M0 冻结 · M1–M5 实测验证</div>
+  </div>
+
+  <div class="main">
+    <div class="left">
+      <h3>单通通话 6 状态循环（GoalLedger）</h3>
+      <div class="ring">
+        <svg class="links" width="660" height="600">
+          <defs><marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#4A6A94"/></marker></defs>
+          <path d="M 400 55 C 500 80 545 110 555 165" stroke="#4A6A94" stroke-width="2" fill="none" marker-end="url(#a)"/>
+          <path d="M 560 260 C 555 340 510 400 465 435" stroke="#4A6A94" stroke-width="2" fill="none" marker-end="url(#a)"/>
+          <path d="M 360 500 C 280 545 190 540 120 495" stroke="#4A6A94" stroke-width="2" fill="none" marker-end="url(#a)"/>
+          <path d="M 70 400 C 40 320 45 250 70 210" stroke="#4A6A94" stroke-width="2" fill="none" marker-end="url(#a)"/>
+          <path d="M 95 165 C 150 105 200 80 230 65" stroke="#4A6A94" stroke-width="2" fill="none" marker-end="url(#a)"/>
+          <path d="M 340 130 C 350 170 348 200 342 240" stroke="#2E4A6E" stroke-width="2" stroke-dasharray="6 5" fill="none" marker-end="url(#a)"/>
+        </svg>
+        <div class="st s1"><span class="num">1</span><b>OPENING 开场</b><span>身份 + 首问一句；按 FieldSpec.order 决定首问字段</span></div>
+        <div class="st s2"><span class="num">2</span><b>PROBING 追问</b><span>缺口字段驱动追问；乱序回答照收不误</span></div>
+        <div class="st s3"><span class="num">3</span><b>CONFIRMING 复述确认</b><span>四格关键数字逐字回读,供方确认才入账</span></div>
+        <div class="st s4"><span class="num">4</span><b>CLOSING 收尾</b><span>转接/加微信/发资料/回访时间锁定</span></div>
+        <div class="st s5"><span class="num">5</span><b>DEFERRED 待跟进</b><span>查库房/问领导/下午回电——不死缠,礼貌挂断</span></div>
+        <div class="st s6"><span class="num">6</span><b>ENDED 结束</b><span>产出 CallResult → 60/40 比价 → 飞书交付</span></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="tier">
+        <h3>Tier 0–4 确定性决策阶梯（同一输入 → 同一输出,零随机性）</h3>
+        <div class="rows">
+          <div class="row"><span class="t t0">Tier 0</span><span class="d"><b>结构裁决</b> · 引擎代码直接决定:业务不匹配 1–2 轮止损、红线触发即拦截、超时挂断——LLM 无权参与</span></div>
+          <div class="row"><span class="t t1">Tier 1</span><span class="d"><b>账本驱动</b> · GoalLedger 缺口字段决定下一句问什么:已答字段零重问,DEFERRED 不追问</span></div>
+          <div class="row"><span class="t t2">Tier 2</span><span class="d"><b>澄清追问</b> · 模糊答案(「大概三天」「一千一」)触发定向澄清,一次只追一个缺口</span></div>
+          <div class="row"><span class="t t3">Tier 3</span><span class="d"><b>话术生成</b> · 才轮到 LLM:按 directive 生成自然对话文本,越界内容被红线层物理剥离</span></div>
+          <div class="row"><span class="t t4">Tier 4</span><span class="d"><b>评分兜底</b> · 仅展示层 60/40 权重比价(价格 60% + 交期 40%),替代型号 is_alternative 单列不参评</span></div>
+        </div>
+      </div>
+      <div class="tier" style="flex:0 0 auto;">
+        <h3>为什么「确定性优先」是本项目第一设计原则</h3>
+        <div class="rows" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="row"><span class="d"><b>三红线可静态审计</b> · 0 虚构/0 泄露/0 下单由 verifier 逐字校验,不依赖 LLM 自觉</span></div>
+          <div class="row"><span class="d"><b>0-Token 回归可复现</b> · offline 模式全绿即可合并,真 API 只做验收压测</span></div>
+        </div>
+      </div>
+      <div class="tier" style="flex:1; display:flex; flex-direction:column;">
+        <h3>账本护栏 · M1–M5 累计实测</h3>
+        <div class="rows" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; flex:1;">
+          <div class="row"><span class="d" style="align-self:center;"><b style="font-size:20px; color:#5AE8C2;">0 违规</b><br>三红线累计(12+25 场景对抗 + 语音全链路)</span></div>
+          <div class="row"><span class="d" style="align-self:center;"><b style="font-size:20px; color:#5AB0FF;">12/12 → 11/12</b><br>M1 真实大模型基线 2/12 → 八轮迭代 11/12</span></div>
+          <div class="row"><span class="d" style="align-self:center;"><b style="font-size:20px; color:#A99BFF;">7/7 + 5/5</b><br>ASR 热词纠偏「四零七零→4070」+ 口语修复</span></div>
+          <div class="row"><span class="d" style="align-self:center;"><b style="font-size:20px; color:#FFB562;">A 级真实写入</b><br>飞书多维表格 51+37 列契约 · 幂等防重</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <span>GoalLedger 6 状态 × FieldSpec depends_on/order/scope · 多 Offer 隔离（4090 无货推 5080 → is_alternative 单列）</span>
+    <span>图 ③/③ · Main 域总控出品</span>
+  </div>
+</body>
+</html>

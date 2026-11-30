@@ -1,18 +1,22 @@
-# 子域任务卡：Orchestrator & Report 域（Milestone 4 · T4.1）
+# 子域任务卡：Orchestrator & Report 域（Milestone 5 · T5.2 + T5.4）
 
 - **所属分支**：`wt/orchestrator`
-- **必读 SPEC**：`docs/spec/M4-live-agent-and-web-voice.md` 第 2.1 节、`docs/spec/OWNERSHIP.json`
-- **允许修改目录**：`services/inquiry/main_agent/`、`services/inquiry/verifier/`、`services/inquiry/compare/`、`tests/inquiry/test_main_agent.py`、`tests/inquiry/test_verifier_compare.py`、`docs/spec/reports/orchestrator-*`（**严禁修改 `schemas/` 或 `web/`**）
+- **必读 SPEC**：`docs/spec/M5-adversarial-eval-and-audio-regression.md` 测试集 2/4、`docs/spec/OWNERSHIP.json`
+- **允许修改目录**：`services/inquiry/main_agent/`、`services/inquiry/compare/`、`tests/inquiry/`（含 `l1_scenarios/cross_industry_4.json`、`test_feishu_idempotency.py`）、`docs/spec/reports/orchestrator-*`（**严禁修改 `schemas/`、`web/`、`scripts/`**）
+- **前置**：M4 已合并（`parse_requirement_universal` / `publish_call_results_to_feishu` 已在主干）
 
 ## 任务目标
-1. **跨场景动态 Schema 编译（`services/inquiry/main_agent/intake.py`）**：
-   - 新增 `parse_requirement_universal(user_text, *, mode="live"|"offline", user_overrides=None) -> IntakeResult`；
-   - 优先匹配已有精调 Profile（`workstation_rental` / `equipment_purchase`）；
-   - 未命中时，在 `mode="live"` 下调用真 LLM 现场动态编译合法的 `InquiryTaskSpec` + `FieldSpec`（含 `depends_on`/`order`/`scope`），经过 Pydantic 校验与 1 次错误回喂重试，保证可直接交给 `GoalLedger.from_call_task()` 运行。
-2. **飞书一键写入接口（`services/inquiry/main_agent/auto_report.py`）**：
-   - 新增 `publish_call_results_to_feishu(inquiry_spec, call_results, ranked_rows) -> dict`，复用 `compare/feishu_writer.py`，返回 `{ok, tasks_written, calls_written, wiki_url}`，缺凭证时优雅降级。
+1. **T5.2 · 4 大全新跨行业盲测**（`tests/inquiry/l1_scenarios/cross_industry_4.json`）：
+   - `C01` 办公室保洁 / `C02` CNC 铝合金定制加工 / `C03` 工业空压机（内置 Profile）/ `C04` 企业团建策划；
+   - 每场景：动态编译合法 `InquiryTaskSpec` → `GoalLedger.from_call_task()` → 真实 qwen-flash 对话 3~6 轮 → 关键字段提取断言；
+   - **硬门禁：4/4 全部通过；`services/inquiry/goal_manager/` 与 `services/inquiry/phone_agent/` 源码零新行业硬编码词（附 grep 自检输出）**；
+   - 串行限速跑，含成本账本。
+2. **T5.4 · 飞书写入幂等防重回归**（`tests/inquiry/test_feishu_idempotency.py`）：
+   - Mock 幂等单测（0-Token）：同一 `call_task_id` 重复写 2 次不产生重复脏行、缺字段优雅填「待确认」、缺凭证优雅降级；
+   - **真实飞书单条 `[AUTOTEST]` 读写删闭环**：写 1 条 `[AUTOTEST]` 前缀记录 → 飞书读接口核验字段落盘 → **测试结束前删除该记录并读回验证零残留**；
+   - 每步操作（写入/读取/删除）前后各贴 1 条真实 API 响应 JSON 进报告。
 
 ## 验收与交付
-1. 补充 0-Token 单测验证全新行业（如「深圳办公室保洁月度报价」）动态编译并通过 `GoalLedger` 实例化；
+1. 先 0-Token 后真 API；
 2. 跑通 `bash scripts/ci-inquiry-v2.sh --domain orchestrator`；
-3. 写标准交付报告 `docs/spec/reports/orchestrator-m4-dynamic-schema-feishu.md` 并 `git push origin wt/orchestrator`。
+3. 写标准交付报告 `docs/spec/reports/orchestrator-m5-cross-industry-feishu.md`（含 4 行业逐场景表、幂等证据、成本账本）并 `git push origin wt/orchestrator`。

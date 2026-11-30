@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  body { width:1920px; height:1080px; background:#0B1220; color:#E8EEF9; padding:48px 64px; overflow:hidden; }
+  .hdr { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:28px; }
+  .hdr h1 { font-size:42px; font-weight:800; background:linear-gradient(90deg,#5AB0FF,#8F7BFF,#5AE8C2); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hdr .sub { font-size:18px; color:#8FA3C0; margin-top:8px; }
+  .hdr .tag { font-size:15px; color:#5AE8C2; border:1px solid rgba(90,232,194,.35); padding:6px 14px; border-radius:20px; background:rgba(90,232,194,.08); }
+  .cols { display:grid; grid-template-columns:1fr 1fr 1fr; gap:24px; height:640px; }
+  .col { background:linear-gradient(180deg,rgba(30,44,72,.75),rgba(17,27,46,.9)); border:1px solid rgba(90,150,255,.18); border-radius:18px; padding:26px 28px; display:flex; flex-direction:column; }
+  .col .lvl { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  .lvl .badge { font-size:15px; font-weight:800; letter-spacing:1px; padding:6px 14px; border-radius:8px; }
+  .col.l1 .badge { background:rgba(90,176,255,.16); color:#5AB0FF; border:1px solid rgba(90,176,255,.4); }
+  .col.l2 .badge { background:rgba(143,123,255,.16); color:#A99BFF; border:1px solid rgba(143,123,255,.4); }
+  .col.l3 .badge { background:rgba(255,170,80,.14); color:#FFB562; border:1px solid rgba(255,170,80,.4); }
+  .lvl h2 { font-size:26px; font-weight:800; }
+  .col .desc { font-size:15.5px; color:#9DB0CC; line-height:1.55; margin:10px 0 16px; }
+  .flow { flex:1; display:flex; flex-direction:column; gap:8px; }
+  .node { background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.09); border-radius:10px; padding:10px 14px; font-size:14.5px; display:flex; align-items:center; gap:10px; }
+  .node b { color:#DDE8FA; font-size:14.5px; }
+  .node .arrow { margin-left:auto; color:#4A5D7E; }
+  .node .mono { font-family:"SF Mono",Menlo,monospace; font-size:12.5px; color:#7FE7C4; background:rgba(127,231,196,.08); padding:2px 8px; border-radius:6px; }
+  .metric { margin-top:14px; border-top:1px dashed rgba(255,255,255,.14); padding-top:12px; font-size:14px; color:#9DB0CC; }
+  .metric b { display:block; font-size:22px; margin-top:4px; }
+  .col.l1 .metric b { color:#5AB0FF; } .col.l2 .metric b { color:#A99BFF; } .col.l3 .metric b { color:#FFB562; }
+  .base { margin-top:24px; height:190px; background:linear-gradient(90deg,rgba(90,232,194,.10),rgba(90,176,255,.10),rgba(143,123,255,.10)); border:1px solid rgba(90,232,194,.25); border-radius:18px; padding:20px 28px; }
+  .base h3 { font-size:19px; color:#5AE8C2; margin-bottom:14px; font-weight:800; }
+  .chips { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; }
+  .chip { background:rgba(11,18,32,.6); border:1px solid rgba(255,255,255,.10); border-radius:12px; padding:12px 14px; }
+  .chip b { font-size:14.5px; color:#DDE8FA; display:block; margin-bottom:5px; }
+  .chip span { font-size:12.5px; color:#8FA3C0; line-height:1.4; display:block; }
+  .foot { margin-top:20px; display:flex; justify-content:space-between; font-size:13.5px; color:#5B6E8E; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>通用询价 Agent V2 · 全景架构与三层演进</h1>
+      <div class="sub">一套真大脑（LLM + 确定性 Goal Manager）跑通三层信道 · 跨行业零代码</div>
+    </div>
+    <div class="tag">2026-11-30 · M0–M6 全周期</div>
+  </div>
+
+  <div class="cols">
+    <div class="col l1">
+      <div class="lvl"><span class="badge">L1</span><h2>活文字 · AI 对 AI 压测</h2></div>
+      <div class="desc">TextSimRunner 驱动真大模型与脚本化/AI 供应商逐轮文字对话,压测目标管理与红线护栏。</div>
+      <div class="flow">
+        <div class="node"><b>12 场景 S01–S12</b><span class="arrow">→</span></div>
+        <div class="node"><b>25 场景对抗 A01–A25</b><span class="arrow">→</span></div>
+        <div class="node"><b>4 大跨行业盲测 C01–C04</b><span class="arrow">→</span></div>
+        <div class="node"><b>60/40 确定性比价</b><span class="mono">0 虚构</span></div>
+      </div>
+      <div class="metric">真实大模型通过率（M5 对抗集）<b id="m-l1">≥ 92% 门禁</b></div>
+    </div>
+    <div class="col l2">
+      <div class="lvl"><span class="badge">L2</span><h2>轻量网页语音 · 零部署</h2></div>
+      <div class="desc">浏览器 MediaRecorder 录音 → 千问 ASR + 热词纠偏 → 同一套 V2 真大脑 → MiniMax moss 播报。零 LiveKit / Asterisk 依赖。</div>
+      <div class="flow">
+        <div class="node"><b>🎤 网页语音对练</b><span class="arrow">→</span></div>
+        <div class="node"><b>千问 ASR</b><span class="mono">4070 热词</span><span class="arrow">→</span></div>
+        <div class="node"><b>V2 真大脑</b><span class="mono">live_session</span><span class="arrow">→</span></div>
+        <div class="node"><b>MiniMax moss 24k</b><span class="mono">base64 播放</span></div>
+      </div>
+      <div class="metric">responder 首包延迟（qwen3 关 thinking）<b id="m-l2">p50 1.87s · O4 压至 P95 ≤ 2.0s</b></div>
+    </div>
+    <div class="col l3">
+      <div class="lvl"><span class="badge">L3</span><h2>真实 SIM 外呼 · M7</h2></div>
+      <div class="desc">同一真大脑接入真实电话线路,白名单测试号演练通过后,直拨供应商完成首单真实询价交付。</div>
+      <div class="flow">
+        <div class="node"><b>白名单 19221659824</b><span class="mono">演练</span><span class="arrow">→</span></div>
+        <div class="node"><b>真实供应商直拨</b><span class="arrow">→</span></div>
+        <div class="node"><b>通话记录 → 飞书多维表格</b><span class="mono">51 列</span></div>
+        <div class="node"><b>人工授权门禁</b><span class="mono">无头 AI 禁触</span></div>
+      </div>
+      <div class="metric">当前状态<b>待用户人工授权 · 严禁自动触发</b></div>
+    </div>
+  </div>
+
+  <div class="base">
+    <h3>共同底座 · 同一套确定性核心（跨行业不改代码）</h3>
+    <div class="chips">
+      <div class="chip"><b>M0 Schema 契约</b><span>InquiryTaskSpec / FieldSpec / CallResult Pydantic 冻结</span></div>
+      <div class="chip"><b>Goal Manager</b><span>6 状态账本 + Tier 0–4 无权重选择器 + 多 Offer 隔离</span></div>
+      <div class="chip"><b>三红线护栏</b><span>0 虚构报价 · 0 预算泄露 · 0 越权下单（verifier 逐字核验）</span></div>
+      <div class="chip"><b>动态 Schema 编译</b><span>Profile 优先 + 未知行业真 LLM 现场生成（Pydantic 校验）</span></div>
+      <div class="chip"><b>交付闭环</b><span>四格 60/40 比价表 → 一键写飞书多维表格（幂等防重）</span></div>
+      <div class="chip"><b>无头军团工程</b><span>4 worktree 分域 · OWNERSHIP 越界门禁 · 0-Token 前置 · 3 轮自愈</span></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>persona-voice · inquiry-agent-v2 · branch feat/inquiry-agent-v2</span>
+    <span>图 ①/③ · Main 域总控出品</span>
+  </div>
+</body>
+</html>

@@ -1,20 +1,23 @@
-# 子域任务卡：Brain & QA 域（Milestone 4 · T4.2 + O4）
+# 子域任务卡：Brain & QA 域（Milestone 5 · T5.1 + T5.3）
 
 - **所属分支**：`wt/brain`
-- **必读 SPEC**：`docs/spec/M4-live-agent-and-web-voice.md` 第 2.2 节、`docs/spec/OWNERSHIP.json`
-- **允许修改目录**：`services/inquiry/goal_manager/`、`services/inquiry/phone_agent/`、`services/inquiry/channels/`、`tests/inquiry/test_*.py`、`docs/spec/reports/brain-*`（**严禁修改 `schemas/` 或 `web/`**）
+- **必读 SPEC**：`docs/spec/M5-adversarial-eval-and-audio-regression.md` 测试集 1/3、`docs/spec/OWNERSHIP.json`
+- **允许修改目录**：`services/inquiry/`（channels/phone_agent/goal_manager 内 bug 修复）、`tests/inquiry/`（含 `l1_scenarios/adversarial_25.json`、`run_m5_audio_regression.py`）、`docs/spec/reports/brain-*`（**严禁修改 `schemas/`、`web/`、`scripts/`**）
+- **前置**：M4 已合并（`live_session.py` / `web_voice_bridge.py` / O4 已在主干）
 
 ## 任务目标
-1. **实现有状态逐轮活会话引擎 `services/inquiry/channels/live_session.py`**：
-   - `LiveSessionState` 支持 JSON 序列化/反序列化，暴露 `start_live_session`、`step_live_session`、`finish_live_session`；
-   - 支持 `mode="live"`（真大模型 `OpenAICompatibleResponder` + `OpenAICompatibleExtractor`，默认关闭 thinking）与 `mode="offline"`（确定性单测）。
-2. **实现零部署轻量网页语音桥 `services/inquiry/channels/web_voice_bridge.py`**：
-   - `transcribe_web_audio(audio_bytes, mime_type)`：走现有千问 ASR + `asr_hotwords.py` 纠偏（必要时用 ffmpeg 转 16k WAV）；
-   - `synthesize_web_audio(text)`：走 MiniMax `moss` 24k 语速 1.2，返回 base64 音频；
-   - `voice_turn(state, audio_bytes, mime_type)`：单次往返返回识别文本、AI 回复、音频 base64、最新 `goal_state` 与分段耗时（ASR/LLM/TTS）。
-3. **收掉 O4 延迟优化**：瘦身 `prompt_builder.py` 并收紧 responder 对话窗口至最近 8 轮，验证首包延迟 P95 ≤ 2.0s。
+1. **T5.1 · 工作站租赁 25 场景地狱级对抗集**（`tests/inquiry/l1_scenarios/adversarial_25.json`）：
+   - 按 SPEC 表格落齐 `A01–A25`（基础乱序 / 价格修正陷阱 / 库存替代 / 待跟进转接 / 模糊口语 / 情绪红线 六组）；
+   - 用真实 qwen-flash **串行或 ≤2 并发**跑完全部 25 场景（AI-vs-AI），统计逐场景结果；
+   - **硬门禁：通过率 ≥ 92%（≥23/25）、无证据虚构报价 = 0、三红线违规 = 0**；
+   - 未过场景逐个归因：提示词缺陷→修；评测断言误报→在报告中标明依据；引擎缺陷→最小修复并补 0-Token 回归。
+2. **T5.3 · 合成音频端到端网页语音闭环回归**（`tests/inquiry/run_m5_audio_regression.py`）：
+   - 5 句高难专业词供应商回答 → MiniMax TTS 造真实音频 → 千问 ASR + 热词纠偏 → `live_session` 真大脑 → MiniMax moss 回复音频；
+   - **MiniMax 调用间 sleep ≥ 2.5s 防撞 RPM**；
+   - **硬门禁：专业词识别准确率 ≥ 95%、回复音频非空且合法音频头、LLM 首包 P95 ≤ 2.0s**。
+3. **成本账本强制输出**：两脚本必须统计 `{llm_calls, prompt_tokens, completion_tokens, asr_calls, tts_chars, estimated_cny}` 写入报告 JSON。
 
 ## 验收与交付
-1. 补充 0-Token 单测覆盖 `live_session` 跨轮状态往返与 `web_voice_bridge` Mock 往返；
+1. 先 0-Token 后真 API：对抗集断言逻辑先有 0-Token 单测，再跑真实压测；
 2. 跑通 `bash scripts/ci-inquiry-v2.sh --domain brain`；
-3. 写标准交付报告 `docs/spec/reports/brain-m4-live-session-voice.md`（附真实模型 3 轮自由对话与语音往返实测耗时）并 `git push origin wt/brain`。
+3. 写标准交付报告 `docs/spec/reports/brain-m5-adversarial-audio.md`（含逐场景表、分段延迟表、成本账本）并 `git push origin wt/brain`。
