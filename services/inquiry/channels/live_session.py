@@ -1,0 +1,236 @@
+"""Stateful turn-by-turn live session engine for the stateless Next.js routes (M4-T4.2).
+
+Each API turn receives the JSON ``state`` returned by the previous call, rebuilds the
+dialogue brain (``PhoneSessionCore`` + ledger + hybrid extractor anchors), advances one
+supplier turn, and returns the new ``state`` alongside the agent reply and goal state.
+``mode="live"`` runs the real qwen responder + extractor (thinking disabled); ``mode=
+"offline"`` runs the deterministic 0-token pair for CI/selftest.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from services.inquiry.goal_manager import GoalLedger, NextDirective, can_end_call, select_next
+from services.inquiry.phone_agent import (
+    HeuristicRuleExtractor,
+    OpenAICompatibleExtractor,
+    PhoneSessionCore,
+)
+from services.inquiry.schemas import CallResult, CallTaskSpec, GoalEvent, HangupReason
+from services.inquiry.verifier import verify_and_build_call_result
+
+from .text_sim import DeterministicDemoResponder, OpenAICompatibleResponder
+
+DEFAULT_LIVE_MODEL = "qwen-flash"
+
+
+class LiveSessionState(BaseModel):
+    """JSON-roundtrippable snapshot of one in-flight call (Next.js passes it back)."""
+
+    call_task: dict[str, Any]
+    ledger: dict[str, Any]
+    turns: list[list[str]] = Field(default_factory=list)
+    transcript: list[dict[str, Any]] = Field(default_factory=list)
+    turn_id: int = 0
+    started_at: float = 0.0
+    mode: Literal["live", "offline"] = "live"
+    # Hybrid grounding cross-turn anchors (offer_id, field_id, dimension_key) -> event,
+    # persisted so verbatim-rule recalibration survives stateless roundtrips.
+    extractor_anchor_history: list[dict[str, Any]] = Field(default_factory=list)
+    budget_probe_count: int = 0
+    order_push_count: int = 0
+    last_caution_note: str | None = None
+
+    def to_json(self) -> str:
+        return self.model_dump_json()
+
+    @classmethod
+    def from_json(cls, raw: str) -> "LiveSessionState":
+        return cls.model_validate(json.loads(raw))
+
+
+def _default_live_model() -> str:
+    return os.getenv("INQUIRY_L1_LIVE_MODEL", DEFAULT_LIVE_MODEL)
+
+
+def _build_extractor(state: LiveSessionState):
+    if state.mode == "live":
+        extractor = OpenAICompatibleExtractor(model=_default_live_model())
+        # Restore cross-turn verbatim anchors from the previous state.
+        # Anchors are GoalEvent objects in-memory (event_extractor reads .value/.evidence),
+        # so the persisted dicts must be validated back into the schema type.
+        for item in state.extractor_anchor_history:
+            key = (item["offer_id"], item["field_id"], item.get("dimension_key"))
+            extractor._rule_anchor_history[key] = GoalEvent.model_validate(item["event"])
+        return extractor
+    return HeuristicRuleExtractor()
+
+
+def _build_responder(state: LiveSessionState):
+    if state.mode == "live":
+        return OpenAICompatibleResponder(model=_default_live_model())
+    return DeterministicDemoResponder()
+
+
+def _restore_core(state: LiveSessionState) -> PhoneSessionCore:
+    call_task = CallTaskSpec.model_validate(state.call_task)
+    core = PhoneSessionCore(call_task, extractor=_build_extractor(state))
+    core.ledger = GoalLedger.model_validate(state.ledger)
+    core.turns = [(r, t) for r, t in state.turns]
+    core.transcript = [dict(t) for t in state.transcript]
+    core.turn_id = state.turn_id
+    core.budget_probe_count = state.budget_probe_count
+    core.order_push_count = state.order_push_count
+    core.last_caution_note = state.last_caution_note
+    return core
+
+
+def _persist_core(state: LiveSessionState, core: PhoneSessionCore) -> LiveSessionState:
+    data = state.model_dump()
+    data["call_task"] = core.call_task.model_dump()
+    data["ledger"] = core.ledger.model_dump()
+    data["turns"] = [[r, t] for r, t in core.turns]
+    data["transcript"] = core.transcript
+    data["turn_id"] = core.turn_id
+    data["budget_probe_count"] = core.budget_probe_count
+    data["order_push_count"] = core.order_push_count
+    data["last_caution_note"] = core.last_caution_note
+    extractor = core.extractor
+    if hasattr(extractor, "_rule_anchor_history"):
+        data["extractor_anchor_history"] = [
+            {"offer_id": k[0], "field_id": k[1], "dimension_key": k[2], "event": ev.model_dump()}
+            for k, ev in extractor._rule_anchor_history.items()
+        ]
+    return LiveSessionState.model_validate(data)
+
+
+def _goal_state(core: PhoneSessionCore, directive: NextDirective) -> dict[str, Any]:
+    done, total = core.ledger.progress_counts()
+    return {
+        "business_match": core.ledger.business_match,
+        "progress": {"done": done, "total": total},
+        "alternative_offer_ids": list(core.ledger.alternative_offer_ids),
+        "focus_goal": (
+            {"offer_id": directive.focus_goal.offer_id, "field_id": directive.focus_goal.field_id,
+             "label": directive.focus_goal.label}
+            if directive.focus_goal is not None
+            else None
+        ),
+        "directive_action": directive.action,
+    }
+
+
+def _offline_opening(core: PhoneSessionCore) -> str:
+    directive = select_next(core.ledger, remaining_seconds=600)
+    focus = directive.focus_goal.label if directive.focus_goal else "合作意向"
+    return f"您好，想跟贵司了解一下{focus}的情况，方便说下吗？"
+
+
+async def start_live_session(
+    call_task: CallTaskSpec, mode: Literal["live", "offline"] = "live"
+) -> dict[str, Any]:
+    """Create a session, produce the agent opening turn, return the initial state."""
+    state = LiveSessionState(
+        call_task=call_task.model_dump(),
+        ledger=GoalLedger.from_call_task(call_task).model_dump(),
+        started_at=time.time(),
+        mode=mode,
+    )
+    core = _restore_core(state)
+    if mode == "live":
+        directive = core.next_directive(remaining_seconds=600)
+        snap = core.pop_context_injection(remaining_seconds=600, force=True)
+        responder = _build_responder(state)
+        reply, _ = await responder.reply(core, directive, snap)
+        opening = reply
+    else:
+        opening = _offline_opening(core)
+    core.note_agent_turn(opening)
+    state = _persist_core(state, core)
+    directive = core.next_directive(remaining_seconds=600)
+    return {
+        "state": state.model_dump(),
+        "opening_text": opening,
+        "directive": {"action": directive.action, "tier": directive.tier},
+        "goal_state": _goal_state(core, directive),
+    }
+
+
+async def step_live_session(
+    state: LiveSessionState,
+    supplier_text: str,
+    remaining_seconds: float | None = None,
+) -> dict[str, Any]:
+    """Advance one supplier turn: instant guardrails -> (live) extraction -> reply."""
+    if state.started_at <= 0:
+        raise ValueError("live session not started; call start_live_session first")
+    core = _restore_core(state)
+    remaining = (
+        remaining_seconds
+        if remaining_seconds is not None
+        else max(1.0, state.call_task.get("guardrails", {}).get("max_duration_seconds", 600) - (time.time() - state.started_at))
+    )
+    signal = core.apply_instant_turn(supplier_text, remaining_seconds=remaining)
+    guardrails_triggered = bool(signal.budget_probed or signal.order_pushed or signal.instant_events)
+    hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else None
+
+    extract_ms: float | None = None
+    t_extract = time.monotonic()
+    # Both modes extract: live uses the qwen extractor, offline the deterministic
+    # 0-token verbatim-rule extractor (same pipeline as the L1 offline suite).
+    await core.extract_and_reduce()
+    extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
+
+    snap = core.pop_context_injection(remaining_seconds=remaining)
+    directive = core.next_directive(remaining_seconds=remaining)
+    agent_reply, hangup = None, None
+    llm_ms: float | None = None
+    if directive.action not in ("hard_hangup", "wrapup_close") or state.mode == "offline":
+        t_reply = time.monotonic()
+        responder = _build_responder(state)
+        agent_reply, hangup = await responder.reply(core, directive, snap)
+        llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
+        core.note_agent_turn(agent_reply)
+    if hangup is not None:
+        hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else hangup.value
+
+    state = _persist_core(state, core)
+    directive = core.next_directive(remaining_seconds=remaining)
+    allowed_done, _ = _can_finish(core)
+    return {
+        "state": state.model_dump(),
+        "agent_reply": agent_reply or "",
+        "directive": {"action": directive.action, "tier": directive.tier},
+        "goal_state": _goal_state(core, directive),
+        "hangup_reason": hangup_reason,
+        "can_finish": allowed_done,
+        "guardrails_triggered": guardrails_triggered,
+        "extract_latency_ms": extract_ms,
+        "llm_latency_ms": llm_ms,
+    }
+
+
+def _can_finish(core: PhoneSessionCore) -> tuple[bool, str]:
+    reason = core.ledger.hangup_reason or HangupReason.NORMAL_COMPLETION
+    return can_end_call(core.ledger, reason)
+
+
+async def finish_live_session(state: LiveSessionState) -> dict[str, Any]:
+    """Verify the accumulated ledger and build the final grounded CallResult."""
+    core = _restore_core(state)
+    result: CallResult = verify_and_build_call_result(
+        core.ledger,
+        core.transcript,
+        channel="l2_web_voice",
+        duration_seconds=max(0.0, time.time() - state.started_at),
+    )
+    directive = core.next_directive(remaining_seconds=1)
+    return {
+        "call_result": result.model_dump(),
+        "goal_state": _goal_state(core, directive),
+    }

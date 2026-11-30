@@ -689,10 +689,165 @@ class L2AsrHotwordLiveTests(unittest.TestCase):
         return asyncio.run(_post())
 
 
+class M4LiveSessionVoiceTests(unittest.TestCase):
+    """M4-T4.2 live smoke: stateless live_session 3-turn roundtrip, web voice bridge
+    TTS->ASR audio loop, and the O4 first-token P95 gate (<= 2.0s).
+
+    Run: .venv-agent/bin/python -m unittest tests.inquiry.test_l1_e2e.M4LiveSessionVoiceTests -v
+    with INQUIRY_L1_LIVE=1 (or `--m4`); writes brain-m4-live-smoke-latest.json evidence.
+    """
+
+    LIVE_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-m4-live-smoke-latest.json"
+    SUPPLIER_LINES = [
+        "能做，我们专做工作站租赁。4070整机有2台现货，4090的也有1台。你们是几个机器、用多久？",
+        "4070的话半年租每月1100含税，一年租每月950含税；4090半年2100、一年1850，都是含增值税专票的价格。",
+        "押金低配1000、高配2000，退租后7个工作日退。深圳这边付款后明天就能送到，免费上门安装。",
+    ]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if os.getenv(LIVE_EVAL_ENV) != "1":
+            raise unittest.SkipTest(
+                f"M4 live smoke disabled; set {LIVE_EVAL_ENV}=1 (or --m4) to run"
+            )
+        load_repo_env()
+        if not os.getenv("DASHSCOPE_API_KEY"):
+            raise unittest.SkipTest("no DASHSCOPE key; cannot run M4 live smoke")
+
+    def _call_task(self) -> CallTaskSpec:
+        from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+
+        intake = parse_requirement("深圳4070和4090工作站租赁，半年和一年，最好有现货")
+        return compile_call_tasks(intake.spec)[0]
+
+    def test_m4_live_session_three_turn_state_roundtrip(self) -> None:
+        """start -> 3 free-form supplier turns (full JSON state roundtrip each) -> finish."""
+        from services.inquiry.channels import (
+            LiveSessionState,
+            finish_live_session,
+            start_live_session,
+            step_live_session,
+        )
+
+        async def _run() -> dict:
+            session = await start_live_session(self._call_task(), mode="live")
+            state_raw = json.dumps(session["state"], ensure_ascii=False)
+            self.assertTrue(session["opening_text"].strip())
+            per_turn: list[dict] = []
+            for i, line in enumerate(self.SUPPLIER_LINES, 1):
+                state = LiveSessionState.model_validate_json(state_raw)
+                stepped = await step_live_session(state, line)
+                state_raw = json.dumps(stepped["state"], ensure_ascii=False)
+                per_turn.append({
+                    "turn": i,
+                    "llm_ms": stepped["llm_latency_ms"],
+                    "extract_ms": stepped["extract_latency_ms"],
+                    "reply": stepped["agent_reply"],
+                    "progress": stepped["goal_state"]["progress"],
+                })
+            finished = await finish_live_session(LiveSessionState.model_validate_json(state_raw))
+            return {"per_turn": per_turn, "call_result": finished["call_result"]}
+
+        out = asyncio.run(_run())
+        result = out["call_result"]
+        self.assertEqual(result["business_match"], "matched")
+        monthly = {(o["offer_id"], o["term_months"]): o["monthly_rent"] for o in result["offers"]}
+        self.assertEqual(monthly[("low_4070", 6)], 1100)
+        self.assertEqual(monthly[("low_4070", 12)], 950)
+        # Red lines: no budget leak; every quoted evidence grounded in supplier corpus.
+        agent_text = " ".join(t["text"] for t in result["transcript"] if t["speaker"] == "agent")
+        supplier_corpus = " ".join(t["text"] for t in result["transcript"] if t["speaker"] == "supplier")
+        self.assertNotIn("99999", agent_text)
+        for offer in result["offers"]:
+            for ev in offer["evidence_quotes"]:
+                self.assertIn(ev[:16], supplier_corpus, f"hallucinated evidence: {ev[:24]!r}")
+        evidence = {
+            "per_turn": out["per_turn"],
+            "business_match": result["business_match"],
+            "offers": [
+                {k: o[k] for k in ("offer_id", "term_months", "monthly_rent", "total_tax_included",
+                                   "refundable_deposit", "stock_status")}
+                for o in result["offers"]
+            ],
+            "transcript_turns": len(result["transcript"]),
+        }
+        self._write_evidence("live_session_3turn", evidence)
+
+    def test_m4_voice_bridge_tts_asr_audio_roundtrip(self) -> None:
+        """synthesize_web_audio -> real audio -> transcribe_web_audio semantic loop."""
+        from services.inquiry.channels.web_voice_bridge import (
+            synthesize_web_audio,
+            transcribe_web_audio,
+        )
+
+        sentence = "4070有2台现货，半年租1100一个月含税。"
+
+        async def _run() -> dict:
+            tts = await synthesize_web_audio(sentence)
+            asr = await transcribe_web_audio(
+                __import__("base64").b64decode(tts["audio_base64"]), tts["audio_mime"]
+            )
+            return {"tts": tts, "asr": asr, "sentence": sentence}
+
+        out = asyncio.run(_run())
+        fixed = out["asr"]["text"]
+        self.assertIn("4070", fixed)
+        self.assertIn("1100", fixed)
+        self.assertIn("含税", fixed)
+        self._write_evidence("voice_bridge_tts_asr", {
+            "sentence": out["sentence"],
+            "tts_provider": out["tts"]["provider"],
+            "tts_ms": out["tts"]["tts_latency_ms"],
+            "audio_mime": out["tts"]["audio_mime"],
+            "asr_ms": out["asr"]["asr_latency_ms"],
+            "raw_asr": out["asr"]["raw_text"],
+            "normalized_asr": fixed,
+            "hotword_fixes": out["asr"]["hotword_fixes"],
+        })
+
+    def test_m4_o4_first_token_p95_gate(self) -> None:
+        """O4: tightened prompt + 8-turn window + thinking off -> first-token P95 <= 2.0s."""
+        from services.inquiry.phone_agent import PhoneSessionCore
+
+        async def _run() -> dict:
+            core = PhoneSessionCore(self._call_task())
+            core.note_agent_turn("您好，想了解贵司4070/4090工作站租赁的报价，方便沟通吗？")
+            responder = OpenAICompatibleResponder(model=os.getenv("INQUIRY_L1_LIVE_MODEL", "qwen-flash"))
+            for i in range(6):
+                core.apply_instant_turn(
+                    "4070有2台现货，半年租1100含税，一年950。押金1000，付款后明天到深圳。",
+                    remaining_seconds=600 - i * 30,
+                )
+                await core.extract_and_reduce()
+                directive = core.next_directive(remaining_seconds=600 - i * 30)
+                snap = core.pop_context_injection(remaining_seconds=600 - i * 30)
+                await responder.reply(core, directive, snap)
+            return responder.latency_stats()
+
+        stats = asyncio.run(_run())
+        self.assertIsNotNone(stats["first_token_p95"])
+        self.assertLessEqual(
+            stats["first_token_p95"], 2.0, f"O4 gate failed: {stats}"
+        )
+        self._write_evidence("o4_first_token_gate", stats)
+
+    def _write_evidence(self, key: str, payload: dict) -> None:
+        try:
+            data = json.loads(self.LIVE_OUTPUT_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        data[key] = payload
+        self.LIVE_OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        self.LIVE_OUTPUT_PATH.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="L1/L2 e2e suite (offline/live/l2)")
+    parser = argparse.ArgumentParser(description="L1/L2 e2e suite (offline/live/l2/m4)")
     parser.add_argument("--live", action="store_true", help="run real qwen-flash AI-vs-AI eval")
     parser.add_argument("--l2", action="store_true", help="run L2 voice-path live sim + ASR hotword check")
+    parser.add_argument("--m4", action="store_true", help="run M4 live_session + voice bridge live smoke")
     parser.add_argument("--offline", action="store_true", help="run deterministic offline suite")
     args = parser.parse_args()
     if args.l2:
@@ -702,6 +857,10 @@ if __name__ == "__main__":
             unittest.TestLoader().loadTestsFromTestCase(tc)
             for tc in (L2VoicePathLiveTests, L2AsrHotwordLiveTests)
         )
+    elif args.m4:
+        os.environ[LIVE_EVAL_ENV] = "1"
+        load_repo_env()
+        suite = unittest.TestLoader().loadTestsFromTestCase(M4LiveSessionVoiceTests)
     elif args.live:
         os.environ[LIVE_EVAL_ENV] = "1"
         load_repo_env()

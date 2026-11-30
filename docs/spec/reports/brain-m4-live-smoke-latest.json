@@ -1,0 +1,95 @@
+{
+  "live_session_3turn": {
+    "per_turn": [
+      {
+        "turn": 1,
+        "llm_ms": 833.8,
+        "extract_ms": 2987.5,
+        "reply": "谢谢，我们目前只需要一台，租半年和一年各一台，先确认下配置。4070那台能不能配齐三块硬盘和四口网卡？",
+        "progress": {
+          "done": 3,
+          "total": 16
+        }
+      },
+      {
+        "turn": 2,
+        "llm_ms": 670.2,
+        "extract_ms": 3713.5,
+        "reply": "明白了，4070的配置已经确认了。那4090这台，系统盘是2TB M.2 SSD吗？有没有1TB的差异说明？",
+        "progress": {
+          "done": 7,
+          "total": 16
+        }
+      },
+      {
+        "turn": 3,
+        "llm_ms": 1429.0,
+        "extract_ms": 9531.5,
+        "reply": "好的，4090的系统盘是2TB M.2 SSD，有明确说明。那四口网卡和三块硬盘（4TB机械+7.68TB企业级SSD）这台也能配齐吗？",
+        "progress": {
+          "done": 13,
+          "total": 16
+        }
+      }
+    ],
+    "business_match": "matched",
+    "offers": [
+      {
+        "offer_id": "low_4070",
+        "term_months": 12,
+        "monthly_rent": 950.0,
+        "total_tax_included": 11400.0,
+        "refundable_deposit": 1000.0,
+        "stock_status": "in_stock"
+      },
+      {
+        "offer_id": "low_4070",
+        "term_months": 6,
+        "monthly_rent": 1100.0,
+        "total_tax_included": 6600.0,
+        "refundable_deposit": 1000.0,
+        "stock_status": "in_stock"
+      },
+      {
+        "offer_id": "high_4090",
+        "term_months": 12,
+        "monthly_rent": 1850.0,
+        "total_tax_included": 22200.0,
+        "refundable_deposit": 2000.0,
+        "stock_status": "in_stock"
+      },
+      {
+        "offer_id": "high_4090",
+        "term_months": 6,
+        "monthly_rent": 2100.0,
+        "total_tax_included": 12600.0,
+        "refundable_deposit": 2000.0,
+        "stock_status": "in_stock"
+      }
+    ],
+    "transcript_turns": 7
+  },
+  "o4_first_token_gate": {
+    "calls": 6,
+    "first_token_p50": 0.365,
+    "first_token_p95": 0.435,
+    "total_p50": 0.486,
+    "total_p95": 0.621,
+    "retries": 0
+  },
+  "voice_bridge_tts_asr": {
+    "sentence": "4070有2台现货，半年租1100一个月含税。",
+    "tts_provider": "qwen_fallback",
+    "tts_ms": 1382.7,
+    "audio_mime": "audio/wav",
+    "asr_ms": 2554.9,
+    "raw_asr": "4070有两台现货，半年租1100一个月，含税。",
+    "normalized_asr": "4070有两台现货，半年租1100一个月，含税。",
+    "hotword_fixes": [
+      {
+        "pattern": "[4四]\\s*[零〇0]\\s*[7七]\\s*[零〇0]",
+        "replacement": "4070"
+      }
+    ]
+  }
+}
