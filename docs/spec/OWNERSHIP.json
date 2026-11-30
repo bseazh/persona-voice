@@ -25,10 +25,7 @@
         "services/inquiry/goal_manager/",
         "services/inquiry/phone_agent/",
         "services/inquiry/channels/",
-        "tests/inquiry/test_goal_manager.py",
-        "tests/inquiry/test_l1_e2e.py",
-        "tests/inquiry/test_livekit_adapter.py",
-        "tests/inquiry/l1_scenarios/",
+        "tests/inquiry/",
         "docs/spec/reports/brain-"
       ]
     },
@@ -40,8 +37,7 @@
         "services/inquiry/main_agent/",
         "services/inquiry/verifier/",
         "services/inquiry/compare/",
-        "tests/inquiry/test_main_agent.py",
-        "tests/inquiry/test_verifier_compare.py",
+        "tests/inquiry/",
         "docs/spec/reports/orchestrator-"
       ]
     },
