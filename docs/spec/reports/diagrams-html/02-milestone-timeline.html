@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  body { width:1920px; height:1080px; background:#0B1220; color:#E8EEF9; padding:48px 64px; overflow:hidden; }
+  .hdr { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:30px; }
+  .hdr h1 { font-size:42px; font-weight:800; background:linear-gradient(90deg,#FFB562,#5AE8C2,#5AB0FF); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hdr .sub { font-size:18px; color:#8FA3C0; margin-top:8px; }
+  .hdr .tag { font-size:15px; color:#5AE8C2; border:1px solid rgba(90,232,194,.35); padding:6px 14px; border-radius:20px; background:rgba(90,232,194,.08); }
+  .tl { position:relative; height:300px; margin-bottom:34px; }
+  .tl .line { position:absolute; left:20px; right:20px; top:150px; height:3px; background:linear-gradient(90deg,#5AB0FF,#5AE8C2,#8F7BFF,#FFB562); border-radius:2px; }
+  .ms { position:absolute; width:232px; }
+  .ms .dot { position:absolute; top:141px; left:50%; transform:translateX(-50%); width:20px; height:20px; border-radius:50%; border:3px solid #0B1220; box-shadow:0 0 0 2px currentColor; }
+  .ms .card { position:absolute; left:0; right:0; background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.10); border-radius:12px; padding:11px 13px; }
+  .ms .card b { font-size:15.5px; display:block; margin-bottom:3px; }
+  .ms .card span { font-size:12px; color:#8FA3C0; line-height:1.45; display:block; }
+  .ms.up .card { bottom:172px; } .ms.down .card { top:172px; }
+  .ms .when { position:absolute; left:0; right:0; text-align:center; font-size:12.5px; color:#5B6E8E; }
+  .ms.up .when { bottom:150px; } .ms.down .when { top:150px; }
+  .done { color:#5AE8C2; } .wip { color:#FFB562; } .lock { color:#FF788C; }
+  .ms1{left:6px;} .ms2{left:262px;} .ms3{left:518px;} .ms4{left:774px;} .ms5{left:1030px;} .ms6{left:1286px;} .ms7{left:1542px;}
+  .kpi { display:grid; grid-template-columns:repeat(6,1fr); gap:16px; }
+  .k { background:linear-gradient(180deg,rgba(30,44,72,.75),rgba(17,27,46,.9)); border:1px solid rgba(90,150,255,.18); border-radius:16px; padding:18px 20px; }
+  .k .lab { font-size:13px; color:#8FA3C0; margin-bottom:8px; line-height:1.4; }
+  .k .val { font-size:27px; font-weight:800; letter-spacing:.5px; }
+  .k .cmp { font-size:12px; color:#5B6E8E; margin-top:6px; line-height:1.45; }
+  .c-g{color:#5AE8C2;} .c-b{color:#5AB0FF;} .c-p{color:#A99BFF;} .c-o{color:#FFB562;} .c-r{color:#FF788C;}
+  .foot { margin-top:22px; display:flex; justify-content:space-between; font-size:13.5px; color:#5B6E8E; }
+</style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <h1>M0 – M7 · 全阶段里程碑时间线与关键实测指标</h1>
+      <div class="sub">无人值守连续推进 M4→M5→M6 · 每里程碑全量门禁绿灯 + 自动 commit/push · 三红线全程 0 违规</div>
+    </div>
+    <div class="tag">2026-11-30 · Leader 验收版</div>
+  </div>
+
+  <div class="tl">
+    <div class="line"></div>
+    <div class="ms ms1 up done"><span class="dot done" style="background:#5AE8C2"></span>
+      <div class="card"><b>M0 · 骨架与规格冻结</b><span>M0 协议 + 双 Profile + Goal Manager 6 状态 + 离线 Demo 跑通</span></div>
+      <div class="when">11-29</div></div>
+    <div class="ms ms2 down done"><span class="dot done" style="background:#5AE8C2"></span>
+      <div class="card"><b>M1 · L1 真实大模型跑通</b><span>AI-vs-AI 12 场景 11/12(基线 2/12)· 三红线 0 违规 · 军团 4 域落户</span></div>
+      <div class="when">11-30</div></div>
+    <div class="ms ms3 up done"><span class="dot done" style="background:#5AE8C2"></span>
+      <div class="card"><b>M2 · L2 语音联调 + 交付层</b><span>首包 p50 1.87s(关 thinking)· ASR 热词 7/7 · 飞书写入层 · 发现流水线</span></div>
+      <div class="when">11-30</div></div>
+    <div class="ms ms4 down done"><span class="dot done" style="background:#5AE8C2"></span>
+      <div class="card"><b>M3 · consult-v2 工作台</b><span>三栏工作台 + selftest 13/13 + lint/build 0 error + 飞书真实打通(A 级)</span></div>
+      <div class="when">11-30</div></div>
+    <div class="ms ms5 up"><span class="dot wip" style="background:#FFB562"></span>
+      <div class="card"><b>M4 · 活 Agent + 网页语音</b><span>live_session + 网页语音桥 + 动态 Schema + consult-v2 真活对练 + O1/O4</span></div>
+      <div class="when">11-30</div></div>
+    <div class="ms ms6 down"><span class="dot wip" style="background:#FFB562"></span>
+      <div class="card"><b>M5 · 四大测试集</b><span>25 场景对抗 ≥92% · 跨行业 4/4 · 合成音频 ≥95% · 飞书幂等 [AUTOTEST]</span></div>
+      <div class="when">11-30</div></div>
+    <div class="ms ms7 up"><span class="dot wip" style="background:#FFB562"></span>
+      <div class="card"><b>M6 · Playwright E2E + 总战报</b><span>5 条浏览器 E2E 截图留证 · O3 修复 · M0–M6 统一战报 + 飞书 Wiki</span></div>
+      <div class="when">11-30</div></div>
+    <div class="ms ms7 down lock" style="left:1542px;"><span class="dot lock" style="background:#FF788C; left:106px;"></span>
+      <div class="card" style="border-color:rgba(255,120,140,.35);"><b>M7 · 真实 SIM 外呼</b><span>白名单演练 → 首单真实交付 · 人工授权门禁,无头 AI 禁触</span></div>
+      <div class="when">待授权</div></div>
+  </div>
+
+  <div class="kpi">
+    <div class="k"><div class="lab">M5 对抗集通过率<br>(25 场景地狱级)</div><div class="val c-g" id="k-adv">— / 25</div><div class="cmp">门禁 ≥ 92% · 0 虚构 · 0 红线违规</div></div>
+    <div class="k"><div class="lab">M5 跨行业盲测<br>(保洁/CNC/空压机/团建)</div><div class="val c-b" id="k-cross">— / 4</div><div class="cmp">动态编译零硬编码 · 引擎零场景词</div></div>
+    <div class="k"><div class="lab">M5 合成音频专业词<br>(TTS→ASR→大脑→TTS)</div><div class="val c-p" id="k-audio">— %</div><div class="cmp">门禁 ≥ 95% · MiniMax 限速 ≥2.5s</div></div>
+    <div class="k"><div class="lab">LLM 首包延迟<br>(qwen3 关 thinking)</div><div class="val c-o" id="k-p95">p50 1.87s</div><div class="cmp">M2 p95 3.43s → O4 目标 P95 ≤ 2.0s</div></div>
+    <div class="k"><div class="lab">M6 Playwright E2E<br>(真实浏览器 5 条)</div><div class="val c-b" id="k-e2e">— / 5</div><div class="cmp">截图落盘 docs/spec/reports/screenshots/</div></div>
+    <div class="k"><div class="lab">三红线累计违规<br>(M1–M5 全部压测)</div><div class="val c-g" id="k-red">0</div><div class="cmp">0 虚构报价 · 0 预算泄露 · 0 越权下单</div></div>
+  </div>
+
+  <div class="foot">
+    <span>验收口径:只认 CI 绿灯 + 交付报告实证,严禁口头验收 · 子域越界即打回</span>
+    <span>图 ②/③ · Main 域总控出品</span>
+  </div>
+</body>
+</html>
