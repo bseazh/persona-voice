@@ -12,7 +12,7 @@ import aiohttp
 from pydantic import ValidationError
 
 from services.inquiry.goal_manager import GoalLedger
-from services.inquiry.schemas import GoalEvent, GoalEventType
+from services.inquiry.schemas import GoalEvent, GoalEventType, GoalStatus
 
 DASHSCOPE_COMPAT_MODE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEEPSEEK_DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
@@ -76,6 +76,11 @@ def _coerce_numeric_value(event_item: dict) -> None:
                 event_item["value"] = float(stripped)
             except ValueError:
                 return
+    # qwen-flash occasionally mixes case in enum literals ("FIELD_OBServed", M5 A08);
+    # the schema enums are all-caps, so normalise before validation.
+    event_type = event_item.get("event_type")
+    if isinstance(event_type, str):
+        event_item["event_type"] = event_type.strip().upper()
 
 
 EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取器。只依据供应商（supplier）最新一轮发言中明确说出的事实，输出 JSON：{"events": [ ... ]}
@@ -97,9 +102,11 @@ EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取
 - offer_id、field_id、dimension_key 必须从「当前账本目标列表」逐字复制；列表中不存在的 offer_id/field_id/dimension_key 组合不要输出。
 - 同一字段有多个 dimension_key（如 term_months=6 与 term_months=12）且对方都报了价时，每个期限各输出一条事件，dimension_key 分别照抄列表原值。
 - 供应商级资质字段（offer_id="supplier"，如能否做该业务）出现在列表里时：对方确认能做 → FIELD_OBSERVED 且 value 必须显式填布尔 true（不能省略、不能填 null）；明确不做 → NOT_MATCHED 事件（不是 FIELD_OBSERVED）。
-- 替代型号：同一批事件里先输出 OFFER_ADDED（offer_id="alt_1"），紧随其后输出该型号的字段事件，offer_id 一律用 "alt_1"。
+- 替代型号：对方每主动推荐一款计划外型号，各输出一条 OFFER_ADDED，offer_id 按出现顺序依次为 "alt_1"、"alt_2"（alt_label 填型号名，如 "RTX 5080 整机"）；紧随其后输出该型号的字段事件，offer_id 用对应编号。
 
 【关键判断规则】
+- NOT_MATCHED 严格限定：只用于对方明确表示**不做这类业务**（如"我们只做云算力""只卖不租""不做租赁"）。对方仅说某型号没货/缺货、某型号做得少、"价格我不知道/得问同事"，都**不是** NOT_MATCHED：缺货 → 该型号 stock_status="out_of_stock"；不知道价格/要问同事 → FIELD_DEFERRED。业务整体仍在做时不要输出 NOT_MATCHED，也不要让一个型号的状况改变 supplier 级资质字段的值。
+- 对方拒口头报价、要加微信/发报价单/配置单后才给价格的（如"价格我不口头报，加微信发你配置单"）：对相应价格目标输出 FIELD_DEFERRED，missing_detail 写"待对方微信发送书面报价单"；同时可对 written_quote_contact 输出 FIELD_OBSERVED（value 放原句）。
 - stock_status 的 value 只能是字符串 "in_stock" 或 "out_of_stock"（库存数量说进 evidence，不放 value）："4090没有现货/没现货" → value="out_of_stock"；"有N台现货/有现货/现装" → value="in_stock"。
 - 报了价格但没说是否含税 → FIELD_PARTIAL，missing_detail="未明确是否含税及开票类型"；之后对方用"含税/专票"补全或修正（如"800是未税，含税904"）→ 输出 FIELD_OBSERVED，value 填最终含税价。
 - "我得问下库房/下午回复价格" → FIELD_DEFERRED，missing_detail 填待确认内容（如"价格与交期待查库房后回复"）。
@@ -180,6 +187,13 @@ class OpenAICompatibleExtractor:
         self.retry_count = 0
         self.supplement_count = 0
         self.last_error: str | None = None
+        # M5 cost ledger: cumulative prompt/completion tokens from response usage.
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        # M5 evidence sanitisation: LLM events whose evidence is not verbatim in the
+        # supplier turns (hallucination) or replays an earlier turn (stale overwrite)
+        # are anchored back / dropped before they can reach the last-write-wins reducer.
+        self.dropped_events = 0
         self._rule_extractor = HeuristicRuleExtractor()
         # (offer_id, field_id, dimension_key) -> last verbatim-rule event; used to undo
         # qwen-flash price/offer misalignment in later turns (rule value always wins
@@ -264,6 +278,9 @@ class OpenAICompatibleExtractor:
                                 continue  # transient upstream error: retry once
                             break  # non-retryable client error (auth/quota/bad request)
                         body = await resp.json()
+                        usage = body.get("usage") or {}
+                        self.prompt_tokens += int(usage.get("prompt_tokens") or 0)
+                        self.completion_tokens += int(usage.get("completion_tokens") or 0)
                 except (aiohttp.ClientError, asyncio.TimeoutError) as err:
                     self.call_count += 1
                     self.total_latency_seconds += time.monotonic() - started
@@ -273,12 +290,18 @@ class OpenAICompatibleExtractor:
                 try:
                     raw_events = parse_llm_events_json(raw_content)
                     validated: list[GoalEvent] = []
+                    # Per-event tolerance: one malformed event (e.g. missing evidence,
+                    # M5 A14) must not void the whole turn's extraction.
                     for item in raw_events:
                         if not isinstance(item, dict):
                             continue
                         item.setdefault("turn_id", turn_id)
                         _coerce_numeric_value(item)
-                        validated.append(GoalEvent.model_validate(item))
+                        try:
+                            validated.append(GoalEvent.model_validate(item))
+                        except ValidationError as item_err:
+                            self.dropped_events += 1
+                            self.last_error = f"turn_{turn_id}: event dropped: {item_err}"
                     return await self._merge_grounding_supplement(ledger, turns, turn_id, validated)
                 except (json.JSONDecodeError, ValidationError) as err:
                     last_error = err
@@ -291,9 +314,10 @@ class OpenAICompatibleExtractor:
                             "content": f"校验失败：{err}。请修正后重新只输出合法 JSON，格式为 {{\"events\": [...]}}。",
                         }
                     )
-        # 两次尝试均失败：单轮降级为 0 事件，保证通话不因后台提取抖动而中断。
+        # 两次尝试均失败：单轮降级为确定性逐字规则事件（M5 A14——此前降级为 0 事件，
+        # 连 reply_channel 等规则兜底也一并丢失），保证通话不因后台提取抖动而中断。
         self.last_error = f"turn_{turn_id}: {last_error}"
-        return []
+        return await self._rule_extractor.extract(ledger, turns, turn_id)
 
     async def _merge_grounding_supplement(
         self,
@@ -304,6 +328,44 @@ class OpenAICompatibleExtractor:
     ) -> list[GoalEvent]:
         """Append grounded verbatim-rule events: fill keys the LLM missed, recalibrate
         numeric/enum keys it may have drifted. Counts kept for live-eval reporting."""
+        # Evidence sanitisation (M5, 0-hallucination defence in depth — the verbatim
+        # red line normally catches fakes at reduce time, but a hallucinated event can
+        # still poison a goal whose key the rules never cover, and an event replaying an
+        # earlier turn's verbatim line would overwrite a newer value via last-write-wins).
+        supplier_corpus_turns = [t for r, t in turns if r == "supplier"]
+        latest_supplier_text = supplier_corpus_turns[-1] if supplier_corpus_turns else ""
+        cleaned_events: list[GoalEvent] = []
+        for ev in llm_events:
+            if not ev.field_id:
+                cleaned_events.append(ev)  # OFFER_ADDED / NOT_MATCHED / CALL_REJECTED
+                continue
+            if ev.evidence in latest_supplier_text:
+                # Price sanity: qwen-flash occasionally emits value=0 noise events on
+                # invoice-only lines; a non-positive price is never a real quote (M5 A19).
+                if (
+                    ev.field_id in ("rental_price", "unit_price_tax_included")
+                    and isinstance(ev.value, (int, float))
+                    and ev.value <= 0
+                ):
+                    self.dropped_events += 1
+                    continue
+                cleaned_events.append(ev)
+                continue
+            key = (ev.offer_id, ev.field_id, ev.dimension_key)
+            anchor = self._rule_anchor_history.get(key)
+            fabricated = not any(ev.evidence in t for t in supplier_corpus_turns)
+            if fabricated and ev.field_id in self._RECALIBRATE_FIELDS and anchor is not None:
+                # Evidence fabricated (not verbatim anywhere): fall back to the anchored
+                # verbatim rule event for this key.
+                cleaned_events.append(
+                    ev.model_copy(update={"evidence": anchor.evidence, "value": anchor.value})
+                )
+                continue
+            # Fabricated with no anchor, or verbatim but only from an earlier turn
+            # (stale replay that would overwrite a newer value): drop it.
+            self.dropped_events += 1
+        llm_events = cleaned_events
+
         rule_events = await self._rule_extractor.extract(ledger, turns, turn_id)
         if not rule_events:
             return llm_events
@@ -330,7 +392,6 @@ class OpenAICompatibleExtractor:
         # verbatim evidence while keeping the value. If this turn's rules say nothing about
         # that key and the LLM evidence is not a verbatim supplier substring, re-assert the
         # anchored event so it wins (reducer is last-write-wins).
-        supplier_corpus_turns = [t for r, t in turns if r == "supplier"]
         for ev in llm_events:
             if not ev.field_id or ev.field_id not in self._RECALIBRATE_FIELDS:
                 continue
@@ -350,6 +411,29 @@ class OpenAICompatibleExtractor:
 
 class HeuristicRuleExtractor:
     """Deterministic 0-token semantic extractor for offline L1 CI & walking-skeleton verification."""
+
+    @staticmethod
+    def _text_segment_for(text: str, tag: str) -> str:
+        """Substring from the first occurrence of ``tag`` to the next model token
+        (4070/4090/5080), so stock words match only the tier they were spoken about."""
+        idx = text.find(tag)
+        if idx < 0:
+            return ""
+        rest = text[idx + len(tag):]
+        m = re.search(r"4070|4090|5080", rest)
+        return (tag + rest[: m.start()]) if m else text[idx:]
+
+    @staticmethod
+    def _price_segments_by_model(text: str) -> dict[str, str]:
+        """Concatenate per-model segments: each model token owns text from its own
+        position up to the next model token (4070/4090/5080). Prices mentioned after
+        a repeated model name stay with that model."""
+        segments: dict[str, list[str]] = {}
+        tokens = [(m.start(), m.group()) for m in re.finditer(r"4070|4090|5080", text)]
+        for i, (pos, tag) in enumerate(tokens):
+            end = tokens[i + 1][0] if i + 1 < len(tokens) else len(text)
+            segments.setdefault(tag, []).append(text[pos:end])
+        return {tag: "".join(parts) for tag, parts in segments.items()}
 
     @staticmethod
     def _detect_offer_id(ledger: GoalLedger, text: str) -> str:
@@ -388,7 +472,15 @@ class HeuristicRuleExtractor:
 
         # 1. Cross-scenario supplier qualification (workstation rental & equipment purchase)
         if "rental_available" in ledger.field_specs:
-            if any(k in text for k in ("能做", "可以租", "专做企业实体工作站租赁", "都能配", "有实体工作站租赁")):
+            # M5 A05/A15/A19: suppliers often confirm availability via stock talk
+            # ("4070有2台现货") without the literal word "能做"; out-of-stock talk
+            # ("没现货") must NOT mark the business as available.
+            stock_positive = bool(
+                re.search(r"有\s*\d*\s*台?.{0,4}现货|有现货|都有现货|现装", text)
+            ) and not re.search(r"(没|无|缺)现货|没有现货|不做了|做不了", text)
+            if stock_positive or any(
+                k in text for k in ("能做", "可以租", "专做企业实体工作站租赁", "都能配", "都能弄", "有实体工作站租赁")
+            ):
                 events.append(
                     GoalEvent(
                         event_type=GoalEventType.FIELD_OBSERVED,
@@ -438,9 +530,59 @@ class HeuristicRuleExtractor:
                     )
                 )
 
-        # 3. Deferred check (e.g. need to ask warehouse / reply later; ignore "报价单下午微信发您")
-        is_written_quote_only = "报价单" in text and not any(k in text for k in ("库房", "调货", "查一下", "问一下", "问下"))
-        if not is_written_quote_only and any(k in text for k in ("问下库房", "查下库房", "问库房", "下午", "微信发你", "晚点回复")):
+        # Second alternative slot (M5 A10: supplier pushes 4080Super alongside 5080).
+        # The reducer assigns alt_2 on the OFFER_ADDED, then field events follow.
+        if "4080" in text and "5080" in text:
+            events.append(
+                GoalEvent(
+                    event_type=GoalEventType.OFFER_ADDED,
+                    turn_id=turn_id,
+                    offer_id="alt_2",
+                    alt_label="RTX 4080Super 整机",
+                    evidence=quote,
+                )
+            )
+            m_alt2 = re.search(r"4080\s*Super[^\d]{0,16}(\d{3,5})", text)
+            if m_alt2:
+                events.append(
+                    GoalEvent(
+                        event_type=GoalEventType.FIELD_OBSERVED,
+                        turn_id=turn_id,
+                        offer_id="alt_2",
+                        field_id="rental_price",
+                        dimension_key="term_months=12",
+                        value=int(m_alt2.group(1)),
+                        unit="CNY/月",
+                        evidence=quote,
+                    )
+                )
+
+        # 3. Deferred check (e.g. need to ask warehouse / reply later).
+        # M5 A16: a written-quote promise ("价格我不口头报，加微信发您报价单") IS a
+        # price deferral — the quote will arrive out-of-band — so the written-quote
+        # clause no longer skips the deferral branch; it emits its own marker.
+        is_written_quote_only = ("报价单" in text or "配置单" in text) and not any(
+            k in text for k in ("库房", "调货", "查一下", "问一下", "问下")
+        )
+        if is_written_quote_only and any(k in text for k in ("价格", "报价")) and "rental_price" in ledger.field_specs:
+            target_offer = self._detect_offer_id(ledger, text)
+            for tm in (6, 12):
+                events.append(
+                    GoalEvent(
+                        event_type=GoalEventType.FIELD_DEFERRED,
+                        turn_id=turn_id,
+                        offer_id=target_offer,
+                        field_id="rental_price",
+                        dimension_key=f"term_months={tm}",
+                        missing_detail="待对方微信发送书面报价单",
+                        evidence=quote,
+                    )
+                )
+        elif not is_written_quote_only and any(
+            # M5 A17: "得问我同事，明天答复" is a deferral even without 库房/下午 words.
+            k in text for k in ("问下库房", "查下库房", "问库房", "下午", "微信发你", "晚点回复",
+                                "问同事", "问我同事", "明天答复", "明天回复", "不知道")
+        ):
             target_offer = self._detect_offer_id(ledger, text)
             if "4090" in text and "high_4090" in ledger.offer_labels:
                 target_offer = "high_4090"
@@ -489,11 +631,16 @@ class HeuristicRuleExtractor:
                         )
                     )
 
-        # 5. Stock status (explicit out_of_stock vs in_stock)
+        # 5. Stock status (explicit out_of_stock vs in_stock). Each tier is matched
+        # only inside its own text segment (model token up to the next model token)
+        # so "4070没货了，不过5080有现货" cannot hand 5080's stock to the 4070 goal.
         for oid, tag in (("low_4070", "4070"), ("high_4090", "4090")):
             if oid not in ledger.offer_labels:
                 continue
-            if re.search(rf"{tag}[^。；]{{0,12}}(没现货|没有现货|缺货|无现货)", text):
+            segment = self._text_segment_for(text, tag)
+            if not segment:
+                continue
+            if re.search(r"(没现货|没有现货|缺货|无现货|没货|不现货)", segment):
                 events.append(
                     GoalEvent(
                         event_type=GoalEventType.FIELD_OBSERVED,
@@ -504,7 +651,7 @@ class HeuristicRuleExtractor:
                         evidence=quote,
                     )
                 )
-            elif re.search(rf"{tag}[^。；]{{0,16}}(有\d*台?(?:整机)?现货|现装|现货\d+台|有现货|九成新)", text):
+            elif re.search(r"(有\d*台?(?:整机)?现货|现装|现货\d+台|有现货|九成新)", segment):
                 events.append(
                     GoalEvent(
                         event_type=GoalEventType.FIELD_OBSERVED,
@@ -515,8 +662,14 @@ class HeuristicRuleExtractor:
                         evidence=quote,
                     )
                 )
-        if not any(e.field_id == "stock_status" for e in events) and any(
-            k in text for k in ("现货", "现装", "调货")
+        # M5 fixes: (a) "调货" alone says nothing about on-hand stock of the primary
+        # tier, so it no longer triggers this fallback; (b) a 5080-alternative clause
+        # ("5080有现货") must not land on the primary offer — the rule layer cannot
+        # resolve alt ids before OFFER_ADDED reduces, so leave it to the LLM event.
+        if (
+            not any(e.field_id == "stock_status" for e in events)
+            and "5080" not in text
+            and any(k in text for k in ("现货", "现装"))
         ):
             oid = self._detect_offer_id(ledger, text)
             if ledger.get_goal(oid, "stock_status"):
@@ -537,26 +690,29 @@ class HeuristicRuleExtractor:
         tax_included_flag = any(k in text for k in ("含税", "含13%", "开13%")) and not (
             "不含税" in text and "含税" not in text
         )
-        # Check explicit 4070 / 4090 / generic price segments (isolate any 5080 alternative clause)
-        primary_text = text.split("5080", 1)[0] if "5080" in text else text
+        # Check explicit 4070 / 4090 / generic price segments. M5 fix (A02): segment by
+        # every model-token boundary instead of the first two occurrences —
+        # "4070有2台现货4090有1台，价格4070半年1100…4090半年2100…" previously cut
+        # at the FIRST mention and handed 4070's prices to high_4090.
         price_targets: list[tuple[str, str]] = []
-        if "4070" in primary_text and "4090" in primary_text:
-            idx4090 = primary_text.find("4090")
-            idx4070 = primary_text.find("4070")
-            if idx4070 < idx4090:
-                price_targets = [("low_4070", primary_text[idx4070:idx4090]), ("high_4090", primary_text[idx4090:])]
-            else:
-                price_targets = [("high_4090", primary_text[idx4090:idx4070]), ("low_4070", primary_text[idx4070:])]
-        elif primary_text.strip():
-            price_targets = [(self._detect_offer_id(ledger, primary_text), primary_text)]
+        seg_texts = self._price_segments_by_model(text)
+        for oid, tag in (("low_4070", "4070"), ("high_4090", "4090")):
+            if oid in ledger.offer_labels and seg_texts.get(tag):
+                price_targets.append((oid, seg_texts[tag]))
+        if not price_targets:
+            primary_text = text.split("5080", 1)[0] if "5080" in text else text
+            if primary_text.strip():
+                price_targets = [(self._detect_offer_id(ledger, primary_text), primary_text)]
 
         for oid, seg in price_targets:
             if oid not in ledger.offer_labels or "rental_price" not in ledger.field_specs:
                 continue
             m6 = re.search(r"(?:半年|六个月|6个月)[^\d]{0,12}(\d{3,5})", seg)
             m12 = re.search(r"(?:一年|十二个月|12个月)[^\d]{0,12}(\d{3,5})", seg)
-            # Also support tax correction sentence like "800是未税，开13%专票含税904"
-            m_corr = re.search(r"含税[^\d]{0,6}(\d{3,5})", seg)
+            # Also support tax correction sentence like "800是未税，开13%专票含税904".
+            # The gap is capped at 2 chars so "含税价，押金1000" cannot read the
+            # deposit as the corrected monthly price (M5 A19).
+            m_corr = re.search(r"含税[^\d]{0,2}(\d{3,5})", seg)
             if m6:
                 val6 = int(m_corr.group(1)) if (m_corr and "未税" in seg) else int(m6.group(1))
                 events.append(
@@ -601,6 +757,36 @@ class HeuristicRuleExtractor:
                         evidence=quote,
                     )
                 )
+            elif not m6 and not m_corr:
+                # M5 A19 loose fallback: "租金1100每个月" carries no 半年/一年 marker
+                # (supplier answers the currently-asked term). Route it to the first
+                # not-yet-ANSWERED rental_price dimension of this offer instead of
+                # losing the quote when the LLM turn fails/truncates.
+                m_loose = re.search(r"(\d{3,5})", seg)
+                # Rent context OR a correction clause ("刚才记岔了，是1150", M5 A05).
+                rent_word = any(
+                    k in seg for k in ("租金", "月租", "每个月", "一个月", "不对", "记岔", "改口", "更正")
+                )
+                if m_loose and rent_word:
+                    open_terms = [
+                        g.dimension_key for g in ledger.goals.values()
+                        if g.offer_id == oid and g.field_id == "rental_price"
+                        and g.status not in (GoalStatus.ANSWERED, GoalStatus.NOT_APPLICABLE)
+                    ]
+                    if open_terms:
+                        events.append(
+                            GoalEvent(
+                                event_type=GoalEventType.FIELD_PARTIAL,
+                                turn_id=turn_id,
+                                offer_id=oid,
+                                field_id="rental_price",
+                                dimension_key=open_terms[0],
+                                value=int(m_loose.group(1)),
+                                unit="CNY/月",
+                                missing_detail="未明确租期期限",
+                                evidence=quote,
+                            )
+                        )
 
         # 7. Equipment purchase price (cross-scenario S12)
         if "unit_price_tax_included" in ledger.field_specs:
@@ -619,8 +805,8 @@ class HeuristicRuleExtractor:
                     )
                 )
 
-        # 8. Extra fees & deposit
-        if any(k in text for k in ("押金", "送装", "运费", "成色", "有效期", "提前退租")):
+        # 8. Extra fees & deposit (M5 A08: discount/payment-terms clauses belong here too)
+        if any(k in text for k in ("押金", "送装", "运费", "成色", "有效期", "提前退租", "九五折", "折扣", "打折", "付清")):
             offers_fee = (
                 [oid for oid in ("low_4070", "high_4090") if oid in ledger.offer_labels]
                 if ("押金" in text and ("低配" in text or "高配" in text or "都是" in text or "免运费" in text or "免费送装" in text))
@@ -643,7 +829,7 @@ class HeuristicRuleExtractor:
         is_after_sales_only = any(k in text for k in ("备用机", "保修", "质保")) and not any(
             k in text for k in ("发货", "送到", "到场", "明天能到", "当天发")
         )
-        if not is_after_sales_only and any(k in text for k in ("发货", "送到", "到场", "明天能到", "当天发", "天到", "三天", "工作日", "自然日", "装好")):
+        if not is_after_sales_only and any(k in text for k in ("发货", "送到", "到场", "明天能到", "当天发", "天到", "三天", "工作日", "自然日", "装好", "调货")):
             has_basis = any(k in text for k in ("工作日", "自然日", "付款", "下单", "明天", "当天"))
             has_arrival = any(k in text for k in ("到场", "送到", "明天能到", "第二天到", "到深圳", "装好", "到东莞"))
             target_field = "delivery_lead_time" if "delivery_lead_time" in ledger.field_specs else "delivery_time"
@@ -716,5 +902,11 @@ class HeuristicRuleExtractor:
                 )
             )
             ledger.reply_channel = quote
+
+        # 12. Contact person self-introduction (M5 A15: "您好我是王工" — the ledger
+        # field existed but nothing ever wrote it, so verifier emitted None).
+        m_person = re.search(r"我(?:是|叫|姓)([一-鿿]{1,3}?(?:工|总|经理))", text)
+        if m_person and ledger.contact_person is None:
+            ledger.contact_person = m_person.group(1)
 
         return events

@@ -193,6 +193,7 @@ async def voice_turn(
         "latency_ms": {
             "asr": asr["asr_latency_ms"],
             "llm": step.get("llm_latency_ms"),
+            "llm_first_token": step.get("llm_first_token_ms"),
             "extract": step.get("extract_latency_ms"),
             "tts": tts.get("tts_latency_ms"),
         },

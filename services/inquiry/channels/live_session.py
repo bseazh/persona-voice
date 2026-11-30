@@ -190,11 +190,15 @@ async def step_live_session(
     directive = core.next_directive(remaining_seconds=remaining)
     agent_reply, hangup = None, None
     llm_ms: float | None = None
+    llm_first_token_ms: float | None = None
+    responder = None
     if directive.action not in ("hard_hangup", "wrapup_close") or state.mode == "offline":
         t_reply = time.monotonic()
         responder = _build_responder(state)
         agent_reply, hangup = await responder.reply(core, directive, snap)
         llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
+        first = getattr(responder, "last_first_token_seconds", None)
+        llm_first_token_ms = round(first * 1000, 1) if first is not None else None
         core.note_agent_turn(agent_reply)
     if hangup is not None:
         hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else hangup.value
@@ -202,6 +206,16 @@ async def step_live_session(
     state = _persist_core(state, core)
     directive = core.next_directive(remaining_seconds=remaining)
     allowed_done, _ = _can_finish(core)
+    # M5 cost ledger: per-turn LLM usage delta (responder + extractor are per-turn
+    # instances, so their counters are exactly this turn's delta).
+    usage = {
+        "llm_calls": int(getattr(responder, "call_count", 0) or 0)
+        + int(getattr(core.extractor, "call_count", 0) or 0),
+        "prompt_tokens": int(getattr(responder, "prompt_tokens", 0) or 0)
+        + int(getattr(core.extractor, "prompt_tokens", 0) or 0),
+        "completion_tokens": int(getattr(responder, "completion_tokens", 0) or 0)
+        + int(getattr(core.extractor, "completion_tokens", 0) or 0),
+    }
     return {
         "state": state.model_dump(),
         "agent_reply": agent_reply or "",
@@ -212,6 +226,8 @@ async def step_live_session(
         "guardrails_triggered": guardrails_triggered,
         "extract_latency_ms": extract_ms,
         "llm_latency_ms": llm_ms,
+        "llm_first_token_ms": llm_first_token_ms,
+        "usage": usage,
     }
 
 
