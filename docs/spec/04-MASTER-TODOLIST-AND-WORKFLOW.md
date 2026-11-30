@@ -57,7 +57,6 @@
 
 ### 🔥 Milestone 5 · 四大自动化测试集、合成音频闭环与自检自愈（无人值守第 2 站 · SPEC 见 [M5-adversarial-eval-and-audio-regression.md](M5-adversarial-eval-and-audio-regression.md)）
 - [ ] **T5.1（`wt-brain`）** 工作站租赁 25 场景地狱级对抗集（`A01–A25`）：真实 LLM 通过率 ≥ 92%、0 虚构、0 红线违规
-- [ ] **T5.1（`wt-brain`）** 工作站租赁 25 场景地狱级对抗集（`A01–A25`）：真实 LLM 通过率 ≥ 92%、0 虚构、0 红线违规
 - [x] **T5.2（`wt-orchestrator`，merge `51f6024`）** 4 大全新跨行业盲测 **4/4 全过**（C01 保洁动态 7 字段 / C02 CNC 8 字段 / C03 空压机 Profile 命中 / C04 团建 8 字段，真实 qwen-flash 编译+对话+grounded 断言）；**发现并修复 verifier 域 canonical 字段白名单这一真跨行业硬编码**（动态字段 grounded 原话透传，canonical 场景零变化）；零硬编码门禁 8 行业词 grep 0 命中常驻 CI；串行限速 + 成本 ¥0.059/22 调用；报告 [orchestrator-m5-cross-industry-feishu.md](reports/orchestrator-m5-cross-industry-feishu.md)
 - [ ] **T5.3（`wt-brain`）** 合成音频端到端网页语音闭环回归（TTS 造声 → 千问 ASR → V2 大脑 → MiniMax 播报，限速防撞 RPM）：专业词 ≥ 95%、首包 P95 ≤ 2.0s
 - [x] **T5.4（`wt-orchestrator`，同上）** 飞书幂等：Mock 6 用例（复合键 `(任务编号,公司,型号)` 幂等、缺字段填「待确认」、缺凭证降级）+ **真实 `[AUTOTEST]` 写→读回逐字核验→删→读回零残留**四步闭环（`reczz28fzSQ306KZ`，finally 兜底删除）
