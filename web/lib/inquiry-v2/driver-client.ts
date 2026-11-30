@@ -6,9 +6,34 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import type { ClarifyOut, IntakeOut, PlanOut, RunOut } from "./types";
+import type {
+  ClarifyOut,
+  CompareOut,
+  DiscoverOut,
+  IntakeOut,
+  PlanOut,
+  PublishFeishuOut,
+  RunOut,
+  SessionFinishOut,
+  SessionStartOut,
+  SessionTurnOut,
+  SessionVoiceTurnOut,
+  SupplierScriptOut,
+} from "./types";
 
-export type DriverCommand = "intake" | "clarify" | "plan" | "run";
+export type DriverCommand =
+  | "intake"
+  | "clarify"
+  | "plan"
+  | "run"
+  | "discover"
+  | "supplier-script"
+  | "session-start"
+  | "session-turn"
+  | "session-voice-turn"
+  | "session-finish"
+  | "compare"
+  | "publish-feishu";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -89,13 +114,51 @@ export async function runDriver<T extends { ok: boolean }>(
   return parsed as T;
 }
 
-// Typed thin wrappers for the four API routes.
-export const intake = (body: { request: string; profile_id?: string }) =>
-  runDriver<IntakeOut>("intake", body);
+// Typed thin wrappers for the inquiry-v2 API routes.
+export const intake = (body: {
+  request: string;
+  profile_id?: string;
+  mode?: "live" | "offline";
+}) => runDriver<IntakeOut>("intake", body);
 export const clarify = (body: {
   result: unknown;
   answers: Record<string, string>;
   follow_up_text?: string;
 }) => runDriver<ClarifyOut>("clarify", body);
-export const plan = (body: { result?: unknown; spec?: unknown }) => runDriver<PlanOut>("plan", body);
+export const plan = (body: {
+  result?: unknown;
+  spec?: unknown;
+  suppliers?: unknown[];
+}) => runDriver<PlanOut>("plan", body);
 export const run = (body: { result?: unknown; spec?: unknown }) => runDriver<RunOut>("run", body);
+export const discover = (body: { spec: unknown }) =>
+  runDriver<DiscoverOut>("discover", body);
+export const supplierScript = (body: { task: unknown }) =>
+  runDriver<SupplierScriptOut>("supplier-script", body);
+export const sessionStart = (body: {
+  task?: unknown;
+  spec?: unknown;
+  supplier?: unknown;
+  mode?: "live" | "offline";
+}) => runDriver<SessionStartOut>("session-start", body);
+export const sessionTurn = (body: {
+  state: unknown;
+  supplier_text: string;
+  remaining_seconds?: number;
+}) => runDriver<SessionTurnOut>("session-turn", body);
+export const sessionVoiceTurn = (body: {
+  state: unknown;
+  audio_base64: string;
+  mime_type?: string;
+}) =>
+  // Voice roundtrips embed audio + real ASR/TTS calls: allow a longer budget.
+  runDriver<SessionVoiceTurnOut>("session-voice-turn", body, 180_000);
+export const sessionFinish = (body: { state: unknown }) =>
+  runDriver<SessionFinishOut>("session-finish", body);
+export const compare = (body: { spec: unknown; results: unknown[] }) =>
+  runDriver<CompareOut>("compare", body);
+export const publishFeishu = (body: {
+  spec: unknown;
+  results: unknown[];
+  ranked_rows?: unknown[];
+}) => runDriver<PublishFeishuOut>("publish-feishu", body);

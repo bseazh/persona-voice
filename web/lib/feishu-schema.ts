@@ -1,12 +1,18 @@
 // 飞书多维表格「询价任务管理」的字段结构：页面展示、同步脚本、建表三处共用这一份数据。
 // 任务表一个「公司 × 品类」一行；通话记录表一通电话里聊到的每个型号一行（没聊到型号也是一行）。
+//
+// O1（M4）已对齐真实多维表格：
+// - FEISHU_BASE_URL 指向 wiki 知识库 base `XBONb47rFaqrYosUpmRc6GoSnsg`（不再是旧 base/RyDcb6yP…）。
+// - tasks/calls 为真实表 ID（tbl…），feishuTableUrl() 即多维表格直达链接。
+// - 文本列约定：各 Section 中 type 为 "text" 的字段即多维表格的文本列——写表脚本一律写
+//   字符串（空值写 ""，不写 null）；datetime 列写毫秒时间戳；select 列写 options 内的原文。
 export type FeishuField = { name: string; type: "text" | "phone" | "url" | "select" | "multi" | "datetime" | "number" | "checkbox" | "attachment" | "auto" | "created" | "updated"; options?: string[]; primary?: boolean };
 export type FeishuSection = { title: string; note: string; fields: FeishuField[] };
 
-export const FEISHU_BASE_URL = "https://zhihui-ai.feishu.cn/base/RyDcb6yP6amvKEs4T7qcoq1enbh";
+export const FEISHU_BASE_URL = "https://zhihui-ai.feishu.cn/wiki/XBONb47rFaqrYosUpmRc6GoSnsg";
 export const FEISHU_TABLES = {
-  tasks: { id: "", name: "询价任务" },
-  calls: { id: "", name: "通话记录" },
+  tasks: { id: "tblgJXe661oktyPF", name: "询价任务" },
+  calls: { id: "tblrHHOr4kI7ISqh", name: "通话记录" },
 };
 export const feishuTableUrl = (which: "tasks" | "calls") =>
   FEISHU_BASE_URL + (FEISHU_TABLES[which].id ? "?table=" + FEISHU_TABLES[which].id : "");
