@@ -63,7 +63,7 @@
 - [x] **T5.4（`wt-orchestrator`，同上）** 飞书幂等：Mock 6 用例（复合键 `(任务编号,公司,型号)` 幂等、缺字段填「待确认」、缺凭证降级）+ **真实 `[AUTOTEST]` 写→读回逐字核验→删→读回零残留**四步闭环（`reczz28fzSQ306KZ`，finally 兜底删除）
 
 ### 🔥 Milestone 6 · Playwright 浏览器 E2E 验收、O3 清理与总战报（无人值守第 3 站 · SPEC 见 [M6-playwright-e2e-and-polish.md](M6-playwright-e2e-and-polish.md)）
-- [ ] **T6.1（`wt-workbench`）** Playwright 真实浏览器跑通 5 条 E2E 用例（离线自测 / 活文字自由对练 / 未知行业动态 Schema / 🎤 网页语音控件 / 一键写飞书），落盘截图到 `docs/spec/reports/screenshots/`
+- [x] **T6.1（`wt-workbench`）** Playwright chromium headless（1600×1000 @2x）跑通 5 条 E2E 用例 **19 项断言全绿**（01 离线自测 19/19·1395ms / 02 活文字 3 轮+账本已答×5 / 03 保洁动态 Schema 0 显卡字样 / 04 语音控件 Mock 链路 ASR-LLM-TTS 分段耗时+真实播放 / 05 一键写飞书 dry-run 0 行真实写表+0 JS 报错），高清截图落盘 `docs/spec/reports/screenshots/01..05-*.png`；报告 [workbench-m6-playwright-e2e.md](reports/workbench-m6-playwright-e2e.md)
 - [ ] **T6.2（Main 域）** 修复 **O3**（CI 第 4 步 demo 产物输出到 `/tmp` 不再污染工作区）+ 生成统一总战报 `docs/spec/reports/AUTONOMOUS-M4-M6-SUMMARY.md`（含成本账本、指标总表、冻结项与 5 分钟开箱试玩指引）并推送 `origin/feat/inquiry-agent-v2`
 
 ### ⏭️ Milestone 7 · L3 真实 SIM 外呼验收与首单交付（人工授权门禁）
