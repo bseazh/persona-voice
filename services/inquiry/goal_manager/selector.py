@@ -18,6 +18,11 @@ class NextDirective(BaseModel):
     reason: str
 
 
+def _dynamic_first(goals: list[GoalInstance]) -> list[GoalInstance]:
+    """M7: within one offer, in-call spawned (is_dynamic) follow-ups jump the queue."""
+    return sorted(goals, key=lambda g: (not g.is_dynamic, g.order, g.key))
+
+
 def select_next(ledger: GoalLedger, remaining_seconds: float | None = None) -> NextDirective:
     """Strictly ordered Tier 0 -> Tier 4 deterministic priority selector."""
     # Tier 0: Hard interrupts (rejected / wrong number / not matched / time buffer)
@@ -57,9 +62,10 @@ def select_next(ledger: GoalLedger, remaining_seconds: float | None = None) -> N
         )
 
     # Tier 2: Stay on active offer to complete partial or remaining required fields naturally
+    # (M7: dynamically spawned follow-ups take priority over static goals in this tier)
     if ledger.active_offer_id and ledger.active_offer_id != "supplier":
-        active_partials = ledger.goals_for_offer(
-            ledger.active_offer_id, statuses=[GoalStatus.PARTIAL]
+        active_partials = _dynamic_first(
+            ledger.goals_for_offer(ledger.active_offer_id, statuses=[GoalStatus.PARTIAL])
         )
         if active_partials:
             return NextDirective(
@@ -69,10 +75,12 @@ def select_next(ledger: GoalLedger, remaining_seconds: float | None = None) -> N
                 focus_goal=active_partials[0],
                 reason="complete_partial_in_active_offer",
             )
-        active_required = ledger.goals_for_offer(
-            ledger.active_offer_id,
-            statuses=[GoalStatus.PENDING],
-            priority=FieldPriority.REQUIRED,
+        active_required = _dynamic_first(
+            ledger.goals_for_offer(
+                ledger.active_offer_id,
+                statuses=[GoalStatus.PENDING],
+                priority=FieldPriority.REQUIRED,
+            )
         )
         if active_required:
             return NextDirective(

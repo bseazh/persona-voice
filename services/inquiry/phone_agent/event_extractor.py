@@ -17,6 +17,62 @@ from services.inquiry.schemas import GoalEvent, GoalEventType, GoalStatus
 DASHSCOPE_COMPAT_MODE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEEPSEEK_DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
 
+# M7 T7.1: unplanned hidden clauses / constraints -> dynamically spawned follow-up
+# goals (SUB_GOAL_SPAWNED). ``covered_by`` lists static field IDs that already own
+# the topic: when that static goal exists for the target offer the spawn is skipped
+# and the existing static routing (e.g. rule 8 extra_fees_and_deposit) stays in
+# charge, so planned scenarios keep their exact M1-M5 behaviour.
+HIDDEN_CLAUSE_SPAWN_RULES: list[dict[str, Any]] = [
+    {
+        "keywords": ("管理费",),
+        "field_id": "hidden_management_fee",
+        "label": "管理费",
+        "question_hint": "每月管理费具体金额、是否含在租金内、能否减免",
+        "covered_by": (),
+    },
+    {
+        "keywords": ("装机费", "安装费", "上门费"),
+        "field_id": "hidden_installation_fee",
+        "label": "装机/安装费",
+        "question_hint": "装机或安装费金额、是否一次性收取",
+        "covered_by": (),
+    },
+    {
+        "keywords": ("押三付一", "押金"),
+        "field_id": "hidden_deposit_terms",
+        "label": "押金与押付方式",
+        "question_hint": "押金金额、押付方式（如押三付一）与退还条件",
+        "covered_by": ("extra_fees_and_deposit",),
+    },
+    {
+        "keywords": ("顺丰到付", "运费到付", "德邦到付", "物流到付", "只能到付"),
+        "field_id": "hidden_shipping_restriction",
+        "label": "物流/到付方式",
+        "question_hint": "发货物流方式、运费承担方与到付细节",
+        "covered_by": (),
+    },
+    {
+        "keywords": ("最低两年", "最少两年", "最低租期", "至少租", "起租期", "最低签约"),
+        "field_id": "hidden_min_lease_term",
+        "label": "最低租期",
+        "question_hint": "最低签约/租期时长与提前退租条款",
+        "covered_by": (),
+    },
+]
+
+_SPAWN_RULES_BY_FIELD_ID = {r["field_id"]: r for r in HIDDEN_CLAUSE_SPAWN_RULES}
+
+
+def _spawn_topic_covered(ledger: GoalLedger, offer_id: str, field_id: str) -> bool:
+    """True when a hidden-clause topic is already owned by a static goal (this offer)
+    or by any previously spawned dynamic goal (any offer) — no second spawn needed."""
+    rule = _SPAWN_RULES_BY_FIELD_ID.get(field_id)
+    if rule is None:
+        return False
+    if any(g.field_id == field_id and g.is_dynamic for g in ledger.goals.values()):
+        return True
+    return any(ledger.get_goal(offer_id, sid) for sid in rule["covered_by"])
+
 
 def resolve_llm_endpoint(
     *,
@@ -90,16 +146,17 @@ EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取
 - 每条事件必须包含 event_type、offer_id、evidence；字段事件还必须包含 field_id。
 - 数值类 value 一律填纯数字（如 904），单位放 unit（如 "CNY/月"）。
 
-【允许的 event_type（仅 6 种）】
+【允许的 event_type（仅 7 种）】
 1. FIELD_OBSERVED：完整给出某字段信息。
 2. FIELD_PARTIAL：只给了一半信息（如报了价没说是否含税、只说"三天"没说起算日），须填 missing_detail。
 3. FIELD_DEFERRED：对方表示需要查库房/问同事/稍后回复，须填 missing_detail。
 4. OFFER_ADDED：对方主动推荐计划外替代型号（如 5080），填 offer_id="alt_1"、alt_label="型号名"。
 5. NOT_MATCHED：对方明确表示不做此业务（如只做云算力、只卖不租）。
 6. CALL_REJECTED：对方打错了或明确拒绝沟通；错号必须填 is_wrong_number=true（如"你打错了"），单纯拒绝填 false 或省略（如"别再打了"）。
+7. SUB_GOAL_SPAWNED：对方冒出**计划外**的隐性费用/限制条款（账本目标列表里没有对应字段）时，派生一个追问子目标。field_id 只能用以下固定映射（自造 ID 会被丢弃）：管理费→"hidden_management_fee"；装机费/安装费/上门费→"hidden_installation_fee"；押金/押三付一→"hidden_deposit_terms"；顺丰到付/物流到付→"hidden_shipping_restriction"；最低两年/最低租期→"hidden_min_lease_term"。必须同时填 spawn_label（中文短标签，如"管理费"）与 spawn_question_hint（要追问什么，如"每月管理费金额与是否可免"），evidence 必须是含该条款的原话连续片段。若账本列表里已有覆盖该话题的字段（如 extra_fees_and_deposit），不要派生，按原字段输出事件即可。
 
 【ID 对齐（最重要，违反会被静默丢弃）】
-- offer_id、field_id、dimension_key 必须从「当前账本目标列表」逐字复制；列表中不存在的 offer_id/field_id/dimension_key 组合不要输出。
+- offer_id、field_id、dimension_key 必须从「当前账本目标列表」逐字复制；列表中不存在的 offer_id/field_id/dimension_key 组合不要输出。唯一例外：SUB_GOAL_SPAWNED 的 field_id 用上面第 7 条的固定映射，offer_id 仍照抄列表中的 offer_id（泛指未点名型号时用 "supplier"）。
 - 同一字段有多个 dimension_key（如 term_months=6 与 term_months=12）且对方都报了价时，每个期限各输出一条事件，dimension_key 分别照抄列表原值。
 - 供应商级资质字段（offer_id="supplier"，如能否做该业务）出现在列表里时：对方确认能做 → FIELD_OBSERVED 且 value 必须显式填布尔 true（不能省略、不能填 null）；明确不做 → NOT_MATCHED 事件（不是 FIELD_OBSERVED）。
 - 替代型号：对方每主动推荐一款计划外型号，各输出一条 OFFER_ADDED，offer_id 按出现顺序依次为 "alt_1"、"alt_2"（alt_label 填型号名，如 "RTX 5080 整机"）；紧随其后输出该型号的字段事件，offer_id 用对应编号。
@@ -135,7 +192,9 @@ EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取
 例3（之前只说"下单后三天"，现在对方补充澄清"从收到付款起算，3个工作日送到深圳现场"，列表含 offer_id="low_4070"、field_id="delivery_time"）：
 {"events": [{"event_type": "FIELD_OBSERVED", "offer_id": "low_4070", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}]}
 例4（对方泛指交期"从收到付款起算，3个工作日送到深圳现场"，未点名型号；列表含 low_4070 与 high_4090 的 delivery_time）：
-{"events": [{"event_type": "FIELD_OBSERVED", "offer_id": "low_4070", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}, {"event_type": "FIELD_OBSERVED", "offer_id": "high_4090", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}]}"""
+{"events": [{"event_type": "FIELD_OBSERVED", "offer_id": "low_4070", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}, {"event_type": "FIELD_OBSERVED", "offer_id": "high_4090", "field_id": "delivery_time", "value": "从收到付款起算，3个工作日送到深圳现场", "evidence": "从收到付款起算，3个工作日送到深圳现场"}]}
+例5（对方说"除了租金每月还要另收200元管理费，押金押三付一"，列表里没有管理费/押金字段）：
+{"events": [{"event_type": "SUB_GOAL_SPAWNED", "offer_id": "supplier", "field_id": "hidden_management_fee", "spawn_label": "管理费", "spawn_question_hint": "每月管理费200元是否含在租金内、能否减免", "evidence": "除了租金每月还要另收200元管理费"}, {"event_type": "SUB_GOAL_SPAWNED", "offer_id": "supplier", "field_id": "hidden_deposit_terms", "spawn_label": "押金与押付方式", "spawn_question_hint": "押金金额与押三付一的退还条件", "evidence": "押金押三付一"}]}"""
 
 
 class EventExtractor(Protocol):
@@ -209,6 +268,7 @@ class OpenAICompatibleExtractor:
                 "label": g.label,
                 "status": g.status.value,
                 "completion_hint": g.completion_hint,
+                "is_dynamic": g.is_dynamic,
             }
             for g in ledger.goals.values()
         ]
@@ -339,6 +399,17 @@ class OpenAICompatibleExtractor:
             if not ev.field_id:
                 cleaned_events.append(ev)  # OFFER_ADDED / NOT_MATCHED / CALL_REJECTED
                 continue
+            if ev.event_type == GoalEventType.SUB_GOAL_SPAWNED:
+                # M7: spawns must use the fixed hidden-clause mapping, be verbatim in
+                # the latest supplier turn, and not duplicate a static goal that
+                # already owns the topic (or a previously spawned dynamic goal).
+                if ev.field_id not in _SPAWN_RULES_BY_FIELD_ID or _spawn_topic_covered(
+                    ledger, ev.offer_id, ev.field_id
+                ) or ev.evidence not in latest_supplier_text:
+                    self.dropped_events += 1
+                    continue
+                cleaned_events.append(ev)
+                continue
             if ev.evidence in latest_supplier_text:
                 # Price sanity: qwen-flash occasionally emits value=0 noise events on
                 # invoice-only lines; a non-positive price is never a real quote (M5 A19).
@@ -373,12 +444,24 @@ class OpenAICompatibleExtractor:
             (e.offer_id, e.field_id, e.dimension_key) for e in llm_events if e.field_id
         }
         llm_offer_added = any(e.event_type == GoalEventType.OFFER_ADDED for e in llm_events)
+        llm_spawn_field_ids = {
+            e.field_id for e in llm_events
+            if e.event_type == GoalEventType.SUB_GOAL_SPAWNED and e.field_id
+        }
         supplement: list[GoalEvent] = []
         current_rule_keys: set[tuple[str, str, str | None]] = set()
         for ev in rule_events:
             if ev.event_type == GoalEventType.OFFER_ADDED:
                 if not llm_offer_added:
                     supplement.append(ev)
+                continue
+            if ev.event_type == GoalEventType.SUB_GOAL_SPAWNED:
+                # Both channels caught the same hidden clause in one turn: keep only
+                # the LLM spawn (its evidence already passed the verbatim sanitiser)
+                # so one clause never yields two dynamic goals under different offers.
+                if ev.field_id in llm_spawn_field_ids:
+                    continue
+                supplement.append(ev)
                 continue
             if not ev.field_id:
                 continue
@@ -908,5 +991,48 @@ class HeuristicRuleExtractor:
         m_person = re.search(r"我(?:是|叫|姓)([一-鿿]{1,3}?(?:工|总|经理))", text)
         if m_person and ledger.contact_person is None:
             ledger.contact_person = m_person.group(1)
+
+        # 13. M7 T7.1: unplanned hidden clause (management/installation fee, deposit
+        # terms like 押三付一, SF-collect-only shipping, minimum lease term) ->
+        # SUB_GOAL_SPAWNED so the goal manager derives a REQUIRED follow-up goal.
+        # Skipped when a static goal already covers the topic (rules above keep
+        # their exact M1-M5 behaviour) or when this clause already spawned a goal
+        # (idempotent across turns; the reducer cap of 3 per offer is the last resort).
+        spawn_offer = self._detect_offer_id(ledger, text)
+        for rule in HIDDEN_CLAUSE_SPAWN_RULES:
+            if not any(k in text for k in rule["keywords"]):
+                continue
+            if _spawn_topic_covered(ledger, spawn_offer, rule["field_id"]):
+                continue
+            events.append(
+                GoalEvent(
+                    event_type=GoalEventType.SUB_GOAL_SPAWNED,
+                    turn_id=turn_id,
+                    offer_id=spawn_offer,
+                    field_id=rule["field_id"],
+                    spawn_label=rule["label"],
+                    spawn_question_hint=rule["question_hint"],
+                    evidence=quote,
+                )
+            )
+
+        # 14. M7: answer an already-spawned dynamic goal when the supplier states the
+        # detail again (offline rule-channel path; online the LLM fills the value via
+        # FIELD_OBSERVED against the goal list, which now contains the spawned goal).
+        for rule in HIDDEN_CLAUSE_SPAWN_RULES:
+            if not any(k in text for k in rule["keywords"]):
+                continue
+            goal = ledger.get_goal(spawn_offer, rule["field_id"])
+            if goal is not None and goal.is_dynamic and goal.status != GoalStatus.ANSWERED:
+                events.append(
+                    GoalEvent(
+                        event_type=GoalEventType.FIELD_OBSERVED,
+                        turn_id=turn_id,
+                        offer_id=spawn_offer,
+                        field_id=rule["field_id"],
+                        value=quote,
+                        evidence=quote,
+                    )
+                )
 
         return events

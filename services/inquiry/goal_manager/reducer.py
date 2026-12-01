@@ -75,6 +75,32 @@ class StateReducer:
             ledger.active_offer_id = new_offer_id
             return True
 
+        if event.event_type == GoalEventType.SUB_GOAL_SPAWNED:
+            # M7: unplanned hidden fee / constraint surfaced mid-call -> dynamic goal.
+            # The goal does not exist yet, so this must run before the field-level
+            # lookup below (which drops events whose goal instance is missing).
+            if not event.field_id:
+                return False
+            label = event.spawn_label or event.alt_label or event.field_id
+            spawned = ledger.add_dynamic_goal(
+                offer_id=event.offer_id,
+                field_id=event.field_id,
+                label=label,
+                question_hint=event.spawn_question_hint or "",
+                evidence=event.evidence,
+                turn_id=event.turn_id,
+                dimension_key=event.dimension_key,
+            )
+            if spawned is None:
+                # Cap (3 per offer) reached or duplicate key: reject/ignore and keep
+                # existing behaviour (anti-divergence is a designed no-op).
+                return False
+            if spawned.offer_id != "supplier":
+                # Stay near the offer the hidden clause belongs to, mirroring
+                # FIELD_OBSERVED, so Tier 2 picks the spawned question up next turn.
+                ledger.active_offer_id = spawned.offer_id
+            return True
+
         # Field-level events require field_id and an existing goal instance.
         if not event.field_id:
             return False

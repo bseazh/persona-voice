@@ -29,6 +29,34 @@ DASHSCOPE_ASR_DEFAULT_URL = (
     "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
 )
 MINIMAX_T2A_URL = "https://api.minimax.chat/v1/t2a_v2"
+# MiniMax t2a_v2 voice_setting.speed valid range; out-of-range env values fall back
+# to the built-in default so a bad .env line can never break the voice room.
+MINIMAX_TTS_SPEED_DEFAULT = 1.2
+MINIMAX_TTS_SPEED_MIN = 0.5
+MINIMAX_TTS_SPEED_MAX = 2.0
+
+
+def resolve_minimax_voice_id() -> str:
+    """M7: ``MINIMAX_VOICE`` is accepted as an alias of ``MINIMAX_VOICE_ID``;
+    the original ``MINIMAX_VOICE_ID`` keeps priority when both are set."""
+    return (
+        os.getenv("MINIMAX_VOICE_ID", "").strip()
+        or os.getenv("MINIMAX_VOICE", "").strip()
+        or "moss"
+    )
+
+
+def resolve_minimax_tts_speed() -> float:
+    """M7: optional ``MINIMAX_TTS_SPEED`` (float); defaults to the spec value 1.2
+    when unset or unparsable, and clamps to MiniMax's [0.5, 2.0] speed range."""
+    raw = os.getenv("MINIMAX_TTS_SPEED", "").strip()
+    if not raw:
+        return MINIMAX_TTS_SPEED_DEFAULT
+    try:
+        speed = float(raw)
+    except ValueError:
+        return MINIMAX_TTS_SPEED_DEFAULT
+    return min(max(speed, MINIMAX_TTS_SPEED_MIN), MINIMAX_TTS_SPEED_MAX)
 
 
 def _to_wav_16k_mono(audio_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
@@ -105,8 +133,8 @@ async def synthesize_web_audio(text: str) -> dict[str, Any]:
             "text": text,
             "stream": False,
             "voice_setting": {
-                "voice_id": os.getenv("MINIMAX_VOICE_ID", "moss"),
-                "speed": 1.2,
+                "voice_id": resolve_minimax_voice_id(),
+                "speed": resolve_minimax_tts_speed(),
                 "vol": 1.0,
                 "pitch": 0,
             },

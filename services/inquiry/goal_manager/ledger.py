@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from services.inquiry.schemas import (
     CallTaskSpec,
+    EvidenceEntry,
     FieldPriority,
     FieldScope,
     FieldSpec,
@@ -32,6 +33,11 @@ ALTERNATIVE_CORE_FIELDS = frozenset({
     "delivery_time",
     "delivery_lead_time",
 })
+
+# M7: hard cap on in-call dynamically spawned sub-goals per offer_id. The 4th
+# SUB_GOAL_SPAWNED under the same offer is rejected so a chatty supplier listing
+# fee after fee can never diverge the goal set unboundedly.
+MAX_DYNAMIC_GOALS_PER_OFFER = 3
 
 
 def make_goal_key(offer_id: str, field_id: str, dimension_key: str | None = None) -> str:
@@ -214,6 +220,77 @@ class GoalLedger(BaseModel):
                     is_alternative=True,
                 )
         return new_id
+
+    def add_dynamic_goal(
+        self,
+        offer_id: str,
+        field_id: str,
+        label: str,
+        question_hint: str,
+        evidence: str,
+        *,
+        turn_id: int = 0,
+        dimension_key: str | None = None,
+    ) -> GoalInstance | None:
+        """Spawn an in-call dynamic follow-up goal (M7 ``SUB_GOAL_SPAWNED``).
+
+        - ``is_dynamic=True`` and ``priority=REQUIRED`` so Tier 2/3 ask it next;
+        - ``scope=OFFER`` so it never masquerades as a Tier 1 supplier qualifier;
+        - ``order=0`` so it sorts ahead of planned goals wherever order decides;
+        - the supplier's verbatim trigger quote is stored as the first evidence entry;
+        - cap: at most ``MAX_DYNAMIC_GOALS_PER_OFFER`` dynamic goals per offer_id —
+          the 4th spawn is rejected (returns None, existing ledger untouched);
+        - dedup: an existing goal with the same key (static or dynamic) is never
+          overwritten (returns None).
+
+        Returns the created GoalInstance, or None when rejected/ignored.
+        """
+        clean_offer = (offer_id or "").strip() or "supplier"
+        clean_field = (field_id or "").strip()
+        clean_label = (label or "").strip()
+        clean_hint = (question_hint or "").strip()
+        clean_evidence = (evidence or "").strip()
+        if not clean_field or not clean_label or not clean_evidence:
+            return None
+        key = make_goal_key(clean_offer, clean_field, dimension_key)
+        if key in self.goals:
+            return None
+        dynamic_count = sum(
+            1 for g in self.goals.values()
+            if g.is_dynamic and g.offer_id == clean_offer
+        )
+        if dynamic_count >= MAX_DYNAMIC_GOALS_PER_OFFER:
+            return None
+        goal = GoalInstance(
+            key=key,
+            offer_id=clean_offer,
+            field_id=clean_field,
+            label=clean_label,
+            scope=FieldScope.OFFER,
+            priority=FieldPriority.REQUIRED,
+            order=0,
+            dimension_key=dimension_key,
+            question_hint=clean_hint,
+            is_dynamic=True,
+            status=GoalStatus.PENDING,
+            evidence_history=[
+                EvidenceEntry(
+                    turn_id=turn_id,
+                    value=None,
+                    status=GoalStatus.PENDING,
+                    evidence=clean_evidence,
+                )
+            ],
+        )
+        self.goals[key] = goal
+        return goal
+
+    def dynamic_goals_for_offer(self, offer_id: str) -> list[GoalInstance]:
+        """All dynamic sub-goals currently tracked under one offer_id (M7 UI highlight)."""
+        return sorted(
+            (g for g in self.goals.values() if g.is_dynamic and g.offer_id == offer_id),
+            key=lambda g: (g.order, g.key),
+        )
 
     def get_goal(
         self, offer_id: str, field_id: str, dimension_key: str | None = None
