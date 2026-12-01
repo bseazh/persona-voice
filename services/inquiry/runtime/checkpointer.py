@@ -1,0 +1,505 @@
+"""Zero-config SQLite Checkpointer for Inquiry Agent v2 (M7 · T7.2).
+
+Persists multi-industry inquiry tasks, per-supplier conversation/ledger sessions,
+and task revision audit history using only the Python standard library ``sqlite3``.
+
+Database path resolution order:
+1. Explicit ``db_path`` argument (supports ``":memory:"`` or any filesystem path)
+2. Environment variable ``INQUIRY_DB_PATH``
+3. Default path ``data/inquiry-v2.db``
+
+Schema (3 tables):
+- ``inquiry_tasks(task_id, title, profile_id, revision, spec_json, updated_at)``
+- ``supplier_sessions(session_id, task_id, supplier_id, status, state_json, result_json, updated_at)``
+- ``task_revisions(id, task_id, revision, change_summary, created_at)``
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from services.inquiry.schemas import CallResult, InquiryTaskSpec
+
+DEFAULT_DB_PATH = "data/inquiry-v2.db"
+DB_PATH_ENV_VAR = "INQUIRY_DB_PATH"
+
+_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS inquiry_tasks (
+    task_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    spec_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS supplier_sessions (
+    session_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    supplier_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    state_json TEXT NOT NULL DEFAULT '{}',
+    result_json TEXT,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (task_id) REFERENCES inquiry_tasks(task_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_sessions_task_id
+    ON supplier_sessions(task_id, updated_at);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_sessions_task_supplier
+    ON supplier_sessions(task_id, supplier_id);
+
+CREATE TABLE IF NOT EXISTS task_revisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    change_summary TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (task_id) REFERENCES inquiry_tasks(task_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_task_revisions_task_rev
+    ON task_revisions(task_id, revision, id);
+"""
+
+
+def resolve_db_path(db_path: str | Path | None = None) -> str:
+    """Resolve SQLite path: explicit arg > INQUIRY_DB_PATH env > data/inquiry-v2.db."""
+    if db_path is not None and str(db_path).strip():
+        return str(db_path).strip()
+    env_val = os.environ.get(DB_PATH_ENV_VAR, "").strip()
+    if env_val:
+        return env_val
+    return DEFAULT_DB_PATH
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _serialize_json(value: Any, *, default: str = "{}") -> str:
+    if value is None:
+        return default
+    if isinstance(value, str):
+        # Validate it is valid JSON or wrap as JSON string.
+        try:
+            json.loads(value)
+            return value
+        except json.JSONDecodeError:
+            return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, BaseModel):
+        return value.model_dump_json()
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _deserialize_json(raw: str | None) -> Any:
+    if raw is None:
+        return None
+    return json.loads(raw)
+
+
+class SQLiteCheckpointer:
+    """Zero-config SQLite persistence & checkpoint recovery for Inquiry Agent v2."""
+
+    def __init__(self, db_path: str | Path | None = None) -> None:
+        self.db_path = resolve_db_path(db_path)
+        self._is_memory = self.db_path == ":memory:" or self.db_path.startswith("file::memory:")
+        if not self._is_memory:
+            parent = Path(self.db_path).expanduser().parent
+            if str(parent) and str(parent) != ".":
+                parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._init_db()
+
+    def _init_db(self) -> None:
+        self._conn.execute("PRAGMA foreign_keys = ON;")
+        if not self._is_memory:
+            self._conn.execute("PRAGMA journal_mode = WAL;")
+            self._conn.execute("PRAGMA busy_timeout = 5000;")
+        self._conn.executescript(_SCHEMA_SQL)
+        self._conn.commit()
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+
+    def __enter__(self) -> "SQLiteCheckpointer":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    # ------------------------------------------------------------------
+    # Tasks CRUD
+    # ------------------------------------------------------------------
+
+    def save_task(
+        self,
+        spec: InquiryTaskSpec | dict[str, Any],
+        *,
+        title: str | None = None,
+        change_summary: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert or update an InquiryTaskSpec; optionally append a revision entry."""
+        model = (
+            spec
+            if isinstance(spec, InquiryTaskSpec)
+            else InquiryTaskSpec.model_validate(spec)
+        )
+        task_id = model.task_id
+        resolved_title = (title or model.objective or task_id).strip()[:120]
+        profile_id = model.profile_id
+        revision = int(model.task_revision)
+        spec_json = model.model_dump_json()
+        updated_at = _utc_now()
+
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO inquiry_tasks (task_id, title, profile_id, revision, spec_json, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(task_id) DO UPDATE SET
+                    title = excluded.title,
+                    profile_id = excluded.profile_id,
+                    revision = excluded.revision,
+                    spec_json = excluded.spec_json,
+                    updated_at = excluded.updated_at
+                """,
+                (task_id, resolved_title, profile_id, revision, spec_json, updated_at),
+            )
+            if change_summary:
+                self._conn.execute(
+                    """
+                    INSERT INTO task_revisions (task_id, revision, change_summary, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (task_id, revision, change_summary, updated_at),
+                )
+
+        return {
+            "task_id": task_id,
+            "title": resolved_title,
+            "profile_id": profile_id,
+            "revision": revision,
+            "spec": model,
+            "spec_json": spec_json,
+            "updated_at": updated_at,
+        }
+
+    def list_tasks(self, *, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        """List saved inquiry tasks ordered by most recently updated first."""
+        rows = self._conn.execute(
+            """
+            SELECT
+                t.task_id,
+                t.title,
+                t.profile_id,
+                t.revision,
+                t.updated_at,
+                COUNT(s.session_id) AS session_count
+            FROM inquiry_tasks t
+            LEFT JOIN supplier_sessions s ON s.task_id = t.task_id
+            GROUP BY t.task_id
+            ORDER BY t.updated_at DESC, t.task_id ASC
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        ).fetchall()
+        return [
+            {
+                "task_id": row["task_id"],
+                "title": row["title"],
+                "profile_id": row["profile_id"],
+                "revision": int(row["revision"]),
+                "updated_at": row["updated_at"],
+                "session_count": int(row["session_count"]),
+            }
+            for row in rows
+        ]
+
+    def load_task(self, task_id: str) -> dict[str, Any] | None:
+        """Load one task record with validated InquiryTaskSpec and revision history."""
+        row = self._conn.execute(
+            """
+            SELECT task_id, title, profile_id, revision, spec_json, updated_at
+            FROM inquiry_tasks
+            WHERE task_id = ?
+            """,
+            (task_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        spec = InquiryTaskSpec.model_validate_json(row["spec_json"])
+        revisions = self.load_revisions(task_id)
+        return {
+            "task_id": row["task_id"],
+            "title": row["title"],
+            "profile_id": row["profile_id"],
+            "revision": int(row["revision"]),
+            "spec": spec,
+            "spec_json": row["spec_json"],
+            "updated_at": row["updated_at"],
+            "revisions": revisions,
+        }
+
+    # ------------------------------------------------------------------
+    # Supplier Sessions CRUD
+    # ------------------------------------------------------------------
+
+    def save_session(
+        self,
+        session_id: str,
+        task_id: str,
+        supplier_id: str,
+        *,
+        status: str = "in_progress",
+        state: dict[str, Any] | BaseModel | str | None = None,
+        result: CallResult | dict[str, Any] | str | None = None,
+    ) -> dict[str, Any]:
+        """Insert or update a per-supplier session state & optional CallResult."""
+        state_json = _serialize_json(state, default="{}")
+        result_json = None if result is None else _serialize_json(result, default="null")
+        updated_at = _utc_now()
+
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO supplier_sessions (
+                    session_id, task_id, supplier_id, status, state_json, result_json, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    task_id = excluded.task_id,
+                    supplier_id = excluded.supplier_id,
+                    status = excluded.status,
+                    state_json = excluded.state_json,
+                    result_json = excluded.result_json,
+                    updated_at = excluded.updated_at
+                """,
+                (session_id, task_id, supplier_id, status, state_json, result_json, updated_at),
+            )
+
+        return {
+            "session_id": session_id,
+            "task_id": task_id,
+            "supplier_id": supplier_id,
+            "status": status,
+            "state": _deserialize_json(state_json),
+            "state_json": state_json,
+            "result": _deserialize_json(result_json),
+            "result_json": result_json,
+            "updated_at": updated_at,
+        }
+
+    def load_sessions(
+        self,
+        task_id: str,
+        *,
+        supplier_id: str | None = None,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Load all supplier sessions for a task (optionally filtered by supplier/status)."""
+        clauses = ["task_id = ?"]
+        params: list[Any] = [task_id]
+        if supplier_id is not None:
+            clauses.append("supplier_id = ?")
+            params.append(supplier_id)
+        if status is not None:
+            clauses.append("status = ?")
+            params.append(status)
+        where_sql = " AND ".join(clauses)
+        rows = self._conn.execute(
+            f"""
+            SELECT session_id, task_id, supplier_id, status, state_json, result_json, updated_at
+            FROM supplier_sessions
+            WHERE {where_sql}
+            ORDER BY updated_at ASC, session_id ASC
+            """,
+            tuple(params),
+        ).fetchall()
+        return [
+            {
+                "session_id": row["session_id"],
+                "task_id": row["task_id"],
+                "supplier_id": row["supplier_id"],
+                "status": row["status"],
+                "state": _deserialize_json(row["state_json"]),
+                "state_json": row["state_json"],
+                "result": _deserialize_json(row["result_json"]),
+                "result_json": row["result_json"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    # ------------------------------------------------------------------
+    # Task Revisions CRUD
+    # ------------------------------------------------------------------
+
+    def append_revision(
+        self,
+        task_id: str,
+        revision: int,
+        change_summary: str,
+    ) -> dict[str, Any]:
+        """Append one revision audit entry to ``task_revisions``."""
+        created_at = _utc_now()
+        with self._conn:
+            cursor = self._conn.execute(
+                """
+                INSERT INTO task_revisions (task_id, revision, change_summary, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (task_id, int(revision), change_summary, created_at),
+            )
+            rev_id = int(cursor.lastrowid)
+        return {
+            "id": rev_id,
+            "task_id": task_id,
+            "revision": int(revision),
+            "change_summary": change_summary,
+            "created_at": created_at,
+        }
+
+    def load_revisions(self, task_id: str) -> list[dict[str, Any]]:
+        """Load ordered revision history for a task."""
+        rows = self._conn.execute(
+            """
+            SELECT id, task_id, revision, change_summary, created_at
+            FROM task_revisions
+            WHERE task_id = ?
+            ORDER BY revision ASC, id ASC
+            """,
+            (task_id,),
+        ).fetchall()
+        return [
+            {
+                "id": int(row["id"]),
+                "task_id": row["task_id"],
+                "revision": int(row["revision"]),
+                "change_summary": row["change_summary"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    # ------------------------------------------------------------------
+    # Full Checkpoint Recovery
+    # ------------------------------------------------------------------
+
+    def restore_checkpoint(self, task_id: str) -> dict[str, Any] | None:
+        """Restore complete task + sessions + revisions state for seamless resume."""
+        task = self.load_task(task_id)
+        if task is None:
+            return None
+        sessions = self.load_sessions(task_id)
+        return {
+            "task": task,
+            "spec": task["spec"],
+            "sessions": sessions,
+            "revisions": task["revisions"],
+        }
+
+
+# ---------------------------------------------------------------------------
+# Module-level zero-config convenience wrappers (respect INQUIRY_DB_PATH)
+# ---------------------------------------------------------------------------
+
+
+def save_task(
+    spec: InquiryTaskSpec | dict[str, Any],
+    *,
+    title: str | None = None,
+    change_summary: str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_task(spec, title=title, change_summary=change_summary)
+
+
+def list_tasks(
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    db_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.list_tasks(limit=limit, offset=offset)
+
+
+def load_task(
+    task_id: str,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.load_task(task_id)
+
+
+def save_session(
+    session_id: str,
+    task_id: str,
+    supplier_id: str,
+    *,
+    status: str = "in_progress",
+    state: dict[str, Any] | BaseModel | str | None = None,
+    result: CallResult | dict[str, Any] | str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_session(
+            session_id,
+            task_id,
+            supplier_id,
+            status=status,
+            state=state,
+            result=result,
+        )
+
+
+def load_sessions(
+    task_id: str,
+    *,
+    supplier_id: str | None = None,
+    status: str | None = None,
+    db_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.load_sessions(task_id, supplier_id=supplier_id, status=status)
+
+
+def append_revision(
+    task_id: str,
+    revision: int,
+    change_summary: str,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.append_revision(task_id, revision, change_summary)
+
+
+def load_revisions(
+    task_id: str,
+    *,
+    db_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.load_revisions(task_id)
+
+
+def restore_checkpoint(
+    task_id: str,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.restore_checkpoint(task_id)

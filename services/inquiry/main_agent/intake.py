@@ -38,7 +38,10 @@ LLMComplete = Callable[[str], str]
 class ClarificationQuestion(BaseModel):
     field: str
     question: str
-    default_value: str
+    default_value: str = ""
+    selection_mode: Literal["single", "multi"] = "single"
+    options: list[str] = Field(default_factory=list)
+    allow_custom: bool = True
 
 
 class LLMClarification(BaseModel):
@@ -46,8 +49,10 @@ class LLMClarification(BaseModel):
 
     field: str
     question: str = Field(..., min_length=1)
+    selection_mode: Literal["single", "multi"] = "single"
     options: list[str] = Field(default_factory=list)
     default_value: str = ""
+    allow_custom: bool = True
 
 
 class LLMIntakeDraft(BaseModel):
@@ -181,8 +186,11 @@ def build_dynamic_compile_prompt(user_text: str, *, feedback: str | None = None)
         '  "constraints": {},  // 从原文能确定的约束，禁止编造\n'
         "  \"clarifications\": [  // ≤ "
         f"{MAX_CLARIFICATION_QUESTIONS}"
-        " 个，按对报价影响排序\n"
-        '    {"field": "字段id", "question": "口语化澄清问题", "options": ["可选答案"], "default_value": "默认口径"}\n'
+        " 个，按对报价影响排序，每个必须提供 3~4 个精选选项\n"
+        '    {"field": "字段id", "question": "口语化澄清问题", '
+        '"selection_mode": "single|multi", '
+        '"options": ["精选选项1", "精选选项2", "精选选项3"], '
+        '"default_value": "默认口径", "allow_custom": true}\n'
         "  ]\n"
         "}\n"
         "硬性规则：\n"
@@ -238,11 +246,487 @@ def validate_dynamic_spec(spec: InquiryTaskSpec) -> None:
 def _universal_transaction_type(text: str) -> TransactionType:
     if "租" in text:
         return TransactionType.RENTAL
-    if any(k in text for k in ("定制", "开模", "加工", "打样")):
+    if any(k in text for k in ("定制", "开模", "加工", "打样", "CNC", "cnc", "机加")):
         return TransactionType.CUSTOM_MANUFACTURING
-    if any(k in text for k in ("保洁", "保养", "维修", "服务", "月度", "外包")):
+    if any(k in text for k in ("保洁", "保养", "维修", "服务", "月度", "外包", "团建", "活动", "策划", "绿化", "养护")):
         return TransactionType.SERVICE
     return TransactionType.PURCHASE
+
+
+MIN_CLARIFICATION_OPTIONS = 3
+MAX_CLARIFICATION_OPTIONS = 4
+
+_FALLBACK_CLARIFICATION_OPTIONS: tuple[str, ...] = (
+    "按行业标准口径报价",
+    "优先高性价比方案",
+    "暂不限制（视报价决定）",
+)
+
+_MULTI_SELECT_FIELD_HINTS: tuple[str, ...] = (
+    "terms",
+    "inclusions",
+    "preferences",
+    "requirements",
+    "features",
+    "scope",
+    "extras",
+)
+
+
+def _normalize_clarification_options(
+    options: list[str] | None,
+    default_value: str = "",
+) -> list[str]:
+    """Ensure every clarification card carries 3~4 clean, deduplicated options."""
+    cleaned: list[str] = []
+    for raw in options or []:
+        text = str(raw).strip()
+        if text and text not in cleaned:
+            cleaned.append(text)
+    if len(cleaned) > MAX_CLARIFICATION_OPTIONS:
+        cleaned = cleaned[:MAX_CLARIFICATION_OPTIONS]
+    if len(cleaned) < MIN_CLARIFICATION_OPTIONS:
+        default_clean = (default_value or "").strip()
+        if default_clean and default_clean not in cleaned:
+            cleaned.append(default_clean)
+        for fallback in _FALLBACK_CLARIFICATION_OPTIONS:
+            if len(cleaned) >= MIN_CLARIFICATION_OPTIONS:
+                break
+            if fallback not in cleaned:
+                cleaned.append(fallback)
+    return cleaned
+
+
+def _clarification_from_llm(item: LLMClarification) -> ClarificationQuestion:
+    """Convert an LLMClarification into a normalized structured option-card question."""
+    mode = item.selection_mode
+    if mode == "single" and (
+        "可多选" in item.question
+        or "多选" in item.question
+        or any(hint in item.field.lower() for hint in _MULTI_SELECT_FIELD_HINTS)
+    ):
+        mode = "multi"
+    options = _normalize_clarification_options(item.options, item.default_value)
+    default_val = item.default_value or (options[0] if options else "")
+    return ClarificationQuestion(
+        field=item.field,
+        question=item.question,
+        default_value=default_val,
+        selection_mode=mode,
+        options=options,
+        allow_custom=item.allow_custom,
+    )
+
+
+def _build_universal_clarifications(
+    text: str,
+    transaction_type: TransactionType,
+    captured: dict[str, Any],
+) -> list[ClarificationQuestion]:
+    """Generate 2~3 structured option-card clarifications for any unknown industry."""
+    candidates: list[ClarificationQuestion] = []
+
+    if "delivery_city" not in captured and not _CITY_PATTERN.search(text):
+        candidates.append(
+            ClarificationQuestion(
+                field="delivery_city",
+                question="服务或交付需要在哪个城市落地？",
+                default_value="深圳",
+                selection_mode="single",
+                options=["深圳", "广州", "上海", "北京"],
+                allow_custom=True,
+            )
+        )
+
+    lowered = text.lower()
+    if any(k in text for k in ("保洁", "清洁", "物业", "绿化", "养护")):
+        candidates.extend(
+            [
+                ClarificationQuestion(
+                    field="service_area",
+                    question="场地面积或服务规模大概多大？",
+                    default_value="200-500平米",
+                    selection_mode="single",
+                    options=["200平米以内", "200-500平米", "500-1000平米", "1000平米以上"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="service_frequency",
+                    question="期望的服务频次是哪种？",
+                    default_value="每个工作日1次",
+                    selection_mode="single",
+                    options=["每个工作日1次", "每周2-3次", "每周1次深度服务", "单次专项服务"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="service_inclusions",
+                    question="报价需要包含哪些配套项？（可多选）",
+                    default_value="含工具与清洁耗材",
+                    selection_mode="multi",
+                    options=["含工具与清洁耗材", "固定驻场人员名单", "支持周末/晚间错峰", "含增值税专用发票"],
+                    allow_custom=True,
+                ),
+            ]
+        )
+    elif any(k in text for k in ("团建", "年会", "活动", "拓展", "会务")):
+        candidates.extend(
+            [
+                ClarificationQuestion(
+                    field="headcount_range",
+                    question="本次活动预计参与人数规模？",
+                    default_value="20-50人",
+                    selection_mode="single",
+                    options=["20人以内", "20-50人", "50-100人", "100人以上"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="event_duration",
+                    question="活动时长安排倾向于？",
+                    default_value="一天往返",
+                    selection_mode="single",
+                    options=["半天（含一餐）", "一天往返", "两天一夜", "三天两夜"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="event_preferences",
+                    question="期望包含哪些核心环节？（可多选）",
+                    default_value="户外拓展/运动",
+                    selection_mode="multi",
+                    options=["户外拓展/运动", "餐饮/晚宴策划", "大巴接送与住宿", "摄影摄像与物料"],
+                    allow_custom=True,
+                ),
+            ]
+        )
+    elif transaction_type == TransactionType.CUSTOM_MANUFACTURING or "cnc" in lowered:
+        candidates.extend(
+            [
+                ClarificationQuestion(
+                    field="batch_scale",
+                    question="本次加工或定制的预计批量是？",
+                    default_value="小批量（10-100件）",
+                    selection_mode="single",
+                    options=["首版打样（1-5件）", "小批量（10-100件）", "中批量（100-1000件）", "大批量（1000件以上）"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="quality_requirements",
+                    question="工艺与质检方面有哪些重点要求？（可多选）",
+                    default_value="常规公差±0.05mm",
+                    selection_mode="multi",
+                    options=["公差±0.01mm高精度", "常规公差±0.05mm", "需表面处理（氧化/喷砂/电镀）", "需提供材质与检测报告"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="delivery_urgency",
+                    question="期望的交货周期要求？",
+                    default_value="标准（7-15天）",
+                    selection_mode="single",
+                    options=["加急（3-5天内）", "标准（7-15天）", "常规（15-30天）", "按排产协商"],
+                    allow_custom=True,
+                ),
+            ]
+        )
+    elif transaction_type == TransactionType.RENTAL:
+        candidates.extend(
+            [
+                ClarificationQuestion(
+                    field="rental_terms",
+                    question="期望了解哪些租期的报价？（可多选）",
+                    default_value="半年与一年均获取报价",
+                    selection_mode="multi",
+                    options=["短期（1-3个月）", "半年（6个月）", "一年（12个月）", "长期（2年及以上）"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="stock_policy",
+                    question="对现货与交付速度的要求？",
+                    default_value="优先现货（可接受1周调货）",
+                    selection_mode="single",
+                    options=["必须现货（3天内到场）", "优先现货（可接受1周调货）", "可接受按需排期"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="commercial_terms",
+                    question="发票与付款条款有哪些偏好？（可多选）",
+                    default_value="含13%增值税专票",
+                    selection_mode="multi",
+                    options=["含13%增值税专票", "按月支付租金", "免押金或低押金", "含上门安装与维保"],
+                    allow_custom=True,
+                ),
+            ]
+        )
+    elif transaction_type == TransactionType.SERVICE:
+        candidates.extend(
+            [
+                ClarificationQuestion(
+                    field="service_cycle",
+                    question="期望的合作周期是？",
+                    default_value="按月外包",
+                    selection_mode="single",
+                    options=["单次项目制", "按月外包", "按季/半年签约", "年度框架协议"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="service_requirements",
+                    question="重点关注哪些服务条款？（可多选）",
+                    default_value="含税专票",
+                    selection_mode="multi",
+                    options=["含税专票", "明确SLA响应时效", "含耗材/差旅全包", "支持先试用/试运行"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="start_timeline",
+                    question="期望最快何时启动？",
+                    default_value="1周内启动",
+                    selection_mode="single",
+                    options=["3天内启动", "1周内启动", "1个月内启动", "先比价暂不定时间"],
+                    allow_custom=True,
+                ),
+            ]
+        )
+    else:
+        candidates.extend(
+            [
+                ClarificationQuestion(
+                    field="purchase_quantity",
+                    question="本次预计采购规模大概是？",
+                    default_value="小批量（5-20件）",
+                    selection_mode="single",
+                    options=["少量试单（1-5件）", "小批量（5-20件）", "中批量（20-100件）", "大批量（100件以上）"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="delivery_urgency",
+                    question="交货周期与现货要求？",
+                    default_value="1-2周内交付即可",
+                    selection_mode="single",
+                    options=["必须现货（3天内发货）", "1-2周内交付即可", "可接受定制排产（2-4周）"],
+                    allow_custom=True,
+                ),
+                ClarificationQuestion(
+                    field="commercial_terms",
+                    question="商务条款中重点关注哪些项？（可多选）",
+                    default_value="含13%增值税专票",
+                    selection_mode="multi",
+                    options=["含13%增值税专票", "含送货上门与安装调试", "至少1年原厂质保", "支持账期/分期付款"],
+                    allow_custom=True,
+                ),
+            ]
+        )
+
+    filtered = [q for q in candidates if q.field not in captured]
+    return filtered[:MAX_CLARIFICATION_QUESTIONS]
+
+
+def _slugify_field_id(label: str, existing_ids: set[str]) -> str:
+    ascii_part = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+    base = ascii_part if ascii_part else "custom_" + hashlib.md5(label.encode("utf-8")).hexdigest()[:6]
+    candidate = base
+    idx = 2
+    while candidate in existing_ids:
+        candidate = f"{base}_{idx}"
+        idx += 1
+    return candidate
+
+
+def _find_root_supplier_field_id(fields: list[FieldSpec]) -> str | None:
+    for f in fields:
+        if f.scope == FieldScope.SUPPLIER and not f.depends_on:
+            return f.id
+    return fields[0].id if fields else None
+
+
+def _coerce_new_field_spec(
+    raw: dict[str, Any] | FieldSpec,
+    *,
+    root_id: str | None,
+    existing_ids: set[str],
+    next_order: int,
+) -> FieldSpec:
+    if isinstance(raw, FieldSpec):
+        return raw.model_copy(deep=True)
+    label = str(raw.get("label") or raw.get("id") or "").strip()
+    if not label:
+        raise ValueError("edited_fields item must provide 'label' or 'id'")
+    field_id = str(raw.get("id") or "").strip() or _slugify_field_id(label, existing_ids)
+    scope_raw = raw.get("scope", FieldScope.OFFER)
+    scope = scope_raw if isinstance(scope_raw, FieldScope) else FieldScope(str(scope_raw))
+    priority_raw = raw.get("priority", FieldPriority.REQUIRED)
+    priority = priority_raw if isinstance(priority_raw, FieldPriority) else FieldPriority(str(priority_raw))
+    depends_on = raw.get("depends_on")
+    if depends_on is None:
+        depends_on = [root_id] if (root_id and field_id != root_id) else []
+    else:
+        depends_on = list(depends_on)
+    return FieldSpec(
+        id=field_id,
+        label=label,
+        scope=scope,
+        priority=priority,
+        value_type=raw.get("value_type", "string"),
+        unit=raw.get("unit"),
+        depends_on=depends_on,
+        dimensions=dict(raw.get("dimensions") or {}),
+        completion_hint=str(raw.get("completion_hint") or f"明确说明{label}"),
+        question_hint=str(raw.get("question_hint") or f"请问关于「{label}」具体是如何约定或收费的？"),
+        evidence_required=bool(raw.get("evidence_required", True)),
+        order=int(raw.get("order", next_order)),
+    )
+
+
+def apply_edited_fields(
+    spec: InquiryTaskSpec,
+    edited_fields: list[dict[str, Any] | FieldSpec] | dict[str, Any] | None,
+) -> InquiryTaskSpec:
+    """Apply user field additions/removals/updates onto a copy of InquiryTaskSpec.
+
+    Accepts three ergonomic formats so both UI chips and API callers work cleanly:
+    1. Dict patch: ``{"add": [...], "remove": ["field_id"], "update": [...]}``
+    2. Delta/toggle list: items containing ``"action"`` (``add|remove|update``)
+       or ``"enabled"`` (``True|False``).
+    3. Full target list: list of ``FieldSpec`` / ``dict`` without ``action`` or
+       ``enabled`` flags, representing the user's kept + newly added fields.
+
+    Preserves the root supplier qualification field and rewires any dangling
+    ``depends_on`` references to the root so GoalLedger compilation stays valid.
+    """
+    if edited_fields is None:
+        return spec.model_copy(deep=True)
+
+    updated = spec.model_copy(deep=True)
+    original_fields = list(updated.target_fields)
+    by_id: dict[str, FieldSpec] = {f.id: f.model_copy(deep=True) for f in original_fields}
+    root_id = _find_root_supplier_field_id(original_fields)
+    root_field = by_id.get(root_id) if root_id else None
+
+    def _next_order(current: list[FieldSpec]) -> int:
+        return (max((f.order for f in current), default=0) + 10)
+
+    def _update_existing(target: FieldSpec, patch: dict[str, Any]) -> None:
+        for attr in ("label", "unit", "completion_hint", "question_hint", "value_type", "order", "evidence_required"):
+            if attr in patch and patch[attr] is not None:
+                setattr(target, attr, patch[attr])
+        if "scope" in patch and patch["scope"] is not None:
+            val = patch["scope"]
+            target.scope = val if isinstance(val, FieldScope) else FieldScope(str(val))
+        if "priority" in patch and patch["priority"] is not None:
+            val = patch["priority"]
+            target.priority = val if isinstance(val, FieldPriority) else FieldPriority(str(val))
+        if "depends_on" in patch and patch["depends_on"] is not None:
+            target.depends_on = list(patch["depends_on"])
+        if "dimensions" in patch and patch["dimensions"] is not None:
+            target.dimensions = dict(patch["dimensions"])
+
+    if isinstance(edited_fields, dict):
+        result_fields = [f.model_copy(deep=True) for f in original_fields]
+        remove_ids = {str(fid) for fid in edited_fields.get("remove", []) if str(fid) != root_id}
+        if remove_ids:
+            result_fields = [f for f in result_fields if f.id not in remove_ids]
+        existing_map = {f.id: f for f in result_fields}
+        for item in edited_fields.get("update", []):
+            if isinstance(item, dict) and item.get("id") in existing_map:
+                _update_existing(existing_map[str(item["id"])], item)
+        for item in edited_fields.get("add", []):
+            existing_ids = {f.id for f in result_fields}
+            item_id = item.id if isinstance(item, FieldSpec) else str(item.get("id") or "").strip()
+            if item_id and item_id in existing_map:
+                if isinstance(item, dict):
+                    _update_existing(existing_map[item_id], item)
+                continue
+            new_field = _coerce_new_field_spec(
+                item,
+                root_id=root_id,
+                existing_ids=existing_ids,
+                next_order=_next_order(result_fields),
+            )
+            result_fields.append(new_field)
+            existing_map[new_field.id] = new_field
+    else:
+        is_delta_mode = any(
+            isinstance(item, dict) and ("action" in item or "enabled" in item)
+            for item in edited_fields
+        )
+        if is_delta_mode:
+            result_fields = [f.model_copy(deep=True) for f in original_fields]
+            existing_map = {f.id: f for f in result_fields}
+            for item in edited_fields:
+                if isinstance(item, FieldSpec):
+                    if item.id in existing_map:
+                        idx = result_fields.index(existing_map[item.id])
+                        result_fields[idx] = item.model_copy(deep=True)
+                        existing_map[item.id] = result_fields[idx]
+                    else:
+                        copy_f = item.model_copy(deep=True)
+                        result_fields.append(copy_f)
+                        existing_map[copy_f.id] = copy_f
+                    continue
+                action = str(item.get("action") or "").strip().lower()
+                enabled = item.get("enabled")
+                item_id = str(item.get("id") or "").strip()
+                if action == "remove" or enabled is False:
+                    if item_id and item_id != root_id and item_id in existing_map:
+                        result_fields = [f for f in result_fields if f.id != item_id]
+                        existing_map.pop(item_id, None)
+                    continue
+                if item_id and item_id in existing_map:
+                    _update_existing(existing_map[item_id], item)
+                else:
+                    new_field = _coerce_new_field_spec(
+                        item,
+                        root_id=root_id,
+                        existing_ids={f.id for f in result_fields},
+                        next_order=_next_order(result_fields),
+                    )
+                    result_fields.append(new_field)
+                    existing_map[new_field.id] = new_field
+        else:
+            # Full replacement mode: caller supplied the desired list of chips.
+            result_fields = []
+            seen_ids: set[str] = set()
+            for item in edited_fields:
+                if isinstance(item, FieldSpec):
+                    if item.id not in seen_ids:
+                        result_fields.append(item.model_copy(deep=True))
+                        seen_ids.add(item.id)
+                    continue
+                item_id = str(item.get("id") or "").strip()
+                if item_id and item_id in by_id:
+                    base_field = by_id[item_id].model_copy(deep=True)
+                    _update_existing(base_field, item)
+                    if base_field.id not in seen_ids:
+                        result_fields.append(base_field)
+                        seen_ids.add(base_field.id)
+                else:
+                    new_field = _coerce_new_field_spec(
+                        item,
+                        root_id=root_id,
+                        existing_ids=seen_ids,
+                        next_order=_next_order(result_fields),
+                    )
+                    result_fields.append(new_field)
+                    seen_ids.add(new_field.id)
+
+            # Guarantee a root supplier qualification field survives.
+            has_root = any(f.scope == FieldScope.SUPPLIER and not f.depends_on for f in result_fields)
+            if not has_root and root_field is not None:
+                result_fields.insert(0, root_field.model_copy(deep=True))
+
+    # Rewire any dangling depends_on references after removals.
+    surviving_ids = {f.id for f in result_fields}
+    active_root = _find_root_supplier_field_id(result_fields)
+    for f in result_fields:
+        if not f.depends_on:
+            continue
+        cleaned_deps = [dep for dep in f.depends_on if dep in surviving_ids and dep != f.id]
+        if not cleaned_deps and active_root and f.id != active_root:
+            cleaned_deps = [active_root]
+        f.depends_on = list(dict.fromkeys(cleaned_deps))
+
+    if not result_fields:
+        raise ValueError("edited_fields cannot remove all target_fields")
+
+    updated.target_fields = result_fields
+    return updated
 
 
 def _universal_subject_label(text: str) -> str:
@@ -424,9 +908,7 @@ def _spec_from_compile_payload(
     validate_dynamic_spec(spec)
 
     questions = [
-        ClarificationQuestion(
-            field=c.field, question=c.question, default_value=c.default_value
-        )
+        _clarification_from_llm(c)
         for c in draft.clarifications
     ][:MAX_CLARIFICATION_QUESTIONS]
     captured = dict(draft.constraints)
@@ -484,6 +966,9 @@ def _offline_clarify(
                 field="delivery_city",
                 question="设备需要交付到哪个城市现场？",
                 default_value=str(spec.constraints.get("delivery_city", "深圳")),
+                selection_mode="single",
+                options=["深圳", "广州", "上海", "北京"],
+                allow_custom=True,
             )
         )
 
@@ -503,8 +988,11 @@ def _offline_clarify(
         questions.append(
             ClarificationQuestion(
                 field="rental_terms",
-                question="租期是半年、一年都要问，还是只问其中一种？",
+                question="租期是半年、一年都要问，还是只问其中一种？（可多选）",
                 default_value="半年与一年均获取报价",
+                selection_mode="multi",
+                options=["半年（6个月）", "一年（12个月）", "三个月（短租）", "两年及以上"],
+                allow_custom=True,
             )
         )
 
@@ -522,6 +1010,13 @@ def _offline_clarify(
                 field="stock_policy",
                 question="现货是硬性要求，还是优先现货同时也了解调货周期？",
                 default_value="优先现货，也记录调货周期",
+                selection_mode="single",
+                options=[
+                    "必须现货（硬性要求）",
+                    "优先现货（可接受3-7天调货）",
+                    "可接受按需采购/组装（1-2周）",
+                ],
+                allow_custom=True,
             )
         )
 
@@ -535,6 +1030,7 @@ def parse_requirement(
     *,
     profile_id: str = "workstation_rental",
     user_overrides: dict[str, Any] | None = None,
+    edited_fields: list[dict[str, Any] | FieldSpec] | dict[str, Any] | None = None,
 ) -> IntakeResult:
     """Parse natural-language user request into InquiryTaskSpec + minimal critical clarifications."""
     spec = load_profile(profile_id)
@@ -542,6 +1038,8 @@ def parse_requirement(
     overrides = dict(user_overrides or {})
     _apply_internal_overrides(spec, overrides)
     captured, questions = _offline_clarify(spec, text, overrides)
+    if edited_fields is not None:
+        spec = apply_edited_fields(spec, edited_fields)
     return IntakeResult(
         spec=spec,
         clarification_questions=questions[:MAX_CLARIFICATION_QUESTIONS],
@@ -560,8 +1058,9 @@ def apply_clarification_answers(
     answers: dict[str, Any],
     *,
     follow_up_text: str | None = None,
+    edited_fields: list[dict[str, Any] | FieldSpec] | dict[str, Any] | None = None,
 ) -> IntakeResult:
-    """Merge user answers (and an optional free-text follow-up) into an existing intake.
+    """Merge user answers (and an optional free-text follow-up / field edits) into an existing intake.
 
     Already-captured constraints stay sticky; only the still-unresolved clarifications
     remain in `clarification_questions` afterwards. The internal budget keeps flowing
@@ -578,9 +1077,50 @@ def apply_clarification_answers(
     if result.spec.internal_budget is not None and "internal_budget" not in overrides:
         overrides["internal_budget"] = result.spec.internal_budget
 
+    if result.spec.profile_id == "universal":
+        spec = result.spec.model_copy(deep=True)
+        local_overrides = dict(overrides)
+        _apply_internal_overrides(spec, local_overrides)
+        city_match = _CITY_PATTERN.search(merged_text)
+        if city_match and "delivery_city" not in local_overrides and "delivery_city" not in spec.constraints:
+            local_overrides["delivery_city"] = city_match.group(1)
+        spec.constraints.update(local_overrides)
+        if edited_fields is not None:
+            spec = apply_edited_fields(spec, edited_fields)
+        captured = dict(local_overrides)
+        captured.pop("internal_budget", None)
+        remaining = [
+            q for q in result.clarification_questions if q.field not in captured
+        ]
+        if not remaining and result.parser_source == "offline":
+            remaining = _build_universal_clarifications(
+                merged_text, spec.transaction_type, captured
+            )
+        return IntakeResult(
+            spec=spec,
+            clarification_questions=remaining[:MAX_CLARIFICATION_QUESTIONS],
+            captured_constraints=captured,
+            parser_source=result.parser_source,
+            rounds=result.rounds
+            + [
+                IntakeRound(
+                    user_text=follow_up,
+                    parser_source=result.parser_source,
+                    resolved_fields=sorted(answers),
+                )
+            ],
+            matched_profile=result.matched_profile,
+        )
+
     merged = parse_requirement(
         merged_text, profile_id=result.spec.profile_id, user_overrides=overrides
     )
+    # Preserve any prior target_fields customizations, then apply new edited_fields if supplied.
+    if result.spec.target_fields != load_profile(result.spec.profile_id).target_fields:
+        merged.spec.target_fields = [f.model_copy(deep=True) for f in result.spec.target_fields]
+    if edited_fields is not None:
+        merged.spec = apply_edited_fields(merged.spec, edited_fields)
+    merged.matched_profile = result.matched_profile
     merged.rounds = result.rounds + [
         IntakeRound(
             user_text=follow_up,
@@ -636,9 +1176,11 @@ def build_intake_prompt(
         '  "internal_budget": null,  // 用户明确说出的预算上限（如单台最高价、总价上限），没说则为 null\n'
         '  "clarifications": [  // 最多 '
         f"{MAX_CLARIFICATION_QUESTIONS}"
-        " 个，按对报价影响从大到小排序\n"
+        " 个，按对报价影响从大到小排序，每个必须提供 3~4 个精选选项\n"
         '    {"field": "字段id", "question": "口语化的中文澄清问题", '
-        '"options": ["可选答案"], "default_value": "未回答时的默认口径"}\n'
+        '"selection_mode": "single|multi", '
+        '"options": ["精选选项1", "精选选项2", "精选选项3"], '
+        '"default_value": "未回答时的默认口径", "allow_custom": true}\n'
         "  ]\n"
         "}\n"
         "规则：\n"
@@ -684,6 +1226,7 @@ def parse_requirement_llm(
     llm_complete: LLMComplete,
     history: list[dict[str, str]] | None = None,
     user_overrides: dict[str, Any] | None = None,
+    edited_fields: list[dict[str, Any] | FieldSpec] | dict[str, Any] | None = None,
     fallback_to_offline: bool = True,
 ) -> IntakeResult:
     """LLM-backed intake over any free-text requirement; deterministic offline parse on failure.
@@ -702,7 +1245,10 @@ def parse_requirement_llm(
         if not fallback_to_offline:
             raise LLMIntakeError(str(exc)) from exc
         return parse_requirement(
-            text, profile_id=profile_id, user_overrides=user_overrides
+            text,
+            profile_id=profile_id,
+            user_overrides=user_overrides,
+            edited_fields=edited_fields,
         )
 
     overrides = dict(user_overrides or {})
@@ -714,11 +1260,11 @@ def parse_requirement_llm(
         spec.internal_budget = draft.internal_budget
 
     captured, offline_questions = _offline_clarify(spec, text, llm_constraints)
+    if edited_fields is not None:
+        spec = apply_edited_fields(spec, edited_fields)
 
     questions = [
-        ClarificationQuestion(
-            field=c.field, question=c.question, default_value=c.default_value
-        )
+        _clarification_from_llm(c)
         for c in draft.clarifications
     ][:MAX_CLARIFICATION_QUESTIONS]
     asked_fields = {q.field for q in questions}
@@ -747,6 +1293,7 @@ def parse_requirement_universal(
     *,
     mode: Literal["live", "offline"] = "offline",
     user_overrides: dict[str, Any] | None = None,
+    edited_fields: list[dict[str, Any] | FieldSpec] | dict[str, Any] | None = None,
     llm_complete: LLMComplete | None = None,
     fallback_to_template: bool = True,
 ) -> IntakeResult:
@@ -755,7 +1302,7 @@ def parse_requirement_universal(
     - Profile hit (`workstation_rental` / `equipment_purchase`) → deterministic M1
       intake, `matched_profile` set, no LLM call, 0-token.
     - Miss + `mode="offline"` → deterministic generic template spec (still
-      GoalLedger-runnable), `matched_profile=None`.
+      GoalLedger-runnable) + structured option-card clarifications, `matched_profile=None`.
     - Miss + `mode="live"` → `llm_complete` (required, injectable for 0-token tests)
       compiles a brand-new InquiryTaskSpec + FieldSpec list; the payload is validated
       with Pydantic plus `validate_dynamic_spec`, and one failed attempt is fed back
@@ -767,15 +1314,25 @@ def parse_requirement_universal(
 
     profile_id = match_known_profile(text)
     if profile_id is not None:
-        result = parse_requirement(text, profile_id=profile_id, user_overrides=overrides)
+        result = parse_requirement(
+            text,
+            profile_id=profile_id,
+            user_overrides=overrides,
+            edited_fields=edited_fields,
+        )
         result.matched_profile = profile_id
         return result
 
     if mode == "offline":
         spec, captured = _compile_universal_template(text, overrides)
+        if edited_fields is not None:
+            spec = apply_edited_fields(spec, edited_fields)
+        questions = _build_universal_clarifications(
+            text, spec.transaction_type, captured
+        )
         return IntakeResult(
             spec=spec,
-            clarification_questions=[],
+            clarification_questions=questions,
             captured_constraints=captured,
             parser_source="offline",
             rounds=[
@@ -807,6 +1364,12 @@ def parse_requirement_universal(
             feedback = str(exc)[:600]
             last_error = exc
             continue
+        if edited_fields is not None:
+            spec = apply_edited_fields(spec, edited_fields)
+        if not questions:
+            questions = _build_universal_clarifications(
+                text, spec.transaction_type, captured
+            )
         return IntakeResult(
             spec=spec,
             clarification_questions=questions,
@@ -827,9 +1390,14 @@ def parse_requirement_universal(
             f"动态编译两次均失败: {last_error}"
         ) from last_error
     spec, captured = _compile_universal_template(text, overrides)
+    if edited_fields is not None:
+        spec = apply_edited_fields(spec, edited_fields)
+    questions = _build_universal_clarifications(
+        text, spec.transaction_type, captured
+    )
     return IntakeResult(
         spec=spec,
-        clarification_questions=[],
+        clarification_questions=questions,
         captured_constraints=captured,
         parser_source="offline",
         rounds=[

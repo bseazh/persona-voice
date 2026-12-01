@@ -14,9 +14,10 @@ web/out/
 .bigapple/
 .claude/
 000-Assets/
-runtime/
-runtime.previous/
-.runtime-*/
+# Root-anchored: avoid colliding with the services/inquiry/runtime/ Python package.
+/runtime/
+/runtime.previous/
+/.runtime-*/
 BigApple输出/
 vendor/
 Assets_/

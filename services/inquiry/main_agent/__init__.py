@@ -5,6 +5,12 @@ from .auto_report import (
     publish_call_results_to_feishu,
 )
 from .compiler import FIRST_ROUND_RENTAL_SUPPLIERS, compile_call_tasks
+from .feedback_advisor import (
+    FeedbackSuggestion,
+    analyze_call_feedback,
+    apply_feedback_suggestions,
+    recompile_remaining_call_tasks,
+)
 from .intake import (
     ClarificationQuestion,
     IntakeResult,
@@ -16,6 +22,7 @@ from .intake import (
     SpecValidationError,
     UniversalCompileDraft,
     apply_clarification_answers,
+    apply_edited_fields,
     build_dynamic_compile_prompt,
     build_intake_prompt,
     load_profile,
@@ -29,6 +36,7 @@ from .intake import (
 __all__ = [
     "ClarificationQuestion",
     "FIRST_ROUND_RENTAL_SUPPLIERS",
+    "FeedbackSuggestion",
     "IntakeResult",
     "IntakeRound",
     "LLMClarification",
@@ -38,7 +46,10 @@ __all__ = [
     "PublishOutcome",
     "SpecValidationError",
     "UniversalCompileDraft",
+    "analyze_call_feedback",
     "apply_clarification_answers",
+    "apply_edited_fields",
+    "apply_feedback_suggestions",
     "build_dynamic_compile_prompt",
     "build_intake_prompt",
     "compile_call_tasks",
@@ -49,5 +60,6 @@ __all__ = [
     "parse_requirement_universal",
     "publish_call_result",
     "publish_call_results_to_feishu",
+    "recompile_remaining_call_tasks",
     "validate_dynamic_spec",
 ]
