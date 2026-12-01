@@ -9,8 +9,12 @@ from pydantic import ValidationError
 
 from services.inquiry.schemas import (
     CallTaskSpec,
+    FieldPriority,
+    FieldScope,
     GoalEvent,
     GoalEventType,
+    GoalInstance,
+    GoalStatus,
     InquiryTaskSpec,
     SupplierRef,
     TransactionType,
@@ -81,6 +85,71 @@ class SchemaContractTests(unittest.TestCase):
         payload["internal_budget"] = {"secret": 9999}
         with self.assertRaises(ValidationError):
             CallTaskSpec.model_validate(payload)
+
+
+class M7DynamicGoalContractTests(unittest.TestCase):
+    """M7 Wave 0 frozen contract: SUB_GOAL_SPAWNED / spawn_* / is_dynamic."""
+
+    def test_sub_goal_spawned_event_type_exists(self) -> None:
+        self.assertEqual(GoalEventType.SUB_GOAL_SPAWNED.value, "SUB_GOAL_SPAWNED")
+
+    def test_goal_event_spawn_fields_default_optional(self) -> None:
+        event = GoalEvent(
+            event_type=GoalEventType.FIELD_OBSERVED,
+            turn_id=3,
+            offer_id="low_4070",
+            field_id="monthly_price",
+            value=850,
+            evidence="850一个月",
+        )
+        self.assertIsNone(event.spawn_label)
+        self.assertIsNone(event.spawn_question_hint)
+
+        spawned = GoalEvent(
+            event_type=GoalEventType.SUB_GOAL_SPAWNED,
+            turn_id=5,
+            offer_id="low_4070",
+            field_id="hidden_fee_mgmt",
+            spawn_label="管理费",
+            spawn_question_hint="除租金外是否另收管理费？",
+            evidence="另收800管理费",
+        )
+        self.assertEqual(spawned.spawn_label, "管理费")
+        self.assertEqual(spawned.spawn_question_hint, "除租金外是否另收管理费？")
+
+    def test_goal_event_spawned_still_requires_evidence(self) -> None:
+        with self.assertRaises(ValidationError):
+            GoalEvent(
+                event_type=GoalEventType.SUB_GOAL_SPAWNED,
+                turn_id=5,
+                offer_id="low_4070",
+                spawn_label="管理费",
+                evidence=" ",
+            )
+
+    def test_goal_instance_is_dynamic_defaults_false_and_settable(self) -> None:
+        planned = GoalInstance(
+            key="low_4070#monthly_price",
+            offer_id="low_4070",
+            field_id="monthly_price",
+            label="月租金",
+            scope=FieldScope.OFFER,
+            priority=FieldPriority.REQUIRED,
+        )
+        self.assertFalse(planned.is_dynamic)
+        self.assertEqual(planned.status, GoalStatus.PENDING)
+
+        dynamic = GoalInstance(
+            key="low_4070#hidden_fee_mgmt",
+            offer_id="low_4070",
+            field_id="hidden_fee_mgmt",
+            label="管理费",
+            scope=FieldScope.OFFER_TERM,
+            priority=FieldPriority.REQUIRED,
+            is_dynamic=True,
+            question_hint="除租金外是否另收管理费？",
+        )
+        self.assertTrue(dynamic.is_dynamic)
 
 
 if __name__ == "__main__":

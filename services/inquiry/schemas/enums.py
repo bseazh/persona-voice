@@ -42,6 +42,9 @@ class GoalEventType(StrEnum):
     OFFER_ADDED = "OFFER_ADDED"
     NOT_MATCHED = "NOT_MATCHED"
     CALL_REJECTED = "CALL_REJECTED"
+    # M7: in-call dynamically spawned follow-up goal (e.g. hidden fee / new
+    # constraint surfaced by the supplier mid-call); see GoalInstance.is_dynamic.
+    SUB_GOAL_SPAWNED = "SUB_GOAL_SPAWNED"
 
 
 class CallPhase(StrEnum):

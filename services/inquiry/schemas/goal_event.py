@@ -22,6 +22,9 @@ class GoalEvent(BaseModel):
     missing_detail: str | None = None
     alt_label: str | None = None
     is_wrong_number: bool = False
+    # M7: populated only when event_type == SUB_GOAL_SPAWNED.
+    spawn_label: str | None = None
+    spawn_question_hint: str | None = None
     evidence: str = Field(..., min_length=1, max_length=120)
 
     @field_validator("evidence")
@@ -55,6 +58,9 @@ class GoalInstance(BaseModel):
     completion_hint: str = ""
     question_hint: str = ""
     is_alternative: bool = False
+    # M7: True when this goal was spawned mid-call from an unplanned hidden
+    # fee / constraint (SUB_GOAL_SPAWNED) rather than planned by Agent A.
+    is_dynamic: bool = False
     status: GoalStatus = GoalStatus.PENDING
     value: Any = None
     unit: str | None = None
