@@ -108,7 +108,11 @@ async def persona_voice(ctx: JobContext) -> None:
         session=AgentSession(llm=model)
         ctx.add_shutdown_callback(model.aclose)
     elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all', 'pipeline-minimax'):
-        profile = turn_profile()
+        # M8.5: real-phone rooms default to the phone-balanced VAD profile (0.70s
+        # silence) unless VOICE_TURN_PROFILE pins one; sim-ai-* keeps baseline.
+        profile = turn_profile(
+            prefer_phone=consultation and not ctx.room.name.startswith('sim-ai-')
+        )
         synthesis = (MiMoTTS(audit=journal.emit if journal else None) if route in ('pipeline-mimo','pipeline-mimo-all')
                      else MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key')) if route == 'pipeline-minimax' else QwenTTS(**speech))
         ctx.add_shutdown_callback(synthesis.aclose)
@@ -195,6 +199,9 @@ async def persona_voice(ctx: JobContext) -> None:
         ctx.add_shutdown_callback(orchestrator.aclose)
         if controller:
             controller.orchestrator = orchestrator
+            # M8.5: flush v2_call_result BEFORE voice.closed (close_room hook);
+            # aclose is idempotent so the shutdown callback stays as backstop.
+            controller.before_close = orchestrator.aclose
         @session.on('conversation_item_added')
         def v2_outline_turn(event):
             item = getattr(event, 'item', None)

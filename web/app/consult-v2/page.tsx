@@ -13,11 +13,18 @@
  * 严禁真实外呼。
  */
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { RealPhonePanel } from "./real-phone-panel";
 
 import { feishuTableUrl } from "@/lib/feishu-schema";
+import {
+  buildInquiryReportMarkdown,
+  buildSummaryText,
+  buildTranscriptMarkdown,
+  downloadTextFile,
+} from "@/lib/inquiry-v2/report-export";
+import { ensureRehearsalSupplier } from "@/lib/inquiry-v2/rehearsal";
 import type {
   CallResultView,
   CallTaskView,
@@ -264,6 +271,9 @@ export default function ConsultV2Page() {
   // —— M7 左侧历史任务与 Checkpoint ——
   const [taskHistory, setTaskHistory] = useState<TaskSummaryView[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  // M8.5 防串台：记录生成当前供应商计划时的需求文本快照，改文本未重新生成即视为失配。
+  const [planRequestText, setPlanRequestText] = useState<string | null>(null);
+  const [summaryCopied, setSummaryCopied] = useState(false);
   const [revisions, setRevisions] = useState<TaskRevisionView[]>([]);
   const [checkpointNotice, setCheckpointNotice] = useState<string | null>(null);
 
@@ -428,7 +438,8 @@ export default function ConsultV2Page() {
         const planOut = await postJson<{ call_tasks: CallTaskView[] }>("/api/inquiry-v2/plan", {
           spec: task.spec,
         });
-        setCallTasks(planOut.call_tasks);
+        setCallTasks(ensureRehearsalSupplier(planOut.call_tasks, task.spec.objective));
+        setPlanRequestText(task.spec.objective.trim());
 
         const sessions: SupplierSessionRecordView[] = detail.sessions ?? [];
         const completedResults = sessions
@@ -495,6 +506,7 @@ export default function ConsultV2Page() {
   const handleNewTask = useCallback(() => {
     syncActiveTaskPointer(null);
     setRequest("");
+    setPlanRequestText(null);
     setIntake(null);
     setAnswers({});
     setCustomInputs({});
@@ -761,7 +773,9 @@ export default function ConsultV2Page() {
         result: intake,
         ...(suppliers ? { suppliers } : {}),
       });
-      setCallTasks(out.call_tasks);
+      // M8.5 防串台：附 1 条与需求行业匹配的白名单演练供应商，并记录需求快照。
+      setCallTasks(ensureRehearsalSupplier(out.call_tasks, request));
+      setPlanRequestText(request.trim());
       setAuthorized(false);
       setSession(null);
       setSessionResults([]);
@@ -773,7 +787,19 @@ export default function ConsultV2Page() {
     } finally {
       setBusy(null);
     }
-  }, [customSuppliers, intake]);
+    }, [customSuppliers, intake, request]);
+
+  // M8.5 防串台：需求文本已改但计划仍是旧需求 → 面板醒目提示 + 禁拨。
+  const rosterStale = useMemo(
+    () =>
+      Boolean(
+        callTasks?.length &&
+          planRequestText !== null &&
+          request.trim().length > 0 &&
+          request.trim() !== planRequestText,
+      ),
+    [callTasks?.length, planRequestText, request],
+  );
 
   const startReveal = useCallback((total: number) => {
     if (revealedTimer.current) clearInterval(revealedTimer.current);
@@ -1278,6 +1304,59 @@ export default function ConsultV2Page() {
       setBusy(null);
     }
   }, [compareOut, intake, sessionResults]);
+
+  // ---------------------------------------------------------------------
+  // M8.5 一键操作：导出报告 / 导出逐字稿 / 复制摘要
+  // ---------------------------------------------------------------------
+  const handleExportReport = useCallback(() => {
+    if (!intake) return;
+    downloadTextFile(
+      `询价报告_${intake.spec.task_id}_v${intake.spec.task_revision}.md`,
+      buildInquiryReportMarkdown({
+        request,
+        intake,
+        compareOut,
+        feedbackSuggestions,
+        results: sessionResults,
+        generatedAt: new Date().toLocaleString("zh-CN"),
+      }),
+    );
+  }, [compareOut, feedbackSuggestions, intake, request, sessionResults]);
+
+  const handleExportTranscripts = useCallback(() => {
+    if (!sessionResults.length) return;
+    downloadTextFile(
+      `通话逐字稿_${intake?.spec.task_id ?? "all"}.md`,
+      buildTranscriptMarkdown(sessionResults, intake?.spec.task_id),
+    );
+  }, [intake?.spec.task_id, sessionResults]);
+
+  const handleExportSingleTranscript = useCallback(
+    (result: CallResultView) => {
+      downloadTextFile(
+        `逐字稿_${result.supplier_name}_${result.call_task_id}.md`,
+        buildTranscriptMarkdown([result], result.supplier_name),
+      );
+    },
+    [],
+  );
+
+  const handleCopySummary = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(
+        buildSummaryText({
+          request,
+          compareOut,
+          results: sessionResults,
+          docxUrl: publishOut?.docx?.url ?? null,
+        }),
+      );
+      setSummaryCopied(true);
+      setTimeout(() => setSummaryCopied(false), 1500);
+    } catch {
+      // 剪贴板不可用（非安全上下文）时静默；按钮回落为可重试。
+    }
+  }, [compareOut, publishOut?.docx?.url, request, sessionResults]);
 
   // ---------------------------------------------------------------------
   // 内置端到端自测：intake → plan → run → 活会话 → compare → publish（全 offline）
@@ -2040,23 +2119,41 @@ export default function ConsultV2Page() {
 
             {sessionResults.length > 0 && (
               <div className="cv2-card">
-                <div className="cv2-card-head">已完成通话（{sessionResults.length} 通 · 渠道 l2_web_voice）</div>
+                <div className="cv2-card-head">已完成通话（{sessionResults.length} 通）</div>
                 {sessionResults.map((r) => (
-                  <div className="cv2-followup" key={r.call_task_id}>
+                  <div
+                    className="cv2-followup"
+                    key={r.call_task_id}
+                    style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}
+                  >
                     <div>
                       <strong>{r.supplier_name}</strong>
                       <span className="cv2-muted">
                         {" "}
                         · {r.business_match === "matched" ? "匹配" : "不匹配"} · {r.turn_count} 轮 ·{" "}
                         {r.offers.length} 条报价
+                        {r.channel === "l3_sip_phone" ? " · ☎ 真机" : ""}
                       </span>
                     </div>
+                    <button
+                      className="cv2-btn"
+                      style={{ fontSize: 11, padding: "2px 8px", whiteSpace: "nowrap" }}
+                      onClick={() => handleExportSingleTranscript(r)}
+                    >
+                      📝 导出该通逐字稿
+                    </button>
                   </div>
                 ))}
               </div>
             )}
+            {rosterStale && (
+              <div className="cv2-error" data-testid="roster-stale">
+                ⚠ 需求文本已修改，但供应商名单仍是旧需求生成的（防串台保护已锁定拨号）。请点击左栏「生成供应商计划」重新生成后再试拨。
+              </div>
+            )}
             <RealPhonePanel
               callTasks={callTasks}
+              stale={rosterStale}
               onCallFinished={(callResult, autoFeishu, goalState) => {
                 const nextResults = [
                   ...sessionResults.filter((r) => r.call_task_id !== callResult.call_task_id),
@@ -2233,7 +2330,16 @@ export default function ConsultV2Page() {
                       onClick={() => void handlePublish()}
                       disabled={busy !== null || !sessionResults.length}
                     >
-                      {busy === "publish" ? "写入中…" : "⬆ 一键写入飞书"}
+                      {busy === "publish" ? "写入中…" : "⬆ 写入飞书（表格 + 文档）"}
+                    </button>
+                    <button className="cv2-btn" onClick={handleExportReport} disabled={!intake}>
+                      📄 导出完整询价报告 (.md)
+                    </button>
+                    <button className="cv2-btn" onClick={handleExportTranscripts} disabled={!sessionResults.length}>
+                      📝 导出通话逐字稿 (.md)
+                    </button>
+                    <button className="cv2-btn" onClick={() => void handleCopySummary()}>
+                      {summaryCopied ? "✅ 已复制" : "⧉ 一键复制摘要"}
                     </button>
                     <a className="cv2-btn" href={feishuTableUrl("calls")} target="_blank" rel="noreferrer">
                       打开通话记录表 ↗
@@ -2248,6 +2354,26 @@ export default function ConsultV2Page() {
                         ? `已写入：任务 ${publishOut.tasks_written} 行 · 通话 ${publishOut.calls_written} 行（mode=${publishOut.mode}）`
                         : `dry-run（未配置飞书凭证，未写表）：已组装 任务 ${publishOut.tasks_written} 行 · 通话 ${publishOut.calls_written} 行`}
                       <div className="cv2-muted cv2-note">{publishOut.message}</div>
+                      {(publishOut.wiki_url || publishOut.docx?.url) && (
+                        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
+                          {publishOut.wiki_url && (
+                            <a href={publishOut.wiki_url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>
+                              📊 多维表格（已写入行）↗
+                            </a>
+                          )}
+                          {publishOut.docx?.url && (
+                            <a href={publishOut.docx.url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>
+                              📄 云文档纪要 ↗
+                            </a>
+                          )}
+                          {publishOut.memo_path && !publishOut.docx?.ok && (
+                            <span className="cv2-muted">本地 Markdown 纪要：{publishOut.memo_path}</span>
+                          )}
+                        </div>
+                      )}
+                      {publishOut.docx && !publishOut.docx.ok && publishOut.docx.message && (
+                        <div className="cv2-muted cv2-note">📄 云文档：{publishOut.docx.message}</div>
+                      )}
                       {publishOut.followup_items && publishOut.followup_items.length > 0 && (
                         <ul className="cv2-ev-list">
                           {publishOut.followup_items.map((f, i) => (

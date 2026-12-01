@@ -775,6 +775,10 @@ def _cmd_publish_feishu(payload: dict[str, Any]) -> dict[str, Any]:
         ranked_rows=ranked_rows,
         env=dict(os.environ),
     )
+    # M8.5: keep the driver JSON lean — full memo lives at out["memo_path"].
+    memo = out.get("memo_markdown")
+    if memo and len(memo) > 1500:
+        out["memo_markdown"] = memo[:1500] + "…（截断预览，完整见本地文件）"
     return {"ok": True, "publish": out}
 
 

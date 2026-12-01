@@ -170,6 +170,7 @@ class RealtimeController(VoiceController):
         async with self.close_lock:
             if self.closed:return
             self.finishing=True
+            await self.run_before_close()
             self.model.mute_responses()
             self.session.input.set_audio_enabled(False)
             if self.end_task and self.end_task is not asyncio.current_task():

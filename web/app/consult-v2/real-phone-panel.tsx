@@ -7,8 +7,10 @@
  * 安全护栏：服务端校验 /consult 管理员 Cookie，且硬锁白名单（默认仅允许 19221659824）。
  */
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { buildRehearsalScript, goalStatusBadge } from "@/lib/inquiry-v2/rehearsal";
+import { buildTranscriptMarkdown, downloadTextFile } from "@/lib/inquiry-v2/report-export";
 import type { CallResultView, CallTaskView } from "@/lib/inquiry-v2/types";
 
 interface PhoneReadinessState {
@@ -50,6 +52,7 @@ interface PhoneStatusPayload {
 export function RealPhonePanel({
   callTasks,
   onCallFinished,
+  stale = false,
 }: {
   callTasks: CallTaskView[] | null;
   onCallFinished?: (
@@ -57,6 +60,8 @@ export function RealPhonePanel({
     autoFeishu: boolean,
     goalState?: PhoneStatusPayload["goal_state"],
   ) => void;
+  /** M8.5 防串台：需求文本与供应商计划失配时由工作台传入，锁拨号 + 提示。 */
+  stale?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [readiness, setReadiness] = useState<PhoneReadinessState | null>(null);
@@ -75,6 +80,13 @@ export function RealPhonePanel({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const finishedReportedRef = useRef<string | null>(null);
   const pollFailCountRef = useRef(0);
+
+  // M8.5：当前选中任务 → 演练答词卡（5 条参考答词 + 1 条隐性条款钩子）。
+  const chosenTask: CallTaskView | null = callTasks?.[taskIdx] ?? callTasks?.[0] ?? null;
+  const rehearsal = useMemo(
+    () => (chosenTask ? buildRehearsalScript(chosenTask) : null),
+    [chosenTask],
+  );
 
   const checkReadiness = useCallback(async () => {
     setBusy("check");
@@ -358,10 +370,67 @@ export function RealPhonePanel({
             挂断并核验后自动写入飞书多维表格
           </label>
 
+          {stale && (
+            <div className="cv2-error" data-testid="panel-stale">
+              🔒 防串台锁定：需求文本已变更但供应商计划仍是旧需求生成的，请回工作台重新「生成供应商计划」。
+            </div>
+          )}
+
+          {chosenTask && (
+            <div
+              data-testid="dial-target"
+              style={{
+                background: "rgba(37,99,235,.12)",
+                border: "1px solid #2563eb",
+                borderRadius: 8,
+                padding: "8px 10px",
+                fontSize: 12.5,
+              }}
+            >
+              📞 即将拨打：<b style={{ color: "#93c5fd" }}>{chosenTask.supplier.name}</b>
+              <span style={{ margin: "0 6px" }}>·</span>
+              标的：<b>{chosenTask.subjects.map((s) => s.label).join(" / ") || chosenTask.objective.slice(0, 20)}</b>
+              <span style={{ margin: "0 6px" }}>·</span>
+              号码 <code>{number}</code>
+              {chosenTask.supplier.supplier_id === "rehearsal_default" && (
+                <span style={{ marginLeft: 8, color: "#fbbf24" }}>（白名单演练默认供应商）</span>
+              )}
+            </div>
+          )}
+
+          {rehearsal && (
+            <details className="cv2-details" data-testid="rehearsal-card">
+              <summary>
+                📝 测试演练答词卡 & 实时问题状态（{rehearsal.qas.length} 问 + 1 条隐性条款钩子）
+              </summary>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "8px 2px" }}>
+                {rehearsal.qas.map((qa, i) => (
+                  <div key={i} style={{ fontSize: 12.5 }}>
+                    <span>
+                      <b style={{ color: "#60a5fa" }}>Q{i + 1}（{qa.field}）</b> AI 可能问：{qa.question}
+                    </span>
+                    <div style={{ color: "#86efac", marginTop: 2 }}>🗣 参考答词：{qa.answer}</div>
+                  </div>
+                ))}
+                <div
+                  style={{
+                    border: "1px dashed #f59e0b",
+                    borderRadius: 8,
+                    padding: 8,
+                    fontSize: 12.5,
+                    color: "#fbbf24",
+                  }}
+                >
+                  🎯 隐性条款测试钩子（照念这句应触发 ⚡ 动态追问）：{rehearsal.hook}
+                </div>
+              </div>
+            </details>
+          )}
+
           <div style={{ display: "flex", gap: 8 }}>
             <button
               className="cv2-btn cv2-btn-primary"
-              disabled={busy !== null || !consent || !callTasks?.length}
+              disabled={busy !== null || !consent || !callTasks?.length || stale}
               onClick={() => void handleDial()}
             >
               {busy === "dial" ? "拨号中…" : "📞 发起 V2 真机试拨"}
@@ -414,6 +483,40 @@ export function RealPhonePanel({
                   </button>
                 </div>
               )}
+              {liveStatus.goal_state?.goals && liveStatus.goal_state.goals.length > 0 && (
+                <div data-testid="live-goals" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <span style={{ opacity: 0.7 }}>
+                    实时问题状态（{liveStatus.goal_state.done ?? 0}/{liveStatus.goal_state.total ?? 0} 已完成）：
+                  </span>
+                  <div style={{ maxHeight: 170, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+                    {liveStatus.goal_state.goals.slice(0, 30).map((g) => {
+                      const badge = goalStatusBadge(g);
+                      return (
+                        <div key={g.key} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              padding: "1px 8px",
+                              borderRadius: 9999,
+                              whiteSpace: "nowrap",
+                              ...badge.style,
+                            }}
+                          >
+                            {badge.icon} {badge.label}
+                          </span>
+                          <span style={{ opacity: 0.92 }}>{g.label}</span>
+                          {g.status === "answered" && g.value !== null && g.value !== undefined && (
+                            <code style={{ color: "#4ade80" }}>{String(g.value)}</code>
+                          )}
+                          {g.evidence && (
+                            <span style={{ opacity: 0.55, fontSize: 11 }}>「{g.evidence}」</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               {liveStatus.transcript.length > 0 && (
                 <div style={{ maxHeight: 160, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
                   {liveStatus.transcript.map((t) => (
@@ -427,8 +530,22 @@ export function RealPhonePanel({
                 </div>
               )}
               {liveStatus.call_result && (
-                <div style={{ color: "#86efac" }}>
-                  ✅ 已完成 Grounded 核验：提取 {liveStatus.call_result.offers.length} 条报价，已同步至右侧比价表。
+                <div style={{ color: "#86efac", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <span>
+                    ✅ 已完成 Grounded 核验：提取 {liveStatus.call_result.offers.length} 条报价，已同步至右侧比价表。
+                  </span>
+                  <button
+                    className="cv2-btn"
+                    style={{ fontSize: 11, padding: "2px 8px" }}
+                    onClick={() =>
+                      downloadTextFile(
+                        `逐字稿_${liveStatus.phone_number}_${liveStatus.session_id}.md`,
+                        buildTranscriptMarkdown([liveStatus.call_result!], liveStatus.session_id),
+                      )
+                    }
+                  >
+                    📝 导出该通逐字稿
+                  </button>
                 </div>
               )}
             </div>

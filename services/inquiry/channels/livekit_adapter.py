@@ -49,6 +49,9 @@ class LiveKitGoalAdapter:
         # T2.1 per-turn latency ledger: received_at -> extract_done timings.
         self.latency_events: list[dict[str, Any]] = []
         self._turn_received_at: float | None = None
+        # M8.5: aclose may run twice (before_close hook + job shutdown callback);
+        # the v2_call_result audit must fire exactly once.
+        self._closed = False
 
     def _remaining_seconds(self) -> float:
         elapsed = time.monotonic() - self.started_at
@@ -183,6 +186,9 @@ class LiveKitGoalAdapter:
         )
 
     async def aclose(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
         self.enabled = False
         if self.pending and not self.pending.done():
             self.pending.cancel()

@@ -180,6 +180,20 @@ class VoiceController:
         self.poll_task=None
         self.phone_deadline=None  # 电话剩余时长折算的绝对截止；收尾预留 WRAPUP_MARGIN 秒
         self.orchestrator=None
+        # M8.5: async hook (e.g. LiveKitGoalAdapter.aclose → v2_call_result) awaited by
+        # close_room BEFORE the 'closed' event, so the final CallResult is always
+        # persisted ahead of the ended flip (首通真机: voice.closed 抢跑丢结单).
+        self.before_close=None
+
+    async def run_before_close(self):
+        hook=self.before_close
+        if not hook:return
+        try:
+            await asyncio.wait_for(hook(),20)
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:
+            logger.warning('voice_before_close_failed: %s',err)
 
     def benchmark_config(self):
         config = {'stage': os.getenv('VOICE_BENCHMARK_STAGE', turn_profile()['name']),
@@ -324,6 +338,7 @@ class VoiceController:
     async def close_room(self,reason):
         if self.closed:return
         self.closed=True
+        await self.run_before_close()
         self.journal.emit('closed',{'reason':reason})
         try:await self.journal.flush()
         finally:

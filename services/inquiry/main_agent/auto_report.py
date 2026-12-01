@@ -24,8 +24,11 @@ from services.inquiry.compare.feishu_writer import (
     FeishuWriteClient,
     build_call_records,
     build_followup_items,
+    build_memo_markdown,
     build_task_update,
     make_default_client,
+    make_default_docx_client,
+    save_memo_local,
 )
 from services.inquiry.compare.rental_compare import compare_rental_results
 from services.inquiry.schemas import CallResult, InquiryTaskSpec
@@ -175,6 +178,8 @@ def publish_call_results_to_feishu(
     workbench_url: str | None = None,
     run_compare: bool = False,
     idempotent: bool = True,
+    write_docx_memo: bool = True,
+    docx_client: Any | None = None,
 ) -> dict[str, Any]:
     """M4/T4.1 一键写表入口：一次活对话的多通 CallResult → 飞书两张表。
 
@@ -184,6 +189,10 @@ def publish_call_results_to_feishu(
       不产生重复脏行（M5/T5.4）；查询失败放行写入并注明。
     - 凭证缺失（``LARK_CALLS_TABLE_ID``/``LARK_TASKS_TABLE_ID``）时优雅降级：
       dry-run 收集记录、``ok=False`` + 明确 ``message``，绝不抛未捕获异常。
+    - M8.5 双写：``write_docx_memo=True``（默认）在写表之外再生成飞书云文档纪要
+      （需求摘要 + 60/40 比价表 + 隐性条款 + 逐字稿）；docx 失败/未配置一律降级为
+      本地 Markdown 纪要，绝不阻断多维表格写入。返回额外含 ``docx``（含文档链接）、
+      ``memo_markdown``（截断预览）与 ``memo_path``（本地留档路径）。
     - 返回 ``{ok, tasks_written, calls_written, calls_skipped, tasks_skipped,
       wiki_url, mode, message, followup_items, records}``；``wiki_url`` 直达通话记录表视图。
     """
@@ -261,6 +270,40 @@ def publish_call_results_to_feishu(
 
     mode = "dry-run" if isinstance(write_client, DryRunFeishuClient) else "lark-cli"
     final_message = message or idem_note  # 写入失败优先于幂等备注
+
+    # ---- M8.5 双写留痕：飞书云文档纪要（失败/未配置优雅降级，不阻断写表结果） ----
+    docx_out: dict[str, Any]
+    memo_markdown: str | None = None
+    memo_path: str | None = None
+    if write_docx_memo:
+        memo_markdown = build_memo_markdown(inquiry_spec, call_results, ranked_rows, followup_items)
+        memo_path = save_memo_local(
+            getattr(inquiry_spec, "task_id", "memo") if inquiry_spec is not None else "memo",
+            memo_markdown,
+            env=environment,
+        )
+        memo_client = docx_client
+        if memo_client is None:
+            memo_client = make_default_docx_client(environment)
+        if memo_client is None:
+            docx_out = {
+                "ok": False,
+                "skipped": True,
+                "message": (
+                    "未配置 LARK_APP_ID / LARK_APP_SECRET / LARK_DOC_FOLDER_TOKEN，"
+                    "云文档纪要已降级为本地 Markdown（多维表格写入不受影响）。"
+                ),
+            }
+        else:
+            try:
+                docx_out = memo_client.create_memo(
+                    f"询价纪要 · {getattr(inquiry_spec, 'task_id', 'memo')}"
+                    f" · v{getattr(inquiry_spec, 'task_revision', 1)}",
+                    memo_markdown,
+                )
+            except Exception as exc:  # noqa: BLE001 - 云文档任何异常只降级，不阻断写表
+                docx_out = {"ok": False, "message": f"飞书云文档纪要写入异常（已降级为本地 Markdown）：{exc}"}
+
     return {
         "ok": ok,
         "tasks_written": len(tasks_to_write),
@@ -272,6 +315,9 @@ def publish_call_results_to_feishu(
         "message": final_message,
         "followup_items": followup_items,
         "records": payload,
+        "docx": docx_out if write_docx_memo else {"ok": False, "skipped": True, "message": "未启用云文档纪要"},
+        "memo_markdown": (memo_markdown[:1500] + "…（截断预览，完整见本地文件）") if memo_markdown else None,
+        "memo_path": memo_path,
     }
 
 

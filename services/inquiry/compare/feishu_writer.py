@@ -13,6 +13,7 @@ import os
 import subprocess
 import time
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, Protocol
 
 from services.inquiry.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
@@ -654,3 +655,264 @@ def make_default_client(env: dict[str, str] | None = None) -> FeishuWriteClient:
         except ValueError:
             pass
     return DryRunFeishuClient()
+
+
+# ---------------------------------------------------------------------------
+# M8.5 · 飞书云文档（Docx）询价纪要：双写留痕 + 权限/文件夹缺失优雅降级。
+# ---------------------------------------------------------------------------
+
+MEMO_DIR_ENV = "INQUIRY_MEMO_DIR"
+MEMO_DEFAULT_DIR = "data/feishu-memos"
+
+
+def _fmt_price_line(offer: OfferQuote) -> str:
+    return _price_text(offer) or "（未报价）"
+
+
+def build_memo_markdown(
+    inquiry_spec: Any | None,
+    call_results: Sequence[CallResult],
+    ranked_rows: Sequence[Any] | None = None,
+    followup_items: Sequence[dict[str, str]] | None = None,
+) -> str:
+    """结构化询价纪要 Markdown：需求摘要 + 60/40 比价表（含原话证据）+ 隐性条款/风险 + 逐字稿."""
+    lines: list[str] = []
+    title_suffix = ""
+    if inquiry_spec is not None:
+        title_suffix = f"{getattr(inquiry_spec, 'task_id', '')} · v{getattr(inquiry_spec, 'task_revision', 1)}"
+    lines.append(f"# 询价纪要 {title_suffix}".rstrip())
+    lines.append("")
+
+    lines.append("## 一、需求摘要")
+    lines.append("")
+    if inquiry_spec is not None:
+        lines.append(f"- 目标：{getattr(inquiry_spec, 'objective', '')}")
+        subjects = getattr(inquiry_spec, "subjects", []) or []
+        for subj in subjects:
+            req = "，".join(f"{k}:{v}" for k, v in (getattr(subj, "requirements", {}) or {}).items())
+            lines.append(f"- 标的：{getattr(subj, 'label', '')}（{req}）")
+        constraints = getattr(inquiry_spec, "constraints", {}) or {}
+        if constraints:
+            lines.append(f"- 条件：{'；'.join(f'{k}={v}' for k, v in constraints.items())}")
+    else:
+        lines.append("- （无任务规格）")
+    lines.append(f"- 本次汇总：{len(call_results)} 通通话 · {sum(len(r.offers) for r in call_results)} 条报价")
+    lines.append("")
+
+    lines.append("## 二、60/40 证据比价表")
+    lines.append("")
+    if ranked_rows:
+        lines.append("| 排名 | 供应商 | 标的 | 租期 | 价格得分 | 交付得分 | 总分 | 合计 | 原话证据 |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
+        for idx, row in enumerate(ranked_rows, start=1):
+            evidence = (getattr(row, "evidence_quote", "") or "").replace("|", "/")
+            lines.append(
+                f"| {idx} | {getattr(row, 'supplier_name', '')} | {getattr(row, 'subject_label', '')}"
+                f" | {getattr(row, 'term_months', '')}个月 | {getattr(row, 'price_score', '')}"
+                f" | {getattr(row, 'delivery_score', '')} | {getattr(row, 'score', '')}"
+                f" | {getattr(row, 'total_cost', '')} | {evidence} |"
+            )
+    else:
+        for result in call_results:
+            for offer in result.offers:
+                lines.append(
+                    f"- {result.supplier_name} · {offer.subject_label}：{_fmt_price_line(offer)}"
+                    f"（证据：{_evidence_text(offer) or '无'}）"
+                )
+        if not any(r.offers for r in call_results):
+            lines.append("- 本次无有效报价行")
+    lines.append("")
+
+    lines.append("## 三、隐性条款 / 风险提示")
+    lines.append("")
+    risk_items = list(followup_items) if followup_items is not None else []
+    if not risk_items:
+        for result in call_results:
+            risk_items.extend(build_followup_items(result))
+    if risk_items:
+        for item in risk_items:
+            reason = f"（{item['reason']}）" if item.get("reason") else ""
+            lines.append(f"- {item.get('offer_id', '')} · {item.get('field_id', '')}{reason}")
+    else:
+        lines.append("- 本轮未发现待跟进隐性条款")
+    hidden = [t.get("text", "") for r in call_results for t in r.transcript
+              if any(kw in t.get("text", "") for kw in ("管理费", "押金", "加点", "制版费", "到付", "最低"))]
+    for quote in dict.fromkeys(hidden):
+        lines.append(f"- ⚠ 对方原话提及潜在隐性条款：「{quote[:80]}」")
+    lines.append("")
+
+    lines.append("## 四、逐字稿（每通完整原话）")
+    lines.append("")
+    for result in call_results:
+        lines.append(f"### {result.supplier_name}（{map_channel(result.channel)} · {map_call_result(result)}）")
+        lines.append("")
+        if result.transcript:
+            for turn in result.transcript:
+                speaker = "客服" if turn.get("speaker") == "supplier" else "我方"
+                lines.append(f"- **{speaker}**：{turn.get('text', '')}")
+        else:
+            lines.append("- （无逐字稿）")
+        lines.append("")
+    return "\n".join(lines).strip() + "\n"
+
+
+def markdown_to_docx_blocks(markdown: str) -> list[dict[str, Any]]:
+    """Convert our memo Markdown subset into Feishu docx block dicts.
+
+    Supported: #/##/### headings (block_type 3/4/5), bullets (12), plain text (2).
+    Table rows stay as plain text lines (pipes preserved) — readability over fidelity.
+    """
+    blocks: list[dict[str, Any]] = []
+    for raw_line in markdown.splitlines():
+        line = raw_line.rstrip()
+        if not line.strip():
+            continue
+        block_type = 2
+        content = line
+        if line.startswith("### "):
+            block_type, content = 5, line[4:]
+        elif line.startswith("## "):
+            block_type, content = 4, line[3:]
+        elif line.startswith("# "):
+            block_type, content = 3, line[2:]
+        elif line.startswith("- "):
+            block_type, content = 12, line[2:]
+        blocks.append({
+            "block_type": block_type,
+            "text": {"elements": [{"text_run": {"content": content}}]},
+        })
+    return blocks
+
+
+class DocxMemoClient(Protocol):
+    """Minimal docx write surface; offline-testable like FeishuWriteClient."""
+
+    def create_memo(self, title: str, markdown: str) -> dict[str, Any]:
+        """Return {ok, url, document_id, message?} — never raises on permission errors."""
+        ...
+
+
+class HttpDocxClient:
+    """Feishu open-API docx client: tenant_access_token → create doc → append blocks.
+
+    ``transport(method, url, payload) -> (status, body_dict)`` is injectable so
+    0-token tests can drive success / permission-denied paths deterministically.
+    """
+
+    TOKEN_PATH = "/open-apis/auth/v3/tenant_access_token/internal"
+    CREATE_DOC_PATH = "/open-apis/docx/v1/documents"
+    ADD_BLOCKS_TEMPLATE = "/open-apis/docx/v1/documents/{document_id}/blocks/{document_id}/children"
+    MAX_BLOCKS_PER_REQUEST = 50
+
+    def __init__(
+        self,
+        *,
+        app_id: str,
+        app_secret: str,
+        folder_token: str | None = None,
+        base_url: str = "https://open.feishu.cn",
+        transport: Any | None = None,
+    ) -> None:
+        self.app_id = app_id
+        self.app_secret = app_secret
+        self.folder_token = folder_token
+        self.base_url = base_url.rstrip("/")
+        self._transport = transport or self._default_transport
+        self._token: str | None = None
+
+    def _default_transport(self, method: str, url: str, payload: dict[str, Any] | None, headers: dict[str, str] | None = None):
+        import urllib.request
+
+        merged_headers = {"Content-Type": "application/json", **(headers or {})}
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8") if payload is not None else None,
+            method=method,
+            headers=merged_headers,
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - fixed feishu host
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def _ensure_token(self) -> str:
+        if self._token:
+            return self._token
+        status, body = self._transport(
+            "POST",
+            f"{self.base_url}{self.TOKEN_PATH}",
+            {"app_id": self.app_id, "app_secret": self.app_secret},
+        )
+        token = (body or {}).get("tenant_access_token")
+        if status != 200 or not token:
+            raise PermissionError(f"feishu token denied (status={status})")
+        self._token = str(token)
+        return self._token
+
+    def create_memo(self, title: str, markdown: str) -> dict[str, Any]:
+        try:
+            auth_headers = {"Authorization": f"Bearer {self._ensure_token()}"}
+        except Exception as exc:  # noqa: BLE001 - degrade with clear message
+            return {"ok": False, "message": f"获取飞书 tenant_access_token 失败（检查 LARK_APP_ID/LARK_APP_SECRET 与 docx 权限）：{exc}"}
+
+        try:
+            create_payload: dict[str, Any] = {"title": title}
+            if self.folder_token:
+                create_payload["folder_token"] = self.folder_token
+            status, body = self._transport(
+                "POST",
+                f"{self.base_url}{self.CREATE_DOC_PATH}",
+                create_payload,
+                headers=auth_headers,
+            )
+            doc = ((body or {}).get("data") or {}).get("document") or {}
+            document_id = doc.get("document_id")
+            url = doc.get("url")
+            if status != 200 or not document_id:
+                return {
+                    "ok": False,
+                    "message": f"创建飞书文档失败（status={status}，可能缺少 docx 权限或文件夹不可写）：{(body or {}).get('msg', '')}",
+                }
+
+            blocks = markdown_to_docx_blocks(markdown)
+            for start in range(0, len(blocks), self.MAX_BLOCKS_PER_REQUEST):
+                chunk = blocks[start : start + self.MAX_BLOCKS_PER_REQUEST]
+                status, body = self._transport(
+                    "POST",
+                    f"{self.base_url}{self.ADD_BLOCKS_TEMPLATE.format(document_id=document_id)}",
+                    {"index": 0, "children": chunk},
+                    headers=auth_headers,
+                )
+                if status != 200:
+                    return {
+                        "ok": False,
+                        "document_id": document_id,
+                        "url": url,
+                        "message": f"纪要内容写入失败（status={status}）：{(body or {}).get('msg', '')}",
+                    }
+            return {"ok": True, "document_id": document_id, "url": url, "blocks": len(blocks)}
+        except Exception as exc:  # noqa: BLE001 - degrade with clear message
+            return {"ok": False, "message": f"飞书文档写入异常：{exc}"}
+
+
+def make_default_docx_client(env: dict[str, str] | None = None) -> HttpDocxClient | None:
+    """LARK_APP_ID/LARK_APP_SECRET/LARK_DOC_FOLDER_TOKEN 齐全 → 真实客户端；否则 None（降级）."""
+    environment = env if env is not None else os.environ
+    app_id = environment.get("LARK_APP_ID")
+    app_secret = environment.get("LARK_APP_SECRET")
+    folder_token = environment.get("LARK_DOC_FOLDER_TOKEN")
+    if not (app_id and app_secret and folder_token):
+        return None
+    return HttpDocxClient(app_id=app_id, app_secret=app_secret, folder_token=folder_token)
+
+
+def save_memo_local(task_id: str, markdown: str, *, env: dict[str, str] | None = None) -> str:
+    """把纪要 Markdown 落到本地（降级时的交付物，也是成功时的留档）."""
+    import datetime as _dt
+
+    environment = env if env is not None else os.environ
+    memo_dir = Path(environment.get(MEMO_DIR_ENV) or MEMO_DEFAULT_DIR)
+    memo_dir.mkdir(parents=True, exist_ok=True)
+    stamp = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    safe_task = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in task_id) or "memo"
+    path = memo_dir / f"{safe_task}_{stamp}.md"
+    path.write_text(markdown, encoding="utf-8")
+    return str(path)

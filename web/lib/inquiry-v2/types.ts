@@ -321,6 +321,10 @@ export interface PublishResultView {
   wiki_url?: string | null;
   followup_items?: { supplier: string; item: string }[];
   records?: Record<string, unknown>;
+  /** M8.5 双写：飞书云文档纪要结果（成功带 url，降级带 message 与本地路径）。 */
+  docx?: { ok: boolean; url?: string | null; document_id?: string | null; message?: string; skipped?: boolean };
+  memo_markdown?: string | null;
+  memo_path?: string | null;
 }
 
 export type PublishFeishuOut = DriverOk<{ publish: PublishResultView }>;
