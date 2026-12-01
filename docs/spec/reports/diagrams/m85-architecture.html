@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"PingFang SC","Microsoft YaHei",sans-serif; }
+  body { width:1600px; height:1000px; background:#0b1622; color:#dbe7f3; padding:36px 44px; }
+  h1 { font-size:30px; color:#fff; margin-bottom:4px; }
+  .sub { color:#7fa3c4; font-size:14px; margin-bottom:24px; }
+  .cols { display:flex; gap:22px; }
+  .col { flex:1; display:flex; flex-direction:column; gap:14px; }
+  .band { border-radius:12px; padding:14px 16px; border:1px solid #23405e; background:#101f30; }
+  .band h2 { font-size:16px; margin-bottom:10px; }
+  .node { border-radius:8px; padding:9px 12px; font-size:13.5px; line-height:1.45; background:#16293e; border:1px solid #2b4d6f; margin-bottom:8px; }
+  .node b { color:#8ecbff; }
+  .node .tag { font-size:11px; color:#0b1622; background:#4ade80; border-radius:4px; padding:1px 6px; margin-left:6px; font-weight:700; }
+  .node .tagr { font-size:11px; color:#0b1622; background:#fbbf24; border-radius:4px; padding:1px 6px; margin-left:6px; font-weight:700; }
+  .arrow { text-align:center; color:#3f6a95; font-size:18px; margin:2px 0 8px; }
+  .flow { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .chip { flex:1; text-align:center; font-size:12.5px; padding:8px 6px; border-radius:8px; background:#16293e; border:1px solid #2b4d6f; }
+  .chip.hot { border-color:#2563eb; background:rgba(37,99,235,.14); }
+  .fa { color:#3f6a95; }
+  .green { border-color:#22c55e; }
+  .green h2 { color:#4ade80; }
+  .blue { border-color:#2563eb; }
+  .blue h2 { color:#93c5fd; }
+  .orange { border-color:#d97706; }
+  .orange h2 { color:#fbbf24; }
+  .purple { border-color:#8b5cf6; }
+  .purple h2 { color:#c4b5fd; }
+  .kv { font-size:12.5px; color:#9fc0dd; }
+  .foot { margin-top:18px; font-size:12px; color:#5f83a6; }
+</style>
+</head>
+<body>
+  <h1>M8 / M8.5 · 路线 B 真机试拨与实战加固 — 架构总览</h1>
+  <div class="sub">/consult-v2 → 服务端四重护栏 → SIM 网关真拨 → V2 大脑（Goal Manager + 动态追问）→ 结单闭环（比价 / 飞书双写 / M7 持久化）｜分支 feat/inquiry-agent-v2</div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="band blue">
+        <h2>① 前端工作台 /consult-v2 + real-phone-panel</h2>
+        <div class="node"><b>防串台护栏（M8.5）</b>：需求快照 planRequestText 失配 → 锁拨号 + 醒目提示；计划自动附加「行业匹配白名单演练供应商」<span class="tag">新</span></div>
+        <div class="node"><b>📝 测试演练答词卡</b>：随 CallTask 生成 5 条参考答词 + 1 条隐性条款钩子（制版费/开票加点/押三付一）<span class="tag">新</span></div>
+        <div class="node"><b>实时问题状态徽章</b>：goal_state.goals → ✅已获取(值) / 🔵待问 / ⚡动态追问<span class="tag">新</span></div>
+        <div class="node"><b>一键操作</b>：写入飞书(表格+文档) · 导出报告.md · 导出逐字稿.md · 复制摘要<span class="tag">新</span></div>
+        <div class="node"><b>UX 兜底</b>：401 新标签登录 / failed·3 次轮询失败重试 / session_id 一键复制<span class="tagr">M8</span></div>
+      </div>
+      <div class="band">
+        <h2>② API 网关（Next Route Handlers）</h2>
+        <div class="flow">
+          <div class="chip">/phone/readiness</div><div class="fa">→</div>
+          <div class="chip">/phone/dial</div><div class="fa">→</div>
+          <div class="chip">/phone/status ×2s</div><div class="fa">→</div>
+          <div class="chip">/phone/hangup</div>
+        </div>
+        <div class="node"><b>四重安全护栏</b>：管理员 Cookie(401) → phone-guardrails 白名单硬锁(403，默认仅 19221659824) → consent=true(400) → 单通互斥+UUID 幂等<span class="tagr">M8 单测</span></div>
+        <div class="node"><b>/tasks · /feedback/*</b>：M7 SQLite Checkpointer 持久化 + 跨通话反馈顾问（task_revision+1）<span class="tagr">M7</span></div>
+      </div>
+      <div class="band green">
+        <h2>⑤ 结单闭环（挂断瞬间）</h2>
+        <div class="node"><b>时序修复（M8.5）</b>：close_room 先跑 before_close=aclose() → v2_call_result 先落事件表 → 再发 voice.closed<span class="tag">新</span></div>
+        <div class="flow">
+          <div class="chip hot">call_result</div><div class="fa">→</div>
+          <div class="chip">60/40 比价表</div><div class="fa">→</div>
+          <div class="chip">SQLite 留痕</div><div class="fa">→</div>
+          <div class="chip">反馈评估</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="band orange">
+        <h2>③ V2 大脑（agent.py · pipeline-minimax / l3_sip_phone）</h2>
+        <div class="node"><b>双轨路由</b>：resolve_orchestrator_route() — dict call_task_spec → V2 GoalAdapter；否则 V1 路线 A 大纲编排<span class="tagr">M8 单测</span></div>
+        <div class="node"><b>Goal Manager</b>：六状态账本；SUB_GOAL_SPAWNED 动态派生（每 Offer ≤3 条，Tier2 优先追问）<span class="tagr">M7</span></div>
+        <div class="node"><b>反诱导话术（M8.5）</b>：严禁把内部参考值说成「标准XX是XX对吧」，只开放提问、对方亲口报数后才复述<span class="tag">新</span></div>
+        <div class="node"><b>防抢话（M8.5）</b>：电话模式 VAD 静音 0.45s→0.70s（endpoint_min 0.55s），真实号码房自动选 phone-balanced-v1<span class="tag">新</span></div>
+        <div class="node"><b>上报护栏（M8）</b>：goal_manager_updated 精简 &lt;8KB；v2_call_result 剔 transcript 严格 &lt;20KB<span class="tagr">M8 单测</span></div>
+      </div>
+      <div class="band">
+        <h2>④ 通话基础设施（零改动复用）</h2>
+        <div class="flow">
+          <div class="chip">phone-console</div><div class="fa">→</div>
+          <div class="chip">Asterisk L(600s)</div><div class="fa">→</div>
+          <div class="chip">安卓 SIM 网关</div><div class="fa">→</div>
+          <div class="chip">运营商</div>
+        </div>
+        <div class="flow">
+          <div class="chip hot">LiveKit SIP 房间</div><div class="fa">↔</div>
+          <div class="chip">MiniMax moss 24k TTS / Qwen ASR</div>
+        </div>
+        <div class="kv">白名单试拨号码：19221659824 ｜ 10 分钟硬上限 + 40 秒收尾缓冲</div>
+      </div>
+      <div class="band purple">
+        <h2>⑥ 飞书双写留痕（M8.5）</h2>
+        <div class="node"><b>多维表格（幂等）</b>：通话记录表 + 询价任务表，复合键去重，缺字段优雅填「待确认」</div>
+        <div class="node"><b>云文档纪要（新）</b>：HttpDocxClient（tenant_access_token → 建档 → 分块写 blocks）：需求摘要 + 60/40 证据比价 + 隐性条款/风险 + 每通完整逐字稿<span class="tag">新</span></div>
+        <div class="node"><b>优雅降级</b>：缺 LARK_APP_ID/SECRET/FOLDER_TOKEN 或权限不足 → 本地 Markdown 纪要落盘（data/feishu-memos/），绝不阻断写表<span class="tag">新</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">测试底盘：ci-inquiry-v2 235 tests OK · web 13/13 · lint/build 0 error ｜ 全部 0-Token 离线单测覆盖（payload 体积 / 双轨路由 / 护栏 403·400·401 / 双写成功与降级 mock / 导出格式化）</div>
+</body>
+</html>

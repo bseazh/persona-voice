@@ -1407,6 +1407,7 @@ export default function ConsultV2Page() {
         ),
       );
       setCallTasks(tasks);
+      setPlanRequestText(SELFTEST_REQUEST.trim());
       setAuthorized(true);
 
       const run = await postJson<RunOut>("/api/inquiry-v2/run", {

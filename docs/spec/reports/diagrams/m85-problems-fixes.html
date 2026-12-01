@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"PingFang SC","Microsoft YaHei",sans-serif; }
+  body { width:1600px; height:1060px; background:#12090b; color:#f3dce0; padding:36px 44px; }
+  h1 { font-size:30px; color:#fff; margin-bottom:4px; }
+  .sub { color:#c98da0; font-size:14px; margin-bottom:22px; }
+  .row { display:flex; gap:0; margin-bottom:18px; align-items:stretch; }
+  .card { border-radius:12px; padding:14px 16px; }
+  .prob { width:430px; background:#2a1216; border:1px solid #7f1d1d; }
+  .cause { width:430px; background:#26170c; border:1px solid #b45309; margin-left:16px; }
+  .fix { flex:1; background:#0d2114; border:1px solid #166534; margin-left:16px; }
+  .card h3 { font-size:15px; margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .prob h3 { color:#f87171; } .cause h3 { color:#fbbf24; } .fix h3 { color:#4ade80; }
+  .step { display:inline-block; font-size:11px; font-weight:700; border-radius:4px; padding:1px 8px; }
+  .s1 { background:#7f1d1d; color:#fecaca; } .s2 { background:#b45309; color:#fde68a; } .s3 { background:#166534; color:#bbf7d0; }
+  .card p, .card li { font-size:13px; line-height:1.5; color:#e5c8cf; }
+  .cause p, .cause li { color:#ecd9b8; }
+  .fix p, .fix li { color:#c9ecd6; }
+  .card ul { padding-left:16px; }
+  .card code { background:#00000055; border-radius:4px; padding:0 5px; font-size:12px; }
+  .arrow { width:36px; display:flex; align-items:center; justify-content:center; font-size:22px; color:#6b4a52; }
+  .footer { margin-top:14px; background:#101d29; border:1px solid #23405e; border-radius:12px; padding:12px 16px; font-size:13px; color:#9fc0dd; line-height:1.6; }
+  .footer b { color:#8ecbff; }
+  .gain { display:inline-block; background:#14532d; color:#bbf7d0; border-radius:6px; padding:2px 10px; font-weight:700; margin-right:8px; font-size:12.5px; }
+</style>
+</head>
+<body>
+  <h1>首通真机复盘（session d7fdbfb7 · 19221659824）— 4 个问题 → 根因 → 修复</h1>
+  <div class="sub">M8.5 实战加固：全部问题均有离线 0-Token 回归单测锁定，修复可复现、防复发</div>
+
+  <div class="row">
+    <div class="card prob">
+      <h3><span class="step s1">问题 1</span>挂断了却拿不到结单</h3>
+      <p>通话正常结束，但前端 <code>/phone/status</code> 轮询翻到 ended 时 <b>call_result 缺失</b>，比价表没并上，只能人工翻事件表。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card cause">
+      <h3><span class="step s2">根因</span>voice.closed 抢跑</h3>
+      <p><code>LiveKitGoalAdapter.aclose()</code> 挂在 job shutdown 回调上，执行时 <code>close_room</code> 已 emit <code>voice.closed</code> 并 flush 关房；v2_call_result 排在后面才投递。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card fix">
+      <h3><span class="step s3">修复</span>before_close 钩子 + 幂等闸</h3>
+      <ul>
+        <li>VoiceController/RealtimeController.<code>close_room</code> 先 await <code>before_close()</code>（= aclose，20s 超时兜底）→ <b>v2_call_result 先落事件表</b>，再 emit closed；钩子异常不影响关房。</li>
+        <li><code>aclose()</code> 幂等（<code>_closed</code> 闸）：钩子 + shutdown 回调双保险只发一次。</li>
+        <li>单测：AST 抽取真实 close_room，断言 before_close 严格先于 emit('closed')；aclose 两次调用只发一次 v2_call_result。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card prob">
+      <h3><span class="step s1">问题 2</span>AI 连续抢话 3 次</h3>
+      <p>用户思考停顿约 0.5 秒（「呃……」），AI 即抢话打断；一通电话被打断 3 次，体验明显「不像人」。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card cause">
+      <h3><span class="step s2">根因</span>VAD 静音阈值过短</h3>
+      <p>电话模式 <code>phone-balanced-v1</code> 的 <code>vad_silence=0.45s</code>：0.5s 的思考停顿被判定为句尾，触发端点 → AI 开始回复。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card fix">
+      <h3><span class="step s3">修复</span>静音阈值 0.45→0.70s</h3>
+      <ul>
+        <li><code>phone-balanced-v1</code>: vad_silence <b>0.70s</b>、endpoint_min 0.55s、endpoint_max 保持 1.2s。</li>
+        <li>agent.py 对真实电话房（非 sim-ai-*）<b>自动选择</b>电话档（VOICE_TURN_PROFILE 显式配置仍优先，VOICE_VAD_SILENCE_MS 调参仍然最高优先）。</li>
+        <li>单测：prefer_phone 档断言 0.70；默认档仍 baseline；env 覆盖优先级不回归。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card prob">
+      <h3><span class="step s1">问题 3</span>AI 说出没依据的「标准」</h3>
+      <p>AI 问出「标准交期是 15 天对吧？」——用户从未提过 15 天，属于拿内部默认值诱导供应商确认。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card cause">
+      <h3><span class="step s2">根因</span>system prompt 无此约束</h3>
+      <p>任务规划里的参考交期/预估价等默认值被 LLM 当成事实反问供应商，既泄露我方口径，也可能诱导出假数据。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card fix">
+      <h3><span class="step s3">修复</span>prompt 反诱导硬规则</h3>
+      <ul>
+        <li><code>prompt_builder.py</code> 说话方式新增第 4 条：参考值仅作内部参考，<b>严禁「标准XX是XX对吧」诱导式反问</b>；一律开放式请教真实值，仅对方亲口报数后才可复述核对。</li>
+        <li>单测：system prompt 必含「诱导/开放/亲口/内部参考」关键约束。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card prob">
+      <h3><span class="step s1">问题 4（附带）</span>供应商串台</h3>
+      <p>输入「定制咖啡纸杯」，拨号面板却挂着旧任务的「优易电脑租赁（深圳）有限公司」。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card cause">
+      <h3><span class="step s2">根因</span>改文本不重解析无守卫</h3>
+      <p>需求文本改了但没重新「解析→生成计划」，旧 callTasks 原样留在拨号面板，没有任何失配检测。</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="card fix">
+      <h3><span class="step s3">修复</span>需求快照 + 行业演练供应商</h3>
+      <ul>
+        <li>记录计划生成时的需求快照，失配 → <b>锁拨号 + 醒目红条提示</b>重新生成。</li>
+        <li>生成计划自动附加「行业匹配白名单演练供应商」（咖啡纸杯→广州优印…，锁定 19221659824）。</li>
+        <li>拨号按钮上方醒目展示「供应商 + 标的 + 号码」，拨前一眼核对。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span class="gain">回归底盘</span>ci-inquiry-v2 <b>235 tests OK</b>（含 v2_call_result 时序 / aclose 幂等 / VAD 档位 / prompt 反诱导 / 双写成功与降级 mock / 导出格式化）+ web 13/13 + lint/build 0 error；<span class="gain">留痕</span>每次结单：比价表 + SQLite 会话留档 + 飞书双写（表格幂等 + 云文档纪要），降级必出本地 Markdown。
+  </div>
+</body>
+</html>
