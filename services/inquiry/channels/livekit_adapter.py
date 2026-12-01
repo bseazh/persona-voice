@@ -113,6 +113,22 @@ class LiveKitGoalAdapter:
                 self.audit("v2_extract_latency", event)
                 if changed:
                     done, total = self.core.ledger.progress_counts()
+                    goals_compact = [
+                        {
+                            "key": g.key,
+                            "offer_id": g.offer_id,
+                            "label": g.label,
+                            "status": g.status.value,
+                            "value": g.value,
+                            "is_dynamic": g.is_dynamic,
+                            "evidence": (
+                                g.evidence_history[-1].evidence[:80]
+                                if g.evidence_history
+                                else None
+                            ),
+                        }
+                        for g in list(self.core.ledger.goals.values())[:30]
+                    ]
                     self.audit(
                         "goal_manager_updated",
                         {
@@ -120,6 +136,8 @@ class LiveKitGoalAdapter:
                             "total": total,
                             "business_match": self.core.ledger.business_match,
                             "alternatives": list(self.core.ledger.alternative_offer_ids),
+                            "offer_labels": dict(self.core.ledger.offer_labels),
+                            "goals": goals_compact,
                         },
                     )
         except asyncio.CancelledError:
@@ -172,3 +190,11 @@ class LiveKitGoalAdapter:
                 await self.pending
             except asyncio.CancelledError:
                 pass
+        if self.audit:
+            try:
+                res_dict = self.export_call_result().model_dump(mode="json")
+                # Keep payload well under consult-agent's 20KB limit (messages live in consult_messages).
+                res_dict["transcript"] = []
+                self.audit("v2_call_result", {"call_result": res_dict})
+            except Exception as err:
+                logger.warning("v2_call_result_emit_failed: %s", err)

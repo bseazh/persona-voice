@@ -15,6 +15,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { RealPhonePanel } from "./real-phone-panel";
+
 import { feishuTableUrl } from "@/lib/feishu-schema";
 import type {
   CallResultView,
@@ -2053,6 +2055,34 @@ export default function ConsultV2Page() {
                 ))}
               </div>
             )}
+            <RealPhonePanel
+              callTasks={callTasks}
+              onCallFinished={(callResult, autoFeishu) => {
+                const nextResults = [
+                  ...sessionResults.filter((r) => r.call_task_id !== callResult.call_task_id),
+                  callResult,
+                ];
+                setSessionResults(nextResults);
+                if (intake?.spec) {
+                  void postJson<CompareOut>("/api/inquiry-v2/compare", {
+                    spec: intake.spec,
+                    results: nextResults,
+                  })
+                    .then((cmp) => {
+                      setCompareOut(cmp);
+                      if (autoFeishu) {
+                        return postJson("/api/inquiry-v2/publish-feishu", {
+                          spec: intake.spec,
+                          results: nextResults,
+                          ranked_rows: cmp.ranked_rows,
+                        });
+                      }
+                      return null;
+                    })
+                    .catch((err) => setError(String(err)));
+                }
+              }}
+            />
           </section>
 
           {/* 右栏：实时 GoalState + ⚡ 动态追问 + 跨通话反馈建议卡 + 比价 + 飞书 */}

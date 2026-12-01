@@ -161,8 +161,7 @@ async def persona_voice(ctx: JobContext) -> None:
     # 动态问题大纲（M3）：ReAct 式编排层——每轮抽槽位、节流注回 session 进度。
     orchestrator=None
     if (
-        os.getenv('INQUIRY_ENGINE') == 'v2'
-        and route in ('qwen-realtime', 'pipeline-minimax')
+        route in ('qwen-realtime', 'pipeline-minimax')
         and journal
         and isinstance(configuration.get('call_task_spec'), dict)
     ):

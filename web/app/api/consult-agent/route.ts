@@ -91,6 +91,8 @@ export async function POST(req: NextRequest) {
             return instructions(tpl.task || {}, tpl as CallTemplate) + (tpl.outline ? "\n\n" + outlineInstructions(tpl.outline) : "");
           })(),
           question_outline: sessionTemplate(found.rows[0].template).outline ?? null,
+          call_task_spec:
+            (found.rows[0].template as { call_task_spec?: unknown } | null)?.call_task_spec ?? null,
           speech: { key: speech.key, stt_key: speech.stt_key, workspace: speech.workspace, voice: speech.voice, speech_rate: speech.speechRate },
         },
         { headers: { "Cache-Control": "no-store" } },
