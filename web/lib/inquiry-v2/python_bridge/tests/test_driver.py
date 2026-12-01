@@ -237,7 +237,7 @@ class TestLiveSessionOffline(unittest.TestCase):
         cls.started = driver._cmd_session_start({"task": cls.task, "mode": "offline"})
         cls.turn = driver._cmd_session_turn({
             "state": cls.started["state"],
-            "supplier_text": "你好，能做，4070和4090都有现货，半年1100一年950。",
+            "supplier_text": "你好，能做，低配4070有2台现货半年租每月1100含税一年租每月950含税；高配4090有1台现货半年租每月2100含税一年租每月1850含税。",
         })
         cls.finished = driver._cmd_session_finish({"state": cls.turn["state"]})
 
@@ -293,7 +293,7 @@ def _finished_offline_call():
     started = driver._cmd_session_start({"task": task, "mode": "offline"})
     turn = driver._cmd_session_turn({
         "state": started["state"],
-        "supplier_text": "你好，能做，4070和4090都有现货，半年1100一年950。",
+        "supplier_text": "你好，能做，低配4070有2台现货半年租每月1100含税一年租每月950含税；高配4090有1台现货半年租每月2100含税一年租每月1850含税。",
     })
     finished = driver._cmd_session_finish({"state": turn["state"]})
     return spec, finished["call_result"]
@@ -390,6 +390,105 @@ class TestSubprocessProtocol(unittest.TestCase):
             cwd=str(DRIVER_PATH.parents[4]),
         )
         self.assertEqual(proc.returncode, 2)
+
+
+class TestM7CheckpointerAndFeedback(unittest.TestCase):
+    """M7-T7.3 bridge tests: SQLite checkpointer, edited_fields, dynamic goals, feedback advisor."""
+
+    def setUp(self):
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self._db_path = str(Path(self._tmp.name) / "test-m7.db")
+        self._env_patch = patch.dict(os.environ, {"INQUIRY_DB_PATH": self._db_path})
+        self._env_patch.start()
+
+    def tearDown(self):
+        self._env_patch.stop()
+        self._tmp.cleanup()
+
+    def test_clarify_with_edited_fields(self):
+        first = driver._cmd_intake({"request": "帮我找办公室保洁公司", "mode": "offline"})["result"]
+        self.assertTrue(first["clarification_questions"])
+        self.assertTrue(first["clarification_questions"][0].get("options"))
+        merged = driver._cmd_clarify({
+            "result": first,
+            "answers": {q["field"]: q["options"][0] for q in first["clarification_questions"]},
+            "edited_fields": {
+                "add": [{"label": "是否提供环保检测报告"}],
+                "remove": ["payment_and_warranty"],
+            },
+        })["result"]
+        labels = [f["label"] for f in merged["spec"]["target_fields"]]
+        ids = [f["id"] for f in merged["spec"]["target_fields"]]
+        self.assertIn("是否提供环保检测报告", labels)
+        self.assertNotIn("payment_and_warranty", ids)
+
+    def test_tasks_crud_and_session_checkpoint_recovery(self):
+        spec = _std_spec()
+        saved = driver._cmd_tasks_save({"spec": spec, "title": "工作站测试任务"})
+        self.assertTrue(saved["ok"])
+        self.assertEqual(saved["task"]["task_id"], spec["task_id"])
+
+        listed = driver._cmd_tasks_list({})
+        self.assertEqual(len(listed["tasks"]), 1)
+        self.assertEqual(listed["tasks"][0]["title"], "工作站测试任务")
+
+        task = driver._cmd_plan({"spec": spec})["call_tasks"][0]
+        started = driver._cmd_session_start({
+            "task": task,
+            "mode": "offline",
+            "persist": True,
+            "task_id": spec["task_id"],
+            "session_id": task["call_task_id"],
+        })
+        self.assertIn("checkpoint", started)
+
+        turn = driver._cmd_session_turn({
+            "state": started["state"],
+            "supplier_text": "对了，除了租金外还要另收800元管理费，高配4090没货了，有5080可以替代，一年1500一个月含税。",
+            "persist": True,
+            "task_id": spec["task_id"],
+            "session_id": task["call_task_id"],
+        })
+        goals = list(turn["state"]["ledger"]["goals"].values())
+        self.assertTrue(any(g.get("is_dynamic") for g in goals))
+
+        finished = driver._cmd_session_finish({
+            "state": turn["state"],
+            "persist": True,
+            "task_id": spec["task_id"],
+            "session_id": task["call_task_id"],
+        })
+        self.assertIn("checkpoint", finished)
+
+        loaded = driver._cmd_tasks_load({"task_id": spec["task_id"]})
+        self.assertTrue(loaded["found"])
+        self.assertEqual(len(loaded["sessions"]), 1)
+        self.assertEqual(loaded["sessions"][0]["status"], "completed")
+        self.assertIsNotNone(loaded["sessions"][0]["result"])
+
+        # Cross-call feedback analyze & apply -> revision + 1
+        analyzed = driver._cmd_feedback_analyze({
+            "spec": spec,
+            "results": [finished["call_result"]],
+            "dynamic_goals": [g for g in goals if g.get("is_dynamic")],
+        })
+        self.assertGreaterEqual(len(analyzed["suggestions"]), 1)
+
+        applied = driver._cmd_feedback_apply({
+            "spec": spec,
+            "accepted_ids": [s["id"] for s in analyzed["suggestions"]],
+            "suggestions": analyzed["suggestions"],
+            "persist": True,
+        })
+        self.assertEqual(applied["previous_revision"], 1)
+        self.assertEqual(applied["new_revision"], 2)
+        self.assertEqual(applied["spec"]["task_revision"], 2)
+
+        reloaded = driver._cmd_tasks_load({"task_id": spec["task_id"]})
+        self.assertEqual(reloaded["task"]["revision"], 2)
+        self.assertGreaterEqual(len(reloaded["revisions"]), 1)
 
 
 if __name__ == "__main__":

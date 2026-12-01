@@ -22,14 +22,20 @@ description: Main 域总控指挥官 Skill。用于通用询价 Agent V2 的需�
 
 ## 三、标准工作流（派活 → 回收 → 合并）
 
-### 1. 派发任务给子域
+### 1. 派发任务给子域（双模自适应：远程 Tmux / 本机多子 Agent 蜂群）
 1. 将具体任务与验收标准写入对应任务卡 `docs/spec/tasks/<domain>.md`（如 `brain.md`、`orchestrator.md`）；
 2. 若涉及 M0 Schema 调整，先在主仓改好 `services/inquiry/schemas/` 并跑通 `tests/inquiry/test_schemas.py`；
-3. 提交并推送 `feat/inquiry-agent-v2`：`git push origin feat/inquiry-agent-v2`；
-4. 用 Tmux 派活脚本唤醒子域窗口的 `cc-d`：
-   ```bash
-   bash scripts/legion-tmux.sh dispatch brain "请按 .claude/skills/inquiry-domain-worker/SKILL.md 执行：先 git fetch && git rebase origin/feat/inquiry-agent-v2，再按 docs/spec/tasks/brain.md 完成任务、跑通门禁并提交报告与 push。"
-   ```
+3. **自动判断当前运行环境，二选一派活**：
+   - **模式 A · 无头服务器 Tmux 军团**（检测到 `tmux has-session -t inquiry-legion` 存在时）：
+     先 `git push origin feat/inquiry-agent-v2`，再用 Tmux 唤醒子域窗口：
+     ```bash
+     bash scripts/legion-tmux.sh dispatch brain "请按 .claude/skills/inquiry-domain-worker/SKILL.md 执行：先 git fetch && git rebase origin/feat/inquiry-agent-v2，再按 docs/spec/tasks/brain.md 完成任务、跑通门禁并提交报告与 push。"
+     ```
+   - **模式 B · 本机单机多子 Agent 蜂群（Zcode / Claude Code 本地模式，未检测到 Tmux 时自动启用）**：
+     **不要调用 `legion-tmux.sh`！** 直接调用平台内置的 **Subagent / Task / Agent 并行工具**（如 Zcode/Claude Code 的子 Agent 派发能力），在同一轮里**同时启动多个独立子 Agent**（例如 Wave 1 同时起 `brain-worker` 和 `orchestrator-worker`）：
+     - 每个子 Agent 的 Prompt 必须显式限定：**只允许修改 `docs/spec/OWNERSHIP.json` 中自己域的 `allowed_prefixes`**（物理隔离互不冲突，无需额外 Worktree）；
+     - 要求每个子 Agent 完成后运行本域单测并把交付报告写入 `docs/spec/reports/<domain>-*.md` 返回；
+     - Wave 1 所有子 Agent 返回并由 Main 域跑通 `bash scripts/ci-inquiry-v2.sh --domain main --skip-diff` 后，再启动 Wave 2 的 `workbench-worker` 子 Agent（如工具支持 worktree 隔离则开启，否则靠 `OWNERSHIP.json` 目录严格隔离）。
 
 ### 2. 审核与合并子域交付
 1. 检查远程分支与交付报告：`git fetch origin` → 阅读 `origin/wt/<domain>` 下的 `docs/spec/reports/<domain>-*.md`；

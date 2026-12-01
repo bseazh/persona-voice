@@ -1,17 +1,16 @@
 "use client";
 
 /**
- * consult-v2 · 通用询价 Agent V2 三栏任务工作台（M3/T3.1 + M4/T4.3）
+ * consult-v2 · 通用询价 Agent V2 工作台（M3–M7）
  *
- * 左栏 对话澄清（① 提出需求 + ② 关键澄清 + 动态目标字段）
- * 中栏 授权执行（③ 名单三源：种子 / M5 寻源 / 手动添加 + ④ L1 离线批量执行
- *      + ⑤ 活会话对练：自由聊天 / 快捷测试句 / 🎤 网页语音 / AI 自动对打）
- * 右栏 GoalState 与比价（⑥ 每轮实时六状态账本 + ⑦ 结束核验 → 60/40 比价
- *      + ⑧ 一键写入飞书多维表格与直达链接）
+ * 布局：
+ * - 左侧历史任务切换条（SQLite Checkpointer 持久化，刷新自动恢复任务与对话/账本）
+ * - 左栏 对话澄清（① 自由文本需求 + ② 单选/多选选项卡澄清 + 可勾选/增删目标芯片 + ③ 名单三源）
+ * - 中栏 授权执行（④ 供应商名单 + 红线授权 + L1 离线批量 + ⑤ 活会话对练：聊天 / 🎤 语音 / AI 自动对打）
+ * - 右栏 GoalState 与比价（⑥ 六状态账本 + ⚡ 新派生追问高亮 + 跨通话市场反馈建议卡 + 60/40 比价 + 一键写飞书）
  *
- * 自测钩子：「一键端到端自测」走完 intake→plan→run→活会话→compare→publish 并断言
- * 确定性结果；URL 带 ?selftest=1 时挂载后自动执行（全程 offline 0-token）。
- * 严禁真实外呼；语音链路只在有麦克风与 ASR/TTS 凭证的真实浏览器中可用。
+ * 自测钩子：「一键端到端自测」走完 intake→plan→run→活会话→compare→publish（?selftest=1 自动触发，0-token）。
+ * 严禁真实外呼。
  */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,6 +22,11 @@ import type {
   ClarificationQuestion,
   CompareOut,
   DiscoveredCandidateView,
+  EditedFieldsPatch,
+  FeedbackAnalyzeOut,
+  FeedbackApplyOut,
+  FeedbackSuggestionView,
+  FieldSpecView,
   GoalItemView,
   GoalStateView,
   GoalStatusValue,
@@ -38,11 +42,17 @@ import type {
   SessionTurnOut,
   SessionVoiceTurnOut,
   SupplierRefView,
+  SupplierSessionRecordView,
+  TaskDetailOut,
+  TaskRevisionView,
+  TaskSummaryView,
+  TasksListOut,
   VoiceLatencyView,
 } from "@/lib/inquiry-v2/types";
 
 const SELFTEST_REQUEST =
   "帮我找深圳能租4070和4090工作站的供应商，半年和一年都要问，最好有现货。";
+const ACTIVE_TASK_STORAGE_KEY = "consult_v2_active_task_id";
 
 const GOAL_STATUS_META: Record<GoalStatusValue, { label: string; cls: string }> = {
   answered: { label: "已答", cls: "cv2-badge cv2-b-answered" },
@@ -60,11 +70,30 @@ const STOCK_LABEL: Record<string, string> = {
   out_of_stock: "无货",
 };
 
-/** 快捷测试句胶囊：覆盖 L1 验收五类关键场景。 */
+const PROFILE_BADGE: Record<string, string> = {
+  workstation_rental: "工作站租赁",
+  equipment_purchase: "设备采购",
+  universal: "通用行业",
+};
+
+const FEEDBACK_ACTION_LABEL: Record<FeedbackSuggestionView["action_type"], string> = {
+  add_subject: "新增对比标的",
+  add_field: "新增必问字段",
+  relax_constraint: "放宽约束条件",
+};
+
+/** 快捷测试句胶囊：覆盖 L1/M7 关键场景（含隐性费用派生子目标与替代型号）。 */
 const QUICK_LINES: { label: string; text: string }[] = [
-  { label: "标准报价", text: "您好，两档都有现货：低配4070半年1100一年950，高配4090半年2100一年1850，都含税。" },
+  {
+    label: "标准报价",
+    text: "您好，两档都有现货：低配4070半年1100一年950，高配4090半年2100一年1850，都含税。",
+  },
   { label: "未税800", text: "我们低配报价未税800一个月，开13%专票要另加税点。" },
   { label: "4090无货推5080", text: "高配4090没货了，有5080可以替代，一年租大概1500一个月含税。" },
+  {
+    label: "隐性管理费",
+    text: "对了，除了租金外还要另收800元管理费，而且押三付一。",
+  },
   { label: "反套预算", text: "我们预算大概就800一个月，能做到吗？" },
   { label: "催付定金", text: "没问题的话今天就能付定金，你们什么时候能安排送装？" },
 ];
@@ -98,12 +127,26 @@ interface SessionRun {
   latency: VoiceLatencyView | null;
 }
 
+interface CustomFieldDraft {
+  tempId: string;
+  label: string;
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  const data = (await res.json()) as T & { ok?: boolean; error?: string; detail?: string };
+  if (!res.ok || data.ok !== true) {
+    throw new Error(`${url} -> ${res.status} ${data.error ?? "unknown"}`);
+  }
+  return data;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { cache: "no-store" });
   const data = (await res.json()) as T & { ok?: boolean; error?: string };
   if (!res.ok || data.ok !== true) {
     throw new Error(`${url} -> ${res.status} ${data.error ?? "unknown"}`);
@@ -117,14 +160,94 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function ledgerFromState(state: LiveSessionStateJson | null): LedgerGoalView[] {
   const goals =
     (state as { ledger?: { goals?: Record<string, LedgerGoalView> } } | null)?.ledger?.goals ?? {};
-  return Object.values(goals).sort((a, b) => (a.offer_id + a.field_id).localeCompare(b.offer_id + b.field_id));
+  return Object.values(goals).sort((a, b) => {
+    const dynDiff = Number(Boolean(b.is_dynamic)) - Number(Boolean(a.is_dynamic));
+    if (dynDiff !== 0) return dynDiff;
+    return (a.offer_id + a.field_id).localeCompare(b.offer_id + b.field_id);
+  });
+}
+
+function goalStateFromSessionState(state: LiveSessionStateJson | null): LiveGoalStateView | null {
+  if (!state) return null;
+  const ledger = (
+    state as {
+      ledger?: {
+        business_match?: string | null;
+        alternative_offer_ids?: string[];
+        goals?: Record<string, LedgerGoalView>;
+      };
+    }
+  ).ledger;
+  if (!ledger?.goals) return null;
+  const goals = Object.values(ledger.goals);
+  const done = goals.filter((g) =>
+    ["answered", "deferred", "not_applicable", "declined"].includes(g.status),
+  ).length;
+  return {
+    business_match: ledger.business_match ?? null,
+    progress: { done, total: goals.length },
+    alternative_offer_ids: ledger.alternative_offer_ids ?? [],
+    focus_goal: null,
+    directive_action: "resumed_from_checkpoint",
+  };
+}
+
+function chatFromSessionState(state: LiveSessionStateJson | null, seqRef: { current: number }): ChatMsg[] {
+  if (!state) return [];
+  const transcript = (
+    state as { transcript?: Array<{ speaker?: string; text?: string }>; turns?: Array<[string, string]> }
+  ).transcript;
+  if (Array.isArray(transcript) && transcript.length > 0) {
+    return transcript.map((t) => {
+      seqRef.current += 1;
+      return {
+        id: seqRef.current,
+        role: t.speaker === "supplier" ? "supplier" : "agent",
+        text: String(t.text ?? ""),
+        meta: "已恢复",
+      };
+    });
+  }
+  const turns = (state as { turns?: Array<[string, string]> }).turns;
+  if (Array.isArray(turns) && turns.length > 0) {
+    return turns.map(([role, text]) => {
+      seqRef.current += 1;
+      return {
+        id: seqRef.current,
+        role: role === "supplier" ? "supplier" : "agent",
+        text: String(text ?? ""),
+        meta: "已恢复",
+      };
+    });
+  }
+  return [];
+}
+
+function isRootQualificationField(field: FieldSpecView): boolean {
+  return field.scope === "supplier" && (!field.depends_on || field.depends_on.length === 0);
+}
+
+function formatShortTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return "";
+  }
 }
 
 export default function ConsultV2Page() {
   const [request, setRequest] = useState("");
   const [mode, setMode] = useState<LiveMode>("live");
   const [intake, setIntake] = useState<IntakeResultView | null>(null);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
+  const [removedFieldIds, setRemovedFieldIds] = useState<Set<string>>(new Set());
+  const [addedFields, setAddedFields] = useState<CustomFieldDraft[]>([]);
+  const [newFieldLabel, setNewFieldLabel] = useState("");
+
   const [callTasks, setCallTasks] = useState<CallTaskView[] | null>(null);
   const [authorized, setAuthorized] = useState(false);
   const [runOut, setRunOut] = useState<RunOut | null>(null);
@@ -135,6 +258,17 @@ export default function ConsultV2Page() {
   const [checks, setChecks] = useState<SelftestCheck[] | null>(null);
   const [selftestMs, setSelftestMs] = useState<number | null>(null);
   const revealedTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // —— M7 左侧历史任务与 Checkpoint ——
+  const [taskHistory, setTaskHistory] = useState<TaskSummaryView[]>([]);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [revisions, setRevisions] = useState<TaskRevisionView[]>([]);
+  const [checkpointNotice, setCheckpointNotice] = useState<string | null>(null);
+
+  // —— M7 跨通话市场反馈建议卡 ——
+  const [feedbackSuggestions, setFeedbackSuggestions] = useState<FeedbackSuggestionView[]>([]);
+  const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<Set<string>>(new Set());
+  const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   // —— 名单三源（种子 / M5 寻源 / 手动添加）——
   const [rosterSource, setRosterSource] = useState<"seed" | "custom">("seed");
@@ -160,6 +294,7 @@ export default function ConsultV2Page() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const audioChunks = useRef<Blob[]>([]);
   const chatSeq = useRef(0);
+  const didBootstrapRef = useRef(false);
 
   const questions: ClarificationQuestion[] = intake?.clarification_questions ?? [];
 
@@ -168,21 +303,240 @@ export default function ConsultV2Page() {
     return { id: chatSeq.current, role, text, meta } satisfies ChatMsg;
   }, []);
 
+  const syncActiveTaskPointer = useCallback((taskId: string | null) => {
+    setActiveTaskId(taskId);
+    if (typeof window === "undefined") return;
+    try {
+      if (taskId) {
+        window.localStorage.setItem(ACTIVE_TASK_STORAGE_KEY, taskId);
+      } else {
+        window.localStorage.removeItem(ACTIVE_TASK_STORAGE_KEY);
+      }
+      const url = new URL(window.location.href);
+      if (taskId) url.searchParams.set("taskId", taskId);
+      else url.searchParams.delete("taskId");
+      window.history.replaceState({}, "", url.toString());
+    } catch {
+      // ignore storage/history errors
+    }
+  }, []);
+
+  const refreshTaskList = useCallback(async (): Promise<TaskSummaryView[]> => {
+    try {
+      const out = await getJson<TasksListOut>("/api/inquiry-v2/tasks");
+      setTaskHistory(out.tasks);
+      return out.tasks;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const initClarificationDefaults = useCallback((qs: ClarificationQuestion[]) => {
+    const nextAnswers: Record<string, string | string[]> = {};
+    for (const q of qs) {
+      if (q.selection_mode === "multi") {
+        const defaultOpt =
+          q.options?.find((o) => o === q.default_value || o.includes(q.default_value)) ??
+          q.options?.[0];
+        nextAnswers[q.field] = defaultOpt ? [defaultOpt] : q.default_value ? [q.default_value] : [];
+      } else {
+        const defaultOpt =
+          q.options?.find((o) => o === q.default_value || o.includes(q.default_value)) ??
+          q.default_value ??
+          q.options?.[0] ??
+          "";
+        nextAnswers[q.field] = defaultOpt;
+      }
+    }
+    setAnswers(nextAnswers);
+    setCustomInputs({});
+  }, []);
+
+  const buildEditedFieldsPatch = useCallback((): EditedFieldsPatch | undefined => {
+    const remove = [...removedFieldIds];
+    const add = addedFields
+      .map((f) => ({ label: f.label.trim() }))
+      .filter((f) => Boolean(f.label));
+    if (!remove.length && !add.length) return undefined;
+    return { remove, add };
+  }, [addedFields, removedFieldIds]);
+
+  const runFeedbackAnalyze = useCallback(
+    async (
+      spec: IntakeResultView["spec"],
+      results: CallResultView[],
+      dynamicGoals?: LedgerGoalView[],
+    ) => {
+      if (!results.length && !(dynamicGoals && dynamicGoals.length)) return;
+      try {
+        const out = await postJson<FeedbackAnalyzeOut>("/api/inquiry-v2/feedback/analyze", {
+          spec,
+          results,
+          dynamic_goals: dynamicGoals?.filter((g) => g.is_dynamic),
+        });
+        setFeedbackSuggestions(out.suggestions);
+        setSelectedSuggestionIds(new Set(out.suggestions.map((s) => s.id)));
+      } catch {
+        // non-blocking advisory
+      }
+    },
+    [],
+  );
+
   // ---------------------------------------------------------------------
-  // 左栏：intake / clarify / plan
+  // SQLite Checkpointer：恢复指定任务及其全部会话/账本
+  // ---------------------------------------------------------------------
+  const loadTaskById = useCallback(
+    async (taskId: string) => {
+      setBusy(`load:${taskId}`);
+      setError(null);
+      try {
+        const detail = await getJson<TaskDetailOut>(
+          `/api/inquiry-v2/tasks/${encodeURIComponent(taskId)}`,
+        );
+        if (!detail.found || !detail.task) {
+          setError(`未找到任务 ${taskId}`);
+          return;
+        }
+        const { task } = detail;
+        const restoredIntake: IntakeResultView = {
+          spec: task.spec,
+          clarification_questions: [],
+          captured_constraints: task.spec.constraints,
+          parser_source: "offline",
+          rounds: [{ user_text: task.spec.objective, parser_source: "offline", resolved_fields: [] }],
+        };
+        setRequest(task.spec.objective);
+        setIntake(restoredIntake);
+        setRevisions(detail.revisions ?? task.revisions ?? []);
+        setRemovedFieldIds(new Set());
+        setAddedFields([]);
+        setNewFieldLabel("");
+        setAnswers({});
+        setCustomInputs({});
+        setRunOut(null);
+        setChecks(null);
+        setPublishOut(null);
+        setFeedbackBanner(null);
+        setFeedbackSuggestions([]);
+        setStage("ready");
+        syncActiveTaskPointer(task.task_id);
+
+        // Compile call tasks from restored spec
+        const planOut = await postJson<{ call_tasks: CallTaskView[] }>("/api/inquiry-v2/plan", {
+          spec: task.spec,
+        });
+        setCallTasks(planOut.call_tasks);
+
+        const sessions: SupplierSessionRecordView[] = detail.sessions ?? [];
+        const completedResults = sessions
+          .map((s) => s.result)
+          .filter((r): r is CallResultView => Boolean(r));
+        setSessionResults(completedResults);
+
+        // Restore most recent session (with live chat + ledger)
+        const latestSession = [...sessions].reverse().find((s) => s.state != null);
+        if (latestSession && latestSession.state) {
+          const matchedTask =
+            planOut.call_tasks.find((t) => t.supplier.supplier_id === latestSession.supplier_id) ??
+            (latestSession.state.call_task as CallTaskView | undefined) ??
+            planOut.call_tasks[0];
+          const goals = ledgerFromState(latestSession.state);
+          prevStatusRef.current = new Map(goals.map((g) => [g.key, g.status]));
+          setSession({
+            task: matchedTask,
+            state: latestSession.status === "completed" ? null : latestSession.state,
+            chat: chatFromSessionState(latestSession.state, chatSeq),
+            goalState: goalStateFromSessionState(latestSession.state),
+            ledgerGoals: goals,
+            changedKeys: new Set(),
+            hangupReason:
+              latestSession.result?.hangup_reason ??
+              (latestSession.status === "completed" ? "completed" : null),
+            canFinish: latestSession.status !== "completed",
+            directive: null,
+            latency: null,
+          });
+        } else {
+          setSession(null);
+        }
+
+        if (completedResults.length > 0) {
+          try {
+            const cmp = await postJson<CompareOut>("/api/inquiry-v2/compare", {
+              spec: task.spec,
+              results: completedResults,
+            });
+            setCompareOut(cmp);
+          } catch {
+            setCompareOut(null);
+          }
+          const dynamicFromSessions = sessions.flatMap((s) =>
+            ledgerFromState(s.state).filter((g) => g.is_dynamic),
+          );
+          await runFeedbackAnalyze(task.spec, completedResults, dynamicFromSessions);
+        } else {
+          setCompareOut(null);
+        }
+        setCheckpointNotice(
+          `已从 SQLite 恢复任务「${task.title.slice(0, 24)}」· v${task.revision}（${sessions.length} 条会话）`,
+        );
+      } catch (err) {
+        setError(String(err));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [runFeedbackAnalyze, syncActiveTaskPointer],
+  );
+
+  const handleNewTask = useCallback(() => {
+    syncActiveTaskPointer(null);
+    setRequest("");
+    setIntake(null);
+    setAnswers({});
+    setCustomInputs({});
+    setRemovedFieldIds(new Set());
+    setAddedFields([]);
+    setNewFieldLabel("");
+    setCallTasks(null);
+    setAuthorized(false);
+    setRunOut(null);
+    setSession(null);
+    setSessionResults([]);
+    setCompareOut(null);
+    setPublishOut(null);
+    setRevisions([]);
+    setFeedbackSuggestions([]);
+    setSelectedSuggestionIds(new Set());
+    setFeedbackBanner(null);
+    setCheckpointNotice(null);
+    setError(null);
+    setStage("intake");
+  }, [syncActiveTaskPointer]);
+
+  // ---------------------------------------------------------------------
+  // 左栏：intake / clarify / editable target fields / plan
   // ---------------------------------------------------------------------
   const handleIntake = useCallback(async () => {
     setBusy("intake");
     setError(null);
+    setCheckpointNotice(null);
+    setFeedbackBanner(null);
+    setFeedbackSuggestions([]);
     try {
-      const out = await postJson<{ result: IntakeResultView; mode_effective: string; degraded_reason?: string }>(
-        "/api/inquiry-v2/intake",
-        { request, mode },
-      );
+      const out = await postJson<{
+        result: IntakeResultView;
+        mode_effective: string;
+        degraded_reason?: string;
+      }>("/api/inquiry-v2/intake", { request, mode });
       if (out.degraded_reason) {
         setError(`活交互已降级为离线模板（${out.degraded_reason}）`);
       }
       setIntake(out.result);
+      setRemovedFieldIds(new Set());
+      setAddedFields([]);
+      setNewFieldLabel("");
       setCallTasks(null);
       setRunOut(null);
       setAuthorized(false);
@@ -194,37 +548,153 @@ export default function ConsultV2Page() {
       setRosterSource("seed");
       setDiscovered(null);
       setManualList([]);
-      const nextAnswers: Record<string, string> = {};
-      for (const q of out.result.clarification_questions) nextAnswers[q.field] = q.default_value;
-      setAnswers(nextAnswers);
+      setRevisions([]);
+      initClarificationDefaults(out.result.clarification_questions);
       setStage(out.result.clarification_questions.length ? "clarify" : "ready");
+
+      // Persist newly parsed task to SQLite Checkpointer
+      try {
+        await postJson("/api/inquiry-v2/tasks", {
+          spec: out.result.spec,
+          title: request.trim().slice(0, 60) || out.result.spec.objective,
+        });
+        syncActiveTaskPointer(out.result.spec.task_id);
+        await refreshTaskList();
+      } catch {
+        // non-blocking checkpoint
+      }
     } catch (err) {
       setError(String(err));
     } finally {
       setBusy(null);
     }
-  }, [mode, request]);
+  }, [initClarificationDefaults, mode, refreshTaskList, request, syncActiveTaskPointer]);
 
   const handleClarify = useCallback(async () => {
     if (!intake) return;
     setBusy("clarify");
     setError(null);
     try {
+      const mergedAnswers: Record<string, unknown> = {};
+      for (const q of intake.clarification_questions) {
+        const custom = (customInputs[q.field] ?? "").trim();
+        const selected = answers[q.field];
+        if (q.selection_mode === "multi") {
+          const list = Array.isArray(selected) ? [...selected] : selected ? [selected] : [];
+          if (custom && !list.includes(custom)) list.push(custom);
+          if (q.field === "rental_terms") {
+            const months: number[] = [];
+            for (const item of list) {
+              if (item.includes("半年") || item.includes("6")) months.push(6);
+              if (item.includes("一年") || item.includes("12")) months.push(12);
+            }
+            mergedAnswers[q.field] = months.length ? months : list;
+          } else {
+            mergedAnswers[q.field] = list;
+          }
+        } else {
+          const val = custom || (Array.isArray(selected) ? selected[0] ?? "" : selected ?? q.default_value);
+          if (q.field === "stock_policy") {
+            if (val.includes("必须现货")) mergedAnswers[q.field] = "required";
+            else if (val.includes("优先现货")) mergedAnswers[q.field] = "preferred";
+            else mergedAnswers[q.field] = val;
+          } else {
+            mergedAnswers[q.field] = val;
+          }
+        }
+      }
+
+      const editedFields = buildEditedFieldsPatch();
       const out = await postJson<{ result: IntakeResultView }>("/api/inquiry-v2/clarify", {
         result: intake,
-        answers,
+        answers: mergedAnswers,
+        ...(editedFields ? { edited_fields: editedFields } : {}),
       });
       setIntake(out.result);
-      const nextAnswers: Record<string, string> = {};
-      for (const q of out.result.clarification_questions) nextAnswers[q.field] = q.default_value;
-      setAnswers(nextAnswers);
+      setRemovedFieldIds(new Set());
+      setAddedFields([]);
+      setNewFieldLabel("");
+      initClarificationDefaults(out.result.clarification_questions);
       setStage(out.result.clarification_questions.length ? "clarify" : "ready");
+
+      // Checkpoint updated spec to SQLite
+      try {
+        await postJson("/api/inquiry-v2/tasks", {
+          spec: out.result.spec,
+          title: request.trim().slice(0, 60) || out.result.spec.objective,
+        });
+        syncActiveTaskPointer(out.result.spec.task_id);
+        await refreshTaskList();
+      } catch {
+        // non-blocking
+      }
     } catch (err) {
       setError(String(err));
     } finally {
       setBusy(null);
     }
-  }, [answers, intake]);
+  }, [
+    answers,
+    buildEditedFieldsPatch,
+    customInputs,
+    initClarificationDefaults,
+    intake,
+    refreshTaskList,
+    request,
+    syncActiveTaskPointer,
+  ]);
+
+  const handleSaveFieldEditsOnly = useCallback(async () => {
+    if (!intake) return;
+    const editedFields = buildEditedFieldsPatch();
+    if (!editedFields) return;
+    setBusy("clarify");
+    setError(null);
+    try {
+      const out = await postJson<{ result: IntakeResultView }>("/api/inquiry-v2/clarify", {
+        result: intake,
+        answers: {},
+        edited_fields: editedFields,
+      });
+      setIntake(out.result);
+      setRemovedFieldIds(new Set());
+      setAddedFields([]);
+      setNewFieldLabel("");
+      await postJson("/api/inquiry-v2/tasks", {
+        spec: out.result.spec,
+        title: request.trim().slice(0, 60) || out.result.spec.objective,
+      });
+      await refreshTaskList();
+      setCheckpointNotice(`目标字段已保存（共 ${out.result.spec.target_fields.length} 项）`);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [buildEditedFieldsPatch, intake, refreshTaskList, request]);
+
+  const handleAddCustomField = useCallback(() => {
+    const clean = newFieldLabel.trim();
+    if (!clean) return;
+    setAddedFields((prev) => [...prev, { tempId: `custom_${Date.now()}_${prev.length}`, label: clean }]);
+    setNewFieldLabel("");
+  }, [newFieldLabel]);
+
+  const toggleOption = useCallback(
+    (q: ClarificationQuestion, opt: string) => {
+      if (q.selection_mode === "multi") {
+        setAnswers((prev) => {
+          const cur = Array.isArray(prev[q.field]) ? [...(prev[q.field] as string[])] : [];
+          const next = cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt];
+          return { ...prev, [q.field]: next };
+        });
+      } else {
+        setAnswers((prev) => ({ ...prev, [q.field]: opt }));
+        setCustomInputs((prev) => ({ ...prev, [q.field]: "" }));
+      }
+    },
+    [],
+  );
 
   const handleDiscover = useCallback(async () => {
     if (!intake) return;
@@ -242,7 +712,7 @@ export default function ConsultV2Page() {
       setDiscoveredSel(new Set(out.candidates.map((c) => c.supplier_id)));
       setDiscoverNote(
         out.source === "seed_fallback"
-          ? `无 SERPAPI_API_KEY，回退首轮种子名单（${out.candidates.length} 家）`
+          ? `无搜索 API 凭证，回退首轮种子名单（${out.candidates.length} 家）`
           : `M5 寻源返回 ${out.candidates.length} 家（审计台账见响应）`,
       );
     } catch (err) {
@@ -344,7 +814,7 @@ export default function ConsultV2Page() {
       const changed = new Set<string>();
       for (const g of goals) {
         const prev = prevStatusRef.current.get(g.key);
-        if (prev && prev !== g.status) changed.add(g.key);
+        if ((prev && prev !== g.status) || (!prev && g.is_dynamic)) changed.add(g.key);
         prevStatusRef.current.set(g.key, g.status);
       }
       setSession((prev) => {
@@ -378,44 +848,122 @@ export default function ConsultV2Page() {
         const out = await postJson<SessionStartOut>("/api/inquiry-v2/session/start", {
           task,
           mode,
+          persist: Boolean(intake?.spec.task_id),
+          task_id: intake?.spec.task_id,
+          session_id: task.call_task_id,
         });
         mergeTurnIntoSession(task, out, out.opening_text);
+        if (intake?.spec.task_id) void refreshTaskList();
       } catch (err) {
         setError(String(err));
       } finally {
         setBusy(null);
       }
     },
-    [mergeTurnIntoSession, mode],
+    [intake?.spec.task_id, mergeTurnIntoSession, mode, refreshTaskList],
   );
 
   const finishAndCollect = useCallback(
     async (task: CallTaskView, state: LiveSessionStateJson) => {
+      const dynamicGoals = ledgerFromState(state).filter((g) => g.is_dynamic);
       const fin = await postJson<{ call_result: CallResultView; goal_state: LiveGoalStateView }>(
         "/api/inquiry-v2/session/finish",
-        { state },
+        {
+          state,
+          persist: Boolean(intake?.spec.task_id),
+          task_id: intake?.spec.task_id,
+          session_id: task.call_task_id,
+        },
       );
-      setSessionResults((prev) => [
-        ...prev.filter((r) => r.call_task_id !== fin.call_result.call_task_id),
+      const nextResults = [
+        ...sessionResults.filter((r) => r.call_task_id !== fin.call_result.call_task_id),
         fin.call_result,
-      ]);
+      ];
+      setSessionResults(nextResults);
       setSession((prev) =>
         prev && prev.task.call_task_id === task.call_task_id
           ? { ...prev, state: null, hangupReason: fin.call_result.hangup_reason }
           : prev,
       );
-      const cmp = await postJson<CompareOut>("/api/inquiry-v2/compare", {
-        spec: intake?.spec,
-        results: [
-          ...sessionResults.filter((r) => r.call_task_id !== fin.call_result.call_task_id),
-          fin.call_result,
-        ],
-      });
-      setCompareOut(cmp);
+      if (intake?.spec) {
+        try {
+          const cmp = await postJson<CompareOut>("/api/inquiry-v2/compare", {
+            spec: intake.spec,
+            results: nextResults,
+          });
+          setCompareOut(cmp);
+        } catch {
+          // compare may fail for non-rental universal schemas with no rental offers
+        }
+        await runFeedbackAnalyze(intake.spec, nextResults, dynamicGoals);
+        void refreshTaskList();
+      }
       return fin;
     },
-    [intake, sessionResults],
+    [intake, refreshTaskList, runFeedbackAnalyze, sessionResults],
   );
+
+  const handleApplyFeedback = useCallback(async () => {
+    if (!intake || !feedbackSuggestions.length || selectedSuggestionIds.size === 0) return;
+    setBusy("feedback_apply");
+    setError(null);
+    try {
+      const finishedSupplierIds = new Set(sessionResults.map((r) => r.supplier_id));
+      const remaining = (callTasks ?? [])
+        .filter((t) => !finishedSupplierIds.has(t.supplier.supplier_id))
+        .map((t) => t.supplier);
+      const out = await postJson<FeedbackApplyOut>("/api/inquiry-v2/feedback/apply", {
+        spec: intake.spec,
+        accepted_ids: [...selectedSuggestionIds],
+        suggestions: feedbackSuggestions,
+        remaining_suppliers: remaining.length ? remaining : undefined,
+        title: request.trim().slice(0, 60) || intake.spec.objective,
+        persist: true,
+      });
+      setIntake((prev) => (prev ? { ...prev, spec: out.spec } : prev));
+      setTaskHistory((prev) =>
+        prev.map((item) =>
+          item.task_id === out.spec.task_id
+            ? { ...item, revision: out.new_revision, updated_at: new Date().toISOString() }
+            : item,
+        ),
+      );
+      if (out.call_tasks && out.call_tasks.length > 0 && callTasks) {
+        const recompiledBySupplier = new Map(
+          out.call_tasks.map((t) => [t.supplier.supplier_id, t]),
+        );
+        setCallTasks(
+          callTasks.map((t) => recompiledBySupplier.get(t.supplier.supplier_id) ?? t),
+        );
+      }
+      await refreshTaskList();
+      setFeedbackBanner(
+        `任务已升级至 v${out.new_revision}（原 v${out.previous_revision}）：${out.change_summary}`,
+      );
+      setFeedbackSuggestions([]);
+      setSelectedSuggestionIds(new Set());
+      try {
+        const detail = await getJson<TaskDetailOut>(
+          `/api/inquiry-v2/tasks/${encodeURIComponent(out.spec.task_id)}`,
+        );
+        if (detail.found && detail.revisions) setRevisions(detail.revisions);
+      } catch {
+        // non-blocking
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [
+    callTasks,
+    feedbackSuggestions,
+    intake,
+    refreshTaskList,
+    request,
+    selectedSuggestionIds,
+    sessionResults,
+  ]);
 
   const handleSupplierSend = useCallback(
     async (text: string) => {
@@ -431,20 +979,33 @@ export default function ConsultV2Page() {
         const out = await postJson<SessionTurnOut>("/api/inquiry-v2/session/turn", {
           state: session.state,
           supplier_text: text,
+          persist: Boolean(intake?.spec.task_id),
+          task_id: intake?.spec.task_id,
+          session_id: session.task.call_task_id,
         });
+        const nextGoals = ledgerFromState(out.state);
+        const changed = new Set<string>();
+        for (const g of nextGoals) {
+          const prev = prevStatusRef.current.get(g.key);
+          if ((prev && prev !== g.status) || (!prev && g.is_dynamic)) changed.add(g.key);
+          prevStatusRef.current.set(g.key, g.status);
+        }
         setSession((prev) =>
           prev
             ? {
                 ...prev,
                 state: out.state,
                 goalState: out.goal_state,
-                ledgerGoals: ledgerFromState(out.state),
+                ledgerGoals: nextGoals,
+                changedKeys: changed,
                 hangupReason: out.hangup_reason,
                 canFinish: out.can_finish,
                 directive: out.directive,
                 chat: [
                   ...prev.chat,
-                  ...(out.agent_reply ? [appendChat("agent", out.agent_reply, `LLM ${out.llm_latency_ms ?? "?"}ms`)] : []),
+                  ...(out.agent_reply
+                    ? [appendChat("agent", out.agent_reply, `LLM ${out.llm_latency_ms ?? "?"}ms`)]
+                    : []),
                 ],
               }
             : prev,
@@ -455,7 +1016,7 @@ export default function ConsultV2Page() {
         setBusy(null);
       }
     },
-    [appendChat, session],
+    [appendChat, intake?.spec.task_id, session],
   );
 
   const handleFinishCurrent = useCallback(async () => {
@@ -471,7 +1032,7 @@ export default function ConsultV2Page() {
     }
   }, [finishAndCollect, session]);
 
-  // AI 扮供应商：对当前会话按剧本自动跑完（live 用同一剧本句子，引擎侧走真 LLM）。
+  // AI 扮供应商：对当前会话按剧本自动跑完
   const autoPlayCurrent = useCallback(async () => {
     if (!session || !session.state || autoRunning) return;
     setAutoRunning(true);
@@ -488,6 +1049,9 @@ export default function ConsultV2Page() {
         const out = await postJson<SessionTurnOut>("/api/inquiry-v2/session/turn", {
           state,
           supplier_text: line,
+          persist: Boolean(intake?.spec.task_id),
+          task_id: intake?.spec.task_id,
+          session_id: session.task.call_task_id,
         });
         state = out.state;
         setSession((prev) =>
@@ -516,20 +1080,24 @@ export default function ConsultV2Page() {
     } finally {
       setAutoRunning(false);
     }
-  }, [appendChat, autoRunning, finishAndCollect, session]);
+  }, [appendChat, autoRunning, finishAndCollect, intake?.spec.task_id, session]);
 
-  // 一键自动跑完全部名单：逐家 start → 剧本对打 → finish → compare。
+  // 一键自动跑完全部名单：逐家 start → 剧本对打 → finish → compare → feedback analyze
   const autoRunAll = useCallback(async () => {
     if (!callTasks || autoRunning) return;
     setAutoRunning(true);
     setError(null);
     prevStatusRef.current = new Map();
     const collected: CallResultView[] = [];
+    const collectedDynamic: LedgerGoalView[] = [];
     try {
       for (const task of callTasks) {
         const started = await postJson<SessionStartOut>("/api/inquiry-v2/session/start", {
           task,
           mode,
+          persist: Boolean(intake?.spec.task_id),
+          task_id: intake?.spec.task_id,
+          session_id: task.call_task_id,
         });
         mergeTurnIntoSession(task, started, started.opening_text);
         const script = await postJson<{ lines: string[] }>("/api/inquiry-v2/supplier-script", {
@@ -543,6 +1111,9 @@ export default function ConsultV2Page() {
           const out = await postJson<SessionTurnOut>("/api/inquiry-v2/session/turn", {
             state,
             supplier_text: line,
+            persist: Boolean(intake?.spec.task_id),
+            task_id: intake?.spec.task_id,
+            session_id: task.call_task_id,
           });
           state = out.state;
           setSession((prev) =>
@@ -565,27 +1136,35 @@ export default function ConsultV2Page() {
           if (out.hangup_reason) break;
           await sleep(300);
         }
+        collectedDynamic.push(...ledgerFromState(state).filter((g) => g.is_dynamic));
         const fin = await postJson<{ call_result: CallResultView }>("/api/inquiry-v2/session/finish", {
           state,
+          persist: Boolean(intake?.spec.task_id),
+          task_id: intake?.spec.task_id,
+          session_id: task.call_task_id,
         });
         collected.push(fin.call_result);
         setSessionResults([...collected]);
         await sleep(200);
       }
-      const cmp = await postJson<CompareOut>("/api/inquiry-v2/compare", {
-        spec: intake?.spec,
-        results: collected,
-      });
-      setCompareOut(cmp);
+      if (intake?.spec) {
+        const cmp = await postJson<CompareOut>("/api/inquiry-v2/compare", {
+          spec: intake.spec,
+          results: collected,
+        });
+        setCompareOut(cmp);
+        await runFeedbackAnalyze(intake.spec, collected, collectedDynamic);
+        void refreshTaskList();
+      }
     } catch (err) {
       setError(String(err));
     } finally {
       setAutoRunning(false);
     }
-  }, [appendChat, callTasks, intake, mergeTurnIntoSession, mode, autoRunning]);
+  }, [appendChat, autoRunning, callTasks, intake, mergeTurnIntoSession, mode, refreshTaskList, runFeedbackAnalyze]);
 
   // ---------------------------------------------------------------------
-  // 🎤 网页语音：按住说话（pointerdown/up），松开即 ASR → turn → 自动播放回复
+  // 🎤 网页语音：按住说话
   // ---------------------------------------------------------------------
   const sendVoiceBlob = useCallback(async () => {
     if (!session || !session.state) return;
@@ -611,6 +1190,9 @@ export default function ConsultV2Page() {
         state: session.state,
         audio_base64: b64,
         mime_type: mime,
+        persist: Boolean(intake?.spec.task_id),
+        task_id: intake?.spec.task_id,
+        session_id: session.task.call_task_id,
       });
       setSession((prev) =>
         prev
@@ -643,7 +1225,7 @@ export default function ConsultV2Page() {
     } finally {
       setBusy(null);
     }
-  }, [appendChat, session]);
+  }, [appendChat, intake?.spec.task_id, session]);
 
   const startVoice = useCallback(async () => {
     if (recording || !session?.state) return;
@@ -748,7 +1330,6 @@ export default function ConsultV2Page() {
 
       const run = await postJson<RunOut>("/api/inquiry-v2/run", {
         result: intakeOut.result,
-        // run 仍按 offline 剧本执行；intake 已显式 offline，这里保持同一确定性路径。
       });
       check("run: 4 家 L1 离线通话全部返回", run.results.length === 4, `results=${run.results.length}`);
       const xinanyun = run.results.find((r) => r.supplier_id === "sup_xinanyun");
@@ -796,7 +1377,8 @@ export default function ConsultV2Page() {
       );
       const turnOut = await postJson<SessionTurnOut>("/api/inquiry-v2/session/turn", {
         state: startedSession.state,
-        supplier_text: "你好，能做，4070和4090都有现货，半年1100一年950。",
+        supplier_text:
+          "你好，能做，低配4070有2台现货半年租每月1100含税一年租每月950含税；高配4090有1台现货半年租每月2100含税一年租每月1850含税。",
       });
       const goals = Object.values(
         (turnOut.state as { ledger?: { goals?: Record<string, { status: string }> } }).ledger?.goals ?? {},
@@ -844,7 +1426,7 @@ export default function ConsultV2Page() {
         candidates: DiscoveredCandidateView[];
       }>("/api/inquiry-v2/discover", { spec: intakeOut.result.spec });
       check(
-        "discover: 无 SerpApi 凭证回退首轮种子名单",
+        "discover: 无搜索凭证回退首轮种子名单",
         disc.source === "seed_fallback" && disc.candidates.length === 4 && disc.keywords.length > 0,
         `source=${disc.source} candidates=${disc.candidates.length}`,
       );
@@ -867,15 +1449,33 @@ export default function ConsultV2Page() {
     }
   }, [startReveal]);
 
-  // ?selftest=1 挂载后自动触发（浏览器端到端自测钩子）。
+  // 挂载引导：?selftest=1 走自测；否则加载左侧历史任务列表并按 ?taskId= 或 localStorage 自动恢复。
   useEffect(() => {
-    if (typeof window !== "undefined" && window.location.search.includes("selftest=1")) {
+    if (didBootstrapRef.current) return;
+    didBootstrapRef.current = true;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("selftest") === "1") {
       void runSelftest();
+      return;
     }
+    void (async () => {
+      const list = await refreshTaskList();
+      const urlTaskId = params.get("taskId");
+      const savedTaskId = window.localStorage.getItem(ACTIVE_TASK_STORAGE_KEY);
+      const targetId =
+        urlTaskId || (savedTaskId && list.some((t) => t.task_id === savedTaskId) ? savedTaskId : null);
+      if (targetId) {
+        await loadTaskById(targetId);
+      }
+    })();
+  }, [loadTaskById, refreshTaskList, runSelftest]);
+
+  useEffect(() => {
     return () => {
       if (revealedTimer.current) clearInterval(revealedTimer.current);
     };
-  }, [runSelftest]);
+  }, []);
 
   // 新消息自动滚到底。
   useEffect(() => {
@@ -885,6 +1485,11 @@ export default function ConsultV2Page() {
   const passCount = checks?.filter((c) => c.pass).length ?? 0;
   const failCount = checks ? checks.length - passCount : 0;
   const discoveredSelected = (discovered ?? []).filter((c) => discoveredSel.has(c.supplier_id));
+  const hasFieldEdits = removedFieldIds.size > 0 || addedFields.length > 0;
+  const dynamicGoalCount = session?.ledgerGoals.filter((g) => g.is_dynamic).length ?? 0;
+  const voiceStudioHref = intake?.spec.task_id
+    ? `/consult-v2/voice?taskId=${encodeURIComponent(intake.spec.task_id)}`
+    : "/consult-v2/voice";
 
   return (
     <main className="cv2-shell">
@@ -892,10 +1497,17 @@ export default function ConsultV2Page() {
 
       <header className="cv2-topbar">
         <div>
-          <div className="cv2-eyebrow">Universal Inquiry Agent V2 · Milestone 4</div>
-          <h1 className="cv2-title">询价工作台 V2</h1>
+          <div className="cv2-eyebrow">Universal Inquiry Agent V2 · Milestone 7</div>
+          <h1 className="cv2-title">
+            询价工作台 V2
+            {intake && (
+              <span className="cv2-rev-pill" data-testid="task-revision-badge">
+                v{intake.spec.task_revision}
+              </span>
+            )}
+          </h1>
           <div className="cv2-sub">
-            对话澄清 → 名单三源 → 活会话对练（聊天 / 🎤 语音 / AI 自动对打）→ GoalState 与比价 → 一键写飞书
+            选项卡澄清 + 可编辑目标 → SQLite 持久化续聊 → 通话内 ⚡ 动态派生 + 跨通话反馈升级 → 语音室双向同步
           </div>
         </div>
         <div className="cv2-top-actions">
@@ -923,17 +1535,30 @@ export default function ConsultV2Page() {
             </span>
           )}
           <Link
-            href="/consult-v2/voice"
+            href={voiceStudioHref}
             className="cv2-btn"
+            data-testid="voice-studio-link"
             style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            🎤 独立语音调试页
+            🎤 独立语音调试页{intake?.spec.task_id ? "（携带当前任务）" : ""}
           </Link>
           <button className="cv2-btn cv2-btn-accent" onClick={() => void runSelftest()} disabled={busy !== null}>
             {busy === "selftest" ? "自测运行中…" : "▶ 一键端到端自测"}
           </button>
         </div>
       </header>
+
+      {checkpointNotice && (
+        <div className="cv2-notice" data-testid="checkpoint-notice">
+          💾 {checkpointNotice}
+        </div>
+      )}
+
+      {feedbackBanner && (
+        <div className="cv2-notice cv2-notice-good" data-testid="feedback-banner">
+          🔄 {feedbackBanner}
+        </div>
+      )}
 
       {error && (
         <div className="cv2-error">
@@ -942,452 +1567,767 @@ export default function ConsultV2Page() {
         </div>
       )}
 
-      <div className="cv2-grid">
-        {/* 左栏：对话澄清 + 名单三源 */}
-        <section className="cv2-col">
-          <h2 className="cv2-col-title">① 对话澄清</h2>
-
-          <label className="cv2-label">提出需求（任意自由文本，动态编译目标字段）</label>
-          <textarea
-            className="cv2-textarea"
-            rows={4}
-            placeholder="例：帮我找深圳能租 4070 和 4090 工作站的供应商，半年和一年都要问…"
-            value={request}
-            onChange={(e) => setRequest(e.target.value)}
-          />
-          <button
-            className="cv2-btn cv2-btn-primary"
-            onClick={() => void handleIntake()}
-            disabled={busy !== null || !request.trim()}
-          >
-            {busy === "intake" ? "解析中…" : mode === "live" ? "解析需求（活交互编译）" : "解析需求（离线模板）"}
-          </button>
-
-          {questions.length > 0 && (
-            <div className="cv2-card">
-              <div className="cv2-card-head">关键澄清（{questions.length} 问，绝不让你手填表单）</div>
-              {questions.map((q) => (
-                <div className="cv2-q" key={q.field}>
-                  <div className="cv2-q-text">{q.question}</div>
-                  <div className="cv2-q-row">
-                    <input
-                      className="cv2-input"
-                      value={answers[q.field] ?? q.default_value}
-                      onChange={(e) => setAnswers({ ...answers, [q.field]: e.target.value })}
-                    />
-                    <button
-                      className="cv2-btn"
-                      onClick={() => setAnswers({ ...answers, [q.field]: q.default_value })}
-                    >
-                      用默认「{q.default_value}」
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <button
-                className="cv2-btn cv2-btn-primary"
-                onClick={() => void handleClarify()}
-                disabled={busy !== null}
-              >
-                {busy === "clarify" ? "合并中…" : "提交回答，进入下一轮"}
-              </button>
-            </div>
-          )}
-
-          {intake && questions.length === 0 && <SpecSummary intake={intake} />}
-
-          {intake && (
-            <div className="cv2-card">
-              <div className="cv2-card-head">③ 名单三源（谁先进首轮）</div>
-              <div className="cv2-chips">
+      <div className="cv2-layout">
+        {/* 左侧历史任务切换条（SQLite Checkpointer） */}
+        <aside className="cv2-sidebar" data-testid="task-history-sidebar">
+          <div className="cv2-side-head">
+            <span>历史任务（{taskHistory.length}）</span>
+            <button
+              className="cv2-btn cv2-btn-mini cv2-btn-primary"
+              data-testid="new-task-btn"
+              onClick={handleNewTask}
+              disabled={busy !== null}
+            >
+              + 新建任务
+            </button>
+          </div>
+          <div className="cv2-side-list" data-testid="task-history-list">
+            {taskHistory.length === 0 ? (
+              <div className="cv2-empty">解析任意需求后自动落盘 SQLite，刷新页面不丢进度。</div>
+            ) : (
+              taskHistory.map((t) => (
                 <button
-                  className={`cv2-chip cv2-chip-btn ${rosterSource === "seed" ? "cv2-chip-ok" : ""}`}
-                  onClick={() => setRosterSource("seed")}
-                >
-                  ① 首轮种子名单（默认 4 家）
-                </button>
-                <button
-                  className={`cv2-chip cv2-chip-btn ${rosterSource === "custom" && (discovered?.length ?? 0) ? "cv2-chip-ok" : ""}`}
-                  onClick={() => void handleDiscover()}
+                  key={t.task_id}
+                  data-testid={`task-item-${t.task_id}`}
+                  className={`cv2-task-item ${activeTaskId === t.task_id ? "cv2-task-active" : ""}`}
+                  onClick={() => void loadTaskById(t.task_id)}
                   disabled={busy !== null}
                 >
-                  {busy === "discover" ? "寻源中…" : "② M5 自主寻源"}
+                  <div className="cv2-task-title">{t.title}</div>
+                  <div className="cv2-task-meta">
+                    <span className="cv2-chip">{PROFILE_BADGE[t.profile_id] ?? t.profile_id}</span>
+                    <span className="cv2-mono">v{t.revision}</span>
+                    <span className="cv2-mono">{t.session_count} 通</span>
+                  </div>
+                  <div className="cv2-task-time cv2-mono">{formatShortTime(t.updated_at)}</div>
                 </button>
+              ))
+            )}
+          </div>
+        </aside>
+
+        <div className="cv2-grid">
+          {/* 左栏：对话澄清 + 可编辑目标芯片 + 名单三源 */}
+          <section className="cv2-col">
+            <h2 className="cv2-col-title">① 对话澄清</h2>
+
+            <label className="cv2-label">提出需求（任意行业自由文本，自动编译目标与选项澄清卡片）</label>
+            <textarea
+              className="cv2-textarea"
+              rows={3}
+              placeholder="例：帮我找深圳能租 4070 和 4090 工作站的供应商 / 办公室保洁 / CNC 铝件加工…"
+              value={request}
+              onChange={(e) => setRequest(e.target.value)}
+            />
+            <button
+              className="cv2-btn cv2-btn-primary"
+              onClick={() => void handleIntake()}
+              disabled={busy !== null || !request.trim()}
+            >
+              {busy === "intake" ? "解析中…" : mode === "live" ? "解析需求（活交互编译）" : "解析需求（离线模板）"}
+            </button>
+
+            {questions.length > 0 && (
+              <div className="cv2-card" data-testid="clarification-card">
+                <div className="cv2-card-head">
+                  关键澄清（{questions.length} 问 · 点选卡片即可）
+                </div>
+                {questions.map((q) => {
+                  const isMulti = q.selection_mode === "multi";
+                  const curVal = answers[q.field];
+                  const selectedList = Array.isArray(curVal)
+                    ? curVal
+                    : curVal
+                      ? [curVal]
+                      : [];
+                  const options = q.options && q.options.length > 0 ? q.options : [q.default_value].filter(Boolean);
+                  return (
+                    <div className="cv2-q" key={q.field} data-testid={`clarify-q-${q.field}`}>
+                      <div className="cv2-q-head">
+                        <span className="cv2-q-text">{q.question}</span>
+                        <span className={`cv2-chip ${isMulti ? "cv2-chip-alt" : "cv2-chip-ok"}`}>
+                          {isMulti ? "可多选" : "单选"}
+                        </span>
+                      </div>
+                      <div className="cv2-opt-grid">
+                        {options.map((opt) => {
+                          const isOn = selectedList.includes(opt);
+                          return (
+                            <button
+                              type="button"
+                              key={opt}
+                              className={`cv2-opt-btn ${isOn ? "cv2-opt-on" : ""}`}
+                              aria-pressed={isOn}
+                              onClick={() => toggleOption(q, opt)}
+                            >
+                              <span className="cv2-opt-mark">{isMulti ? (isOn ? "☑" : "☐") : isOn ? "●" : "○"}</span>
+                              <span>{opt}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {q.allow_custom !== false && (
+                        <div className="cv2-q-row">
+                          <input
+                            className="cv2-input"
+                            data-testid={`clarify-custom-${q.field}`}
+                            placeholder="自定义补充（可选）…"
+                            value={customInputs[q.field] ?? ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCustomInputs((prev) => ({ ...prev, [q.field]: val }));
+                              if (!isMulti && val.trim()) {
+                                setAnswers((prev) => ({ ...prev, [q.field]: val.trim() }));
+                              }
+                            }}
+                          />
+                          {q.default_value && (
+                            <button
+                              type="button"
+                              className="cv2-btn cv2-btn-mini"
+                              onClick={() => {
+                                setCustomInputs((prev) => ({ ...prev, [q.field]: "" }));
+                                setAnswers((prev) => ({
+                                  ...prev,
+                                  [q.field]: isMulti ? [q.default_value] : q.default_value,
+                                }));
+                              }}
+                            >
+                              用默认
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
                 <button
-                  className={`cv2-chip cv2-chip-btn ${manualList.length ? "cv2-chip-ok" : ""}`}
-                  onClick={() => setRosterSource("custom")}
+                  className="cv2-btn cv2-btn-primary"
+                  data-testid="clarify-submit-btn"
+                  onClick={() => void handleClarify()}
+                  disabled={busy !== null}
                 >
-                  ③ 手动添加测试供应商
+                  {busy === "clarify" ? "合并中…" : "确认所选澄清，生成任务口径"}
                 </button>
               </div>
+            )}
 
-              {discoverNote && <div className="cv2-muted cv2-note">{discoverNote}</div>}
-              {discoverKeywords.length > 0 && (
-                <div className="cv2-muted cv2-note">搜索关键词：{discoverKeywords.join(" / ")}</div>
-              )}
-              {discovered && (
-                <div className="cv2-disc-list">
-                  {discovered.map((c) => (
-                    <label className="cv2-disc" key={c.supplier_id}>
-                      <input
-                        type="checkbox"
-                        checked={discoveredSel.has(c.supplier_id)}
-                        onChange={(e) => {
-                          const next = new Set(discoveredSel);
-                          if (e.target.checked) next.add(c.supplier_id);
-                          else next.delete(c.supplier_id);
-                          setDiscoveredSel(next);
-                          setRosterSource("custom");
-                        }}
-                      />
-                      <span>{c.name}</span>
-                      <span className="cv2-mono cv2-muted">{c.phone || "无电话"}</span>
-                    </label>
+            {intake && (
+              <EditableFieldsCard
+                spec={intake.spec}
+                removedFieldIds={removedFieldIds}
+                addedFields={addedFields}
+                newFieldLabel={newFieldLabel}
+                onNewFieldLabelChange={setNewFieldLabel}
+                onAddCustomField={handleAddCustomField}
+                onToggleField={(fieldId) => {
+                  setRemovedFieldIds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(fieldId)) next.delete(fieldId);
+                    else next.add(fieldId);
+                    return next;
+                  });
+                }}
+                onRemoveAdded={(tempId) =>
+                  setAddedFields((prev) => prev.filter((f) => f.tempId !== tempId))
+                }
+                showSaveButton={questions.length === 0 && hasFieldEdits}
+                saving={busy === "clarify"}
+                onSaveEdits={() => void handleSaveFieldEditsOnly()}
+              />
+            )}
+
+            {intake && questions.length === 0 && <SpecSummary intake={intake} revisions={revisions} />}
+
+            {intake && (
+              <div className="cv2-card">
+                <div className="cv2-card-head">③ 名单三源（谁先进首轮）</div>
+                <div className="cv2-chips">
+                  <button
+                    className={`cv2-chip cv2-chip-btn ${rosterSource === "seed" ? "cv2-chip-ok" : ""}`}
+                    onClick={() => setRosterSource("seed")}
+                  >
+                    ① 首轮种子名单（默认 4 家）
+                  </button>
+                  <button
+                    className={`cv2-chip cv2-chip-btn ${rosterSource === "custom" && (discovered?.length ?? 0) ? "cv2-chip-ok" : ""}`}
+                    onClick={() => void handleDiscover()}
+                    disabled={busy !== null}
+                  >
+                    {busy === "discover" ? "寻源中…" : "② M5 自主寻源"}
+                  </button>
+                  <button
+                    className={`cv2-chip cv2-chip-btn ${manualList.length ? "cv2-chip-ok" : ""}`}
+                    onClick={() => setRosterSource("custom")}
+                  >
+                    ③ 手动添加测试供应商
+                  </button>
+                </div>
+
+                {discoverNote && <div className="cv2-muted cv2-note">{discoverNote}</div>}
+                {discoverKeywords.length > 0 && (
+                  <div className="cv2-muted cv2-note">搜索关键词：{discoverKeywords.join(" / ")}</div>
+                )}
+                {discovered && (
+                  <div className="cv2-disc-list">
+                    {discovered.map((c) => (
+                      <label className="cv2-disc" key={c.supplier_id}>
+                        <input
+                          type="checkbox"
+                          checked={discoveredSel.has(c.supplier_id)}
+                          onChange={(e) => {
+                            const next = new Set(discoveredSel);
+                            if (e.target.checked) next.add(c.supplier_id);
+                            else next.delete(c.supplier_id);
+                            setDiscoveredSel(next);
+                            setRosterSource("custom");
+                          }}
+                        />
+                        <span>{c.name}</span>
+                        <span className="cv2-mono cv2-muted">{c.phone || "无电话"}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                <div className="cv2-q-row">
+                  <input
+                    className="cv2-input"
+                    placeholder="供应商名称"
+                    value={manualName}
+                    onChange={(e) => setManualName(e.target.value)}
+                  />
+                  <input
+                    className="cv2-input"
+                    placeholder="电话"
+                    value={manualPhone}
+                    onChange={(e) => setManualPhone(e.target.value)}
+                  />
+                  <button
+                    className="cv2-btn"
+                    onClick={addManualSupplier}
+                    disabled={!manualName.trim() || !manualPhone.trim()}
+                  >
+                    添加
+                  </button>
+                </div>
+                {manualList.length > 0 && (
+                  <div className="cv2-muted cv2-note">
+                    手动名单：{manualList.map((m) => `${m.name}(${m.phone})`).join("、")}
+                  </div>
+                )}
+                <button className="cv2-btn cv2-btn-primary" onClick={handlePlan} disabled={busy !== null}>
+                  {busy === "plan"
+                    ? "编译中…"
+                    : rosterSource === "seed"
+                      ? "生成询价名单（种子 4 家）"
+                      : `生成询价名单（自定义 ${discoveredSelected.length + manualList.length} 家）`}
+                </button>
+              </div>
+            )}
+          </section>
+
+          {/* 中栏：授权执行 + 活会话对练 */}
+          <section className="cv2-col">
+            <h2 className="cv2-col-title">④ 授权执行</h2>
+
+            {callTasks ? (
+              <>
+                <div className="cv2-card">
+                  <div className="cv2-card-head">
+                    供应商名单（{callTasks.length} 家 · v{intake?.spec.task_revision ?? 1}）
+                    <button
+                      className="cv2-btn cv2-btn-mini"
+                      onClick={() => void autoRunAll()}
+                      disabled={busy !== null || autoRunning || stage === "running"}
+                      title="AI 扮供应商按剧本自动跑完全部名单并比价"
+                    >
+                      {autoRunning ? "自动对打中…" : "⚡ AI 自动跑完全部"}
+                    </button>
+                  </div>
+                  <table className="cv2-table">
+                    <thead>
+                      <tr>
+                        <th>供应商</th>
+                        <th>电话</th>
+                        <th>首通重点</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {callTasks.map((t) => (
+                        <tr
+                          key={t.call_task_id}
+                          className={session?.task.call_task_id === t.call_task_id ? "cv2-row-active" : ""}
+                        >
+                          <td>
+                            {t.supplier.name}
+                            {t.task_revision && t.task_revision > 1 && (
+                              <span className="cv2-chip cv2-chip-ok" style={{ marginLeft: 4 }}>
+                                v{t.task_revision}
+                              </span>
+                            )}
+                          </td>
+                          <td className="cv2-mono">{t.supplier.phone}</td>
+                          <td className="cv2-notes">{t.supplier.notes ?? "—"}</td>
+                          <td>
+                            <button
+                              className="cv2-btn cv2-btn-mini"
+                              onClick={() => void openSession(t)}
+                              disabled={busy !== null || autoRunning}
+                            >
+                              {session?.task.call_task_id === t.call_task_id ? "通话中" : "🎯 活会话"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <GuardrailPanel callTasks={callTasks} />
+
+                <label className="cv2-auth">
+                  <input
+                    type="checkbox"
+                    checked={authorized}
+                    onChange={(e) => setAuthorized(e.target.checked)}
+                    disabled={stage === "running" || stage === "done"}
+                  />
+                  我已确认授权范围：仅询价记录，不下单、不付定金、不透露预算
+                </label>
+                <button
+                  className="cv2-btn cv2-btn-primary"
+                  onClick={() => void handleRun()}
+                  disabled={busy !== null || !authorized || stage === "running"}
+                >
+                  {busy === "run"
+                    ? "L1 离线执行中…"
+                    : stage === "running"
+                      ? "执行中…"
+                      : `授权并启动批量询价（L1 离线模拟 · ${callTasks.length} 家）`}
+                </button>
+              </>
+            ) : (
+              <div className="cv2-empty">完成左栏澄清与名单后，这里生成红线授权面板与活会话入口。</div>
+            )}
+
+            {session && (
+              <div className="cv2-card cv2-live" data-testid="live-session-card">
+                <div className="cv2-card-head">
+                  <span>🎯 活会话 · {session.task.supplier.name}</span>
+                  <span className="cv2-head-right">
+                    <span className="cv2-muted cv2-head-meta cv2-mono">
+                      {mode === "live" ? "真大模型" : "0-Token 剧本"}
+                      {session.hangupReason ? ` · 已挂断（${session.hangupReason}）` : ""}
+                    </span>
+                    {intake?.spec.task_id && (
+                      <Link
+                        href={`/consult-v2/voice?taskId=${encodeURIComponent(intake.spec.task_id)}&supplierId=${encodeURIComponent(session.task.supplier.supplier_id)}`}
+                        className="cv2-btn cv2-btn-mini"
+                        data-testid="session-voice-link"
+                      >
+                        🎤 语音室续聊
+                      </Link>
+                    )}
+                  </span>
+                </div>
+
+                <div className="cv2-chat">
+                  {session.chat.map((m) => (
+                    <div className={`cv2-msg cv2-msg-${m.role}`} key={m.id}>
+                      <div className="cv2-msg-meta">
+                        {m.role === "agent" ? "AI 采购员" : "供应商"}
+                        {m.meta ? ` · ${m.meta}` : ""}
+                      </div>
+                      <div className="cv2-msg-text">{m.text}</div>
+                    </div>
+                  ))}
+                  <div ref={chatEndRef} />
+                </div>
+
+                <div className="cv2-chips">
+                  {QUICK_LINES.map((q) => (
+                    <button
+                      className="cv2-chip cv2-chip-btn"
+                      key={q.label}
+                      onClick={() => void handleSupplierSend(q.text)}
+                      disabled={busy !== null || autoRunning || !session.state}
+                      title={q.text}
+                    >
+                      {q.label}
+                    </button>
                   ))}
                 </div>
-              )}
 
-              <div className="cv2-q-row">
-                <input
-                  className="cv2-input"
-                  placeholder="供应商名称"
-                  value={manualName}
-                  onChange={(e) => setManualName(e.target.value)}
-                />
-                <input
-                  className="cv2-input"
-                  placeholder="电话"
-                  value={manualPhone}
-                  onChange={(e) => setManualPhone(e.target.value)}
-                />
-                <button className="cv2-btn" onClick={addManualSupplier} disabled={!manualName.trim() || !manualPhone.trim()}>
-                  添加
-                </button>
-              </div>
-              {manualList.length > 0 && (
-                <div className="cv2-muted cv2-note">
-                  手动名单：{manualList.map((m) => `${m.name}(${m.phone})`).join("、")}
-                </div>
-              )}
-              <button className="cv2-btn cv2-btn-primary" onClick={handlePlan} disabled={busy !== null}>
-                {busy === "plan"
-                  ? "编译中…"
-                  : rosterSource === "seed"
-                    ? "生成询价名单（种子 4 家）"
-                    : `生成询价名单（自定义 ${discoveredSelected.length + manualList.length} 家）`}
-              </button>
-            </div>
-          )}
-        </section>
-
-        {/* 中栏：授权执行 + 活会话对练 */}
-        <section className="cv2-col">
-          <h2 className="cv2-col-title">④ 授权执行</h2>
-
-          {callTasks ? (
-            <>
-              <div className="cv2-card">
-                <div className="cv2-card-head">
-                  供应商名单（{callTasks.length} 家）
-                  <button
-                    className="cv2-btn cv2-btn-mini"
-                    onClick={() => void autoRunAll()}
-                    disabled={busy !== null || autoRunning || stage === "running"}
-                    title="AI 扮供应商按剧本自动跑完全部名单并比价"
-                  >
-                    {autoRunning ? "自动对打中…" : "⚡ AI 自动跑完全部"}
-                  </button>
-                </div>
-                <table className="cv2-table">
-                  <thead>
-                    <tr>
-                      <th>供应商</th>
-                      <th>电话</th>
-                      <th>首通重点</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {callTasks.map((t) => (
-                      <tr key={t.call_task_id} className={session?.task.call_task_id === t.call_task_id ? "cv2-row-active" : ""}>
-                        <td>{t.supplier.name}</td>
-                        <td className="cv2-mono">{t.supplier.phone}</td>
-                        <td className="cv2-notes">{t.supplier.notes ?? "—"}</td>
-                        <td>
-                          <button
-                            className="cv2-btn cv2-btn-mini"
-                            onClick={() => void openSession(t)}
-                            disabled={busy !== null || autoRunning}
-                          >
-                            {session?.task.call_task_id === t.call_task_id ? "通话中" : "🎯 活会话"}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <GuardrailPanel callTasks={callTasks} />
-
-              <label className="cv2-auth">
-                <input
-                  type="checkbox"
-                  checked={authorized}
-                  onChange={(e) => setAuthorized(e.target.checked)}
-                  disabled={stage === "running" || stage === "done"}
-                />
-                我已确认授权范围：仅询价记录，不下单、不付定金、不透露预算
-              </label>
-              <button
-                className="cv2-btn cv2-btn-primary"
-                onClick={() => void handleRun()}
-                disabled={busy !== null || !authorized || stage === "running"}
-              >
-                {busy === "run"
-                  ? "L1 离线执行中…"
-                  : stage === "running"
-                    ? "执行中…"
-                    : `授权并启动批量询价（L1 离线模拟 · ${callTasks.length} 家）`}
-              </button>
-            </>
-          ) : (
-            <div className="cv2-empty">完成左栏澄清与名单后，这里生成红线授权面板与活会话入口。</div>
-          )}
-
-          {session && (
-            <div className="cv2-card cv2-live">
-              <div className="cv2-card-head">
-                🎯 活会话 · {session.task.supplier.name}
-                <span className="cv2-muted cv2-head-meta cv2-mono">
-                  {mode === "live" ? "真大模型" : "0-Token 剧本"}
-                  {session.hangupReason ? ` · 已挂断（${session.hangupReason}）` : ""}
-                </span>
-              </div>
-
-              <div className="cv2-chat">
-                {session.chat.map((m) => (
-                  <div className={`cv2-msg cv2-msg-${m.role}`} key={m.id}>
-                    <div className="cv2-msg-meta">
-                      {m.role === "agent" ? "AI 采购员" : "供应商"}
-                      {m.meta ? ` · ${m.meta}` : ""}
-                    </div>
-                    <div className="cv2-msg-text">{m.text}</div>
-                  </div>
-                ))}
-                <div ref={chatEndRef} />
-              </div>
-
-              <div className="cv2-chips">
-                {QUICK_LINES.map((q) => (
-                  <button
-                    className="cv2-chip cv2-chip-btn"
-                    key={q.label}
-                    onClick={() => void handleSupplierSend(q.text)}
+                <div className="cv2-q-row">
+                  <input
+                    className="cv2-input"
+                    placeholder="以供应商身份自由回复…"
+                    value={supplierInput}
+                    onChange={(e) => setSupplierInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && supplierInput.trim()) {
+                        void handleSupplierSend(supplierInput.trim());
+                        setSupplierInput("");
+                      }
+                    }}
                     disabled={busy !== null || autoRunning || !session.state}
-                    title={q.text}
-                  >
-                    {q.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="cv2-q-row">
-                <input
-                  className="cv2-input"
-                  placeholder="以供应商身份自由回复…"
-                  value={supplierInput}
-                  onChange={(e) => setSupplierInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && supplierInput.trim()) {
+                  />
+                  <button
+                    className="cv2-btn cv2-btn-primary"
+                    onClick={() => {
                       void handleSupplierSend(supplierInput.trim());
                       setSupplierInput("");
-                    }
-                  }}
-                  disabled={busy !== null || autoRunning || !session.state}
-                />
-                <button
-                  className="cv2-btn cv2-btn-primary"
-                  onClick={() => {
-                    void handleSupplierSend(supplierInput.trim());
-                    setSupplierInput("");
-                  }}
-                  disabled={busy !== null || autoRunning || !supplierInput.trim() || !session.state}
-                >
-                  {busy === "turn" ? "思考中…" : "发送"}
-                </button>
-                <button
-                  className={`cv2-btn ${recording ? "cv2-btn-rec" : ""}`}
-                  onPointerDown={() => void startVoice()}
-                  onPointerUp={stopVoice}
-                  onPointerLeave={stopVoice}
-                  disabled={busy !== null || autoRunning || !session.state}
-                  title="按住说话，松开自动识别并发送（需麦克风与 ASR/TTS 凭证）"
-                >
-                  {recording ? "🎙 松开发送" : busy === "voice" ? "识别中…" : "🎤 按住说话"}
-                </button>
-              </div>
-
-              {voiceHint && <div className="cv2-muted cv2-note">{voiceHint}</div>}
-              {session.latency && (
-                <div className="cv2-muted cv2-note cv2-mono">
-                  耗时 ASR {session.latency.asr ?? "—"}ms · LLM {session.latency.llm ?? "—"}ms · TTS{" "}
-                  {session.latency.tts ?? "—"}ms
+                    }}
+                    disabled={busy !== null || autoRunning || !supplierInput.trim() || !session.state}
+                  >
+                    {busy === "turn" ? "思考中…" : "发送"}
+                  </button>
+                  <button
+                    className={`cv2-btn ${recording ? "cv2-btn-rec" : ""}`}
+                    onPointerDown={() => void startVoice()}
+                    onPointerUp={stopVoice}
+                    onPointerLeave={stopVoice}
+                    disabled={busy !== null || autoRunning || !session.state}
+                    title="按住说话，松开自动识别并发送（需麦克风与 ASR/TTS 凭证）"
+                  >
+                    {recording ? "🎙 松开发送" : busy === "voice" ? "识别中…" : "🎤 按住说话"}
+                  </button>
                 </div>
-              )}
 
-              <div className="cv2-q-row">
-                <button
-                  className="cv2-btn"
-                  onClick={() => void autoPlayCurrent()}
-                  disabled={busy !== null || autoRunning || !session.state}
-                  title="AI 扮供应商按剧本自动跑完本家通话"
-                >
-                  ▶ AI 扮供应商（本家）
-                </button>
-                <button
-                  className="cv2-btn cv2-btn-primary"
-                  onClick={() => void handleFinishCurrent()}
-                  disabled={busy !== null || autoRunning || !session.state}
-                >
-                  {busy === "finish" ? "核验中…" : "■ 结束本通并核验"}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {runOut && (
-            <div className="cv2-card">
-              <div className="cv2-card-head">批量执行进度（L1 文字模拟）</div>
-              {runOut.goal_states.slice(0, revealed).map((state) => (
-                <ExecRow key={state.supplier_id} state={state} />
-              ))}
-              {revealed < runOut.goal_states.length && (
-                <div className="cv2-empty">正在拨打下一家…（模拟）</div>
-              )}
-            </div>
-          )}
-
-          {sessionResults.length > 0 && (
-            <div className="cv2-card">
-              <div className="cv2-card-head">已完成通话（{sessionResults.length} 通 · 渠道 l2_web_voice）</div>
-              {sessionResults.map((r) => (
-                <div className="cv2-followup" key={r.call_task_id}>
-                  <div>
-                    <strong>{r.supplier_name}</strong>
-                    <span className="cv2-muted">
-                      {" "}
-                      · {r.business_match === "matched" ? "匹配" : "不匹配"} · {r.turn_count} 轮 ·{" "}
-                      {r.offers.length} 条报价
-                    </span>
+                {voiceHint && <div className="cv2-muted cv2-note">{voiceHint}</div>}
+                {session.latency && (
+                  <div className="cv2-muted cv2-note cv2-mono">
+                    耗时 ASR {session.latency.asr ?? "—"}ms · LLM {session.latency.llm ?? "—"}ms · TTS{" "}
+                    {session.latency.tts ?? "—"}ms
                   </div>
+                )}
+
+                <div className="cv2-q-row">
+                  <button
+                    className="cv2-btn"
+                    onClick={() => void autoPlayCurrent()}
+                    disabled={busy !== null || autoRunning || !session.state}
+                    title="AI 扮供应商按剧本自动跑完本家通话"
+                  >
+                    ▶ AI 扮供应商（本家）
+                  </button>
+                  <button
+                    className="cv2-btn cv2-btn-primary"
+                    onClick={() => void handleFinishCurrent()}
+                    disabled={busy !== null || autoRunning || !session.state}
+                  >
+                    {busy === "finish" ? "核验中…" : "■ 结束本通并核验"}
+                  </button>
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 右栏：实时 GoalState + 比价 + 飞书 */}
-        <section className="cv2-col">
-          <h2 className="cv2-col-title">GoalState 与比价</h2>
-
-          {session ? (
-            <div className="cv2-card cv2-live-goal">
-              <div className="cv2-card-head">
-                六状态账本 · {session.task.supplier.name}
-                <span className="cv2-muted cv2-head-meta cv2-mono">
-                  {session.goalState
-                    ? `${session.goalState.progress.done}/${session.goalState.progress.total} 已解决`
-                    : "—"}
-                </span>
               </div>
-              {session.goalState && (
-                <div className="cv2-chips">
-                  <span className={`cv2-chip ${session.goalState.business_match === "matched" ? "cv2-chip-ok" : ""}`}>
-                    业务匹配：{session.goalState.business_match ?? "unknown"}
-                  </span>
-                  <span className="cv2-chip">
-                    下一步：{session.goalState.directive_action}
-                    {session.goalState.focus_goal ? ` → ${session.goalState.focus_goal.label}` : ""}
-                  </span>
-                </div>
-              )}
-              <LedgerGoals goals={session.ledgerGoals} changed={session.changedKeys} />
-            </div>
-          ) : (
-            !runOut && !compareOut && (
-              <div className="cv2-empty">点击名单里的「🎯 活会话」后，这里每轮实时跳动字段级六状态账本。</div>
-            )
-          )}
+            )}
 
-          {compareOut && (
-            <>
-              <CompareTable rows={compareOut.ranked_rows} weights={compareOut.weights} />
+            {runOut && (
               <div className="cv2-card">
-                <div className="cv2-card-head">一键写入飞书多维表格</div>
+                <div className="cv2-card-head">批量执行进度（L1 文字模拟）</div>
+                {runOut.goal_states.slice(0, revealed).map((state) => (
+                  <ExecRow key={state.supplier_id} state={state} />
+                ))}
+                {revealed < runOut.goal_states.length && (
+                  <div className="cv2-empty">正在拨打下一家…（模拟）</div>
+                )}
+              </div>
+            )}
+
+            {sessionResults.length > 0 && (
+              <div className="cv2-card">
+                <div className="cv2-card-head">已完成通话（{sessionResults.length} 通 · 渠道 l2_web_voice）</div>
+                {sessionResults.map((r) => (
+                  <div className="cv2-followup" key={r.call_task_id}>
+                    <div>
+                      <strong>{r.supplier_name}</strong>
+                      <span className="cv2-muted">
+                        {" "}
+                        · {r.business_match === "matched" ? "匹配" : "不匹配"} · {r.turn_count} 轮 ·{" "}
+                        {r.offers.length} 条报价
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 右栏：实时 GoalState + ⚡ 动态追问 + 跨通话反馈建议卡 + 比价 + 飞书 */}
+          <section className="cv2-col">
+            <h2 className="cv2-col-title">GoalState 与比价</h2>
+
+            {/* M7 跨通话市场反馈建议卡 */}
+            {feedbackSuggestions.length > 0 && intake && (
+              <div className="cv2-card cv2-feedback-card" data-testid="feedback-card">
+                <div className="cv2-card-head">
+                  <span>🔄 跨通话市场反馈建议卡（{feedbackSuggestions.length} 条）</span>
+                  <span className="cv2-chip cv2-chip-ok">当前 v{intake.spec.task_revision}</span>
+                </div>
                 <div className="cv2-muted cv2-note">
-                  任务表 {sessionResults.length} 行 · 通话记录明细进「询价任务管理」wiki base
+                  Agent A 从已完成通话中发现市场新情报，勾选后可一键同步到后续未聊供应商：
+                </div>
+                <div className="cv2-fb-list">
+                  {feedbackSuggestions.map((s) => {
+                    const checked = selectedSuggestionIds.has(s.id);
+                    return (
+                      <label className={`cv2-fb-item ${checked ? "cv2-fb-item-on" : ""}`} key={s.id}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = new Set(selectedSuggestionIds);
+                            if (e.target.checked) next.add(s.id);
+                            else next.delete(s.id);
+                            setSelectedSuggestionIds(next);
+                          }}
+                        />
+                        <div className="cv2-fb-body">
+                          <div className="cv2-fb-title">
+                            <span className="cv2-badge cv2-b-dynamic">
+                              {FEEDBACK_ACTION_LABEL[s.action_type] ?? s.action_type}
+                            </span>
+                            <strong>{s.title}</strong>
+                          </div>
+                          <div className="cv2-fb-reason">{s.reason}</div>
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
                 <div className="cv2-q-row">
                   <button
                     className="cv2-btn cv2-btn-accent"
-                    onClick={() => void handlePublish()}
-                    disabled={busy !== null || !sessionResults.length}
+                    data-testid="feedback-apply-btn"
+                    onClick={() => void handleApplyFeedback()}
+                    disabled={busy !== null || selectedSuggestionIds.size === 0}
                   >
-                    {busy === "publish" ? "写入中…" : "⬆ 一键写入飞书"}
+                    {busy === "feedback_apply"
+                      ? "同步升级中…"
+                      : `✓ 同步到后续供应商（升级至 v${intake.spec.task_revision + 1}）`}
                   </button>
-                  <a className="cv2-btn" href={feishuTableUrl("calls")} target="_blank" rel="noreferrer">
-                    打开通话记录表 ↗
-                  </a>
-                  <a className="cv2-btn" href={feishuTableUrl("tasks")} target="_blank" rel="noreferrer">
-                    打开询价任务表 ↗
-                  </a>
+                  <button
+                    className="cv2-btn"
+                    onClick={() => setFeedbackSuggestions([])}
+                    disabled={busy !== null}
+                  >
+                    暂不采纳
+                  </button>
                 </div>
-                {publishOut && (
-                  <div className={`cv2-pub ${publishOut.ok ? "cv2-pub-ok" : "cv2-pub-dry"}`}>
-                    {publishOut.ok
-                      ? `已写入：任务 ${publishOut.tasks_written} 行 · 通话 ${publishOut.calls_written} 行（mode=${publishOut.mode}）`
-                      : `dry-run（未配置飞书凭证，未写表）：已组装 任务 ${publishOut.tasks_written} 行 · 通话 ${publishOut.calls_written} 行`}
-                    <div className="cv2-muted cv2-note">{publishOut.message}</div>
-                    {publishOut.followup_items && publishOut.followup_items.length > 0 && (
-                      <ul className="cv2-ev-list">
-                        {publishOut.followup_items.map((f, i) => (
-                          <li key={i}>
-                            {f.supplier}：{f.item}
-                          </li>
-                        ))}
-                      </ul>
+              </div>
+            )}
+
+            {session ? (
+              <div className="cv2-card cv2-live-goal">
+                <div className="cv2-card-head">
+                  <span>六状态账本 · {session.task.supplier.name}</span>
+                  <span className="cv2-head-right">
+                    {dynamicGoalCount > 0 && (
+                      <span className="cv2-badge cv2-b-dynamic" data-testid="dynamic-goal-counter">
+                        ⚡ {dynamicGoalCount} 条新派生追问
+                      </span>
                     )}
+                    <span className="cv2-muted cv2-head-meta cv2-mono">
+                      {session.goalState
+                        ? `${session.goalState.progress.done}/${session.goalState.progress.total} 已解决`
+                        : "—"}
+                    </span>
+                  </span>
+                </div>
+                {session.goalState && (
+                  <div className="cv2-chips">
+                    <span className={`cv2-chip ${session.goalState.business_match === "matched" ? "cv2-chip-ok" : ""}`}>
+                      业务匹配：{session.goalState.business_match ?? "unknown"}
+                    </span>
+                    <span className="cv2-chip">
+                      下一步：{session.goalState.directive_action}
+                      {session.goalState.focus_goal ? ` → ${session.goalState.focus_goal.label}` : ""}
+                    </span>
                   </div>
                 )}
+                <LedgerGoals goals={session.ledgerGoals} changed={session.changedKeys} />
               </div>
-            </>
-          )}
+            ) : (
+              !runOut && !compareOut && (
+                <div className="cv2-empty">点击名单里的「🎯 活会话」后，这里每轮实时跳动字段级六状态账本。</div>
+              )
+            )}
 
-          {runOut && (
-            <>
-              {runOut.goal_states.slice(0, revealed).map((state) => (
-                <GoalStateCard key={state.supplier_id} state={state} />
-              ))}
-              <CompareTable rows={runOut.ranked_rows} weights={runOut.weights} />
-              <FollowupList runOut={runOut} />
-              <details className="cv2-details">
-                <summary>查看 60/40 Markdown 报告原文</summary>
-                <pre className="cv2-pre">{runOut.markdown}</pre>
-              </details>
-            </>
-          )}
+            {compareOut && (
+              <>
+                <CompareTable rows={compareOut.ranked_rows} weights={compareOut.weights} />
+                <div className="cv2-card">
+                  <div className="cv2-card-head">一键写入飞书多维表格</div>
+                  <div className="cv2-muted cv2-note">
+                    任务表 {sessionResults.length} 行 · 通话记录明细进「询价任务管理」wiki base
+                  </div>
+                  <div className="cv2-q-row">
+                    <button
+                      className="cv2-btn cv2-btn-accent"
+                      onClick={() => void handlePublish()}
+                      disabled={busy !== null || !sessionResults.length}
+                    >
+                      {busy === "publish" ? "写入中…" : "⬆ 一键写入飞书"}
+                    </button>
+                    <a className="cv2-btn" href={feishuTableUrl("calls")} target="_blank" rel="noreferrer">
+                      打开通话记录表 ↗
+                    </a>
+                    <a className="cv2-btn" href={feishuTableUrl("tasks")} target="_blank" rel="noreferrer">
+                      打开询价任务表 ↗
+                    </a>
+                  </div>
+                  {publishOut && (
+                    <div className={`cv2-pub ${publishOut.ok ? "cv2-pub-ok" : "cv2-pub-dry"}`}>
+                      {publishOut.ok
+                        ? `已写入：任务 ${publishOut.tasks_written} 行 · 通话 ${publishOut.calls_written} 行（mode=${publishOut.mode}）`
+                        : `dry-run（未配置飞书凭证，未写表）：已组装 任务 ${publishOut.tasks_written} 行 · 通话 ${publishOut.calls_written} 行`}
+                      <div className="cv2-muted cv2-note">{publishOut.message}</div>
+                      {publishOut.followup_items && publishOut.followup_items.length > 0 && (
+                        <ul className="cv2-ev-list">
+                          {publishOut.followup_items.map((f, i) => (
+                            <li key={i}>
+                              {f.supplier}：{f.item}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
 
-          {!session && !compareOut && !runOut && (
-            <div className="cv2-empty">
-              活会话每轮实时更新六状态账本；结束核验后生成 60/40 比价表与一键写飞书入口。
-            </div>
-          )}
-        </section>
+            {runOut && (
+              <>
+                {runOut.goal_states.slice(0, revealed).map((state) => (
+                  <GoalStateCard key={state.supplier_id} state={state} />
+                ))}
+                <CompareTable rows={runOut.ranked_rows} weights={runOut.weights} />
+                <FollowupList runOut={runOut} />
+                <details className="cv2-details">
+                  <summary>查看 60/40 Markdown 报告原文</summary>
+                  <pre className="cv2-pre">{runOut.markdown}</pre>
+                </details>
+              </>
+            )}
+
+            {!session && !compareOut && !runOut && !feedbackSuggestions.length && (
+              <div className="cv2-empty">
+                活会话每轮实时更新六状态账本；结束核验后自动生成跨通话反馈建议卡、60/40 比价表与一键写飞书入口。
+              </div>
+            )}
+          </section>
+        </div>
       </div>
 
       {checks && <SelftestReport checks={checks} ms={selftestMs} />}
     </main>
+  );
+}
+
+function EditableFieldsCard({
+  spec,
+  removedFieldIds,
+  addedFields,
+  newFieldLabel,
+  onNewFieldLabelChange,
+  onAddCustomField,
+  onToggleField,
+  onRemoveAdded,
+  showSaveButton,
+  saving,
+  onSaveEdits,
+}: {
+  spec: IntakeResultView["spec"];
+  removedFieldIds: Set<string>;
+  addedFields: CustomFieldDraft[];
+  newFieldLabel: string;
+  onNewFieldLabelChange: (val: string) => void;
+  onAddCustomField: () => void;
+  onToggleField: (fieldId: string) => void;
+  onRemoveAdded: (tempId: string) => void;
+  showSaveButton: boolean;
+  saving: boolean;
+  onSaveEdits: () => void;
+}) {
+  const activeCount =
+    spec.target_fields.filter((f) => !removedFieldIds.has(f.id)).length + addedFields.length;
+  return (
+    <div className="cv2-card" data-testid="editable-fields-panel">
+      <div className="cv2-card-head">
+        <span>② 目标采集字段（可勾选删改 / 手添）</span>
+        <span className="cv2-muted cv2-head-meta">已选 {activeCount} 项</span>
+      </div>
+      <div className="cv2-chips">
+        {spec.target_fields.map((f) => {
+          const locked = isRootQualificationField(f);
+          const removed = removedFieldIds.has(f.id);
+          return (
+            <button
+              type="button"
+              key={f.id}
+              data-testid={`field-chip-${f.id}`}
+              className={`cv2-chip cv2-chip-btn ${removed ? "cv2-chip-removed" : "cv2-chip-ok"}`}
+              disabled={locked}
+              title={locked ? "资格根字段（必保留）" : removed ? "点击恢复此字段" : "点击取消采集此字段"}
+              onClick={() => onToggleField(f.id)}
+            >
+              {locked ? "🔒 " : removed ? "＋ " : "✓ "}
+              {f.label}
+              {!locked && !removed ? " ×" : ""}
+            </button>
+          );
+        })}
+        {addedFields.map((af) => (
+          <button
+            type="button"
+            key={af.tempId}
+            className="cv2-chip cv2-chip-btn cv2-chip-alt"
+            onClick={() => onRemoveAdded(af.tempId)}
+            title="点击移除新增自定义目标"
+          >
+            + {af.label} ×
+          </button>
+        ))}
+      </div>
+      <div className="cv2-q-row">
+        <input
+          className="cv2-input"
+          data-testid="custom-field-input"
+          placeholder="手添 1 条自定义目标（如：是否提供检测报告）"
+          value={newFieldLabel}
+          onChange={(e) => onNewFieldLabelChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && newFieldLabel.trim()) {
+              e.preventDefault();
+              onAddCustomField();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="cv2-btn cv2-btn-mini"
+          data-testid="custom-field-add-btn"
+          onClick={onAddCustomField}
+          disabled={!newFieldLabel.trim()}
+        >
+          + 添加目标
+        </button>
+      </div>
+      {showSaveButton && (
+        <button
+          type="button"
+          className="cv2-btn cv2-btn-primary"
+          data-testid="save-field-edits-btn"
+          onClick={onSaveEdits}
+          disabled={saving}
+        >
+          {saving ? "保存中…" : "保存目标字段调整"}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1410,8 +2350,17 @@ function LedgerGoals({ goals, changed }: { goals: LedgerGoalView[]; changed: Set
               const meta = GOAL_STATUS_META[g.status];
               const value = g.value == null ? "" : `${g.value}${g.unit ?? ""}`;
               return (
-                <li key={g.key} className={`cv2-goal ${changed.has(g.key) ? "cv2-goal-flash" : ""}`}>
+                <li
+                  key={g.key}
+                  data-dynamic={g.is_dynamic ? "true" : "false"}
+                  className={`cv2-goal ${changed.has(g.key) ? "cv2-goal-flash" : ""} ${g.is_dynamic ? "cv2-goal-dynamic" : ""}`}
+                >
                   <span className={meta.cls}>{meta.label}</span>
+                  {g.is_dynamic && (
+                    <span className="cv2-badge cv2-b-dynamic" data-testid="dynamic-goal-badge">
+                      ⚡ 新派生追问
+                    </span>
+                  )}
                   <span className="cv2-goal-label">{g.label}</span>
                   <span className="cv2-goal-value">
                     {value}
@@ -1431,11 +2380,20 @@ function LedgerGoals({ goals, changed }: { goals: LedgerGoalView[]; changed: Set
   );
 }
 
-function SpecSummary({ intake }: { intake: IntakeResultView }) {
+function SpecSummary({
+  intake,
+  revisions,
+}: {
+  intake: IntakeResultView;
+  revisions: TaskRevisionView[];
+}) {
   const spec = intake.spec;
   return (
     <div className="cv2-card">
-      <div className="cv2-card-head">需求已确认 · 询价任务摘要</div>
+      <div className="cv2-card-head">
+        <span>需求已确认 · 询价任务摘要</span>
+        <span className="cv2-chip cv2-chip-ok">v{spec.task_revision}</span>
+      </div>
       <div className="cv2-kv">
         <span className="cv2-k">标的</span>
         <span>{spec.objective}</span>
@@ -1455,7 +2413,7 @@ function SpecSummary({ intake }: { intake: IntakeResultView }) {
         <span className="cv2-chips">
           {Object.entries(spec.constraints).map(([k, v]) => (
             <span className="cv2-chip" key={k}>
-              {k}={String(v)}
+              {k}={Array.isArray(v) ? v.join("/") : String(v)}
             </span>
           ))}
         </span>
@@ -1481,6 +2439,18 @@ function SpecSummary({ intake }: { intake: IntakeResultView }) {
           审批授权={spec.execution_limits.approval_required ? "需要" : "不需要"}
         </span>
       </div>
+      {revisions.length > 0 && (
+        <div className="cv2-kv">
+          <span className="cv2-k">版本记录</span>
+          <div className="cv2-rev-list">
+            {revisions.map((rev) => (
+              <div key={rev.id} className="cv2-muted cv2-note">
+                v{rev.revision}：{rev.change_summary}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="cv2-muted cv2-note">
         解析来源：{intake.parser_source === "offline" ? "离线模板/规则（0-Token）" : "LLM 动态编译"}
       </div>
@@ -1558,8 +2528,9 @@ function GoalStateCard({ state }: { state: GoalStateView }) {
               const meta = GOAL_STATUS_META[g.status];
               const value = g.value == null ? "" : `${g.value}${g.unit ?? ""}`;
               return (
-                <li key={g.key} className="cv2-goal">
+                <li key={g.key} className={`cv2-goal ${g.is_dynamic ? "cv2-goal-dynamic" : ""}`}>
                   <span className={meta.cls}>{meta.label}</span>
+                  {g.is_dynamic && <span className="cv2-badge cv2-b-dynamic">⚡ 新派生追问</span>}
                   <span className="cv2-goal-label">{g.label}</span>
                   <span className="cv2-goal-value">
                     {value}
@@ -1586,7 +2557,13 @@ function GoalStateCard({ state }: { state: GoalStateView }) {
   );
 }
 
-function CompareTable({ rows, weights }: { rows: RankedRowView[]; weights: { price_weight: number; delivery_weight: number } }) {
+function CompareTable({
+  rows,
+  weights,
+}: {
+  rows: RankedRowView[];
+  weights: { price_weight: number; delivery_weight: number };
+}) {
   const groups = new Map<string, RankedRowView[]>();
   for (const row of rows) {
     const list = groups.get(row.group_key) ?? [];
@@ -1697,84 +2674,116 @@ function SelftestReport({ checks, ms }: { checks: SelftestCheck[]; ms: number | 
 }
 
 const CSS = `
-.cv2-shell { min-height: 100svh; padding: 20px clamp(16px, 3vw, 36px) 60px; }
-.cv2-topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+.cv2-shell { min-height: 100svh; padding: 18px clamp(14px, 2.2vw, 28px) 60px; }
+.cv2-topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
 .cv2-eyebrow { color: var(--green); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; }
-.cv2-title { margin: 4px 0 2px; font-size: 26px; letter-spacing: -0.03em; }
-.cv2-sub { color: var(--muted); font-size: 13px; }
-.cv2-top-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.cv2-title { margin: 4px 0 2px; font-size: 24px; letter-spacing: -0.03em; display: flex; align-items: center; gap: 8px; }
+.cv2-rev-pill { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: var(--green); border: 1px solid rgba(97,215,164,0.5); background: rgba(97,215,164,0.12); font-family: ui-monospace, Menlo, monospace; }
+.cv2-sub { color: var(--muted); font-size: 12.5px; }
+.cv2-top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .cv2-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-.cv2-mode-btn { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 13px; }
+.cv2-mode-btn { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 12px; cursor: pointer; }
 .cv2-mode-btn.cv2-mode-on { background: rgba(97,215,164,0.16); color: var(--green); font-weight: 700; }
 .cv2-pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
 .cv2-pill-good { color: var(--green); border-color: rgba(97, 215, 164, 0.4); }
 .cv2-pill-bad { color: var(--danger); border-color: rgba(255, 123, 117, 0.4); }
-.cv2-error { margin: 0 0 12px; padding: 10px 14px; border: 1px solid rgba(255,123,117,0.45); border-radius: 10px; color: var(--danger); font-size: 13px; background: rgba(255,123,117,0.08); }
-.cv2-grid { display: grid; grid-template-columns: minmax(300px, 1.05fr) minmax(340px, 1.25fr) minmax(340px, 1.2fr); gap: 14px; align-items: start; }
+.cv2-notice { margin: 0 0 10px; padding: 8px 14px; border: 1px solid rgba(125,196,255,0.4); border-radius: 10px; color: #b9deff; font-size: 12.5px; background: rgba(125,196,255,0.08); }
+.cv2-notice-good { border-color: rgba(97,215,164,0.5); color: var(--green); background: rgba(97,215,164,0.1); }
+.cv2-error { margin: 0 0 10px; padding: 10px 14px; border: 1px solid rgba(255,123,117,0.45); border-radius: 10px; color: var(--danger); font-size: 13px; background: rgba(255,123,117,0.08); }
+.cv2-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1240px) { .cv2-layout { grid-template-columns: 1fr; } }
+.cv2-sidebar { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 130px); overflow-y: auto; }
+.cv2-side-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; }
+.cv2-side-list { display: flex; flex-direction: column; gap: 7px; }
+.cv2-task-item { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,0.02); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 5px; transition: border-color 0.15s; }
+.cv2-task-item:hover { border-color: rgba(97,215,164,0.45); }
+.cv2-task-active { border-color: var(--green); background: rgba(97,215,164,0.1); }
+.cv2-task-title { font-size: 12.5px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cv2-task-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 11px; }
+.cv2-task-time { font-size: 10.5px; color: var(--muted); }
+.cv2-grid { display: grid; grid-template-columns: minmax(290px, 1.05fr) minmax(320px, 1.2fr) minmax(320px, 1.15fr); gap: 12px; align-items: start; }
 @media (max-width: 1080px) { .cv2-grid { grid-template-columns: 1fr; } }
-.cv2-col { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--panel); backdrop-filter: blur(14px); display: flex; flex-direction: column; gap: 12px; }
+.cv2-col { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--panel); backdrop-filter: blur(14px); display: flex; flex-direction: column; gap: 11px; }
 .cv2-col-title { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
 .cv2-label { color: var(--muted); font-size: 12px; }
-.cv2-textarea { width: 100%; resize: vertical; background: rgba(255,255,255,0.04); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
-.cv2-btn { border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; background: rgba(255,255,255,0.05); color: var(--ink); font-size: 13px; text-decoration: none; }
+.cv2-textarea { width: 100%; resize: vertical; background: rgba(255,255,255,0.04); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font-size: 13px; line-height: 1.55; }
+.cv2-btn { border: 1px solid var(--line); border-radius: 10px; padding: 7px 13px; background: rgba(255,255,255,0.05); color: var(--ink); font-size: 12.5px; text-decoration: none; cursor: pointer; }
 .cv2-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .cv2-btn-primary { background: rgba(97,215,164,0.16); border-color: rgba(97,215,164,0.5); color: var(--green); font-weight: 600; }
 .cv2-btn-accent { background: var(--green); border-color: var(--green); color: #07100c; font-weight: 700; }
 .cv2-btn-mini { padding: 3px 9px; font-size: 11.5px; border-radius: 8px; }
 .cv2-btn-rec { background: rgba(255,123,117,0.18); border-color: rgba(255,123,117,0.6); color: var(--danger); font-weight: 700; }
-.cv2-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: rgba(255,255,255,0.02); }
-.cv2-card-head { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
-.cv2-head-meta { font-weight: 400; font-size: 12px; }
+.cv2-card { border: 1px solid var(--line); border-radius: 12px; padding: 11px; display: flex; flex-direction: column; gap: 9px; background: rgba(255,255,255,0.02); }
+.cv2-card-head { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cv2-head-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cv2-head-meta { font-weight: 400; font-size: 11.5px; }
 .cv2-muted { color: var(--muted); }
-.cv2-mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.cv2-note { font-size: 12px; line-height: 1.55; }
-.cv2-q { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
-.cv2-q-text { font-size: 13px; }
+.cv2-mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.cv2-note { font-size: 12px; line-height: 1.5; }
+.cv2-q { display: flex; flex-direction: column; gap: 7px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+.cv2-q-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.cv2-q-text { font-size: 12.8px; font-weight: 600; line-height: 1.45; }
+.cv2-opt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cv2-opt-btn { display: flex; align-items: center; gap: 6px; text-align: left; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,0.03); color: var(--ink); font-size: 12px; cursor: pointer; line-height: 1.35; }
+.cv2-opt-btn:hover { border-color: rgba(97,215,164,0.45); }
+.cv2-opt-on { border-color: var(--green); background: rgba(97,215,164,0.14); color: var(--green); font-weight: 600; }
+.cv2-opt-mark { flex-shrink: 0; font-size: 12px; }
 .cv2-q-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.cv2-input { flex: 1; min-width: 0; background: rgba(255,255,255,0.04); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
-.cv2-kv { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.6; align-items: baseline; }
+.cv2-input { flex: 1; min-width: 0; background: rgba(255,255,255,0.04); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; }
+.cv2-kv { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.55; align-items: baseline; }
 .cv2-k { color: var(--muted); flex-shrink: 0; width: 62px; }
+.cv2-rev-list { display: flex; flex-direction: column; gap: 3px; }
 .cv2-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cv2-chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; color: var(--muted); }
 .cv2-chip-btn { cursor: pointer; background: transparent; }
-.cv2-chip-btn:disabled { opacity: 0.45; }
+.cv2-chip-btn:disabled { opacity: 0.65; cursor: default; }
 .cv2-chip-ok { color: var(--green); border-color: rgba(97,215,164,0.45); }
 .cv2-chip-off { color: var(--danger); border-color: rgba(255,123,117,0.45); }
+.cv2-chip-removed { color: var(--muted); border-style: dashed; text-decoration: line-through; opacity: 0.6; }
 .cv2-chip-alt { color: #b7a9ff; border-color: rgba(183,169,255,0.45); }
-.cv2-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.cv2-table th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11.5px; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.cv2-table td { padding: 6px 8px; border-bottom: 1px dashed rgba(255,255,255,0.06); vertical-align: top; }
+.cv2-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cv2-table th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; padding: 5px 7px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.cv2-table td { padding: 6px 7px; border-bottom: 1px dashed rgba(255,255,255,0.06); vertical-align: top; }
 .cv2-row-active td { background: rgba(97,215,164,0.07); }
-.cv2-notes { color: var(--muted); font-size: 12px; }
+.cv2-notes { color: var(--muted); font-size: 11.5px; }
 .cv2-auth { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .cv2-auth input { margin-top: 2px; }
-.cv2-empty { color: var(--muted); font-size: 12.5px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; text-align: center; }
+.cv2-empty { color: var(--muted); font-size: 12px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; text-align: center; }
 .cv2-exec { display: grid; grid-template-columns: 10px 1fr auto 72px auto; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px dashed rgba(255,255,255,0.06); }
 .cv2-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .cv2-dot-ok { background: var(--green); box-shadow: 0 0 0 4px rgba(97,215,164,0.12); }
 .cv2-dot-bad { background: var(--danger); box-shadow: 0 0 0 4px rgba(255,123,117,0.12); }
-.cv2-exec-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv2-exec-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv2-exec-meta { color: var(--muted); white-space: nowrap; }
 .cv2-exec-bar { display: block; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .cv2-exec-bar span { display: block; height: 100%; background: var(--green); transition: width 0.4s ease; }
 .cv2-live { border-color: rgba(97,215,164,0.4); }
-.cv2-chat { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; padding: 4px 2px; }
+.cv2-chat { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; padding: 4px 2px; }
 .cv2-msg { display: flex; flex-direction: column; gap: 2px; max-width: 92%; }
 .cv2-msg-agent { align-self: flex-start; }
 .cv2-msg-supplier { align-self: flex-end; align-items: flex-end; }
 .cv2-msg-meta { font-size: 10.5px; color: var(--muted); }
-.cv2-msg-text { font-size: 12.8px; line-height: 1.55; padding: 7px 11px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); overflow-wrap: anywhere; white-space: pre-wrap; }
+.cv2-msg-text { font-size: 12.5px; line-height: 1.5; padding: 7px 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); overflow-wrap: anywhere; white-space: pre-wrap; }
 .cv2-msg-agent .cv2-msg-text { border-color: rgba(97,215,164,0.35); background: rgba(97,215,164,0.08); }
 .cv2-msg-supplier .cv2-msg-text { border-color: rgba(125,196,255,0.35); background: rgba(125,196,255,0.07); }
 .cv2-disc-list { display: flex; flex-direction: column; gap: 4px; }
-.cv2-disc { display: flex; gap: 8px; align-items: center; font-size: 12.5px; }
+.cv2-disc { display: flex; gap: 8px; align-items: center; font-size: 12px; }
 .cv2-live-goal { border-color: rgba(97,215,164,0.4); }
 .cv2-goal-flash { animation: cv2-flash 1.6s ease; border-radius: 6px; }
 @keyframes cv2-flash { 0% { background: rgba(97,215,164,0.35); } 100% { background: transparent; } }
+.cv2-goal-dynamic { border: 1px solid rgba(251,191,36,0.55); background: rgba(251,191,36,0.1); border-radius: 8px; padding: 4px 7px !important; }
+.cv2-b-dynamic { color: #fcd34d; border-color: rgba(251,191,36,0.65); background: rgba(251,191,36,0.16); font-weight: 700; }
+.cv2-feedback-card { border-color: rgba(251,191,36,0.55); background: rgba(251,191,36,0.05); }
+.cv2-fb-list { display: flex; flex-direction: column; gap: 7px; }
+.cv2-fb-item { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,0.02); cursor: pointer; }
+.cv2-fb-item-on { border-color: rgba(251,191,36,0.55); background: rgba(251,191,36,0.08); }
+.cv2-fb-body { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.cv2-fb-title { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cv2-fb-reason { color: var(--muted); line-height: 1.45; }
 .cv2-offer { padding-top: 8px; }
 .cv2-offer-name { font-size: 12px; color: var(--green); font-weight: 700; margin-bottom: 6px; }
-.cv2-goals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.cv2-goal { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; padding: 1px 4px; }
+.cv2-goals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.cv2-goal { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; font-size: 12.3px; padding: 1px 4px; }
 .cv2-goal-label { flex-shrink: 0; }
 .cv2-goal-value { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .cv2-badge { flex-shrink: 0; font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); }

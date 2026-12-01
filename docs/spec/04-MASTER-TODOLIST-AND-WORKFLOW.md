@@ -65,11 +65,12 @@
 - [x] **T6.1（`wt-workbench`）** Playwright chromium headless（1600×1000 @2x）跑通 5 条 E2E 用例 **19 项断言全绿**（01 离线自测 19/19·1395ms / 02 活文字 3 轮+账本已答×5 / 03 保洁动态 Schema 0 显卡字样 / 04 语音控件 Mock 链路 ASR-LLM-TTS 分段耗时+真实播放 / 05 一键写飞书 dry-run 0 行真实写表+0 JS 报错），高清截图落盘 `docs/spec/reports/screenshots/01..05-*.png`；报告 [workbench-m6-playwright-e2e.md](reports/workbench-m6-playwright-e2e.md)
 - [x] **T6.2（Main 域）** O3 已修复（commit `5eab5f4`，CI 第 4 步 demo 产物落盘 `/tmp/inquiry-ci-smoke`，跑完全量门禁工作区零污染）；统一总战报 [AUTONOMOUS-M4-M6-SUMMARY.md](reports/AUTONOMOUS-M4-M6-SUMMARY.md)（成本账本/指标总表/冻结项/开箱指引）+ 3 张 HTML 信息图渲染 PNG + 图文版发布飞书 Wiki，已推送 `origin/feat/inquiry-agent-v2`
 
-### 🔥 Milestone 7 · 通用体验、双层动态反馈闭环与持久化记忆（下一主战场 · SPEC 见 [M7-universal-ux-feedback-and-checkpointing.md](M7-universal-ux-feedback-and-checkpointing.md)）
-- [ ] **T7.0（Main 域 · Wave 0）** 冻结 M0 增量契约：`GoalEventType.SUB_GOAL_SPAWNED`、`GoalInstance.is_dynamic`
-- [ ] **T7.1（`wt-brain` · Wave 1）** 通话内动态派生子目标（每 Offer 上限 3 条，Tier 2 优先追问）+ `web_voice_bridge.py` 兼容 `MINIMAX_VOICE`
-- [ ] **T7.2（`wt-orchestrator` · Wave 1）** 选项卡式结构化澄清（单选/多选+自定义+可编辑目标芯片）+ 跨通话市场反馈顾问 `feedback_advisor.py`（自动升级 `task_revision + 1`）+ 零配置 SQLite Checkpointer（`data/inquiry-v2.db`）
-- [ ] **T7.3（`wt-workbench` · Wave 2）** `/consult-v2` 升级历史任务切换 + 选项卡澄清 + `⚡新派生追问` 高亮 + 跨通话建议卡 + `/consult-v2/voice` 双向持久化联动 + Playwright 扩展 E2E 与飞书 Wiki 更新
+### 🔥 Milestone 7 · 通用体验、双层动态反馈闭环与持久化记忆（✅ 2026-12-01 模式 B 蜂群并行完成 · SPEC 见 [M7-universal-ux-feedback-and-checkpointing.md](M7-universal-ux-feedback-and-checkpointing.md)）
+- [x] **T7.0（Main 域 · Wave 0，commit `2af174c`）** 冻结 M0 增量契约：`GoalEventType.SUB_GOAL_SPAWNED`、`GoalEvent.spawn_label/spawn_question_hint`、`GoalInstance.is_dynamic`；`test_schemas.py` 5→**9 passed**
+- [x] **T7.1（`wt-brain` · Wave 1，commit `6a6229e`）** 通话内动态派生子目标（`add_dynamic_goal` 每 Offer 上限 3 条防发散、Tier 2 动态优先追问与核销）+ 事件提取器 5 类隐性条款规则/LLM 双通道（管理费/装机费/押三付一/顺丰到付/最低租期）+ `web_voice_bridge.py` 兼容 `MINIMAX_VOICE` 别名与 `MINIMAX_TTS_SPEED`；新增单测 26/26 + 回归 12/12；qwen 真实 LLM 冒烟成功派生「管理费」追问（¥0.0027）；报告 [brain-m7-dynamic-subgoal.md](reports/brain-m7-dynamic-subgoal.md)
+- [x] **T7.2（`wt-orchestrator` · Wave 1，commit `e3a27b6`）** 选项卡式结构化澄清（`selection_mode/options/allow_custom` + `edited_fields`，覆盖未知行业）+ 跨通话反馈顾问 `feedback_advisor.py`（`analyze_call_feedback`/`apply_feedback_suggestions` → `task_revision + 1` 并重编译）+ 零配置 SQLite Checkpointer（3 表 CRUD + `INQUIRY_DB_PATH` 覆写 + 断点恢复）；新增单测 22 + 回归 30 = **52/52**；博查真实寻源 **A 级**（8 家带号码供应商 ≥5）；顺带修复 `.gitignore` `runtime/` 误伤 `services/inquiry/runtime/` Python 包（根锚定）；报告 [orchestrator-m7-options-feedback-sqlite.md](reports/orchestrator-m7-options-feedback-sqlite.md)
+- [x] **T7.3（`wt-workbench` · Wave 2）** 4 条新 API 路由（`tasks`/`tasks/[taskId]`/`feedback/analyze`/`feedback/apply`）+ `/consult-v2` 左侧 SQLite 历史任务栏·刷新恢复·单/多选选项卡澄清卡·可编辑目标芯片·`⚡新派生追问` 高亮·跨通话反馈建议卡一键同步 + `/consult-v2/voice?taskId=` 双向持久化联动 + TTS 音色标识（`qwen_warm_24k`/`minimax_moss`）；lint/build **0 error**；Playwright E2E（离线 0-Token）**15/15 PASS + 自测 19/19 + 0 JS 报错**，6 张截图落盘 [screenshots/](reports/screenshots/)（m7-01~06）；报告 [workbench-m7-universal-ux.md](reports/workbench-m7-universal-ux.md)
+- 合并后 Main 域全局门禁：`ci-inquiry-v2.sh --domain main` **214 tests OK（skipped=5）** + 基线 9 + 模板 17 + 离线 E2E smoke 全过；真 `moss 24k` 音色仅需用户在 `.env` 填 `MINIMAX_API_KEY`/`MINIMAX_VOICE`/`MINIMAX_TTS_SPEED` 三行即生效
 
 ### ⏭️ Milestone 8 · L3 真实 SIM 外呼验收与首单交付（人工授权门禁）
 - [ ] **T8.1（原 T7.1 · Main 域 + 人工授权）** 先拨白名单测试号 `19221659824` 真机演练 → 确认后放行首轮直拨供应商号码 → 首单真实外呼交付飞书比价表（**严禁无头 AI 自动执行**）

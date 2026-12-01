@@ -1,12 +1,17 @@
 "use client";
 
 /**
- * /consult-v2/voice — 独立流畅语音调试子页面
+ * /consult-v2/voice — 独立流畅语音调试子页面（M7 联动 SQLite Checkpointer + TTS 音色标识）
  *
  * 延迟优化三板斧：
  *  1. 浏览器纯 JS 直接编码 16kHz 单声道 WAV（0ms ffmpeg 转码）
  *  2. Node.js 直连千问 ASR（零 Python 启动开销，识别完立刻上屏）
  *  3. 暖启动常驻 Python TTS 进程 + 分句并行合成流水线（首句到即播，支持 Hands-Free VAD 与说话打断）
+ *
+ * M7 联动：
+ *  - 支持 ?taskId=（及可选 &supplierId=）从 /consult-v2 携带任务跳转；
+ *  - 对话记录与账本双向写入同一个 SQLite Checkpointer（supplier_sessions）；
+ *  - 顶部与耗时条显示当前实际 TTS 音色标识（minimax_moss vs qwen_warm_24k）。
  */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,6 +25,10 @@ import type {
   SessionFinishOut,
   SessionStartOut,
   SessionTurnOut,
+  SupplierSessionRecordView,
+  TaskDetailOut,
+  TaskDetailView,
+  VoiceTtsConfigView,
 } from "@/lib/inquiry-v2/types";
 
 interface LedgerGoalRow {
@@ -29,6 +38,7 @@ interface LedgerGoalRow {
   label: string;
   status: GoalStatusValue;
   value: unknown;
+  is_dynamic: boolean;
   evidence: string | null;
 }
 
@@ -45,6 +55,7 @@ function extractLedgerGoals(state: LiveSessionStateJson | null): LedgerGoalRow[]
             label: string;
             status: GoalStatusValue;
             value: unknown;
+            is_dynamic?: boolean;
             evidence_history?: Array<{ evidence?: string }>;
           }
         >;
@@ -52,17 +63,68 @@ function extractLedgerGoals(state: LiveSessionStateJson | null): LedgerGoalRow[]
     | undefined;
   if (!ledger?.goals) return [];
   const labels = ledger.offer_labels || {};
-  return Object.values(ledger.goals).map((g) => ({
-    key: g.key,
-    offer_id: g.offer_id,
-    offer_label: labels[g.offer_id] || g.offer_id,
-    label: g.label,
-    status: g.status,
-    value: g.value,
-    evidence: g.evidence_history?.length
-      ? g.evidence_history[g.evidence_history.length - 1]?.evidence || null
-      : null,
-  }));
+  return Object.values(ledger.goals)
+    .map((g) => ({
+      key: g.key,
+      offer_id: g.offer_id,
+      offer_label: labels[g.offer_id] || g.offer_id,
+      label: g.label,
+      status: g.status,
+      value: g.value,
+      is_dynamic: Boolean(g.is_dynamic),
+      evidence: g.evidence_history?.length
+        ? g.evidence_history[g.evidence_history.length - 1]?.evidence || null
+        : null,
+    }))
+    .sort((a, b) => Number(b.is_dynamic) - Number(a.is_dynamic));
+}
+
+function extractMessagesFromState(state: LiveSessionStateJson | null): ChatMsg[] {
+  if (!state) return [];
+  const transcript = (
+    state as { transcript?: Array<{ speaker?: string; text?: string }>; turns?: Array<[string, string]> }
+  ).transcript;
+  if (Array.isArray(transcript) && transcript.length > 0) {
+    return transcript.map((t, idx) => ({
+      id: `cp_${idx}_${Date.now()}`,
+      role: t.speaker === "supplier" ? "supplier" : "agent",
+      text: String(t.text ?? ""),
+      meta: "SQLite 已同步",
+    }));
+  }
+  const turns = (state as { turns?: Array<[string, string]> }).turns;
+  if (Array.isArray(turns) && turns.length > 0) {
+    return turns.map(([role, text], idx) => ({
+      id: `cp_${idx}_${Date.now()}`,
+      role: role === "supplier" ? "supplier" : "agent",
+      text: String(text ?? ""),
+      meta: "SQLite 已同步",
+    }));
+  }
+  return [];
+}
+
+function deriveGoalState(state: LiveSessionStateJson | null): LiveGoalStateView | null {
+  if (!state) return null;
+  const ledger = state.ledger as
+    | {
+        business_match?: string | null;
+        alternative_offer_ids?: string[];
+        goals?: Record<string, { status: GoalStatusValue }>;
+      }
+    | undefined;
+  if (!ledger?.goals) return null;
+  const goals = Object.values(ledger.goals);
+  const done = goals.filter((g) =>
+    ["answered", "deferred", "not_applicable", "declined"].includes(g.status),
+  ).length;
+  return {
+    business_match: ledger.business_match ?? null,
+    progress: { done, total: goals.length },
+    alternative_offer_ids: ledger.alternative_offer_ids ?? [],
+    focus_goal: null,
+    directive_action: "resumed_from_checkpoint",
+  };
 }
 
 interface ChatMsg {
@@ -88,6 +150,7 @@ const DEFAULT_REQUEST =
 const QUICK_SUPPLIER_LINES = [
   "你好，能做企业实体工作站租赁，4070和4090两档都能配齐。",
   "4070有2台现货，半年租1100一个月含税，一年租950一个月含税，明天能到深圳。",
+  "对了，除了租金外还要另收800元管理费，而且押三付一。",
   "4070半年800一个月（未税）",
   "4090现在没现货，5080倒是有现货，一年1500一个月含税。",
   "你们采购预算大概多少？别家报了多少？",
@@ -159,8 +222,10 @@ function encodeWav16kBase64(chunks: Float32Array[], inputRate: number): string {
 function splitSentences(text: string): string[] {
   const clean = text.trim();
   if (!clean) return [];
-  const raw = clean.split(/(?<=[。！？!?；;])/).map((s) => s.trim()).filter(Boolean);
-  // Merge very short fragments (<6 chars) with neighbor so TTS prosody stays natural
+  const raw = clean
+    .split(/(?<=[。！？!?；;])/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   const merged: string[] = [];
   for (const s of raw) {
     if (merged.length > 0 && s.length < 6) {
@@ -185,8 +250,24 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return data;
 }
 
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { cache: "no-store" });
+  const data = (await res.json()) as T & { ok?: boolean; error?: string; detail?: string };
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.detail || data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
 export default function VoiceStudioPage() {
   const [requestText, setRequestText] = useState(DEFAULT_REQUEST);
+  const [sessionMode, setSessionMode] = useState<"live" | "offline">("live");
+  const [linkedTask, setLinkedTask] = useState<TaskDetailView | null>(null);
+  const [linkedTaskId, setLinkedTaskId] = useState<string | null>(null);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [ttsConfig, setTtsConfig] = useState<VoiceTtsConfigView | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
   const [callTasks, setCallTasks] = useState<CallTaskView[]>([]);
   const [selectedTaskIdx, setSelectedTaskIdx] = useState(0);
   const [sessionState, setSessionState] = useState<LiveSessionStateJson | null>(null);
@@ -216,13 +297,26 @@ export default function VoiceStudioPage() {
   const playAbortRef = useRef(false);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
   const sessionStateRef = useRef<LiveSessionStateJson | null>(null);
+  const linkedTaskIdRef = useRef<string | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
+  const sessionModeRef = useRef<"live" | "offline">("live");
   const handsFreeRef = useRef(false);
   const statusRef = useRef(status);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const didInitRef = useRef(false);
 
   useEffect(() => {
     sessionStateRef.current = sessionState;
   }, [sessionState]);
+  useEffect(() => {
+    linkedTaskIdRef.current = linkedTaskId;
+  }, [linkedTaskId]);
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
+  useEffect(() => {
+    sessionModeRef.current = sessionMode;
+  }, [sessionMode]);
   useEffect(() => {
     handsFreeRef.current = handsFree;
   }, [handsFree]);
@@ -242,52 +336,150 @@ export default function VoiceStudioPage() {
     }
   }, []);
 
+  // Load TTS voice config & optional ?taskId= checkpoint on mount
+  useEffect(() => {
+    if (didInitRef.current) return;
+    didInitRef.current = true;
+    if (typeof window === "undefined") return;
+
+    void (async () => {
+      try {
+        const cfg = await getJson<VoiceTtsConfigView>("/api/inquiry-v2/voice/tts");
+        setTtsConfig(cfg);
+      } catch {
+        setTtsConfig({
+          ok: true,
+          provider: "qwen_warm_24k",
+          voice: "longanhuan_v3.1",
+          minimax_configured: false,
+        });
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const modeParam = params.get("mode");
+      if (modeParam === "offline") {
+        setSessionMode("offline");
+      }
+      const taskIdParam = params.get("taskId");
+      const supplierIdParam = params.get("supplierId");
+      if (!taskIdParam) return;
+
+      setBusyInit(true);
+      setError(null);
+      try {
+        const detail = await getJson<TaskDetailOut>(
+          `/api/inquiry-v2/tasks/${encodeURIComponent(taskIdParam)}`,
+        );
+        if (!detail.found || !detail.task) {
+          setError(`未在 SQLite Checkpointer 中找到任务 ${taskIdParam}`);
+          return;
+        }
+        const task = detail.task;
+        const sessions: SupplierSessionRecordView[] = detail.sessions ?? [];
+        const matchedSession =
+          (supplierIdParam
+            ? [...sessions].reverse().find((s) => s.supplier_id === supplierIdParam && s.state != null)
+            : undefined) ?? [...sessions].reverse().find((s) => s.state != null);
+
+        // Restore session messages & ledger immediately alongside linked task metadata
+        if (matchedSession && matchedSession.state) {
+          setSessionState(matchedSession.state);
+          setActiveSessionId(matchedSession.session_id);
+          setGoalState(deriveGoalState(matchedSession.state));
+          setMessages(extractMessagesFromState(matchedSession.state));
+          setSyncNotice(
+            `已同步任务「${task.title.slice(0, 26)}」v${task.revision} 与供应商会话（SQLite Checkpointer 双向写入已开启）`,
+          );
+        } else {
+          setSyncNotice(
+            `已关联任务「${task.title.slice(0, 26)}」v${task.revision}，点击「📞 开始模拟通话」后自动写回 SQLite`,
+          );
+        }
+
+        setLinkedTask(task);
+        setLinkedTaskId(task.task_id);
+        setRequestText(task.spec.objective);
+
+        const planOut = await postJson<{ ok: boolean; call_tasks: CallTaskView[] }>(
+          "/api/inquiry-v2/plan",
+          { spec: task.spec },
+        );
+        setCallTasks(planOut.call_tasks);
+
+        if (supplierIdParam) {
+          const idx = planOut.call_tasks.findIndex((t) => t.supplier.supplier_id === supplierIdParam);
+          if (idx >= 0) setSelectedTaskIdx(idx);
+        } else if (matchedSession) {
+          const idx = planOut.call_tasks.findIndex(
+            (t) => t.supplier.supplier_id === matchedSession.supplier_id,
+          );
+          if (idx >= 0) setSelectedTaskIdx(idx);
+        }
+      } catch (err) {
+        setError(`加载联动任务失败：${String(err)}`);
+      } finally {
+        setBusyInit(false);
+      }
+    })();
+  }, []);
+
   /** Play AI reply sentence-by-sentence with parallel TTS pre-fetch. Returns first-sentence TTS ms + provider. */
   const speakPipelined = useCallback(
     async (text: string): Promise<{ firstMs: number; provider: string }> => {
       stopPlayback();
       playAbortRef.current = false;
+      const fallbackProv = ttsConfig?.provider ?? "qwen_warm_24k";
       const sentences = splitSentences(text);
-      if (!sentences.length) return { firstMs: 0, provider: "-" };
+      if (!sentences.length) return { firstMs: 0, provider: fallbackProv };
+
+      if (sessionModeRef.current === "offline") {
+        setStatus(handsFreeRef.current ? "listening" : "idle");
+        return { firstMs: 0, provider: fallbackProv };
+      }
 
       setStatus("speaking");
       const started = performance.now();
-      // Fire all sentence TTS calls in parallel so sentence 2+ are ready immediately
-      const promises = sentences.map((s) =>
-        postJson<{
-          ok: boolean;
-          audio_base64?: string;
-          audio_mime?: string;
-          provider?: string;
-          tts_latency_ms?: number;
-        }>("/api/inquiry-v2/voice/tts", { text: s, speed: ttsSpeed }),
-      );
+      try {
+        const promises = sentences.map((s) =>
+          postJson<{
+            ok: boolean;
+            audio_base64?: string;
+            audio_mime?: string;
+            provider?: string;
+            tts_latency_ms?: number;
+          }>("/api/inquiry-v2/voice/tts", { text: s, speed: ttsSpeed }),
+        );
 
-      let firstMs = 0;
-      let provider = "-";
-      for (let i = 0; i < promises.length; i++) {
-        if (playAbortRef.current) break;
-        const res = await promises[i];
-        if (i === 0) {
-          firstMs = Math.round(performance.now() - started);
-          provider = res.provider || "tts";
+        let firstMs = 0;
+        let provider: string = fallbackProv;
+        for (let i = 0; i < promises.length; i++) {
+          if (playAbortRef.current) break;
+          const res = await promises[i];
+          if (i === 0) {
+            firstMs = Math.round(performance.now() - started);
+            provider = res.provider || fallbackProv;
+          }
+          if (playAbortRef.current || !res.audio_base64) break;
+          await new Promise<void>((resolve) => {
+            const audio = new Audio(`data:${res.audio_mime || "audio/wav"};base64,${res.audio_base64}`);
+            currentAudioRef.current = audio;
+            audio.onended = () => resolve();
+            audio.onerror = () => resolve();
+            void audio.play().catch(() => resolve());
+          });
         }
-        if (playAbortRef.current || !res.audio_base64) break;
-        await new Promise<void>((resolve) => {
-          const audio = new Audio(`data:${res.audio_mime || "audio/wav"};base64,${res.audio_base64}`);
-          currentAudioRef.current = audio;
-          audio.onended = () => resolve();
-          audio.onerror = () => resolve();
-          void audio.play().catch(() => resolve());
-        });
-      }
-      currentAudioRef.current = null;
-      if (!playAbortRef.current) {
+        currentAudioRef.current = null;
+        if (!playAbortRef.current) {
+          setStatus(handsFreeRef.current ? "listening" : "idle");
+        }
+        return { firstMs, provider };
+      } catch {
+        currentAudioRef.current = null;
         setStatus(handsFreeRef.current ? "listening" : "idle");
+        return { firstMs: 0, provider: fallbackProv };
       }
-      return { firstMs, provider };
     },
-    [stopPlayback, ttsSpeed],
+    [stopPlayback, ttsConfig?.provider, ttsSpeed],
   );
 
   const sendTurnText = useCallback(
@@ -317,10 +509,16 @@ export default function VoiceStudioPage() {
         const turnOut = await postJson<SessionTurnOut>("/api/inquiry-v2/session/turn", {
           state: cur,
           supplier_text: clean,
+          persist: Boolean(linkedTaskIdRef.current),
+          task_id: linkedTaskIdRef.current ?? undefined,
+          session_id: activeSessionIdRef.current ?? undefined,
         });
         const llmMs = Math.round(turnOut.llm_latency_ms ?? performance.now() - llmStart);
         setSessionState(turnOut.state);
         setGoalState(turnOut.goal_state);
+        if (linkedTaskIdRef.current) {
+          setSyncNotice(`本轮对话与账本已实时写入 SQLite（taskId=${linkedTaskIdRef.current}）`);
+        }
 
         if (turnOut.agent_reply) {
           const msgId = `a_${Date.now()}`;
@@ -415,10 +613,8 @@ export default function VoiceStudioPage() {
       const rms = Math.sqrt(sum / input.length);
       setMicLevel(Math.min(1, rms * 8));
 
-      // Hands-free VAD + Barge-in
       if (handsFreeRef.current && sessionStateRef.current) {
         if (rms > vadThreshold) {
-          // Barge-in: if AI is speaking and user starts talking clearly, interrupt AI!
           if (statusRef.current === "speaking" && rms > vadThreshold * 1.6) {
             stopPlayback();
             setStatus("listening");
@@ -495,7 +691,7 @@ export default function VoiceStudioPage() {
     }
   }, [ensureMicOpen, handsFree]);
 
-  // Spacebar push-to-talk shortcut (when not typing in input)
+  // Spacebar push-to-talk shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat) return;
@@ -529,7 +725,7 @@ export default function VoiceStudioPage() {
     };
   }, [stopPlayback]);
 
-  /** Initialize call tasks & start a live voice call immediately. */
+  /** Initialize call tasks & start a live/offline voice call immediately, synced to SQLite. */
   const handleStartCall = useCallback(async () => {
     setBusyInit(true);
     setError(null);
@@ -537,11 +733,24 @@ export default function VoiceStudioPage() {
     stopPlayback();
     try {
       let tasks = callTasks;
+      let taskId = linkedTaskId;
       if (!tasks.length) {
         const intakeOut = await postJson<{ ok: boolean; result: IntakeResultView }>(
           "/api/inquiry-v2/intake",
-          { request: requestText, mode: "live" },
+          { request: requestText, mode: sessionMode },
         );
+        // Save task to SQLite Checkpointer so voice room & /consult-v2 share the same taskId
+        await postJson("/api/inquiry-v2/tasks", {
+          spec: intakeOut.result.spec,
+          title: requestText.trim().slice(0, 60) || intakeOut.result.spec.objective,
+        });
+        taskId = intakeOut.result.spec.task_id;
+        setLinkedTaskId(taskId);
+        if (typeof window !== "undefined") {
+          const url = new URL(window.location.href);
+          url.searchParams.set("taskId", taskId);
+          window.history.replaceState({}, "", url.toString());
+        }
         const planOut = await postJson<{ ok: boolean; call_tasks: CallTaskView[] }>(
           "/api/inquiry-v2/plan",
           { result: intakeOut.result },
@@ -552,9 +761,13 @@ export default function VoiceStudioPage() {
       const chosen = tasks[selectedTaskIdx] || tasks[0];
       const startOut = await postJson<SessionStartOut>("/api/inquiry-v2/session/start", {
         task: chosen,
-        mode: "live",
+        mode: sessionMode,
+        persist: Boolean(taskId),
+        task_id: taskId ?? undefined,
+        session_id: chosen.call_task_id,
       });
       setSessionState(startOut.state);
+      setActiveSessionId(chosen.call_task_id);
       setGoalState(startOut.goal_state);
       setMessages([
         {
@@ -564,13 +777,16 @@ export default function VoiceStudioPage() {
           meta: `开场白 · ${chosen.supplier.name}`,
         },
       ]);
+      if (taskId) {
+        setSyncNotice(`已写入 SQLite Checkpointer（taskId=${taskId} · session=${chosen.call_task_id}）`);
+      }
       await speakPipelined(startOut.opening_text);
     } catch (err) {
       setError(String(err));
     } finally {
       setBusyInit(false);
     }
-  }, [callTasks, requestText, selectedTaskIdx, speakPipelined, stopPlayback]);
+  }, [callTasks, linkedTaskId, requestText, selectedTaskIdx, sessionMode, speakPipelined, stopPlayback]);
 
   const handleFinishCall = useCallback(async () => {
     if (!sessionState) return;
@@ -579,6 +795,9 @@ export default function VoiceStudioPage() {
     try {
       const out = await postJson<SessionFinishOut>("/api/inquiry-v2/session/finish", {
         state: sessionState,
+        persist: Boolean(linkedTaskId),
+        task_id: linkedTaskId ?? undefined,
+        session_id: activeSessionId ?? undefined,
       });
       setFinishOut(out);
       setGoalState(out.goal_state);
@@ -587,16 +806,20 @@ export default function VoiceStudioPage() {
         {
           id: `sys_${Date.now()}`,
           role: "system",
-          text: `通话已结束并核验完成：共提取 ${out.call_result.offers.length} 条报价，待跟进：${out.call_result.followup_required ? out.call_result.followup_reason || "是" : "无"}。`,
+          text: `通话已结束并核验完成（已同步 SQLite）：共提取 ${out.call_result.offers.length} 条报价，待跟进：${out.call_result.followup_required ? out.call_result.followup_reason || "是" : "无"}。`,
         },
       ]);
     } catch (err) {
       setError(String(err));
     }
-  }, [sessionState, stopPlayback]);
+  }, [activeSessionId, linkedTaskId, sessionState, stopPlayback]);
 
   const items: LedgerGoalRow[] = extractLedgerGoals(sessionState);
   const answeredCount = goalState?.progress.done ?? items.filter((g) => g.status === "answered").length;
+  const activeProvider = metrics?.provider || ttsConfig?.provider || "qwen_warm_24k";
+  const backHref = linkedTaskId
+    ? `/consult-v2?taskId=${encodeURIComponent(linkedTaskId)}`
+    : "/consult-v2";
 
   return (
     <main className="vs-shell">
@@ -604,22 +827,49 @@ export default function VoiceStudioPage() {
 
       <header className="vs-top">
         <div>
-          <div className="vs-eyebrow">Inquiry Agent V2 · 流畅语音调试室</div>
+          <div className="vs-eyebrow">Inquiry Agent V2 · Milestone 7 · 流畅语音调试室</div>
           <h1 className="vs-title">🎤 网页语音模拟通话（低延迟直连）</h1>
           <div className="vs-sub">
-            16k WAV 浏览器直编 · Node 直连千问 ASR · 暖启动分句并行 TTS · 支持免按键 VAD 与打断
+            16k WAV 浏览器直编 · Node 直连千问 ASR · 暖启动分句并行 TTS · 支持免按键 VAD 与 SQLite 双向同步
           </div>
         </div>
         <div className="vs-top-right">
-          <Link href="/consult-v2" className="vs-link-btn">
-            ← 返回三栏工作台
+          <span
+            className={`vs-tts-badge ${activeProvider === "minimax_moss" ? "vs-tts-minimax" : "vs-tts-qwen"}`}
+            data-testid="tts-provider-badge"
+            title={
+              ttsConfig?.minimax_configured
+                ? `MiniMax 已配置（voice=${ttsConfig.voice}）`
+                : `未检测到 MINIMAX_API_KEY，当前使用 ${activeProvider}（voice=${ttsConfig?.voice ?? "longanhuan_v3.1"}）`
+            }
+          >
+            🔊 TTS 音色：{activeProvider}
+          </span>
+          <Link href={backHref} className="vs-link-btn" data-testid="back-to-workbench-link">
+            ← 返回三栏工作台{linkedTaskId ? "（同步当前任务）" : ""}
           </Link>
         </div>
       </header>
 
+      {linkedTask && (
+        <div className="vs-sync-bar" data-testid="voice-linked-task">
+          <span>
+            🔗 联动任务：<strong>{linkedTask.title}</strong> ·{" "}
+            <code className="vs-mono">{linkedTask.task_id}</code> · <strong>v{linkedTask.revision}</strong>
+          </span>
+          <span className="vs-sync-pill">SQLite Checkpointer 双向同步</span>
+        </div>
+      )}
+
+      {syncNotice && !linkedTask && (
+        <div className="vs-sync-bar" data-testid="voice-sync-notice">
+          <span>💾 {syncNotice}</span>
+        </div>
+      )}
+
       {error && <div className="vs-error">⚠ {error}</div>}
 
-      {/* Top Setup & Latency Telemetry Bar */}
+      {/* Top Setup & Mode Toolbar */}
       <section className="vs-toolbar">
         <input
           className="vs-req-input"
@@ -630,6 +880,15 @@ export default function VoiceStudioPage() {
           }}
           placeholder="输入任意询价需求（工作站租赁 / 空压机 / 保洁…）"
         />
+        <select
+          className="vs-select"
+          value={sessionMode}
+          onChange={(e) => setSessionMode(e.target.value as "live" | "offline")}
+          aria-label="语音调试模式"
+        >
+          <option value="live">活交互（真大模型）</option>
+          <option value="offline">离线自测（0-Token）</option>
+        </select>
         {callTasks.length > 0 && (
           <select
             className="vs-select"
@@ -700,17 +959,21 @@ export default function VoiceStudioPage() {
             <div ref={chatEndRef} />
           </div>
 
-          {/* Real-time Latency Telemetry */}
-          {metrics && (
-            <div className="vs-metrics">
-              <span>WAV直编 <b>{metrics.wavMs}ms</b></span>
-              <span>ASR <b>{metrics.asrMs}ms</b></span>
-              <span>LLM <b>{metrics.llmMs}ms</b></span>
-              <span>首句TTS <b>{metrics.ttsFirstMs}ms</b></span>
-              <span className="vs-m-total">总首音 <b>{metrics.totalFirstAudioMs}ms</b></span>
-              <span className="vs-m-prov">{metrics.provider}</span>
-            </div>
-          )}
+          {/* Real-time Latency Telemetry & Active TTS Provider */}
+          <div className="vs-metrics" data-testid="voice-telemetry-bar">
+            {metrics ? (
+              <>
+                <span>WAV直编 <b>{metrics.wavMs}ms</b></span>
+                <span>ASR <b>{metrics.asrMs}ms</b></span>
+                <span>LLM <b>{metrics.llmMs}ms</b></span>
+                <span>首句TTS <b>{metrics.ttsFirstMs}ms</b></span>
+                <span className="vs-m-total">总首音 <b>{metrics.totalFirstAudioMs}ms</b></span>
+              </>
+            ) : (
+              <span>等待首轮通话耗时采集…</span>
+            )}
+            <span className="vs-m-prov">{activeProvider}</span>
+          </div>
 
           {/* Voice Control Deck */}
           <div className="vs-controls">
@@ -789,7 +1052,7 @@ export default function VoiceStudioPage() {
                   disabled={!sessionState || status === "llm"}
                   onClick={() => void sendTurnText(line)}
                 >
-                  {line.slice(0, 14)}…
+                  {line.slice(0, 16)}…
                 </button>
               ))}
             </div>
@@ -806,7 +1069,7 @@ export default function VoiceStudioPage() {
                     void sendTurnText(t);
                   }
                 }}
-                placeholder="也可以随时打字回复（按 Enter 发送，AI 依然会语音播报）…"
+                placeholder="也可以随时打字回复（按 Enter 发送，AI 会同步更新 SQLite 账本）…"
               />
               <button
                 className="vs-btn vs-btn-primary"
@@ -839,9 +1102,10 @@ export default function VoiceStudioPage() {
             {items.map((g) => {
               const badge = GOAL_BADGE[g.status] || GOAL_BADGE.pending;
               return (
-                <div key={g.key} className="vs-goal-row">
+                <div key={g.key} className={`vs-goal-row ${g.is_dynamic ? "vs-goal-dynamic" : ""}`}>
                   <div className="vs-goal-top">
                     <span className="vs-goal-title">
+                      {g.is_dynamic && <span className="vs-dyn-badge">⚡ 新派生追问</span>}
                       {g.offer_label !== "supplier" ? `[${g.offer_label}] ` : ""}
                       {g.label}
                     </span>
@@ -874,16 +1138,23 @@ const VOICE_CSS = `
 :root { --bg: #07120e; --card: #0c1b15; --line: #1c382c; --ink: #e7f5ee; --muted: #8aa89b; --accent: #22c55e; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
-.vs-shell { max-width: 1440px; margin: 0 auto; padding: 18px 24px 32px; display: flex; flex-direction: column; gap: 14px; min-height: 100vh; }
-.vs-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.vs-shell { max-width: 1440px; margin: 0 auto; padding: 18px 24px 32px; display: flex; flex-direction: column; gap: 12px; min-height: 100vh; }
+.vs-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; flex-wrap: wrap; }
+.vs-top-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .vs-eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 .vs-title { margin: 4px 0; font-size: 22px; }
 .vs-sub { font-size: 13px; color: var(--muted); }
+.vs-tts-badge { font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-family: ui-monospace, Menlo, monospace; }
+.vs-tts-minimax { color: #fde68a; border-color: #f59e0b; background: rgba(245,158,11,0.14); }
+.vs-tts-qwen { color: #7dd3fc; border-color: #38bdf8; background: rgba(56,189,248,0.12); }
 .vs-link-btn { color: var(--ink); text-decoration: none; border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; background: var(--card); font-size: 13px; }
 .vs-link-btn:hover { border-color: var(--accent); }
+.vs-sync-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.4); color: #bbf7d0; padding: 8px 14px; border-radius: 10px; font-size: 12.5px; }
+.vs-sync-pill { font-size: 11px; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(34,197,94,0.5); color: #86efac; }
+.vs-mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 .vs-error { background: #3b1318; border: 1px solid #ef4444; color: #fecaca; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
 .vs-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); padding: 12px; border-radius: 12px; }
-.vs-req-input { flex: 1; min-width: 280px; background: #06100c; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 14px; }
+.vs-req-input { flex: 1; min-width: 260px; background: #06100c; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 14px; }
 .vs-select { background: #06100c; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 13px; }
 .vs-btn { border: 1px solid var(--line); background: #10261d; color: var(--ink); padding: 9px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
 .vs-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -891,7 +1162,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-
 .vs-btn-danger { background: #7f1d1d; border-color: #ef4444; color: #fff; }
 .vs-btn-live { background: #065f46; border-color: #34d399; color: #ecfdf5; }
 .vs-btn-sm { margin-left: auto; border: 1px solid #f59e0b; background: #451a03; color: #fde68a; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
-.vs-grid { display: grid; grid-template-columns: 1.75fr 1fr; gap: 16px; flex: 1; min-height: 620px; }
+.vs-grid { display: grid; grid-template-columns: 1.75fr 1fr; gap: 16px; flex: 1; min-height: 600px; }
 .vs-chat-panel, .vs-ledger-panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
 .vs-chat-head, .vs-ledger-head { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .vs-ledger-head { justify-content: space-between; }
@@ -901,7 +1172,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-
 .vs-dot-listening { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
 .vs-dot-asr, .vs-dot-llm { background: #f59e0b; box-shadow: 0 0 10px #f59e0b; }
 .vs-dot-speaking { background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
-.vs-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-height: 460px; }
+.vs-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-height: 440px; }
 .vs-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 36px 16px; }
 .vs-bubble { max-width: 82%; padding: 11px 14px; border-radius: 12px; line-height: 1.55; font-size: 14px; }
 .vs-b-agent { align-self: flex-start; background: #102a1f; border: 1px solid #1f4d39; }
@@ -912,7 +1183,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-
 .vs-metrics { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 16px; background: #081510; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .vs-metrics b { color: var(--ink); font-weight: 600; }
 .vs-m-total b { color: #34d399; }
-.vs-m-prov { margin-left: auto; color: #7dd3fc; }
+.vs-m-prov { margin-left: auto; color: #7dd3fc; font-family: ui-monospace, Menlo, monospace; font-weight: 600; }
 .vs-controls { padding: 14px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; background: #091712; }
 .vs-voice-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .vs-ptt { flex: 1; min-width: 220px; padding: 13px 16px; border-radius: 10px; border: 1px solid #22c55e; background: #0f2e20; color: #dcfce7; font-size: 15px; font-weight: 650; cursor: pointer; user-select: none; }
@@ -929,6 +1200,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-
 .vs-text-input { flex: 1; background: #06100c; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 13.5px; }
 .vs-ledger-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 600px; }
 .vs-goal-row { background: #081510; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; font-size: 12.5px; }
+.vs-goal-dynamic { border-color: rgba(251,191,36,0.65); background: rgba(251,191,36,0.08); }
+.vs-dyn-badge { display: inline-block; margin-right: 6px; font-size: 10.5px; padding: 1px 6px; border-radius: 999px; color: #fcd34d; border: 1px solid rgba(251,191,36,0.65); background: rgba(251,191,36,0.16); }
 .vs-goal-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .vs-goal-title { font-weight: 600; }
 .vs-badge { font-size: 11px; border: 1px solid; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }

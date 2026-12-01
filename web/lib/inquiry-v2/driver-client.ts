@@ -10,6 +10,9 @@ import type {
   ClarifyOut,
   CompareOut,
   DiscoverOut,
+  EditedFieldsPatch,
+  FeedbackAnalyzeOut,
+  FeedbackApplyOut,
   IntakeOut,
   PlanOut,
   PublishFeishuOut,
@@ -19,6 +22,9 @@ import type {
   SessionTurnOut,
   SessionVoiceTurnOut,
   SupplierScriptOut,
+  TaskDetailOut,
+  TaskSaveOut,
+  TasksListOut,
 } from "./types";
 
 export type DriverCommand =
@@ -33,7 +39,12 @@ export type DriverCommand =
   | "session-voice-turn"
   | "session-finish"
   | "compare"
-  | "publish-feishu";
+  | "publish-feishu"
+  | "tasks-list"
+  | "tasks-save"
+  | "tasks-load"
+  | "feedback-analyze"
+  | "feedback-apply";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -119,11 +130,13 @@ export const intake = (body: {
   request: string;
   profile_id?: string;
   mode?: "live" | "offline";
+  edited_fields?: EditedFieldsPatch | unknown[];
 }) => runDriver<IntakeOut>("intake", body);
 export const clarify = (body: {
   result: unknown;
-  answers: Record<string, string>;
+  answers: Record<string, unknown>;
   follow_up_text?: string;
+  edited_fields?: EditedFieldsPatch | unknown[];
 }) => runDriver<ClarifyOut>("clarify", body);
 export const plan = (body: {
   result?: unknown;
@@ -140,21 +153,34 @@ export const sessionStart = (body: {
   spec?: unknown;
   supplier?: unknown;
   mode?: "live" | "offline";
+  persist?: boolean;
+  task_id?: string;
+  session_id?: string;
 }) => runDriver<SessionStartOut>("session-start", body);
 export const sessionTurn = (body: {
   state: unknown;
   supplier_text: string;
   remaining_seconds?: number;
+  persist?: boolean;
+  task_id?: string;
+  session_id?: string;
 }) => runDriver<SessionTurnOut>("session-turn", body);
 export const sessionVoiceTurn = (body: {
   state: unknown;
   audio_base64: string;
   mime_type?: string;
+  persist?: boolean;
+  task_id?: string;
+  session_id?: string;
 }) =>
   // Voice roundtrips embed audio + real ASR/TTS calls: allow a longer budget.
   runDriver<SessionVoiceTurnOut>("session-voice-turn", body, 180_000);
-export const sessionFinish = (body: { state: unknown }) =>
-  runDriver<SessionFinishOut>("session-finish", body);
+export const sessionFinish = (body: {
+  state: unknown;
+  persist?: boolean;
+  task_id?: string;
+  session_id?: string;
+}) => runDriver<SessionFinishOut>("session-finish", body);
 export const compare = (body: { spec: unknown; results: unknown[] }) =>
   runDriver<CompareOut>("compare", body);
 export const publishFeishu = (body: {
@@ -162,3 +188,35 @@ export const publishFeishu = (body: {
   results: unknown[];
   ranked_rows?: unknown[];
 }) => runDriver<PublishFeishuOut>("publish-feishu", body);
+
+// M7-T7.3 Checkpointer & Cross-call Feedback Advisor wrappers.
+export const tasksList = (body?: { limit?: number; offset?: number }) =>
+  runDriver<TasksListOut>("tasks-list", body ?? {});
+export const tasksSave = (body: {
+  spec?: unknown;
+  title?: string;
+  change_summary?: string;
+  session?: {
+    session_id?: string;
+    task_id?: string;
+    supplier_id: string;
+    status?: string;
+    state?: unknown;
+    result?: unknown;
+  };
+}) => runDriver<TaskSaveOut>("tasks-save", body);
+export const tasksLoad = (body: { task_id: string }) =>
+  runDriver<TaskDetailOut>("tasks-load", body);
+export const feedbackAnalyze = (body: {
+  spec: unknown;
+  results: unknown[];
+  dynamic_goals?: unknown[];
+}) => runDriver<FeedbackAnalyzeOut>("feedback-analyze", body);
+export const feedbackApply = (body: {
+  spec: unknown;
+  accepted_ids: string[];
+  suggestions: unknown[];
+  remaining_suppliers?: unknown[];
+  title?: string;
+  persist?: boolean;
+}) => runDriver<FeedbackApplyOut>("feedback-apply", body);

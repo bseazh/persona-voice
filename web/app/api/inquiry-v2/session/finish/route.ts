@@ -11,12 +11,22 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
-  const { state } = (body ?? {}) as { state?: unknown };
+  const { state, persist, task_id, session_id } = (body ?? {}) as {
+    state?: unknown;
+    persist?: unknown;
+    task_id?: unknown;
+    session_id?: unknown;
+  };
   if (typeof state !== "object" || state === null) {
     return Response.json({ ok: false, error: "state_required" }, { status: 400 });
   }
   try {
-    const out = await sessionFinish({ state });
+    const out = await sessionFinish({
+      state,
+      persist: persist === true,
+      task_id: typeof task_id === "string" && task_id ? task_id : undefined,
+      session_id: typeof session_id === "string" && session_id ? session_id : undefined,
+    });
     return Response.json(out);
   } catch (err) {
     return Response.json(

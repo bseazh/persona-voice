@@ -64,6 +64,19 @@ from services.inquiry.main_agent import (  # noqa: E402
     parse_requirement_universal,
 )
 from services.inquiry.main_agent.compiler import FIRST_ROUND_RENTAL_SUPPLIERS  # noqa: E402
+from services.inquiry.main_agent.feedback_advisor import (  # noqa: E402
+    FeedbackSuggestion,
+    analyze_call_feedback,
+    apply_feedback_suggestions,
+    recompile_remaining_call_tasks,
+)
+from services.inquiry.runtime.checkpointer import (  # noqa: E402
+    list_tasks as cp_list_tasks,
+    load_task as cp_load_task,
+    restore_checkpoint as cp_restore_checkpoint,
+    save_session as cp_save_session,
+    save_task as cp_save_task,
+)
 from services.inquiry.schemas import (  # noqa: E402
     CallResult,
     CallTaskSpec,
@@ -192,10 +205,13 @@ def _cmd_intake(payload: dict[str, Any]) -> dict[str, Any]:
     mode = str(payload.get("mode") or "offline")
     if mode not in ("live", "offline"):
         raise ValueError("`mode` must be 'live' or 'offline'")
+    edited_fields = payload.get("edited_fields")
 
     out: dict[str, Any] = {"ok": True, "mode_requested": mode}
     if mode == "offline":
-        result = parse_requirement_universal(request, mode="offline")
+        result = parse_requirement_universal(
+            request, mode="offline", edited_fields=edited_fields
+        )
         out["mode_effective"] = "offline"
         out["result"] = result.model_dump(mode="json")
         out["matched_profile"] = result.matched_profile
@@ -204,13 +220,17 @@ def _cmd_intake(payload: dict[str, Any]) -> dict[str, Any]:
     # live: profile hit stays 0-token; miss needs an llm_complete callable.
     llm = _make_llm_complete()
     if llm is None:
-        result = parse_requirement_universal(request, mode="offline")
+        result = parse_requirement_universal(
+            request, mode="offline", edited_fields=edited_fields
+        )
         out["mode_effective"] = "offline"
         out["degraded_reason"] = "live_llm_credentials_missing"
         out["result"] = result.model_dump(mode="json")
         out["matched_profile"] = result.matched_profile
         return out
-    result = parse_requirement_universal(request, mode="live", llm_complete=llm)
+    result = parse_requirement_universal(
+        request, mode="live", llm_complete=llm, edited_fields=edited_fields
+    )
     out["mode_effective"] = "live"
     out["result"] = result.model_dump(mode="json")
     out["matched_profile"] = result.matched_profile
@@ -231,6 +251,7 @@ def _cmd_clarify(payload: dict[str, Any]) -> dict[str, Any]:
         prior,
         {str(k): v for k, v in answers.items()},
         follow_up_text=payload.get("follow_up_text"),
+        edited_fields=payload.get("edited_fields"),
     )
     return {"ok": True, "result": merged.model_dump(mode="json")}
 
@@ -270,6 +291,7 @@ def _goal_state_snapshot(ledger: Any, result: CallResult) -> dict[str, Any]:
             "missing_detail": g.missing_detail,
             "dimension_key": g.dimension_key,
             "is_alternative": g.is_alternative,
+            "is_dynamic": bool(getattr(g, "is_dynamic", False)),
             "ask_count": g.ask_count,
         }
         for g in ledger.goals.values()
@@ -430,6 +452,54 @@ def _resolve_session_task(payload: dict[str, Any]) -> CallTaskSpec:
     return tasks[0]
 
 
+def _persist_session_if_requested(
+    payload: dict[str, Any],
+    state_dict: dict[str, Any],
+    *,
+    status: str,
+    result: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    if not payload.get("persist"):
+        return None
+    call_task = state_dict.get("call_task") if isinstance(state_dict, dict) else {}
+    task_id = str(
+        payload.get("task_id") or (call_task or {}).get("parent_task_id") or ""
+    ).strip()
+    supplier = (call_task or {}).get("supplier") or {}
+    supplier_id = str(
+        payload.get("supplier_id") or supplier.get("supplier_id") or ""
+    ).strip()
+    session_id = str(
+        payload.get("session_id")
+        or (call_task or {}).get("call_task_id")
+        or (f"{task_id}__{supplier_id}" if task_id and supplier_id else "")
+    ).strip()
+    if not task_id or not supplier_id or not session_id:
+        return None
+    # Ensure parent task exists in SQLite before inserting child session (FK constraint).
+    if cp_load_task(task_id) is None:
+        raw_spec = payload.get("spec")
+        if isinstance(raw_spec, dict):
+            cp_save_task(InquiryTaskSpec.model_validate(raw_spec))
+        else:
+            return None
+    saved = cp_save_session(
+        session_id,
+        task_id,
+        supplier_id,
+        status=status,
+        state=state_dict,
+        result=result,
+    )
+    return {
+        "session_id": saved["session_id"],
+        "task_id": saved["task_id"],
+        "supplier_id": saved["supplier_id"],
+        "status": saved["status"],
+        "updated_at": saved["updated_at"],
+    }
+
+
 def _cmd_session_start(payload: dict[str, Any]) -> dict[str, Any]:
     from services.inquiry.channels.live_session import start_live_session
 
@@ -438,7 +508,13 @@ def _cmd_session_start(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("`mode` must be 'live' or 'offline'")
     task = _resolve_session_task(payload)
     out = asyncio.run(start_live_session(task, mode=mode))
-    return {"ok": True, "call_task": task.model_dump(mode="json"), **out}
+    checkpoint = _persist_session_if_requested(
+        payload, out["state"], status="in_progress"
+    )
+    res: dict[str, Any] = {"ok": True, "call_task": task.model_dump(mode="json"), **out}
+    if checkpoint is not None:
+        res["checkpoint"] = checkpoint
+    return res
 
 
 def _cmd_session_turn(payload: dict[str, Any]) -> dict[str, Any]:
@@ -452,7 +528,13 @@ def _cmd_session_turn(payload: dict[str, Any]) -> dict[str, Any]:
     if remaining is not None and not isinstance(remaining, (int, float)):
         raise ValueError("`remaining_seconds` must be a number")
     out = asyncio.run(step_live_session(state, supplier_text, remaining_seconds=remaining))
-    return {"ok": True, **out}
+    checkpoint = _persist_session_if_requested(
+        payload, out["state"], status="in_progress"
+    )
+    res: dict[str, Any] = {"ok": True, **out}
+    if checkpoint is not None:
+        res["checkpoint"] = checkpoint
+    return res
 
 
 def _cmd_session_voice_turn(payload: dict[str, Any]) -> dict[str, Any]:
@@ -468,7 +550,13 @@ def _cmd_session_voice_turn(payload: dict[str, Any]) -> dict[str, Any]:
     except Exception as err:  # noqa: BLE001 — re-raised as bridge ValueError
         raise ValueError(f"`audio_base64` is not valid base64: {err}") from err
     out = asyncio.run(voice_turn(state, audio, mime_type=mime))
-    return {"ok": True, **out}
+    checkpoint = _persist_session_if_requested(
+        payload, out["state"], status="in_progress"
+    )
+    res: dict[str, Any] = {"ok": True, **out}
+    if checkpoint is not None:
+        res["checkpoint"] = checkpoint
+    return res
 
 
 def _cmd_session_finish(payload: dict[str, Any]) -> dict[str, Any]:
@@ -476,7 +564,169 @@ def _cmd_session_finish(payload: dict[str, Any]) -> dict[str, Any]:
 
     state = _resolve_live_state(payload)
     out = asyncio.run(finish_live_session(state))
-    return {"ok": True, **out}
+    checkpoint = _persist_session_if_requested(
+        payload,
+        state.model_dump(mode="json"),
+        status="completed",
+        result=out["call_result"],
+    )
+    res: dict[str, Any] = {"ok": True, **out}
+    if checkpoint is not None:
+        res["checkpoint"] = checkpoint
+    return res
+
+
+def _serialize_session_record(rec: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "session_id": rec["session_id"],
+        "task_id": rec["task_id"],
+        "supplier_id": rec["supplier_id"],
+        "status": rec["status"],
+        "state": rec["state"],
+        "result": rec["result"],
+        "updated_at": rec["updated_at"],
+    }
+
+
+def _cmd_tasks_list(payload: dict[str, Any]) -> dict[str, Any]:
+    limit = int(payload.get("limit", 50))
+    offset = int(payload.get("offset", 0))
+    tasks = cp_list_tasks(limit=limit, offset=offset)
+    return {"ok": True, "tasks": tasks}
+
+
+def _cmd_tasks_save(payload: dict[str, Any]) -> dict[str, Any]:
+    raw_spec = payload.get("spec")
+    raw_session = payload.get("session")
+    if raw_spec is None and raw_session is None:
+        raise ValueError("payload requires `spec` and/or `session`")
+
+    out: dict[str, Any] = {"ok": True}
+    resolved_task_id = ""
+    if raw_spec is not None:
+        spec = InquiryTaskSpec.model_validate(raw_spec)
+        saved = cp_save_task(
+            spec,
+            title=payload.get("title"),
+            change_summary=payload.get("change_summary"),
+        )
+        resolved_task_id = saved["task_id"]
+        out["task"] = {
+            "task_id": saved["task_id"],
+            "title": saved["title"],
+            "profile_id": saved["profile_id"],
+            "revision": saved["revision"],
+            "spec": saved["spec"].model_dump(mode="json"),
+            "updated_at": saved["updated_at"],
+        }
+
+    if raw_session is not None:
+        if not isinstance(raw_session, dict):
+            raise ValueError("`session` must be an object")
+        task_id = str(raw_session.get("task_id") or resolved_task_id).strip()
+        supplier_id = str(raw_session.get("supplier_id") or "").strip()
+        session_id = str(
+            raw_session.get("session_id")
+            or (f"{task_id}__{supplier_id}" if task_id and supplier_id else "")
+        ).strip()
+        if not task_id or not supplier_id or not session_id:
+            raise ValueError("`session` requires `task_id` and `supplier_id`")
+        status = str(raw_session.get("status") or "in_progress")
+        saved_sess = cp_save_session(
+            session_id,
+            task_id,
+            supplier_id,
+            status=status,
+            state=raw_session.get("state"),
+            result=raw_session.get("result"),
+        )
+        out["session"] = _serialize_session_record(saved_sess)
+
+    return out
+
+
+def _cmd_tasks_load(payload: dict[str, Any]) -> dict[str, Any]:
+    task_id = str(payload.get("task_id") or "").strip()
+    if not task_id:
+        raise ValueError("payload requires non-empty `task_id`")
+    restored = cp_restore_checkpoint(task_id)
+    if restored is None:
+        return {"ok": True, "found": False}
+    task = restored["task"]
+    return {
+        "ok": True,
+        "found": True,
+        "task": {
+            "task_id": task["task_id"],
+            "title": task["title"],
+            "profile_id": task["profile_id"],
+            "revision": task["revision"],
+            "spec": task["spec"].model_dump(mode="json"),
+            "updated_at": task["updated_at"],
+            "revisions": restored["revisions"],
+        },
+        "sessions": [_serialize_session_record(s) for s in restored["sessions"]],
+        "revisions": restored["revisions"],
+    }
+
+
+def _cmd_feedback_analyze(payload: dict[str, Any]) -> dict[str, Any]:
+    spec = _resolve_spec(payload)
+    raw_results = payload.get("results") or []
+    if not isinstance(raw_results, list):
+        raise ValueError("`results` must be an array")
+    dynamic_goals = payload.get("dynamic_goals")
+    if dynamic_goals is not None and not isinstance(dynamic_goals, list):
+        raise ValueError("`dynamic_goals` must be an array")
+    suggestions = analyze_call_feedback(
+        spec,
+        raw_results,
+        dynamic_goals=dynamic_goals,
+    )
+    return {
+        "ok": True,
+        "suggestions": [s.model_dump(mode="json") for s in suggestions],
+    }
+
+
+def _cmd_feedback_apply(payload: dict[str, Any]) -> dict[str, Any]:
+    spec = _resolve_spec(payload)
+    raw_accepted = payload.get("accepted_ids")
+    if not isinstance(raw_accepted, list):
+        raise ValueError("payload requires `accepted_ids` array")
+    raw_suggestions = payload.get("suggestions")
+    if not isinstance(raw_suggestions, list):
+        raise ValueError("payload requires `suggestions` array")
+    accepted_ids = [str(x) for x in raw_accepted]
+    suggestions = [FeedbackSuggestion.model_validate(s) for s in raw_suggestions]
+    selected = [s for s in suggestions if s.id in set(accepted_ids)]
+    updated_spec = apply_feedback_suggestions(spec, accepted_ids, suggestions)
+    change_summary = (
+        "同步跨通话反馈：" + "；".join(s.title for s in selected)
+        if selected
+        else "未选择反馈项，版本不变"
+    )
+    if payload.get("persist", True) and updated_spec.task_revision > spec.task_revision:
+        cp_save_task(
+            updated_spec,
+            title=payload.get("title"),
+            change_summary=change_summary,
+        )
+
+    out: dict[str, Any] = {
+        "ok": True,
+        "spec": updated_spec.model_dump(mode="json"),
+        "previous_revision": spec.task_revision,
+        "new_revision": updated_spec.task_revision,
+        "applied_count": len(selected),
+        "change_summary": change_summary,
+    }
+    raw_remaining = payload.get("remaining_suppliers")
+    if isinstance(raw_remaining, list) and raw_remaining:
+        remaining = [SupplierRef.model_validate(s) for s in raw_remaining]
+        recompiled = recompile_remaining_call_tasks(updated_spec, remaining)
+        out["call_tasks"] = [t.model_dump(mode="json") for t in recompiled]
+    return out
 
 
 def _cmd_compare(payload: dict[str, Any]) -> dict[str, Any]:
@@ -541,6 +791,11 @@ COMMANDS = {
     "session-finish": _cmd_session_finish,
     "compare": _cmd_compare,
     "publish-feishu": _cmd_publish_feishu,
+    "tasks-list": _cmd_tasks_list,
+    "tasks-save": _cmd_tasks_save,
+    "tasks-load": _cmd_tasks_load,
+    "feedback-analyze": _cmd_feedback_analyze,
+    "feedback-apply": _cmd_feedback_apply,
 }
 
 

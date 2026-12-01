@@ -14,12 +14,20 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
-  const { result, spec } = (body ?? {}) as { result?: unknown; spec?: unknown };
+  const { result, spec, suppliers } = (body ?? {}) as {
+    result?: unknown;
+    spec?: unknown;
+    suppliers?: unknown;
+  };
   if (typeof result !== "object" && typeof spec !== "object") {
     return Response.json({ ok: false, error: "result_or_spec_required" }, { status: 400 });
   }
   try {
-    const out = await plan({ result, spec });
+    const out = await plan({
+      result,
+      spec,
+      suppliers: Array.isArray(suppliers) ? suppliers : undefined,
+    });
     return Response.json(out);
   } catch (err) {
     return Response.json(

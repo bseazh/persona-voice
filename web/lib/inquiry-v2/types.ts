@@ -8,6 +8,9 @@ export interface ClarificationQuestion {
   field: string;
   question: string;
   default_value: string;
+  selection_mode?: "single" | "multi";
+  options?: string[];
+  allow_custom?: boolean;
 }
 
 export interface IntakeRoundView {
@@ -28,6 +31,11 @@ export interface FieldSpecView {
   scope: string;
   priority: string;
   order: number;
+  depends_on?: string[];
+  value_type?: string;
+  unit?: string | null;
+  completion_hint?: string;
+  question_hint?: string;
 }
 
 export interface ExecutionLimitsView {
@@ -83,6 +91,7 @@ export interface GuardrailsView {
 export interface CallTaskView {
   call_task_id: string;
   parent_task_id: string;
+  task_revision?: number;
   objective: string;
   buyer_identity: string;
   supplier: SupplierRefView;
@@ -145,6 +154,7 @@ export interface GoalItemView {
   missing_detail: string | null;
   dimension_key: string | null;
   is_alternative: boolean;
+  is_dynamic?: boolean;
   ask_count: number;
 }
 
@@ -326,5 +336,108 @@ export interface LedgerGoalView {
   unit?: string | null;
   missing_detail?: string | null;
   is_alternative?: boolean;
+  is_dynamic?: boolean;
   ask_count?: number;
+}
+
+// ---------------------------------------------------------------------------
+// M7-T7.3 additions: SQLite Checkpointer tasks, sessions, feedback advisor.
+// ---------------------------------------------------------------------------
+
+export interface EditedFieldsPatch {
+  add?: Array<{
+    id?: string;
+    label: string;
+    scope?: string;
+    priority?: string;
+    question_hint?: string;
+    completion_hint?: string;
+  }>;
+  remove?: string[];
+  update?: Array<{
+    id: string;
+    label?: string;
+    priority?: string;
+  }>;
+}
+
+export interface TaskSummaryView {
+  task_id: string;
+  title: string;
+  profile_id: string;
+  revision: number;
+  updated_at: string;
+  session_count: number;
+}
+
+export interface TaskRevisionView {
+  id: number;
+  task_id: string;
+  revision: number;
+  change_summary: string;
+  created_at: string;
+}
+
+export interface SupplierSessionRecordView {
+  session_id: string;
+  task_id: string;
+  supplier_id: string;
+  status: string;
+  state: LiveSessionStateJson | null;
+  result: CallResultView | null;
+  updated_at: string;
+}
+
+export interface TaskDetailView {
+  task_id: string;
+  title: string;
+  profile_id: string;
+  revision: number;
+  spec: IntakeSpecView;
+  updated_at: string;
+  revisions: TaskRevisionView[];
+}
+
+export type TasksListOut = DriverOk<{
+  tasks: TaskSummaryView[];
+}>;
+
+export type TaskSaveOut = DriverOk<{
+  task?: Omit<TaskDetailView, "revisions">;
+  session?: SupplierSessionRecordView;
+}>;
+
+export type TaskDetailOut = DriverOk<{
+  found: boolean;
+  task?: TaskDetailView;
+  sessions?: SupplierSessionRecordView[];
+  revisions?: TaskRevisionView[];
+}>;
+
+export interface FeedbackSuggestionView {
+  id: string;
+  title: string;
+  reason: string;
+  action_type: "add_subject" | "add_field" | "relax_constraint";
+  payload: Record<string, unknown>;
+}
+
+export type FeedbackAnalyzeOut = DriverOk<{
+  suggestions: FeedbackSuggestionView[];
+}>;
+
+export type FeedbackApplyOut = DriverOk<{
+  spec: IntakeSpecView;
+  previous_revision: number;
+  new_revision: number;
+  applied_count: number;
+  change_summary: string;
+  call_tasks?: CallTaskView[];
+}>;
+
+export interface VoiceTtsConfigView {
+  ok: true;
+  provider: "minimax_moss" | "qwen_warm_24k";
+  voice: string;
+  minimax_configured: boolean;
 }

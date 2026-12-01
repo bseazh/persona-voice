@@ -15,11 +15,14 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
-  const { task, spec, supplier, mode } = (body ?? {}) as {
+  const { task, spec, supplier, mode, persist, task_id, session_id } = (body ?? {}) as {
     task?: unknown;
     spec?: unknown;
     supplier?: unknown;
     mode?: unknown;
+    persist?: unknown;
+    task_id?: unknown;
+    session_id?: unknown;
   };
   const hasTask = typeof task === "object" && task !== null;
   const hasSpec = typeof spec === "object" && spec !== null;
@@ -41,6 +44,9 @@ export async function POST(req: Request) {
       spec: hasSpec ? spec : undefined,
       supplier: supplier ?? undefined,
       mode: effectiveMode,
+      persist: persist === true,
+      task_id: typeof task_id === "string" && task_id ? task_id : undefined,
+      session_id: typeof session_id === "string" && session_id ? session_id : undefined,
     });
     return Response.json(out);
   } catch (err) {

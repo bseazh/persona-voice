@@ -15,10 +15,11 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
-  const { request, profile_id, mode } = (body ?? {}) as {
+  const { request, profile_id, mode, edited_fields } = (body ?? {}) as {
     request?: unknown;
     profile_id?: unknown;
     mode?: unknown;
+    edited_fields?: unknown;
   };
   if (typeof request !== "string" || !request.trim()) {
     return Response.json({ ok: false, error: "request_required" }, { status: 400 });
@@ -30,11 +31,16 @@ export async function POST(req: Request) {
   if (effectiveMode !== "live" && effectiveMode !== "offline") {
     return Response.json({ ok: false, error: "mode_must_be_live_or_offline" }, { status: 400 });
   }
+  const validEditedFields =
+    Array.isArray(edited_fields) || (typeof edited_fields === "object" && edited_fields !== null)
+      ? (edited_fields as Record<string, unknown> | unknown[])
+      : undefined;
   try {
     const out = await intake({
       request: request.trim(),
       profile_id: typeof profile_id === "string" && profile_id ? profile_id : undefined,
       mode: effectiveMode,
+      edited_fields: validEditedFields,
     });
     return Response.json(out);
   } catch (err) {

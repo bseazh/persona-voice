@@ -11,10 +11,13 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
-  const { state, supplier_text, remaining_seconds } = (body ?? {}) as {
+  const { state, supplier_text, remaining_seconds, persist, task_id, session_id } = (body ?? {}) as {
     state?: unknown;
     supplier_text?: unknown;
     remaining_seconds?: unknown;
+    persist?: unknown;
+    task_id?: unknown;
+    session_id?: unknown;
   };
   if (typeof state !== "object" || state === null) {
     return Response.json({ ok: false, error: "state_required" }, { status: 400 });
@@ -34,6 +37,9 @@ export async function POST(req: Request) {
       state,
       supplier_text: supplier_text.trim(),
       remaining_seconds: remaining,
+      persist: persist === true,
+      task_id: typeof task_id === "string" && task_id ? task_id : undefined,
+      session_id: typeof session_id === "string" && session_id ? session_id : undefined,
     });
     return Response.json(out);
   } catch (err) {

@@ -17,10 +17,13 @@ export async function POST(req: Request) {
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
-  const { state, audio_base64, mime_type } = (body ?? {}) as {
+  const { state, audio_base64, mime_type, persist, task_id, session_id } = (body ?? {}) as {
     state?: unknown;
     audio_base64?: unknown;
     mime_type?: unknown;
+    persist?: unknown;
+    task_id?: unknown;
+    session_id?: unknown;
   };
   if (typeof state !== "object" || state === null) {
     return Response.json({ ok: false, error: "state_required" }, { status: 400 });
@@ -36,6 +39,9 @@ export async function POST(req: Request) {
       state,
       audio_base64,
       mime_type: typeof mime_type === "string" && mime_type ? mime_type : "audio/webm",
+      persist: persist === true,
+      task_id: typeof task_id === "string" && task_id ? task_id : undefined,
+      session_id: typeof session_id === "string" && session_id ? session_id : undefined,
     });
     return Response.json(out);
   } catch (err) {
