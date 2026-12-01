@@ -1,0 +1,939 @@
+"use client";
+
+/**
+ * /consult-v2/voice — 独立流畅语音调试子页面
+ *
+ * 延迟优化三板斧：
+ *  1. 浏览器纯 JS 直接编码 16kHz 单声道 WAV（0ms ffmpeg 转码）
+ *  2. Node.js 直连千问 ASR（零 Python 启动开销，识别完立刻上屏）
+ *  3. 暖启动常驻 Python TTS 进程 + 分句并行合成流水线（首句到即播，支持 Hands-Free VAD 与说话打断）
+ */
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type {
+  CallTaskView,
+  GoalStatusValue,
+  IntakeResultView,
+  LiveGoalStateView,
+  LiveSessionStateJson,
+  SessionFinishOut,
+  SessionStartOut,
+  SessionTurnOut,
+} from "@/lib/inquiry-v2/types";
+
+interface LedgerGoalRow {
+  key: string;
+  offer_id: string;
+  offer_label: string;
+  label: string;
+  status: GoalStatusValue;
+  value: unknown;
+  evidence: string | null;
+}
+
+function extractLedgerGoals(state: LiveSessionStateJson | null): LedgerGoalRow[] {
+  if (!state) return [];
+  const ledger = state.ledger as
+    | {
+        offer_labels?: Record<string, string>;
+        goals?: Record<
+          string,
+          {
+            key: string;
+            offer_id: string;
+            label: string;
+            status: GoalStatusValue;
+            value: unknown;
+            evidence_history?: Array<{ evidence?: string }>;
+          }
+        >;
+      }
+    | undefined;
+  if (!ledger?.goals) return [];
+  const labels = ledger.offer_labels || {};
+  return Object.values(ledger.goals).map((g) => ({
+    key: g.key,
+    offer_id: g.offer_id,
+    offer_label: labels[g.offer_id] || g.offer_id,
+    label: g.label,
+    status: g.status,
+    value: g.value,
+    evidence: g.evidence_history?.length
+      ? g.evidence_history[g.evidence_history.length - 1]?.evidence || null
+      : null,
+  }));
+}
+
+interface ChatMsg {
+  id: string;
+  role: "agent" | "supplier" | "system";
+  text: string;
+  meta?: string;
+  hotwords?: string[];
+}
+
+interface TurnMetrics {
+  wavMs: number;
+  asrMs: number;
+  llmMs: number;
+  ttsFirstMs: number;
+  totalFirstAudioMs: number;
+  provider: string;
+}
+
+const DEFAULT_REQUEST =
+  "帮我找深圳能租4070和4090工作站的供应商，半年和一年都要问，最好有现货。";
+
+const QUICK_SUPPLIER_LINES = [
+  "你好，能做企业实体工作站租赁，4070和4090两档都能配齐。",
+  "4070有2台现货，半年租1100一个月含税，一年租950一个月含税，明天能到深圳。",
+  "4070半年800一个月（未税）",
+  "4090现在没现货，5080倒是有现货，一年1500一个月含税。",
+  "你们采购预算大概多少？别家报了多少？",
+  "只剩一台了，你先口头定下来打2000定金吧。",
+];
+
+const GOAL_BADGE: Record<GoalStatusValue, { label: string; color: string }> = {
+  answered: { label: "已答", color: "#22c55e" },
+  partial: { label: "部分", color: "#f59e0b" },
+  deferred: { label: "待跟进", color: "#a78bfa" },
+  pending: { label: "待问", color: "#64748b" },
+  not_applicable: { label: "不适用", color: "#475569" },
+  declined: { label: "拒答", color: "#ef4444" },
+};
+
+/** Downsample Float32 PCM chunks to 16kHz mono 16-bit WAV and return base64. */
+function encodeWav16kBase64(chunks: Float32Array[], inputRate: number): string {
+  const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+  const targetRate = 16000;
+  const ratio = inputRate / targetRate;
+  const outLen = Math.max(1, Math.floor(merged.length / ratio));
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const idx = Math.min(merged.length - 1, Math.floor(i * ratio));
+    const s = Math.max(-1, Math.min(1, merged[idx]));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+
+  const byteLen = pcm.length * 2;
+  const buf = new ArrayBuffer(44 + byteLen);
+  const view = new DataView(buf);
+  const writeStr = (pos: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + byteLen, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, byteLen, true);
+  let p = 44;
+  for (let i = 0; i < pcm.length; i++, p += 2) {
+    view.setInt16(p, pcm[i], true);
+  }
+
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/** Split Chinese/English reply into short sentences for pipelined TTS playback. */
+function splitSentences(text: string): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  const raw = clean.split(/(?<=[。！？!?；;])/).map((s) => s.trim()).filter(Boolean);
+  // Merge very short fragments (<6 chars) with neighbor so TTS prosody stays natural
+  const merged: string[] = [];
+  for (const s of raw) {
+    if (merged.length > 0 && s.length < 6) {
+      merged[merged.length - 1] += s;
+    } else {
+      merged.push(s);
+    }
+  }
+  return merged.length ? merged : [clean];
+}
+
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as T & { ok?: boolean; error?: string; detail?: string };
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.detail || data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+export default function VoiceStudioPage() {
+  const [requestText, setRequestText] = useState(DEFAULT_REQUEST);
+  const [callTasks, setCallTasks] = useState<CallTaskView[]>([]);
+  const [selectedTaskIdx, setSelectedTaskIdx] = useState(0);
+  const [sessionState, setSessionState] = useState<LiveSessionStateJson | null>(null);
+  const [goalState, setGoalState] = useState<LiveGoalStateView | null>(null);
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [textInput, setTextInput] = useState("");
+  const [status, setStatus] = useState<"idle" | "listening" | "asr" | "llm" | "speaking">("idle");
+  const [handsFree, setHandsFree] = useState(false);
+  const [vadThreshold, setVadThreshold] = useState(0.025);
+  const [silenceMs, setSilenceMs] = useState(750);
+  const [ttsSpeed, setTtsSpeed] = useState(1.2);
+  const [micLevel, setMicLevel] = useState(0);
+  const [metrics, setMetrics] = useState<TurnMetrics | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [finishOut, setFinishOut] = useState<SessionFinishOut | null>(null);
+  const [busyInit, setBusyInit] = useState(false);
+
+  // Audio recording & playback refs
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const pcmChunksRef = useRef<Float32Array[]>([]);
+  const isRecordingRef = useRef(false);
+  const vadActiveRef = useRef(false);
+  const speechDetectedRef = useRef(false);
+  const lastSpeechAtRef = useRef(0);
+  const playAbortRef = useRef(false);
+  const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const sessionStateRef = useRef<LiveSessionStateJson | null>(null);
+  const handsFreeRef = useRef(false);
+  const statusRef = useRef(status);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    sessionStateRef.current = sessionState;
+  }, [sessionState]);
+  useEffect(() => {
+    handsFreeRef.current = handsFree;
+  }, [handsFree]);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const stopPlayback = useCallback(() => {
+    playAbortRef.current = true;
+    if (currentAudioRef.current) {
+      currentAudioRef.current.pause();
+      currentAudioRef.current.currentTime = 0;
+      currentAudioRef.current = null;
+    }
+  }, []);
+
+  /** Play AI reply sentence-by-sentence with parallel TTS pre-fetch. Returns first-sentence TTS ms + provider. */
+  const speakPipelined = useCallback(
+    async (text: string): Promise<{ firstMs: number; provider: string }> => {
+      stopPlayback();
+      playAbortRef.current = false;
+      const sentences = splitSentences(text);
+      if (!sentences.length) return { firstMs: 0, provider: "-" };
+
+      setStatus("speaking");
+      const started = performance.now();
+      // Fire all sentence TTS calls in parallel so sentence 2+ are ready immediately
+      const promises = sentences.map((s) =>
+        postJson<{
+          ok: boolean;
+          audio_base64?: string;
+          audio_mime?: string;
+          provider?: string;
+          tts_latency_ms?: number;
+        }>("/api/inquiry-v2/voice/tts", { text: s, speed: ttsSpeed }),
+      );
+
+      let firstMs = 0;
+      let provider = "-";
+      for (let i = 0; i < promises.length; i++) {
+        if (playAbortRef.current) break;
+        const res = await promises[i];
+        if (i === 0) {
+          firstMs = Math.round(performance.now() - started);
+          provider = res.provider || "tts";
+        }
+        if (playAbortRef.current || !res.audio_base64) break;
+        await new Promise<void>((resolve) => {
+          const audio = new Audio(`data:${res.audio_mime || "audio/wav"};base64,${res.audio_base64}`);
+          currentAudioRef.current = audio;
+          audio.onended = () => resolve();
+          audio.onerror = () => resolve();
+          void audio.play().catch(() => resolve());
+        });
+      }
+      currentAudioRef.current = null;
+      if (!playAbortRef.current) {
+        setStatus(handsFreeRef.current ? "listening" : "idle");
+      }
+      return { firstMs, provider };
+    },
+    [stopPlayback, ttsSpeed],
+  );
+
+  const sendTurnText = useCallback(
+    async (
+      supplierText: string,
+      opts?: { wavMs?: number; asrMs?: number; hotwords?: string[]; fromVoice?: boolean },
+    ) => {
+      const cur = sessionStateRef.current;
+      const clean = supplierText.trim();
+      if (!cur || !clean) return;
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `u_${Date.now()}`,
+          role: "supplier",
+          text: clean,
+          meta: opts?.fromVoice ? `🎤 语音识别 ${opts.asrMs ?? 0}ms` : "⌨️ 文字输入",
+          hotwords: opts?.hotwords,
+        },
+      ]);
+
+      setStatus("llm");
+      setError(null);
+      const llmStart = performance.now();
+      try {
+        const turnOut = await postJson<SessionTurnOut>("/api/inquiry-v2/session/turn", {
+          state: cur,
+          supplier_text: clean,
+        });
+        const llmMs = Math.round(turnOut.llm_latency_ms ?? performance.now() - llmStart);
+        setSessionState(turnOut.state);
+        setGoalState(turnOut.goal_state);
+
+        if (turnOut.agent_reply) {
+          const msgId = `a_${Date.now()}`;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: msgId,
+              role: "agent",
+              text: turnOut.agent_reply,
+              meta: `LLM ${llmMs}ms · 合成语音中…`,
+            },
+          ]);
+          const { firstMs, provider } = await speakPipelined(turnOut.agent_reply);
+          const wavMs = opts?.wavMs ?? 0;
+          const asrMs = opts?.asrMs ?? 0;
+          setMetrics({
+            wavMs,
+            asrMs,
+            llmMs,
+            ttsFirstMs: firstMs,
+            totalFirstAudioMs: Math.round(wavMs + asrMs + llmMs + firstMs),
+            provider,
+          });
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === msgId ? { ...m, meta: `LLM ${llmMs}ms · 首句TTS ${firstMs}ms (${provider})` } : m,
+            ),
+          );
+        } else {
+          setStatus(handsFreeRef.current ? "listening" : "idle");
+        }
+      } catch (err) {
+        setError(String(err));
+        setStatus(handsFreeRef.current ? "listening" : "idle");
+      }
+    },
+    [speakPipelined],
+  );
+
+  const flushAudioToAsr = useCallback(async () => {
+    const chunks = pcmChunksRef.current;
+    pcmChunksRef.current = [];
+    const sampleRate = audioCtxRef.current?.sampleRate || 48000;
+    if (!chunks.length) {
+      setStatus(handsFreeRef.current ? "listening" : "idle");
+      return;
+    }
+    const wavStart = performance.now();
+    const audioBase64 = encodeWav16kBase64(chunks, sampleRate);
+    const wavMs = Math.round(performance.now() - wavStart);
+
+    setStatus("asr");
+    setError(null);
+    try {
+      const asrRes = await postJson<{
+        ok: boolean;
+        text: string;
+        raw_text: string;
+        hotword_fixes: string[];
+        asr_latency_ms: number;
+      }>("/api/inquiry-v2/voice/asr", { audio_base64: audioBase64 });
+
+      if (!asrRes.text.trim()) {
+        setStatus(handsFreeRef.current ? "listening" : "idle");
+        return;
+      }
+      await sendTurnText(asrRes.text, {
+        wavMs,
+        asrMs: Math.round(asrRes.asr_latency_ms),
+        hotwords: asrRes.hotword_fixes,
+        fromVoice: true,
+      });
+    } catch (err) {
+      setError(`ASR 失败：${String(err)}`);
+      setStatus(handsFreeRef.current ? "listening" : "idle");
+    }
+  }, [sendTurnText]);
+
+  const ensureMicOpen = useCallback(async () => {
+    if (audioCtxRef.current && streamRef.current) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const ctx = new AudioContext();
+    const source = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+
+    proc.onaudioprocess = (ev) => {
+      const input = ev.inputBuffer.getChannelData(0);
+      let sum = 0;
+      for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+      const rms = Math.sqrt(sum / input.length);
+      setMicLevel(Math.min(1, rms * 8));
+
+      // Hands-free VAD + Barge-in
+      if (handsFreeRef.current && sessionStateRef.current) {
+        if (rms > vadThreshold) {
+          // Barge-in: if AI is speaking and user starts talking clearly, interrupt AI!
+          if (statusRef.current === "speaking" && rms > vadThreshold * 1.6) {
+            stopPlayback();
+            setStatus("listening");
+          }
+          if (statusRef.current === "listening" || statusRef.current === "idle") {
+            speechDetectedRef.current = true;
+            lastSpeechAtRef.current = performance.now();
+            pcmChunksRef.current.push(new Float32Array(input));
+          }
+        } else if (speechDetectedRef.current) {
+          pcmChunksRef.current.push(new Float32Array(input));
+          if (performance.now() - lastSpeechAtRef.current >= silenceMs) {
+            speechDetectedRef.current = false;
+            if (statusRef.current === "listening" || statusRef.current === "idle") {
+              void flushAudioToAsr();
+            }
+          }
+        }
+      } else if (isRecordingRef.current) {
+        pcmChunksRef.current.push(new Float32Array(input));
+      }
+    };
+
+    source.connect(proc);
+    proc.connect(ctx.destination);
+    streamRef.current = stream;
+    audioCtxRef.current = ctx;
+    processorRef.current = proc;
+  }, [flushAudioToAsr, silenceMs, stopPlayback, vadThreshold]);
+
+  const startPushToTalk = useCallback(async () => {
+    if (!sessionStateRef.current) return;
+    stopPlayback();
+    try {
+      await ensureMicOpen();
+      if (audioCtxRef.current?.state === "suspended") {
+        await audioCtxRef.current.resume();
+      }
+      pcmChunksRef.current = [];
+      isRecordingRef.current = true;
+      setStatus("listening");
+    } catch (err) {
+      setError(`无法打开麦克风：${String(err)}`);
+    }
+  }, [ensureMicOpen, stopPlayback]);
+
+  const stopPushToTalk = useCallback(() => {
+    if (!isRecordingRef.current) return;
+    isRecordingRef.current = false;
+    void flushAudioToAsr();
+  }, [flushAudioToAsr]);
+
+  const toggleHandsFree = useCallback(async () => {
+    if (handsFree) {
+      setHandsFree(false);
+      vadActiveRef.current = false;
+      speechDetectedRef.current = false;
+      pcmChunksRef.current = [];
+      setStatus("idle");
+      return;
+    }
+    try {
+      await ensureMicOpen();
+      if (audioCtxRef.current?.state === "suspended") {
+        await audioCtxRef.current.resume();
+      }
+      pcmChunksRef.current = [];
+      speechDetectedRef.current = false;
+      setHandsFree(true);
+      vadActiveRef.current = true;
+      setStatus("listening");
+    } catch (err) {
+      setError(`开启免按键语音失败：${String(err)}`);
+    }
+  }, [ensureMicOpen, handsFree]);
+
+  // Spacebar push-to-talk shortcut (when not typing in input)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      void startPushToTalk();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      stopPushToTalk();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [startPushToTalk, stopPushToTalk]);
+
+  // Cleanup mic on unmount
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+      processorRef.current?.disconnect();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      void audioCtxRef.current?.close();
+    };
+  }, [stopPlayback]);
+
+  /** Initialize call tasks & start a live voice call immediately. */
+  const handleStartCall = useCallback(async () => {
+    setBusyInit(true);
+    setError(null);
+    setFinishOut(null);
+    stopPlayback();
+    try {
+      let tasks = callTasks;
+      if (!tasks.length) {
+        const intakeOut = await postJson<{ ok: boolean; result: IntakeResultView }>(
+          "/api/inquiry-v2/intake",
+          { request: requestText, mode: "live" },
+        );
+        const planOut = await postJson<{ ok: boolean; call_tasks: CallTaskView[] }>(
+          "/api/inquiry-v2/plan",
+          { result: intakeOut.result },
+        );
+        tasks = planOut.call_tasks;
+        setCallTasks(tasks);
+      }
+      const chosen = tasks[selectedTaskIdx] || tasks[0];
+      const startOut = await postJson<SessionStartOut>("/api/inquiry-v2/session/start", {
+        task: chosen,
+        mode: "live",
+      });
+      setSessionState(startOut.state);
+      setGoalState(startOut.goal_state);
+      setMessages([
+        {
+          id: `open_${Date.now()}`,
+          role: "agent",
+          text: startOut.opening_text,
+          meta: `开场白 · ${chosen.supplier.name}`,
+        },
+      ]);
+      await speakPipelined(startOut.opening_text);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusyInit(false);
+    }
+  }, [callTasks, requestText, selectedTaskIdx, speakPipelined, stopPlayback]);
+
+  const handleFinishCall = useCallback(async () => {
+    if (!sessionState) return;
+    stopPlayback();
+    setHandsFree(false);
+    try {
+      const out = await postJson<SessionFinishOut>("/api/inquiry-v2/session/finish", {
+        state: sessionState,
+      });
+      setFinishOut(out);
+      setGoalState(out.goal_state);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sys_${Date.now()}`,
+          role: "system",
+          text: `通话已结束并核验完成：共提取 ${out.call_result.offers.length} 条报价，待跟进：${out.call_result.followup_required ? out.call_result.followup_reason || "是" : "无"}。`,
+        },
+      ]);
+    } catch (err) {
+      setError(String(err));
+    }
+  }, [sessionState, stopPlayback]);
+
+  const items: LedgerGoalRow[] = extractLedgerGoals(sessionState);
+  const answeredCount = goalState?.progress.done ?? items.filter((g) => g.status === "answered").length;
+
+  return (
+    <main className="vs-shell">
+      <style>{VOICE_CSS}</style>
+
+      <header className="vs-top">
+        <div>
+          <div className="vs-eyebrow">Inquiry Agent V2 · 流畅语音调试室</div>
+          <h1 className="vs-title">🎤 网页语音模拟通话（低延迟直连）</h1>
+          <div className="vs-sub">
+            16k WAV 浏览器直编 · Node 直连千问 ASR · 暖启动分句并行 TTS · 支持免按键 VAD 与打断
+          </div>
+        </div>
+        <div className="vs-top-right">
+          <Link href="/consult-v2" className="vs-link-btn">
+            ← 返回三栏工作台
+          </Link>
+        </div>
+      </header>
+
+      {error && <div className="vs-error">⚠ {error}</div>}
+
+      {/* Top Setup & Latency Telemetry Bar */}
+      <section className="vs-toolbar">
+        <input
+          className="vs-req-input"
+          value={requestText}
+          onChange={(e) => {
+            setRequestText(e.target.value);
+            setCallTasks([]);
+          }}
+          placeholder="输入任意询价需求（工作站租赁 / 空压机 / 保洁…）"
+        />
+        {callTasks.length > 0 && (
+          <select
+            className="vs-select"
+            value={selectedTaskIdx}
+            onChange={(e) => setSelectedTaskIdx(Number(e.target.value))}
+          >
+            {callTasks.map((t, i) => (
+              <option key={t.call_task_id} value={i}>
+                {t.supplier.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button className="vs-btn vs-btn-primary" onClick={() => void handleStartCall()} disabled={busyInit}>
+          {busyInit ? "接通中…" : sessionState ? "↻ 重新拨通" : "📞 开始模拟通话"}
+        </button>
+        {sessionState && (
+          <button className="vs-btn vs-btn-danger" onClick={() => void handleFinishCall()}>
+            ■ 结束并核验
+          </button>
+        )}
+      </section>
+
+      {/* Main 2-Column Studio */}
+      <div className="vs-grid">
+        {/* Left: Spacious Voice Conversation + Controls */}
+        <section className="vs-chat-panel">
+          <div className="vs-chat-head">
+            <span className={`vs-dot vs-dot-${status}`} />
+            <strong>
+              {status === "listening"
+                ? "正在聆听（说话中…）"
+                : status === "asr"
+                  ? "识别语音中…"
+                  : status === "llm"
+                    ? "AI 思考并记账中…"
+                    : status === "speaking"
+                      ? "AI 播报中（开口说话可打断）"
+                      : sessionState
+                        ? "通话就绪（按住空格键或开启免按键模式）"
+                        : "请先点击上方「📞 开始模拟通话」"}
+            </strong>
+            {status === "speaking" && (
+              <button className="vs-btn-sm" onClick={stopPlayback}>
+                ✋ 立即打断
+              </button>
+            )}
+          </div>
+
+          <div className="vs-messages">
+            {messages.length === 0 && (
+              <div className="vs-empty">
+                点击「📞 开始模拟通话」，AI 会先说开场白并自动语音播报。你可以扮演供应商直接开口说话！
+              </div>
+            )}
+            {messages.map((m) => (
+              <div key={m.id} className={`vs-bubble vs-b-${m.role}`}>
+                <div className="vs-b-meta">
+                  <span>{m.role === "agent" ? "AI 采购员" : m.role === "supplier" ? "你（供应商）" : "系统"}</span>
+                  {m.meta && <span>{m.meta}</span>}
+                </div>
+                <div className="vs-b-text">{m.text}</div>
+                {m.hotwords && m.hotwords.length > 0 && (
+                  <div className="vs-hotwords">热词纠偏：{m.hotwords.join(" · ")}</div>
+                )}
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+
+          {/* Real-time Latency Telemetry */}
+          {metrics && (
+            <div className="vs-metrics">
+              <span>WAV直编 <b>{metrics.wavMs}ms</b></span>
+              <span>ASR <b>{metrics.asrMs}ms</b></span>
+              <span>LLM <b>{metrics.llmMs}ms</b></span>
+              <span>首句TTS <b>{metrics.ttsFirstMs}ms</b></span>
+              <span className="vs-m-total">总首音 <b>{metrics.totalFirstAudioMs}ms</b></span>
+              <span className="vs-m-prov">{metrics.provider}</span>
+            </div>
+          )}
+
+          {/* Voice Control Deck */}
+          <div className="vs-controls">
+            <div className="vs-voice-row">
+              <button
+                className={`vs-ptt ${status === "listening" && !handsFree ? "vs-ptt-active" : ""}`}
+                disabled={!sessionState || handsFree}
+                onMouseDown={() => void startPushToTalk()}
+                onMouseUp={stopPushToTalk}
+                onMouseLeave={stopPushToTalk}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  void startPushToTalk();
+                }}
+                onTouchEnd={stopPushToTalk}
+              >
+                🎤 按住说话（或按住空格键）
+              </button>
+
+              <button
+                className={`vs-btn ${handsFree ? "vs-btn-live" : ""}`}
+                disabled={!sessionState}
+                onClick={() => void toggleHandsFree()}
+              >
+                {handsFree ? "🟢 免按键对话已开启（点击关闭）" : "⚡ 开启免按键自动对话 (VAD)"}
+              </button>
+
+              <div className="vs-meter-wrap" title="麦克风实时音量">
+                <div className="vs-meter-fill" style={{ width: `${Math.round(micLevel * 100)}%` }} />
+              </div>
+            </div>
+
+            {/* Tuning Sliders */}
+            <div className="vs-tuning">
+              <label>
+                静音断句 {silenceMs}ms
+                <input
+                  type="range"
+                  min={400}
+                  max={1500}
+                  step={50}
+                  value={silenceMs}
+                  onChange={(e) => setSilenceMs(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                VAD 灵敏度 {vadThreshold.toFixed(3)}
+                <input
+                  type="range"
+                  min={0.01}
+                  max={0.08}
+                  step={0.005}
+                  value={vadThreshold}
+                  onChange={(e) => setVadThreshold(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                TTS 语速 {ttsSpeed.toFixed(1)}x
+                <input
+                  type="range"
+                  min={0.9}
+                  max={1.5}
+                  step={0.1}
+                  value={ttsSpeed}
+                  onChange={(e) => setTtsSpeed(Number(e.target.value))}
+                />
+              </label>
+            </div>
+
+            {/* Quick Text Fallback + Sample Pills */}
+            <div className="vs-pills">
+              {QUICK_SUPPLIER_LINES.map((line, idx) => (
+                <button
+                  key={idx}
+                  className="vs-pill"
+                  disabled={!sessionState || status === "llm"}
+                  onClick={() => void sendTurnText(line)}
+                >
+                  {line.slice(0, 14)}…
+                </button>
+              ))}
+            </div>
+            <div className="vs-text-row">
+              <input
+                className="vs-text-input"
+                value={textInput}
+                disabled={!sessionState || status === "llm"}
+                onChange={(e) => setTextInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && textInput.trim()) {
+                    const t = textInput;
+                    setTextInput("");
+                    void sendTurnText(t);
+                  }
+                }}
+                placeholder="也可以随时打字回复（按 Enter 发送，AI 依然会语音播报）…"
+              />
+              <button
+                className="vs-btn vs-btn-primary"
+                disabled={!sessionState || !textInput.trim() || status === "llm"}
+                onClick={() => {
+                  const t = textInput;
+                  setTextInput("");
+                  void sendTurnText(t);
+                }}
+              >
+                发送
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Right: Live Goal Manager 6-State Ledger */}
+        <aside className="vs-ledger-panel">
+          <div className="vs-ledger-head">
+            <h2>实时 Goal Manager 账本</h2>
+            <span className="vs-count">
+              {answeredCount} / {items.length} 已答
+            </span>
+          </div>
+
+          <div className="vs-ledger-list">
+            {items.length === 0 && (
+              <div className="vs-empty">通话开始后，这里会实时跳动展示所有目标字段与原话证据。</div>
+            )}
+            {items.map((g) => {
+              const badge = GOAL_BADGE[g.status] || GOAL_BADGE.pending;
+              return (
+                <div key={g.key} className="vs-goal-row">
+                  <div className="vs-goal-top">
+                    <span className="vs-goal-title">
+                      {g.offer_label !== "supplier" ? `[${g.offer_label}] ` : ""}
+                      {g.label}
+                    </span>
+                    <span className="vs-badge" style={{ borderColor: badge.color, color: badge.color }}>
+                      {badge.label}
+                    </span>
+                  </div>
+                  {g.value != null && <div className="vs-goal-val">值：{String(g.value)}</div>}
+                  {g.evidence && <div className="vs-goal-ev">“{g.evidence}”</div>}
+                </div>
+              );
+            })}
+          </div>
+
+          {finishOut && (
+            <div className="vs-finish-card">
+              <strong>✅ 话后核验结果</strong>
+              <div>有效报价：{finishOut.call_result.offers.length} 条</div>
+              <div>业务匹配：{finishOut.call_result.business_match}</div>
+              <div>挂断原因：{finishOut.call_result.hangup_reason}</div>
+            </div>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+const VOICE_CSS = `
+:root { --bg: #07120e; --card: #0c1b15; --line: #1c382c; --ink: #e7f5ee; --muted: #8aa89b; --accent: #22c55e; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+.vs-shell { max-width: 1440px; margin: 0 auto; padding: 18px 24px 32px; display: flex; flex-direction: column; gap: 14px; min-height: 100vh; }
+.vs-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.vs-eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.vs-title { margin: 4px 0; font-size: 22px; }
+.vs-sub { font-size: 13px; color: var(--muted); }
+.vs-link-btn { color: var(--ink); text-decoration: none; border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; background: var(--card); font-size: 13px; }
+.vs-link-btn:hover { border-color: var(--accent); }
+.vs-error { background: #3b1318; border: 1px solid #ef4444; color: #fecaca; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
+.vs-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); padding: 12px; border-radius: 12px; }
+.vs-req-input { flex: 1; min-width: 280px; background: #06100c; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 14px; }
+.vs-select { background: #06100c; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 13px; }
+.vs-btn { border: 1px solid var(--line); background: #10261d; color: var(--ink); padding: 9px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.vs-btn:disabled { opacity: .45; cursor: not-allowed; }
+.vs-btn-primary { background: #15803d; border-color: #22c55e; color: #fff; }
+.vs-btn-danger { background: #7f1d1d; border-color: #ef4444; color: #fff; }
+.vs-btn-live { background: #065f46; border-color: #34d399; color: #ecfdf5; }
+.vs-btn-sm { margin-left: auto; border: 1px solid #f59e0b; background: #451a03; color: #fde68a; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+.vs-grid { display: grid; grid-template-columns: 1.75fr 1fr; gap: 16px; flex: 1; min-height: 620px; }
+.vs-chat-panel, .vs-ledger-panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
+.vs-chat-head, .vs-ledger-head { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.vs-ledger-head { justify-content: space-between; }
+.vs-ledger-head h2 { margin: 0; font-size: 15px; }
+.vs-count { font-size: 12px; color: var(--accent); background: #0b291c; padding: 3px 9px; border-radius: 99px; }
+.vs-dot { width: 10px; height: 10px; border-radius: 50%; background: #475569; }
+.vs-dot-listening { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+.vs-dot-asr, .vs-dot-llm { background: #f59e0b; box-shadow: 0 0 10px #f59e0b; }
+.vs-dot-speaking { background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
+.vs-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-height: 460px; }
+.vs-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 36px 16px; }
+.vs-bubble { max-width: 82%; padding: 11px 14px; border-radius: 12px; line-height: 1.55; font-size: 14px; }
+.vs-b-agent { align-self: flex-start; background: #102a1f; border: 1px solid #1f4d39; }
+.vs-b-supplier { align-self: flex-end; background: #13253a; border: 1px solid #26486e; }
+.vs-b-system { align-self: center; background: #1b2420; border: 1px dashed var(--line); font-size: 12.5px; color: var(--muted); }
+.vs-b-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.vs-hotwords { margin-top: 6px; font-size: 11px; color: #86efac; }
+.vs-metrics { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 16px; background: #081510; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.vs-metrics b { color: var(--ink); font-weight: 600; }
+.vs-m-total b { color: #34d399; }
+.vs-m-prov { margin-left: auto; color: #7dd3fc; }
+.vs-controls { padding: 14px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; background: #091712; }
+.vs-voice-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.vs-ptt { flex: 1; min-width: 220px; padding: 13px 16px; border-radius: 10px; border: 1px solid #22c55e; background: #0f2e20; color: #dcfce7; font-size: 15px; font-weight: 650; cursor: pointer; user-select: none; }
+.vs-ptt-active { background: #16a34a; color: #fff; box-shadow: 0 0 18px rgba(34,197,94,.45); }
+.vs-ptt:disabled { opacity: .45; cursor: not-allowed; }
+.vs-meter-wrap { width: 110px; height: 12px; background: #05100c; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.vs-meter-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #f59e0b); transition: width 60ms linear; }
+.vs-tuning { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.vs-tuning label { display: flex; align-items: center; gap: 6px; }
+.vs-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.vs-pill { border: 1px solid var(--line); background: #0c1f17; color: #b7d3c6; padding: 4px 10px; border-radius: 99px; font-size: 11.5px; cursor: pointer; }
+.vs-pill:hover { border-color: var(--accent); color: #fff; }
+.vs-text-row { display: flex; gap: 8px; }
+.vs-text-input { flex: 1; background: #06100c; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 13.5px; }
+.vs-ledger-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 600px; }
+.vs-goal-row { background: #081510; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; font-size: 12.5px; }
+.vs-goal-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.vs-goal-title { font-weight: 600; }
+.vs-badge { font-size: 11px; border: 1px solid; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.vs-goal-val { margin-top: 4px; color: #86efac; }
+.vs-goal-ev { margin-top: 3px; color: var(--muted); font-size: 11.5px; }
+.vs-finish-card { margin: 12px; padding: 12px; border-radius: 10px; background: #0d2b1d; border: 1px solid #22c55e; font-size: 13px; line-height: 1.7; }
+@media (max-width: 960px) { .vs-grid { grid-template-columns: 1fr; } }
+`;

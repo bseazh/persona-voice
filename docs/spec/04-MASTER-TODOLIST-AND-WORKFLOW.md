@@ -65,8 +65,14 @@
 - [x] **T6.1（`wt-workbench`）** Playwright chromium headless（1600×1000 @2x）跑通 5 条 E2E 用例 **19 项断言全绿**（01 离线自测 19/19·1395ms / 02 活文字 3 轮+账本已答×5 / 03 保洁动态 Schema 0 显卡字样 / 04 语音控件 Mock 链路 ASR-LLM-TTS 分段耗时+真实播放 / 05 一键写飞书 dry-run 0 行真实写表+0 JS 报错），高清截图落盘 `docs/spec/reports/screenshots/01..05-*.png`；报告 [workbench-m6-playwright-e2e.md](reports/workbench-m6-playwright-e2e.md)
 - [x] **T6.2（Main 域）** O3 已修复（commit `5eab5f4`，CI 第 4 步 demo 产物落盘 `/tmp/inquiry-ci-smoke`，跑完全量门禁工作区零污染）；统一总战报 [AUTONOMOUS-M4-M6-SUMMARY.md](reports/AUTONOMOUS-M4-M6-SUMMARY.md)（成本账本/指标总表/冻结项/开箱指引）+ 3 张 HTML 信息图渲染 PNG + 图文版发布飞书 Wiki，已推送 `origin/feat/inquiry-agent-v2`
 
-### ⏭️ Milestone 7 · L3 真实 SIM 外呼验收与首单交付（人工授权门禁）
-- [ ] **T7.1（原 T3.2 · Main 域 + 人工授权）** 先拨白名单测试号 `19221659824` 真机演练 → 确认后放行首轮直拨供应商号码 → 首单真实外呼交付飞书比价表（**严禁无头 AI 自动执行**）
+### 🔥 Milestone 7 · 通用体验、双层动态反馈闭环与持久化记忆（下一主战场 · SPEC 见 [M7-universal-ux-feedback-and-checkpointing.md](M7-universal-ux-feedback-and-checkpointing.md)）
+- [ ] **T7.0（Main 域 · Wave 0）** 冻结 M0 增量契约：`GoalEventType.SUB_GOAL_SPAWNED`、`GoalInstance.is_dynamic`
+- [ ] **T7.1（`wt-brain` · Wave 1）** 通话内动态派生子目标（每 Offer 上限 3 条，Tier 2 优先追问）+ `web_voice_bridge.py` 兼容 `MINIMAX_VOICE`
+- [ ] **T7.2（`wt-orchestrator` · Wave 1）** 选项卡式结构化澄清（单选/多选+自定义+可编辑目标芯片）+ 跨通话市场反馈顾问 `feedback_advisor.py`（自动升级 `task_revision + 1`）+ 零配置 SQLite Checkpointer（`data/inquiry-v2.db`）
+- [ ] **T7.3（`wt-workbench` · Wave 2）** `/consult-v2` 升级历史任务切换 + 选项卡澄清 + `⚡新派生追问` 高亮 + 跨通话建议卡 + `/consult-v2/voice` 双向持久化联动 + Playwright 扩展 E2E 与飞书 Wiki 更新
+
+### ⏭️ Milestone 8 · L3 真实 SIM 外呼验收与首单交付（人工授权门禁）
+- [ ] **T8.1（原 T7.1 · Main 域 + 人工授权）** 先拨白名单测试号 `19221659824` 真机演练 → 确认后放行首轮直拨供应商号码 → 首单真实外呼交付飞书比价表（**严禁无头 AI 自动执行**）
 
 ### 📋 其余非阻塞优化项
 - [ ] **O2（`wt-orchestrator`）** 逐字稿附件真传：按飞书 drive 上传拿 `file_token` 后写 attachment 列

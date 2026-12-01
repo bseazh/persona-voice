@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Persistent warm TTS worker (JSON-lines over stdin/stdout) to eliminate cold Python/dashscope startup.
+
+Supports:
+  1. MiniMax t2a_v2 when MINIMAX_API_KEY is configured (voice = MINIMAX_VOICE_ID or MINIMAX_VOICE or 'moss')
+  2. DashScope Qwen TTS (24kHz WAV) with a pre-initialized dashscope.Client kept warm across turns.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import sys
+import time
+import urllib.request
+import wave
+
+_DASHSCOPE_CLIENT = None
+
+
+def _get_dashscope_client():
+    global _DASHSCOPE_CLIENT
+    if _DASHSCOPE_CLIENT is None:
+        import dashscope
+
+        key = os.getenv("DASHSCOPE_TTS_API_KEY") or os.getenv("DASHSCOPE_API_KEY") or ""
+        if not key:
+            raise RuntimeError("dashscope_tts_key_missing")
+        workspace = os.getenv("DASHSCOPE_TTS_WORKSPACE") or os.getenv("DASHSCOPE_WORKSPACE") or None
+        _DASHSCOPE_CLIENT = dashscope.Client(
+            api_key=key,
+            workspace=workspace,
+            region="cn-beijing",
+            timeout=25,
+        )
+    return _DASHSCOPE_CLIENT
+
+
+def _synth_minimax(text: str, speed: float) -> tuple[str, str, str]:
+    api_key = os.getenv("MINIMAX_API_KEY", "")
+    group_id = os.getenv("MINIMAX_GROUP_ID", "")
+    url = f"https://api.minimax.chat/v1/t2a_v2?GroupId={group_id}" if group_id else "https://api.minimax.chat/v1/t2a_v2"
+    voice_id = os.getenv("MINIMAX_VOICE_ID") or os.getenv("MINIMAX_VOICE") or "moss"
+    payload = json.dumps(
+        {
+            "model": os.getenv("MINIMAX_TTS_MODEL", "speech-02-turbo"),
+            "text": text,
+            "stream": False,
+            "voice_setting": {"voice_id": voice_id, "speed": speed, "vol": 1.0, "pitch": 0},
+            "audio_setting": {"sample_rate": 24000, "bitrate": 128000, "format": "mp3", "channel": 1},
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if data.get("base_resp", {}).get("status_code", 0) != 0:
+        raise RuntimeError(f"minimax_tts_error: {str(data)[:160]}")
+    audio_bytes = bytes.fromhex(data["data"]["audio"])
+    return base64.b64encode(audio_bytes).decode("ascii"), "audio/mpeg", "minimax_moss"
+
+
+def _synth_qwen(text: str) -> tuple[str, str, str]:
+    client = _get_dashscope_client()
+    session = client.audio.tts.connect(
+        model=os.getenv("QWEN_TTS_MODEL", "qwen-audio-3.1-tts-flash"),
+        voice=os.getenv("QWEN_TTS_VOICE", "longanhuan_v3.1"),
+        format="pcm",
+        sample_rate=24000,
+        timeout=25,
+    )
+    session.__enter__()
+    try:
+        session.send_text(text)
+        session.stop()
+        pcm = bytearray()
+        for chunk in session.audio_chunks():
+            pcm.extend(chunk)
+    finally:
+        session.close()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24000)
+        wav.writeframes(bytes(pcm))
+    return base64.b64encode(buf.getvalue()).decode("ascii"), "audio/wav", "qwen_warm_24k"
+
+
+def main() -> None:
+    # Pre-warm DashScope client on startup if MiniMax key is absent
+    if not os.getenv("MINIMAX_API_KEY"):
+        try:
+            _get_dashscope_client()
+        except Exception:
+            pass
+
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        req_id = ""
+        started = time.monotonic()
+        try:
+            req = json.loads(line)
+            req_id = str(req.get("id", ""))
+            text = str(req.get("text", "")).strip()
+            speed = float(req.get("speed") or os.getenv("MINIMAX_TTS_SPEED", "1.2"))
+            if not text:
+                raise ValueError("text_required")
+            if os.getenv("MINIMAX_API_KEY"):
+                b64, mime, provider = _synth_minimax(text, speed)
+            else:
+                b64, mime, provider = _synth_qwen(text)
+            out = {
+                "id": req_id,
+                "ok": True,
+                "audio_base64": b64,
+                "audio_mime": mime,
+                "provider": provider,
+                "tts_latency_ms": round((time.monotonic() - started) * 1000, 1),
+            }
+        except Exception as err:
+            out = {
+                "id": req_id,
+                "ok": False,
+                "error": str(err)[:240],
+                "tts_latency_ms": round((time.monotonic() - started) * 1000, 1),
+            }
+        sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

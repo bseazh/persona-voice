@@ -13,6 +13,7 @@
  * 确定性结果；URL 带 ?selftest=1 时挂载后自动执行（全程 offline 0-token）。
  * 严禁真实外呼；语音链路只在有麦克风与 ASR/TTS 凭证的真实浏览器中可用。
  */
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { feishuTableUrl } from "@/lib/feishu-schema";
@@ -921,6 +922,13 @@ export default function ConsultV2Page() {
               {selftestMs != null ? ` · ${selftestMs}ms` : ""}
             </span>
           )}
+          <Link
+            href="/consult-v2/voice"
+            className="cv2-btn"
+            style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            🎤 独立语音调试页
+          </Link>
           <button className="cv2-btn cv2-btn-accent" onClick={() => void runSelftest()} disabled={busy !== null}>
             {busy === "selftest" ? "自测运行中…" : "▶ 一键端到端自测"}
           </button>

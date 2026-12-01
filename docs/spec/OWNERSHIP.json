@@ -35,6 +35,7 @@
       "tmux_window": "orch",
       "allowed_prefixes": [
         "services/inquiry/main_agent/",
+        "services/inquiry/runtime/",
         "services/inquiry/verifier/",
         "services/inquiry/compare/",
         "tests/inquiry/",
