@@ -346,17 +346,21 @@ def _cmd_discover(payload: dict[str, Any]) -> dict[str, Any]:
         "source": None,
         "candidates": [],
     }
-    if os.environ.get("SERPAPI_API_KEY", ""):
+    if os.environ.get("BOCHA_API_KEY", "") or os.environ.get("SERPAPI_API_KEY", ""):
         try:
             from services.inquiry.tools.discovery import (
+                BochaSearchProvider,
                 DiscoveryPipeline,
                 HttpFetcher,
                 SerpApiSearchProvider,
             )
 
-            pipeline = DiscoveryPipeline(
-                spec, search_provider=SerpApiSearchProvider(), fetcher=HttpFetcher()
+            provider = (
+                BochaSearchProvider()
+                if os.environ.get("BOCHA_API_KEY", "")
+                else SerpApiSearchProvider()
             )
+            pipeline = DiscoveryPipeline(spec, search_provider=provider, fetcher=HttpFetcher())
             ledger = pipeline.run()
             out["source"] = "discovery_pipeline"
             out["ledger"] = ledger.to_dict()

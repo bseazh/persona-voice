@@ -491,6 +491,77 @@ class SearchCredentialError(RuntimeError):
     """Raised when live search is requested but credentials are missing."""
 
 
+class BochaSearchProvider:
+    """Acceptance level A (CN): real Chinese web search via Bocha AI (needs BOCHA_API_KEY)."""
+
+    ENDPOINT = "https://api.bochaai.com/v1/web-search"
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        results_per_query: int = 8,
+        timeout_seconds: float = 20.0,
+        endpoint: str | None = None,
+        request_fn: Callable[[str, bytes, dict[str, str], float], tuple[int, str]] | None = None,
+    ) -> None:
+        self.api_key = api_key or os.environ.get("BOCHA_API_KEY", "")
+        if not self.api_key:
+            raise SearchCredentialError(
+                "Live Bocha search requires BOCHA_API_KEY; "
+                "use FixtureSearchProvider for dry-run (acceptance level B)."
+            )
+        self._results_per_query = results_per_query
+        self._timeout = timeout_seconds
+        self._endpoint = endpoint or os.environ.get("BOCHA_SEARCH_URL", self.ENDPOINT)
+        self._request_fn = request_fn or self._default_post
+
+    @staticmethod
+    def _default_post(
+        url: str, body: bytes, headers: dict[str, str], timeout: float
+    ) -> tuple[int, str]:
+        import urllib.error
+        import urllib.request
+
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return int(resp.status), resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", errors="replace")[:300]
+            return int(err.code), detail
+
+    def search(self, query: str) -> list[SearchHit]:
+        body = json.dumps(
+            {"query": query, "count": self._results_per_query, "summary": True},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "persona-voice-discovery/2.0",
+        }
+        status, text = self._request_fn(self._endpoint, body, headers, self._timeout)
+        if status != 200:
+            raise SearchCredentialError(f"Bocha search failed (http {status}): {text[:240]}")
+        payload = json.loads(text)
+        pages = payload.get("data", {}).get("webPages", {}).get("value", []) or []
+        hits: list[SearchHit] = []
+        for rank, item in enumerate(pages, start=1):
+            url = str(item.get("url", "")).strip()
+            if not url:
+                continue
+            hits.append(
+                SearchHit(
+                    query=query,
+                    rank=rank,
+                    title=str(item.get("name", "")).strip(),
+                    url=url,
+                    snippet=str(item.get("summary") or item.get("snippet") or "").strip(),
+                )
+            )
+        return hits
+
+
 class SerpApiSearchProvider:
     """Acceptance level A: real web search via SerpApi (needs SERPAPI_API_KEY)."""
 
