@@ -3,18 +3,16 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authenticate, db, event, initDB, limit, UserError } from "@/lib/consultation";
 import { phoneReadiness, phoneRequest } from "@/lib/phone";
+import {
+  ensureV2NumberWhitelisted,
+  parseV2Whitelist,
+  validateV2DialConsent,
+} from "@/lib/inquiry-v2/phone-guardrails";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-
-function v2Whitelist(): string[] {
-  return (process.env.INQUIRY_V2_PHONE_WHITELIST || "19221659824")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 /**
  * POST /api/inquiry-v2/phone/dial
@@ -37,18 +35,17 @@ export async function POST(req: NextRequest) {
     };
 
     const number = String(body.number || "").replace(/\s+/g, "");
-    const whitelist = v2Whitelist();
-    if (!whitelist.includes(number)) {
+    const whitelist = parseV2Whitelist(process.env.INQUIRY_V2_PHONE_WHITELIST);
+    const whitelistCheck = ensureV2NumberWhitelisted(number, whitelist);
+    if (!whitelistCheck.ok) {
       return NextResponse.json(
-        {
-          ok: false,
-          error: `安全护栏：当前仅允许拨打白名单测试号码（${whitelist.join(" / ")}）`,
-        },
-        { status: 403 },
+        { ok: false, error: whitelistCheck.error },
+        { status: whitelistCheck.status },
       );
     }
-    if (body.consent !== true) {
-      throw new UserError("请先勾选确认通过 SIM 2 拨打白名单测试号码", 400);
+    const consentCheck = validateV2DialConsent(body.consent);
+    if (!consentCheck.ok) {
+      throw new UserError(consentCheck.error, consentCheck.status);
     }
     if (!body.call_task || typeof body.call_task !== "object") {
       throw new UserError("缺少 V2 call_task 任务定义", 400);

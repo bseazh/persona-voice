@@ -38,6 +38,27 @@ def required(name: str) -> str:
     return value
 
 
+def resolve_orchestrator_route(
+    route: str,
+    journal,
+    business_instructions,
+    configuration: dict,
+) -> str | None:
+    """M8 dual-track routing (pure; unit-tested in tests/inquiry/test_m8_route_b.py).
+
+    Returns 'v2_goal_adapter' when the open() configuration carries a dict
+    call_task_spec (V2 brain on LiveKitGoalAdapter), 'v1_outline' when only the
+    legacy question_outline exists (Route A ProcurementOrchestrator), else None.
+    """
+    if not journal or route not in ('qwen-realtime', 'pipeline-minimax'):
+        return None
+    if isinstance(configuration.get('call_task_spec'), dict):
+        return 'v2_goal_adapter'
+    if isinstance(business_instructions, str) and configuration.get('question_outline'):
+        return 'v1_outline'
+    return None
+
+
 class PersonaAssistant(Agent):
     def __init__(self) -> None:
         super().__init__(
@@ -158,13 +179,10 @@ async def persona_voice(ctx: JobContext) -> None:
         if isinstance(controller,RealtimeController):
             controller.update_phone_deadline(configuration.get('phone_remaining_seconds'))
         controller.attach()
-    # 动态问题大纲（M3）：ReAct 式编排层——每轮抽槽位、节流注回 session 进度。
+    # 动态问题大纲（M3/M8 双轨）：V2 GoalAdapter（call_task_spec）优先，否则回退 V1 路线 A 大纲编排。
     orchestrator=None
-    if (
-        route in ('qwen-realtime', 'pipeline-minimax')
-        and journal
-        and isinstance(configuration.get('call_task_spec'), dict)
-    ):
+    orch_mode=resolve_orchestrator_route(route,journal,business_instructions,configuration)
+    if orch_mode=='v2_goal_adapter':
         import sys
         if str(ROOT) not in sys.path:
             sys.path.insert(0, str(ROOT))
@@ -187,7 +205,7 @@ async def persona_voice(ctx: JobContext) -> None:
                 orchestrator.on_user_transcript(text)
             elif getattr(item, 'role', None) == 'assistant':
                 orchestrator.note_assistant(text)
-    elif route in ('qwen-realtime','pipeline-minimax') and journal and isinstance(business_instructions,str) and configuration.get('question_outline'):
+    elif orch_mode=='v1_outline':
         # M3 ReAct 编排器：两条路线都挂。qwen-realtime 注回 session.update；
         # pipeline-minimax 由 ConsultationAssistant.llm_node 在下一轮生成前读取进度。
         from procurement_orchestrator import ProcurementOrchestrator

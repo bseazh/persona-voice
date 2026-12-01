@@ -52,7 +52,11 @@ export function RealPhonePanel({
   onCallFinished,
 }: {
   callTasks: CallTaskView[] | null;
-  onCallFinished?: (result: CallResultView, autoFeishu: boolean) => void;
+  onCallFinished?: (
+    result: CallResultView,
+    autoFeishu: boolean,
+    goalState?: PhoneStatusPayload["goal_state"],
+  ) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [readiness, setReadiness] = useState<PhoneReadinessState | null>(null);
@@ -65,14 +69,18 @@ export function RealPhonePanel({
   const [error, setError] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<PhoneStatusPayload | null>(null);
+  const [phoneIssue, setPhoneIssue] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const finishedReportedRef = useRef<string | null>(null);
+  const pollFailCountRef = useRef(0);
 
   const checkReadiness = useCallback(async () => {
     setBusy("check");
     setError(null);
     setUnauth(false);
+    setPhoneIssue(null);
     try {
       const res = await fetch("/api/inquiry-v2/phone/readiness", { cache: "no-store" });
       if (res.status === 401) {
@@ -101,29 +109,82 @@ export function RealPhonePanel({
 
   const pollStatus = useCallback(
     async (sid: string) => {
+      let res: Response;
       try {
-        const res = await fetch(`/api/inquiry-v2/phone/status?session_id=${encodeURIComponent(sid)}`, {
+        res = await fetch(`/api/inquiry-v2/phone/status?session_id=${encodeURIComponent(sid)}`, {
           cache: "no-store",
         });
-        if (!res.ok) return;
-        const data = (await res.json()) as PhoneStatusPayload;
-        if (!data.ok) return;
-        setLiveStatus(data);
-
-        const isEnded = data.status === "closed" || data.voice_state === "ended" || data.phone_state === "ended";
-        if (isEnded && data.call_result && finishedReportedRef.current !== sid) {
-          finishedReportedRef.current = sid;
-          stopPolling();
-          onCallFinished?.(data.call_result, autoFeishu);
-        } else if (isEnded && !data.call_result && data.phone_state === "failed") {
-          stopPolling();
-        }
       } catch {
-        // transient poll error; keep polling
+        pollFailCountRef.current += 1;
+        if (pollFailCountRef.current >= 3) {
+          stopPolling();
+          setPhoneIssue("连续 3 次状态轮询失败（网络或服务异常），已暂停轮询。请点击「重试轮询」恢复，或「重新自检」检查线路。");
+        }
+        return;
+      }
+      if (res.status === 401) {
+        stopPolling();
+        setUnauth(true);
+        return;
+      }
+      if (!res.ok) {
+        pollFailCountRef.current += 1;
+        if (pollFailCountRef.current >= 3) {
+          stopPolling();
+          setPhoneIssue(`状态轮询连续失败（HTTP ${res.status}），已暂停轮询。请点击「重试轮询」恢复。`);
+        }
+        return;
+      }
+      pollFailCountRef.current = 0;
+      let data: PhoneStatusPayload;
+      try {
+        data = (await res.json()) as PhoneStatusPayload;
+      } catch {
+        return;
+      }
+      if (!data.ok) return;
+      setLiveStatus(data);
+
+      if (data.phone_state === "failed") {
+        setPhoneIssue(
+          `通话异常结束（phone_state=failed${data.reason ? ` · ${data.reason}` : ""}）。请「重新自检」确认网关 Avail 后重试。`,
+        );
+      }
+
+      const isEnded = data.status === "closed" || data.voice_state === "ended" || data.phone_state === "ended";
+      if (isEnded && data.call_result && finishedReportedRef.current !== sid) {
+        finishedReportedRef.current = sid;
+        stopPolling();
+        onCallFinished?.(data.call_result, autoFeishu, data.goal_state ?? undefined);
+      } else if (isEnded && !data.call_result && data.phone_state === "failed") {
+        stopPolling();
       }
     },
     [autoFeishu, onCallFinished, stopPolling],
   );
+
+  const restartPolling = useCallback(
+    (sid: string) => {
+      setPhoneIssue(null);
+      setError(null);
+      pollFailCountRef.current = 0;
+      stopPolling();
+      void pollStatus(sid);
+      pollRef.current = setInterval(() => void pollStatus(sid), 2000);
+    },
+    [pollStatus, stopPolling],
+  );
+
+  const copySessionId = useCallback(async () => {
+    if (!activeSessionId) return;
+    try {
+      await navigator.clipboard.writeText(activeSessionId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard unavailable (e.g. insecure context); session id remains visible to copy manually
+    }
+  }, [activeSessionId]);
 
   useEffect(() => {
     return () => stopPolling();
@@ -137,8 +198,10 @@ export function RealPhonePanel({
     const chosen = callTasks[taskIdx] || callTasks[0];
     setBusy("dial");
     setError(null);
+    setPhoneIssue(null);
     setLiveStatus(null);
     finishedReportedRef.current = null;
+    pollFailCountRef.current = 0;
     try {
       const res = await fetch("/api/inquiry-v2/phone/dial", {
         method: "POST",
@@ -159,15 +222,14 @@ export function RealPhonePanel({
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       setActiveSessionId(data.session_id);
-      stopPolling();
-      void pollStatus(data.session_id);
-      pollRef.current = setInterval(() => void pollStatus(data.session_id!), 2000);
+      setCopied(false);
+      restartPolling(data.session_id);
     } catch (err) {
       setError(String(err));
     } finally {
       setBusy(null);
     }
-  }, [callTasks, consent, number, pollStatus, stopPolling, taskIdx]);
+  }, [callTasks, consent, number, restartPolling, taskIdx]);
 
   const handleHangup = useCallback(async () => {
     if (!activeSessionId) return;
@@ -210,15 +272,31 @@ export function RealPhonePanel({
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
           {unauth && (
             <div className="cv2-error">
-              公网安全护栏：真机拨号需先登录管理员账号。请先打开{" "}
-              <Link href="/consult" style={{ color: "#93c5fd", textDecoration: "underline" }}>
-                /consult 登录管理员
-              </Link>{" "}
-              后再回来点「刷新线路状态」。
+              公网安全护栏：真机拨号需先登录管理员账号（API 返回 401）。请在新标签页打开{" "}
+              <Link href="/consult" target="_blank" rel="noreferrer" style={{ color: "#93c5fd", textDecoration: "underline" }}>
+                /consult 登录管理员 ↗
+              </Link>
+              ，登录完成后回到本页点「↻ 刷新线路状态」即可继续。
             </div>
           )}
 
           {error && <div className="cv2-error">⚠ {error}</div>}
+
+          {phoneIssue && (
+            <div className="cv2-error" data-testid="phone-issue">
+              ⚠ {phoneIssue}
+              <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                <button className="cv2-btn" onClick={() => void checkReadiness()} disabled={busy === "check"}>
+                  {busy === "check" ? "自检中…" : "↻ 重新自检"}
+                </button>
+                {activeSessionId && (
+                  <button className="cv2-btn" onClick={() => restartPolling(activeSessionId)}>
+                    ↻ 重试轮询
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5 }}>
             <span>
@@ -323,6 +401,19 @@ export function RealPhonePanel({
                   </span>
                 )}
               </div>
+              {activeSessionId && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ opacity: 0.75 }}>session_id：</span>
+                  <code data-testid="phone-session-id">{activeSessionId}</code>
+                  <button
+                    className="cv2-btn"
+                    style={{ fontSize: 11, padding: "1px 8px" }}
+                    onClick={() => void copySessionId()}
+                  >
+                    {copied ? "✅ 已复制" : "⧉ 复制（排查日志用）"}
+                  </button>
+                </div>
+              )}
               {liveStatus.transcript.length > 0 && (
                 <div style={{ maxHeight: 160, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
                   {liveStatus.transcript.map((t) => (

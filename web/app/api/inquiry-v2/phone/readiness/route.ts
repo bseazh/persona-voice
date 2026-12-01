@@ -2,16 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authenticate, initDB, UserError } from "@/lib/consultation";
 import { phoneReadiness } from "@/lib/phone";
+import { parseV2Whitelist } from "@/lib/inquiry-v2/phone-guardrails";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function v2Whitelist(): string[] {
-  return (process.env.INQUIRY_V2_PHONE_WHITELIST || "19221659824")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 /**
  * GET /api/inquiry-v2/phone/readiness
@@ -25,7 +19,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         ok: true,
-        whitelist: v2Whitelist(),
+        whitelist: parseV2Whitelist(process.env.INQUIRY_V2_PHONE_WHITELIST),
         ...readiness,
       },
       { headers: { "Cache-Control": "no-store" } },

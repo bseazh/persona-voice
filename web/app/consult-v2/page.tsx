@@ -2057,13 +2057,46 @@ export default function ConsultV2Page() {
             )}
             <RealPhonePanel
               callTasks={callTasks}
-              onCallFinished={(callResult, autoFeishu) => {
+              onCallFinished={(callResult, autoFeishu, goalState) => {
                 const nextResults = [
                   ...sessionResults.filter((r) => r.call_task_id !== callResult.call_task_id),
                   callResult,
                 ];
                 setSessionResults(nextResults);
                 if (intake?.spec) {
+                  // M8 闭环：真机结单同步写入 M7 SQLite Checkpointer（刷新/切任务不丢），
+                  // 并触发跨通话市场反馈评估（隐性条款/押金/账期等供下一轮复用）。
+                  const dynamicGoals: LedgerGoalView[] = (goalState?.goals ?? [])
+                    .filter((g) => g.is_dynamic)
+                    .map((g) => ({
+                      key: g.key,
+                      offer_id: g.offer_id,
+                      field_id: g.key.includes("#") ? g.key.split("#").slice(1).join("#") : g.key,
+                      label: g.label,
+                      status: (g.status as GoalStatusValue) ?? "pending",
+                      value: g.value,
+                      is_dynamic: true,
+                    }));
+                  void postJson("/api/inquiry-v2/tasks", {
+                    spec: intake.spec,
+                    session: {
+                      session_id: `realphone:${callResult.call_task_id}`,
+                      task_id: intake.spec.task_id,
+                      supplier_id: callResult.supplier_id,
+                      status: callResult.business_match === "matched" ? "completed" : "finished",
+                      state: {
+                        channel: "l3_sip_phone",
+                        source: "route_b_real_phone",
+                        turn_count: callResult.turn_count,
+                      },
+                      result: callResult,
+                    },
+                    change_summary: `路线B真机通话完成：${callResult.supplier_name}（${callResult.business_match}，${callResult.offers.length} 条报价）`,
+                  })
+                    .then(() => refreshTaskList())
+                    .catch(() => {
+                      // non-blocking checkpoint（PG consult_sessions 已有通话记录兜底）
+                    });
                   void postJson<CompareOut>("/api/inquiry-v2/compare", {
                     spec: intake.spec,
                     results: nextResults,
@@ -2080,6 +2113,7 @@ export default function ConsultV2Page() {
                       return null;
                     })
                     .catch((err) => setError(String(err)));
+                  void runFeedbackAnalyze(intake.spec, nextResults, dynamicGoals);
                 }
               }}
             />

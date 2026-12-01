@@ -1,0 +1,162 @@
+"""M8 Route B hardening tests: payload size guards + agent.py dual-track routing.
+
+Zero-token / zero-network: uses HeuristicRuleExtractor and the pure
+``resolve_orchestrator_route`` function extracted from services/agent/agent.py
+(AST-extracted so the test never imports livekit).
+"""
+from __future__ import annotations
+
+import ast
+import asyncio
+import json
+import unittest
+from pathlib import Path
+
+from services.inquiry.channels import LiveKitGoalAdapter
+from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+from services.inquiry.phone_agent import HeuristicRuleExtractor
+
+AGENT_PY = Path(__file__).resolve().parents[2] / "services/agent/agent.py"
+PAYLOAD_LIMIT = 20 * 1024  # consult-agent audit payload hard cap
+
+
+def _load_resolve_orchestrator_route():
+    """Extract the pure routing function from agent.py without importing livekit."""
+    tree = ast.parse(AGENT_PY.read_text(encoding="utf-8"))
+    fn = next(
+        n for n in tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and n.name == "resolve_orchestrator_route"
+    )
+    namespace: dict = {}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(AGENT_PY), "exec"), namespace)
+    return namespace["resolve_orchestrator_route"]
+
+
+def _make_adapter(audit) -> LiveKitGoalAdapter:
+    intake = parse_requirement("深圳4070和4090工作站租赁，半年和一年，最好有现货")
+    call_task = compile_call_tasks(intake.spec)[0]
+    return LiveKitGoalAdapter(
+        call_task,
+        extractor=HeuristicRuleExtractor(),
+        audit=audit,
+        channel="l3_sip_phone",
+        debounce_seconds=0.01,
+    )
+
+
+class M8GoalPayloadSizeGuardTests(unittest.TestCase):
+    """Route B 上报通道体积护栏：goal_manager_updated 精简、v2_call_result 剔 transcript。"""
+
+    COMPACT_GOAL_KEYS = {"key", "offer_id", "label", "status", "value", "is_dynamic", "evidence"}
+
+    def test_goal_manager_updated_is_compact_and_far_below_20kb(self) -> None:
+        audits: list[tuple[str, dict]] = []
+
+        async def _run() -> None:
+            adapter = _make_adapter(lambda name, payload: audits.append((name, payload)))
+            adapter.note_assistant("您好，想了解工作站租赁。")
+            adapter.on_user_transcript(
+                "能做，4070有2台现货，半年租1000一个月含税，付款后明天能到深圳现场，"
+                "另外低配要另收200元管理费，押金押三付一。"
+            )
+            await asyncio.sleep(0.08)
+            await adapter.aclose()
+
+        asyncio.run(_run())
+
+        updates = [p for name, p in audits if name == "goal_manager_updated"]
+        self.assertTrue(updates, "每轮有账本变化时必须上报 goal_manager_updated")
+        payload = updates[-1]
+        # 精简版 goals：白名单字段 + 截断证据；offer_labels 必须在场。
+        self.assertIn("goals", payload)
+        self.assertIn("offer_labels", payload)
+        self.assertIn("done", payload)
+        self.assertIn("total", payload)
+        self.assertIsInstance(payload["offer_labels"], dict)
+        self.assertTrue(payload["goals"])
+        for goal in payload["goals"]:
+            self.assertEqual(set(goal.keys()), self.COMPACT_GOAL_KEYS)
+            if goal["evidence"] is not None:
+                self.assertLessEqual(len(goal["evidence"]), 80)
+        serialized = json.dumps(payload, ensure_ascii=False)
+        size = len(serialized.encode("utf-8"))
+        self.assertLess(size, 8192, "goal_manager_updated 必须远小于 20KB（精简版 goals）")
+        self.assertLess(size, PAYLOAD_LIMIT, "goal_manager_updated 硬上限 20KB")
+
+    def test_aclose_v2_call_result_strips_transcript_and_stays_under_20kb(self) -> None:
+        audits: list[tuple[str, dict]] = []
+        long_filler = "这个配置的话我们是企业实体机，发票合同维保都可以，" * 25  # ~600+ chars/turn
+
+        async def _run() -> None:
+            adapter = _make_adapter(lambda name, payload: audits.append((name, payload)))
+            adapter.note_assistant("您好，想了解工作站租赁。")
+            for i in range(45):
+                adapter.on_user_transcript(
+                    f"{long_filler}低配4070半年租1000含税，第{i}轮补充说明。"
+                )
+                await asyncio.sleep(0.0)
+            await asyncio.sleep(0.05)
+            raw = adapter.export_call_result()
+            self.assertTrue(raw.transcript, "导出的原始 CallResult 本应包含逐字稿（证明剔除是有意为之）")
+            await adapter.aclose()
+
+        asyncio.run(_run())
+
+        results = [p for name, p in audits if name == "v2_call_result"]
+        self.assertTrue(results, "aclose 必须上报 v2_call_result")
+        payload = results[-1]["call_result"]
+        self.assertEqual(payload["transcript"], [], "v2_call_result 必须剔除 transcript")
+        serialized = json.dumps(results[-1], ensure_ascii=False)
+        self.assertLess(
+            len(serialized.encode("utf-8")),
+            PAYLOAD_LIMIT,
+            "v2_call_result 体积必须严格 < 20KB，避免触发 consult-agent 上报上限",
+        )
+
+
+class M8DualTrackRoutingTests(unittest.TestCase):
+    """agent.py 双轨路由：dict call_task_spec → V2；否则保持路线 A（V1 outline）。"""
+
+    def setUp(self) -> None:
+        self.resolve = _load_resolve_orchestrator_route()
+
+    def test_dict_call_task_spec_enables_v2_goal_adapter(self) -> None:
+        for route in ("pipeline-minimax", "qwen-realtime"):
+            self.assertEqual(
+                self.resolve(route, object(), None, {"call_task_spec": {"supplier_id": "s1"}}),
+                "v2_goal_adapter",
+                f"route={route} 含 dict call_task_spec 必须启用 V2",
+            )
+
+    def test_without_call_task_spec_keeps_v1_route_a_outline(self) -> None:
+        self.assertEqual(
+            self.resolve(
+                "pipeline-minimax", object(), "采购话术", {"question_outline": ["q1", "q2"]}
+            ),
+            "v1_outline",
+            "无 call_task_spec 时必须保持 V1 路线 A 行为",
+        )
+
+    def test_non_dict_call_task_spec_falls_back_to_v1(self) -> None:
+        self.assertEqual(
+            self.resolve(
+                "pipeline-minimax", object(), "采购话术",
+                {"call_task_spec": "corrupt", "question_outline": ["q1"]},
+            ),
+            "v1_outline",
+            "非 dict 的 call_task_spec 视为无效，回退 V1",
+        )
+
+    def test_plain_pipeline_route_and_no_journal_stay_unrouted(self) -> None:
+        spec = {"call_task_spec": {"supplier_id": "s1"}}
+        self.assertIsNone(self.resolve("pipeline", object(), None, spec), "非咨询路线不挂编排器")
+        self.assertIsNone(self.resolve("pipeline-minimax", None, None, spec), "无 journal 不挂编排器")
+        self.assertIsNone(
+            self.resolve("pipeline-minimax", object(), None, {}),
+            "既无 spec 也无 outline 时不挂任何编排器",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
