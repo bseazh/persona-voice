@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from .buyer_facts import BuyerFacts
+from .prompt_config import PromptConfig
 from .enums import TransactionType
 from .field_spec import FieldSpec
 
@@ -40,6 +41,8 @@ class InquiryTaskSpec(BaseModel):
     # M9-B: buyer facts card + question grouping mode.
     buyer_facts: BuyerFacts | None = None
     ask_mode: Literal["per_offer", "topic_grouped"] = "per_offer"
+    # M10: declarative talk-track / question config (None → legacy behaviour).
+    prompt_config: PromptConfig | None = None
     execution_limits: ExecutionLimits = Field(default_factory=ExecutionLimits)
     # Internal-only fields: MUST NEVER be forwarded to CallTaskSpec / Agent B.
     internal_scoring: dict[str, float] = Field(

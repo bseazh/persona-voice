@@ -99,6 +99,7 @@ export interface CallTaskView {
   subjects: SubjectView[];
   target_fields: FieldSpecView[];
   buyer_facts?: BuyerFactsView | null;
+  prompt_config?: PromptConfigView | null;
 }
 
 export interface OfferQuoteView {
@@ -132,6 +133,21 @@ export interface BuyerFactsView {
   spec_floor?: string;
   delivery_invoice?: string;
   notes?: string | null;
+}
+
+export interface PromptQuestionItemView {
+  id: string;
+  label: string;
+  enabled: boolean;
+  hint: string;
+}
+
+export interface PromptConfigView {
+  opening_template: string;
+  style_rules: string[];
+  contingency_rules: string[];
+  question_items: PromptQuestionItemView[];
+  decision_mode: "llm_driven" | "strict_selector";
 }
 
 export interface CallResultView {

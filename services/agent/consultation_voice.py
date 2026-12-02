@@ -168,6 +168,25 @@ class ConsultationAssistant(Agent):
             already_played=completed_farewell(context.speech_handle, farewell))
         return '咨询已结束'
 
+    @function_tool
+    async def end_call(self, context: RunContext, reason: str) -> str:
+        """M10: LLM 自主挂断。当对方要挂/聊完所有话题/打错号时：先播一句简短告别，再调用本工具。
+
+        Args:
+            reason: 挂断原因简述，如 all_questions_answered / wrong_number / operator_hangup。
+        """
+        controller = getattr(self, 'controller', None)
+        if controller is None:
+            return '非电话会话，忽略挂断请求'
+        if getattr(controller, 'finishing', False) or getattr(controller, 'closed', False):
+            return '正在结束'
+        context.disallow_interruptions()
+        await context.wait_for_playout()
+        # close_room 内部先跑 before_close（flush v2_call_result <20KB）再发 closed，
+        # 2 秒延迟让刚播出的告别语自然收尾（与 M9-D 告别兜底构成双保险）。
+        asyncio.create_task(controller.force_close_after_farewell(2.0, f'llm_end_call:{reason[:60]}'))
+        return '正在挂断电话'
+
 
 class VoiceController:
     def __init__(self, ctx, session, journal):

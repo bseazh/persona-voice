@@ -95,3 +95,41 @@ def render_wrapup_summary(ledger: GoalLedger) -> str:
     if not left:
         return "核心目标已全部核实，请直接复述关键报价并礼貌结束通话。"
     return "以下项目尚未拿到完整信息，收尾时说明后续再补问：" + "、".join(left[:5]) + "。"
+
+
+def render_llm_driven_note(ledger, prompt_config=None, max_chars: int = 500) -> str:
+    """M10: 3-line note for decision_mode="llm_driven" — NO per-field commands.
+
+    Line1 已获取 / Line2 还缺 (only enabled question labels) / Line3 pacing +
+    end_call reminder. The LLM decides how/when to ask and hang up.
+    """
+    resolved = {
+        g.field_id
+        for g in ledger.goals.values()
+        if g.status.value in ("answered", "deferred", "not_applicable")
+    }
+    got_items: list[str] = []
+    missing_items: list[str] = []
+    if prompt_config is not None and getattr(prompt_config, "question_items", None):
+        for q in prompt_config.question_items:
+            if not q.enabled:
+                continue
+            if q.id in resolved:
+                got_items.append(q.label)
+            else:
+                missing_items.append(q.label)
+    else:
+        for g in sorted(ledger.goals.values(), key=lambda x: (x.order, x.key)):
+            if g.is_alternative or g.scope.value != "offer":
+                continue
+            if g.status.value in ("answered", "deferred", "not_applicable"):
+                got_items.append(g.label)
+            elif g.status.value in ("pending", "partial") and g.priority.value == "required":
+                missing_items.append(g.label)
+    lines = [
+        "已获取：" + ("；".join(got_items[:8]) if got_items else "（暂无）"),
+        "还缺：" + ("；".join(missing_items[:8]) if missing_items else "（无，可以收尾）"),
+        "提醒：按真人聊天节奏自然衔接，对方不耐烦或重复说过的直接跳过；打错号/聊完/对方要挂时，简短告别后立刻调用 end_call 挂断。",
+    ]
+    text = "\n".join(lines)
+    return text if len(text) <= max_chars else text[:max_chars]

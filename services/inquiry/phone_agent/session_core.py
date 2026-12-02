@@ -104,6 +104,16 @@ class PhoneSessionCore:
         if not self.dirty and not force and not self.last_caution_note:
             return None
         self.dirty = False
+        # M10: llm_driven mode → 3-line note only, no per-field commands.
+        cfg = getattr(self.call_task, "prompt_config", None)
+        if cfg is not None and getattr(cfg, "decision_mode", "strict_selector") == "llm_driven":
+            from services.inquiry.goal_manager.snapshot import render_llm_driven_note
+
+            note = render_llm_driven_note(self.ledger, cfg)
+            if self.last_caution_note:
+                note = f"{note}\n【即时红线提醒】{self.last_caution_note}"
+                self.last_caution_note = None
+            return note
         directive = self.next_directive(remaining_seconds=remaining_seconds)
         if directive.action == "ask_goal" and directive.focus_goal is not None:
             self.ledger.mark_asked(directive.focus_goal.key)

@@ -1,7 +1,82 @@
 """Dynamic anti-AI-flavor system prompt builder from CallTaskSpec (M3)."""
 from __future__ import annotations
 
-from services.inquiry.schemas import CallTaskSpec
+from services.inquiry.schemas import CallTaskSpec, PromptConfig
+
+
+def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> str:
+    """M10: render the system prompt STRICTLY from PromptConfig (配置化话术).
+
+    Opening supports {supplier_name}/{buyer_identity} placeholders; only enabled
+    question items appear as the missing-items list. Buyer-facts card sections are
+    still included (反问底牌 + 卡外红线), then the legacy redlines.
+    """
+    opening = (
+        cfg.opening_template
+        .replace("{supplier_name}", call_task.supplier.name)
+        .replace("{buyer_identity}", call_task.buyer_identity)
+    )
+    subject_lines: list[str] = []
+    for subj in call_task.subjects:
+        req_str = "，".join(f"{k}: {v}" for k, v in subj.requirements.items())
+        subject_lines.append(f"- {subj.label}：{req_str}")
+
+    enabled = [q for q in cfg.question_items if q.enabled]
+    disabled = [q.label for q in cfg.question_items if not q.enabled]
+
+    guardrail_lines = []
+    if not call_task.guardrails.allow_order_commitment:
+        guardrail_lines.append("绝不口头承诺下单、成交或锁单。")
+    if not call_task.guardrails.allow_payment_commitment:
+        guardrail_lines.append("绝不承诺支付定金或任何款项。")
+    if not call_task.guardrails.allow_budget_disclosure:
+        guardrail_lines.append("绝不透露采购预算、心理价位或其他供应商报价。")
+
+    buyer_lines: list[str] = []
+    facts = call_task.buyer_facts
+    if facts is not None:
+        for label, value in (
+            ("采购数量", facts.quantity),
+            ("租期计划", facts.rental_plan),
+            ("到位时间", facts.need_by),
+            ("用途", facts.usage),
+            ("配置要求", facts.spec_floor),
+            ("交付与开票", facts.delivery_invoice),
+            ("补充说明", facts.notes or ""),
+        ):
+            if value and value.strip():
+                buyer_lines.append(f"- {label}：{value.strip()}")
+
+    constraint_parts = [f"{k}={v}" for k, v in call_task.constraints.items()]
+    return "\n".join(
+        [
+            f"你是{call_task.buyer_identity}，正给「{call_task.supplier.name}」打电话询价。",
+            f"目标：{call_task.objective}；条件：{'；'.join(constraint_parts) if constraint_parts else '按目标核实'}",
+            "核实标的：",
+            *subject_lines,
+            "",
+            "【开场（第一句）】",
+            "（第一句必须先核实对方身份，再说来意并征询是否方便；以下为用户配置的开场模板）",
+            opening,
+            "",
+            "【说话风格】",
+            *(f"- {r}" for r in cfg.style_rules),
+            "",
+            "【意外与边界应对】",
+            *(f"- {r}" for r in cfg.contingency_rules),
+            "",
+            "【要问的问题清单（按真人聊天节奏自然问完即可，顺序由你把握）】",
+            *(f"- {q.label}" + (f"（参考问法：{q.hint}）" if q.hint else "") for q in enabled),
+            *(f"- （用户已关闭，不要问：{label}）" for label in disabled),
+            "",
+            "【对方反问时可如实回答的信息（底牌卡）】",
+            *(buyer_lines or ["- （本单未配置底牌卡，反问一律记录后回复）"]),
+            "- 铁律：只能按底牌卡如实回答；卡上没有的信息一律说「这个我确认后回您」，严禁编造；严禁主动透露预算、心理价位或其他家报价。",
+            "",
+            "【通话红线】",
+            *[f"- {line}" for line in guardrail_lines],
+        ]
+    ).strip()
 
 
 def _opening_business(objective: str) -> str:
@@ -19,6 +94,9 @@ def _opening_business(objective: str) -> str:
 
 def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
     """Compile natural, spoken-style instructions purely from CallTaskSpec (no industry hardcoding)."""
+    # M10: PromptConfig (if present) takes priority — 改话术只改配置，不动 Python。
+    if call_task.prompt_config is not None:
+        return _render_from_prompt_config(call_task, call_task.prompt_config)
     subject_lines: list[str] = []
     for subj in call_task.subjects:
         req_str = "，".join(f"{k}: {v}" for k, v in subj.requirements.items())

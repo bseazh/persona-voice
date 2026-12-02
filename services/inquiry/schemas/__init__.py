@@ -15,6 +15,7 @@ from .enums import (
 from .field_spec import FieldSpec
 from .goal_event import EvidenceEntry, GoalEvent, GoalInstance
 from .inquiry_task import ExecutionLimits, InquiryTaskSpec, SubjectSpec
+from .prompt_config import PromptConfig, PromptQuestionItem
 
 __all__ = [
     "BuyerFacts",
@@ -35,6 +36,8 @@ __all__ = [
     "HangupReason",
     "InquiryTaskSpec",
     "OfferQuote",
+    "PromptConfig",
+    "PromptQuestionItem",
     "SubjectSpec",
     "SupplierRef",
     "TransactionType",
