@@ -48,6 +48,8 @@ class GoalEventType(StrEnum):
     # M9-B: real-call contingencies → CallResult.call_outcome (no goals created).
     CALLBACK_PROMISED = "CALLBACK_PROMISED"
     CONTACT_PROVIDED = "CONTACT_PROVIDED"
+    # M9-D: supplier impatience / already-answered → skip current focus goals.
+    IMPATIENCE_SIGNAL = "IMPATIENCE_SIGNAL"
 
 
 class CallPhase(StrEnum):

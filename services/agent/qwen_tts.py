@@ -15,6 +15,30 @@ def tts_mode():
     return mode
 
 
+
+
+def _spoken(text: str) -> str:
+    """M9-D: TTS-only spoken-form rewrite (GPU codes digit-by-digit etc.).
+
+    Lazy import keeps this module loadable without the inquiry package on path;
+    subtitles/transcripts/ledger keep the ORIGINAL text — audio only.
+    """
+    if not text:
+        return text
+    try:
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from services.inquiry.phone_agent.tts_normalize import normalize_for_tts
+
+        return normalize_for_tts(text)
+    except Exception:
+        return text
+
+
 class QwenTTS(tts.TTS):
     def __init__(self, *, key=None, workspace=None):
         self.mode = tts_mode()
@@ -33,6 +57,7 @@ class QwenTTS(tts.TTS):
         return 'DashScope'
 
     def synthesize(self, text, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
+        text = _spoken(text)
         if self.mode == 'duplex-v1':
             return self._synthesize_with_stream(text, conn_options=conn_options)
         return QwenSpeech(tts=self, input_text=text, conn_options=conn_options)
@@ -42,6 +67,10 @@ class QwenTTS(tts.TTS):
 
 
 class QwenDuplex(tts.SynthesizeStream):
+    def push_text(self, text: str) -> None:
+        # M9-D: spoken-form rewrite for synthesis only (subtitles keep raw text).
+        super().push_text(_spoken(text))
+
     async def _run(self, output_emitter):
         engine = self._tts
         client = dashscope.Client(api_key=engine.key, workspace=engine.workspace,

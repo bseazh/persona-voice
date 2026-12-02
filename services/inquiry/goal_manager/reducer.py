@@ -136,6 +136,25 @@ class StateReducer:
             ledger.contact_provided = True
             return True
 
+        # M9-D: impatience / already-answered signal — skip the current focus
+        # goal(s) immediately instead of nagging ("刚才不是说了吗 / 行行行 / 别问了").
+        if event.event_type == GoalEventType.IMPATIENCE_SIGNAL:
+            strong_close = any(k in event.evidence for k in ("先这样", "别问了", "就这样吧"))
+            skipped = 0
+            for g in ledger.goals.values():
+                if g.is_alternative or g.status in (
+                    GoalStatus.ANSWERED,
+                    GoalStatus.NOT_APPLICABLE,
+                    GoalStatus.DEFERRED,
+                    GoalStatus.DECLINED,
+                ):
+                    continue
+                if strong_close or g.ask_count > 0:
+                    g.status = GoalStatus.DEFERRED
+                    g.missing_detail = g.missing_detail or "对方表示已回答/不耐烦，跳过不再追问"
+                    skipped += 1
+            return skipped > 0
+
         # Field-level events require field_id and an existing goal instance.
         if not event.field_id:
             return False
@@ -160,6 +179,12 @@ class StateReducer:
             )
             if goal.offer_id != "supplier":
                 ledger.active_offer_id = goal.offer_id
+                # M9-D: implicit supplier-capability inference — a supplier who
+                # quotes prices / stock / delivery IS willing to rent. Breaks the
+                # Tier-1 deadlock where rental_available stayed PENDING forever
+                # (反问型剧本复盘：报价后仍卡在能力阻断项，永远进不了收尾).
+                if goal.status == GoalStatus.ANSWERED and not goal.is_alternative:
+                    cls._infer_supplier_capability(ledger)
             elif not goal.depends_on:
                 # Root supplier qualification field (e.g. rental_available / supply_available)
                 if event.value is True:
@@ -213,6 +238,30 @@ class StateReducer:
             return True
 
         return False
+
+    @classmethod
+    def _infer_supplier_capability(cls, ledger: GoalLedger) -> None:
+        """M9-D: boolean supplier blockers pending + concrete offer facts answered
+        ⇒ infer capability=True (隐式确认可承接), so the call can reach wrapup."""
+        for g in ledger.goals.values():
+            if (
+                g.offer_id == "supplier"
+                and g.status == GoalStatus.PENDING
+                and g.field_id in ("rental_available", "supplier_capability", "supply_available")
+            ):
+                spec = ledger.field_specs.get(g.field_id)
+                if spec is None or spec.value_type != "boolean":
+                    continue
+                g.status = GoalStatus.ANSWERED
+                g.value = True
+                g.evidence_history.append(
+                    EvidenceEntry(
+                        turn_id=0,
+                        value=True,
+                        status=GoalStatus.ANSWERED,
+                        evidence="已直接报价/确认现货，隐式确认可承接",
+                    )
+                )
 
     @classmethod
     def apply_batch(cls, ledger: GoalLedger, events: Iterable[GoalEvent]) -> int:

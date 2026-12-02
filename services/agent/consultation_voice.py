@@ -185,6 +185,34 @@ class VoiceController:
         # persisted ahead of the ended flip (首通真机: voice.closed 抢跑丢结单).
         self.before_close=None
 
+    # M9-D: explicit farewell close-out phrases (assistant actually spoke them).
+    FAREWELL_PHRASES = ("感谢您的时间", "后续有进展再联系", "后续有进展我再联系", "再见", "拜拜")
+
+    def v2_wrapup_due(self) -> bool:
+        """M9-D insurance 1: the V2 ledger itself says wrapup_close / hard_hangup."""
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        if core is None:
+            return False
+        try:
+            directive = core.next_directive(remaining_seconds=None)
+            return getattr(directive, 'action', None) in ('wrapup_close', 'hard_hangup')
+        except Exception:
+            return False
+
+    async def force_close_after_farewell(self, delay_seconds: float = 2.0, reason: str = 'farewell_detected'):
+        """M9-D insurance 2: the assistant audibly said goodbye → hang up within 2s.
+
+        close_room already flushes v2_call_result via before_close BEFORE emitting
+        'closed', so the result can never be lost (M8.5 guarantee preserved).
+        """
+        if self.finishing or self.closed:
+            return
+        self.finishing = True
+        self.ending_requested = True
+        self.journal.emit('farewell_force_close', {'reason': reason, 'delay_seconds': delay_seconds})
+        await asyncio.sleep(delay_seconds)
+        await self.close_room(reason)
+
     async def run_before_close(self):
         hook=self.before_close
         if not hook:return
@@ -231,12 +259,22 @@ class VoiceController:
                     'scheduled': speech.scheduled, 'interrupted': speech.interrupted})
             handle.add_done_callback(completed)
 
+        self._assistant_turns = 0
+
         @self.session.on('conversation_item_added')
         def message(event):
             item=event.item
             if getattr(item,'role',None) in ('user','assistant') and item.text_content:
                 self.journal.emit('message',{'id':item.id,'role':item.role,'text':item.text_content[:8000],
                     'interrupted':bool(getattr(item,'interrupted',False))})
+                # M9-D insurance 2: after >=2 turns, an audible farewell MUST lead to a
+                # real hang-up within 2s — even if the ledger is not yet full.
+                if getattr(item,'role',None)=='assistant':
+                    self._assistant_turns += 1
+                    if (self._assistant_turns >= 2 and not self.finishing and not self.closed
+                            and any(k in item.text_content for k in self.FAREWELL_PHRASES)):
+                        self.journal.emit('farewell_detected', {'turns': self._assistant_turns})
+                        asyncio.create_task(self.force_close_after_farewell())
                 # SDK timestamps measure generation/playback, not delayed database delivery.
                 values = getattr(item, 'metrics', {}) or {}
                 self.journal.emit('turn_timing', {'message_id': item.id, 'role': item.role,
@@ -303,6 +341,12 @@ class VoiceController:
                 if status['closed']:
                     await self.close_room('operator_force_end');return
                 wrapup_due=self.phone_deadline is not None and time.monotonic()>=self.phone_deadline-self.WRAPUP_MARGIN
+                # M9-D insurance 1: V2 ledger says wrapup_close / hard_hangup.
+                if self.v2_wrapup_due() and not self.ending_requested and not self.finishing:
+                    self.ending_requested=True
+                    self.journal.emit('wrapup_due',{'reason':'v2_goal_wrapup'})
+                    self.end_deadline=time.monotonic()+45
+                    self.session.generate_reply(instructions=self.wrapup_instructions(),allow_interruptions=False)
                 if (status['ending'] or wrapup_due or time.monotonic()-self.started>900) and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
                     self.journal.emit('wrapup_due',{'reason':'phone_duration_limit' if wrapup_due and not status['ending'] else 'operator_end',

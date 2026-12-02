@@ -88,7 +88,7 @@
       "id": "brand_agent_info",
       "label": "品牌与代理商信息",
       "scope": "supplier",
-      "priority": "required",
+      "priority": "preferred",
       "value_type": "string",
       "depends_on": [
         "rental_available"

@@ -155,6 +155,9 @@ class RealtimeController(VoiceController):
         while not self.closed:
             await asyncio.sleep(2)
             if self.phone_wrapup_due():self.request_end('phone_duration_limit')
+            # M9-D insurance 1: V2 ledger says wrapup_close / hard_hangup.
+            if self.v2_wrapup_due() and not self.finishing:
+                self.request_end('v2_goal_wrapup')
             try:
                 status=await asyncio.wait_for(self.journal.request('heartbeat'),3)
                 self.update_phone_deadline(status.get('phone_remaining_seconds'))

@@ -983,6 +983,18 @@ class HeuristicRuleExtractor:
                     )
                 )
 
+        # 6b-2. M9-D: impatience / already-answered → skip current focus goals.
+        if re.search(r"刚才不是说了吗|不是(刚|才)说了|说过好几次|我又说了|都说过了|行行行|先这样|别问了", text):
+            events.append(
+                GoalEvent(
+                    event_type=GoalEventType.IMPATIENCE_SIGNAL,
+                    turn_id=turn_id,
+                    offer_id="supplier",
+                    field_id="impatience",
+                    evidence=quote,
+                )
+            )
+
         # 6c. M9-B: real-call contingencies → outcome bookkeeping events.
         if re.search(r"回头打给你|稍后回你|晚点回你|再(给|回)你电话|问下仓库.{0,12}(回复|电话)|明天(答复|回复|给你)", text):
             events.append(

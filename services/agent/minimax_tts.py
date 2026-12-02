@@ -375,6 +375,30 @@ class SharedSession:
             await self._teardown_ws()
 
 
+
+
+def _spoken(text: str) -> str:
+    """M9-D: TTS-only spoken-form rewrite (GPU codes digit-by-digit etc.).
+
+    Lazy import keeps this module loadable without the inquiry package on path;
+    subtitles/transcripts/ledger keep the ORIGINAL text — audio only.
+    """
+    if not text:
+        return text
+    try:
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from services.inquiry.phone_agent.tts_normalize import normalize_for_tts
+
+        return normalize_for_tts(text)
+    except Exception:
+        return text
+
+
 class MinimaxTTS(tts.TTS):
     """Streaming TTS via the MiniMax bidi WebSocket protocol (shared session)."""
 
@@ -419,7 +443,7 @@ class MinimaxTTS(tts.TTS):
         return "MiniMax"
 
     def synthesize(self, text, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
-        return MinimaxChunked(tts=self, input_text=text, conn_options=conn_options)
+        return MinimaxChunked(tts=self, input_text=_spoken(text), conn_options=conn_options)
 
     def stream(self, *, conn_options=DEFAULT_API_CONNECT_OPTIONS):
         return MinimaxDuplex(tts=self, conn_options=conn_options)
@@ -479,6 +503,10 @@ def _close_in_background(ws) -> None:
 
 class MinimaxDuplex(tts.SynthesizeStream):
     """One reply turn: text goes to the shared session, tail flushed at end."""
+
+    def push_text(self, text: str) -> None:
+        # M9-D: spoken-form rewrite for synthesis only (subtitles keep raw text).
+        super().push_text(_spoken(text))
 
     async def _run(self, output_emitter) -> None:
         engine = self._tts

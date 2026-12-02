@@ -104,6 +104,17 @@ def select_next(ledger: GoalLedger, remaining_seconds: float | None = None) -> N
             reason="time_limit_buffer_reached",
         )
 
+    # M9-D anti-nagging circuit breaker: a goal asked twice and still pending is
+    # skipped (初问 + 最多 1 次追问), so one silent topic can never stall the call.
+    for g in ledger.goals.values():
+        if (
+            not g.is_alternative
+            and g.status in (GoalStatus.PENDING, GoalStatus.PARTIAL)
+            and g.ask_count >= 2
+        ):
+            g.status = GoalStatus.DEFERRED
+            g.missing_detail = g.missing_detail or "已追问仍无回应，跳过不再纠缠"
+
     # M9-B: topic_grouped profile — required goals are asked group-by-group,
     # both tiers in one natural question. Falls through to the shared preferred /
     # confirm tiers below once every required group is resolved.
