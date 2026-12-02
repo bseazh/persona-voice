@@ -804,12 +804,73 @@ export default function ConsultV2Page() {
     () =>
       Boolean(
         callTasks?.length &&
-          planRequestText !== null &&
-          request.trim().length > 0 &&
-          request.trim() !== planRequestText,
+          (planRequestText === null ||
+            (request.trim().length > 0 && request.trim() !== planRequestText)),
       ),
     [callTasks?.length, planRequestText, request],
   );
+
+  // M9-B 修复：一键切换「工作站租赁 · 低配/高配双档」时立即清空旧任务并自动完成 intake + plan，彻底杜绝拨出旧任务（如咖啡纸杯）。
+  const handleStartWorkstationDual = useCallback(async () => {
+    const reqText = WORKSTATION_DUAL_SCENARIO;
+    setRequest(reqText);
+    setPlanRequestText(null);
+    setCallTasks(null);
+    setIntake(null);
+    setSession(null);
+    setSessionResults([]);
+    setCompareOut(null);
+    setPublishOut(null);
+    setRunOut(null);
+    setAuthorized(false);
+    setChecks(null);
+    setFeedbackBanner(null);
+    setFeedbackSuggestions([]);
+    setError(null);
+    setBusy("intake");
+    try {
+      const intakeOut = await postJson<{
+        result: IntakeResultView;
+        mode_effective: string;
+        degraded_reason?: string;
+      }>("/api/inquiry-v2/intake", { request: reqText, mode });
+      if (intakeOut.degraded_reason) {
+        setError(`活交互已降级为离线模板（${intakeOut.degraded_reason}）`);
+      }
+      setIntake(intakeOut.result);
+      setRemovedFieldIds(new Set());
+      setAddedFields([]);
+      setNewFieldLabel("");
+      setRosterSource("seed");
+      setDiscovered(null);
+      setManualList([]);
+      setRevisions([]);
+      initClarificationDefaults(intakeOut.result.clarification_questions);
+
+      setBusy("plan");
+      const planOut = await postJson<{ call_tasks: CallTaskView[] }>("/api/inquiry-v2/plan", {
+        result: intakeOut.result,
+      });
+      setCallTasks(ensureRehearsalSupplier(planOut.call_tasks, reqText));
+      setPlanRequestText(reqText.trim());
+      setStage("ready");
+
+      try {
+        await postJson("/api/inquiry-v2/tasks", {
+          spec: intakeOut.result.spec,
+          title: "工作站租赁 · 低配/高配双档询价",
+        });
+        syncActiveTaskPointer(intakeOut.result.spec.task_id);
+        void refreshTaskList();
+      } catch {
+        // Non-blocking checkpointer persistence
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [initClarificationDefaults, mode, refreshTaskList, syncActiveTaskPointer]);
 
   const startReveal = useCallback((total: number) => {
     if (revealedTimer.current) clearInterval(revealedTimer.current);
@@ -1708,13 +1769,11 @@ export default function ConsultV2Page() {
               <button
                 className="cv2-btn cv2-btn-accent"
                 data-testid="scenario-workstation-dual"
-                title="一期 A 主链条：工作站租赁低配/高配双档询价（8 项核心信息一键填入）"
-                onClick={() => {
-                  setRequest(WORKSTATION_DUAL_SCENARIO);
-                  setPlanRequestText(null);
-                }}
+                title="一期 A 主链条：工作站租赁低配/高配双档询价（一键清空旧任务并自动生成计划）"
+                disabled={busy !== null}
+                onClick={() => void handleStartWorkstationDual()}
               >
-                ★ 工作站租赁 · 低配/高配双档询价（联想/浪潮/华为/华三/戴尔/惠普/易点云）
+                {busy ? "正在切换工作站任务…" : "★ 一键切换：工作站租赁 · 低配/高配双档询价（联想/浪潮/华为/华三/戴尔/惠普/易点云）"}
               </button>
             </div>
             <textarea

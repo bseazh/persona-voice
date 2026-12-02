@@ -460,6 +460,46 @@ export function RealPhonePanel({
                 📝 测试演练答词卡 & 实时问题状态（{rehearsal.qas.length} 问 + 1 条隐性条款钩子）
               </summary>
               <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "8px 2px" }}>
+                {/* M9-B：三套难缠销售剧本（置顶显眼位置） */}
+                <div data-testid="scenario-scripts" style={{ borderBottom: "1px solid #1e3a5f", paddingBottom: 8 }}>
+                  <div style={{ fontSize: 12, color: "#93c5fd", marginBottom: 4 }}>
+                    🎭 三套难缠销售对抗剧本（点下面任意一套展开演练台词）：
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {scripts.map((sc, i) => (
+                      <button
+                        key={sc.id}
+                        className="cv2-btn"
+                        style={{
+                          fontSize: 12,
+                          padding: "3px 10px",
+                          background: scriptTab === i ? "#1d4ed8" : undefined,
+                          color: scriptTab === i ? "#fff" : undefined,
+                        }}
+                        onClick={() => setScriptTab(scriptTab === i ? null : i)}
+                      >
+                        🎭 {sc.label}
+                      </button>
+                    ))}
+                  </div>
+                  {scriptTab !== null && scripts[scriptTab] && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+                      <div style={{ fontSize: 12, color: "#93c5fd" }}>
+                        预期 AI 表现：{scripts[scriptTab].expected}
+                      </div>
+                      {scripts[scriptTab].lines.map((ln, i) => (
+                        <div key={i} style={{ fontSize: 12.5, borderLeft: "2px solid #2b4d6f", paddingLeft: 8 }}>
+                          <b style={{ color: ln.speaker === "frontdesk" ? "#fbbf24" : "#60a5fa" }}>
+                            {ln.speaker === "frontdesk" ? "前台" : "销售"}：
+                          </b>
+                          {ln.text}
+                          <div style={{ color: "#86efac", fontSize: 11.5 }}>✓ 预期：{ln.expect}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {rehearsal.qas.map((qa, i) => (
                   <div key={i} style={{ fontSize: 12.5 }}>
                     <span>
@@ -478,43 +518,6 @@ export function RealPhonePanel({
                   }}
                 >
                   🎯 隐性条款测试钩子（照念这句应触发 ⚡ 动态追问）：{rehearsal.hook}
-                </div>
-
-                {/* M9-B：三套难缠销售剧本 */}
-                <div data-testid="scenario-scripts">
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                    {scripts.map((sc, i) => (
-                      <button
-                        key={sc.id}
-                        className="cv2-btn"
-                        style={{
-                          fontSize: 11.5,
-                          padding: "2px 10px",
-                          background: scriptTab === i ? "#1d4ed8" : undefined,
-                          color: scriptTab === i ? "#fff" : undefined,
-                        }}
-                        onClick={() => setScriptTab(scriptTab === i ? null : i)}
-                      >
-                        🎭 {sc.label}
-                      </button>
-                    ))}
-                  </div>
-                  {scriptTab !== null && scripts[scriptTab] && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
-                      <div style={{ fontSize: 12, color: "#93c5fd" }}>
-                        预期 AI 表现：{scripts[scriptTab].expected}
-                      </div>
-                      {scripts[scriptTab].lines.map((ln, i) => (
-                        <div key={i} style={{ fontSize: 12.5, borderLeft: "2px solid #2b4d6f", paddingLeft: 8 }}>
-                          <b style={{ color: ln.speaker === "frontdesk" ? "#fbbf24" : "#60a5fa" }}>
-                            {ln.speaker === "frontdesk" ? "前台" : "销售"}：
-                          </b>
-                          {ln.text}
-                          <div style={{ color: "#86efac", fontSize: 11.5 }}>✓ 预期：{ln.expect}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
             </details>
