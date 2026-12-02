@@ -14,22 +14,35 @@ import re
 
 # Fixed GPU model vocabulary → digit-by-digit spoken form.
 _MODEL_SPOKEN: dict[str, str] = {
+    "5090": "五零九零",
+    "5080": "五零八零",
+    "5070": "五零七零",
     "4090": "四零九零",
     "4080": "四零八零",
     "4070": "四零七零",
-    "5090": "五零九零",
-    "5080": "五零八零",
+    "4060": "四零六零",
+    "3090": "三零九零",
+    "3080": "三零八零",
+    "3070": "三零七零",
+    "3060": "三零六零",
 }
 
-# GPU model token: optional RTX/GTX prefix + the model code, not preceded by
-# rent/price context within 4 chars (double guard; amounts never collide with
-# the fixed vocabulary anyway).
+# GPU model token: optional RTX/GTX prefix + the model code.
+_MODEL_CODES = "|".join(_MODEL_SPOKEN)
 _MODEL_RE = re.compile(
-    r"(?<![A-Za-z0-9])(?:RTX\s?|GTX\s?)?(4090|4080|4070|5090|5080)(?![0-9])"
+    rf"(?<![A-Za-z0-9])((?:RTX|GTX)\s?)?({_MODEL_CODES})(?![0-9])",
+    re.IGNORECASE,
 )
 
-# Rent/price context lookbehind: a digit directly priced is never a model code.
-_PRICE_CONTEXT_RE = re.compile(r"(?:租|价|元|块|月租|半年租|年租|租金)[^\d]{0,4}$")
+# Strict price-context guards for standalone GPU numbers (when no RTX/GTX prefix):
+# - suffix starts with currency/billing unit ("4090元", "4070 块", "4080/月")
+# - prefix ends with an explicit price label (NOT the bare verb "租", which
+#   appears in "想租几台带 4070 和 4090 的" and previously caused 4070 to be skipped).
+_PRICE_SUFFIX_RE = re.compile(r"^\s*(?:元|块|人民币|RMB|/月|一个月|一月)", re.IGNORECASE)
+_PRICE_PREFIX_RE = re.compile(
+    r"(?:月租|半年租|年租|租金|报价|单价|价格|总价|押金|费用|人民币|￥|¥)[是为约大概左右：:\s]{0,3}$"
+)
+_GPU_SUFFIX_RE = re.compile(r"^\s*(?:的|显卡|工作站|单卡|双卡|机器|低配|高配|级|和|或)")
 
 _LETTER_MODEL: dict[str, str] = {
     "A6000": "A六千",
@@ -53,11 +66,16 @@ def normalize_for_tts(text: str) -> str:
     out = text
 
     def _sub_model(match: re.Match[str]) -> str:
-        # Double guard: skip when digits sit in a price context (…租 1100 / 1950 元).
-        prefix = out[max(0, match.start() - 6) : match.start()]
-        if _PRICE_CONTEXT_RE.search(prefix):
-            return match.group(0)
-        return _MODEL_SPOKEN[match.group(1)]
+        brand_prefix = match.group(1)
+        code = match.group(2)
+        if not brand_prefix:
+            suffix = out[match.end() : match.end() + 6]
+            if _PRICE_SUFFIX_RE.search(suffix):
+                return match.group(0)
+            prefix = out[max(0, match.start() - 8) : match.start()]
+            if _PRICE_PREFIX_RE.search(prefix) and not _GPU_SUFFIX_RE.search(suffix):
+                return match.group(0)
+        return _MODEL_SPOKEN[code]
 
     out = _MODEL_RE.sub(_sub_model, out)
 

@@ -27,8 +27,7 @@ const task = {
 test("默认配置：llm_driven + 开场模板含网站查到话术 + 8 项问题全勾选", () => {
   const cfg = defaultPromptConfigForTask(task);
   assert.equal(cfg.decision_mode, "llm_driven");
-  assert.ok(cfg.opening_template.includes("在网站上查到您这边提供设备租赁"));
-  assert.ok(cfg.opening_template.includes("{supplier_name}"));
+  assert.ok(cfg.opening_template.includes("工作站出租吗"));
   assert.ok(cfg.question_items.length >= 3);
   assert.ok(cfg.question_items.every((q) => q.enabled));
 });
@@ -42,7 +41,8 @@ test("预览渲染：占位符替换 + 只出现勾选项 + 关闭项显式标�
     quantity: "低配 2 台 + 高配 1 台",
     usage: "机器人仿真与 AI 模型训练",
   });
-  assert.ok(preview.includes("请问是「优易电脑租赁（深圳）有限公司」这边吗"), "占位符必须替换");
+  assert.ok(preview.includes("正给「优易电脑租赁（深圳）有限公司」打电话"), "供应商名必须渲染进系统提示");
+  assert.ok(preview.includes("请问你们这边工作站出租吗"), "开场白必须渲染");
   assert.ok(preview.includes("月租（两档）"), "勾选项出现在清单");
   assert.ok(preview.includes("用户已关闭，不要问：售后服务"), "关闭项显式标记");
   assert.ok(!preview.includes("（参考问法：售后怎么样"), "关闭项不带参考问法");

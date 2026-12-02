@@ -301,6 +301,9 @@ class SharedSession:
         The 1002 event does not close the session (verified against real API
         and docs); killing it here is what aborted calls mid-conversation.
         """
+        # Normalize after sentence/chunk batching so split LLM tokens like
+        # ["RTX ", "40", "70"] are rewritten together before synthesis.
+        text = _spoken(text)
         for attempt in range(_SEND_RETRY_MAX + 1):
             if self._dead is not None or self._ws is None:
                 await self.ensure()
@@ -505,8 +508,10 @@ class MinimaxDuplex(tts.SynthesizeStream):
     """One reply turn: text goes to the shared session, tail flushed at end."""
 
     def push_text(self, text: str) -> None:
-        # M9-D: spoken-form rewrite for synthesis only (subtitles keep raw text).
-        super().push_text(_spoken(text))
+        # Keep raw tokens intact until batched into sentences inside
+        # SharedSession.continue_text(), so split tokens ("RTX " + "40" + "70")
+        # are normalized together without leaving stray prefixes behind.
+        super().push_text(text)
 
     async def _run(self, output_emitter) -> None:
         engine = self._tts

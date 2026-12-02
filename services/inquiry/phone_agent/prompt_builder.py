@@ -56,7 +56,7 @@ def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> st
             *subject_lines,
             "",
             "【开场（第一句）】",
-            "（第一句必须先核实对方身份，再说来意并征询是否方便；以下为用户配置的开场模板）",
+            "（第一句直接问业务、控制在 4 秒内，不念长公司名和客套话；对方接话后再报公司名；若被对方打断，严禁从头重念开场白，直接简短接话）",
             opening,
             "",
             "【说话风格】",

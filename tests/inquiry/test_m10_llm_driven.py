@@ -39,8 +39,7 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         self.assertIsNotNone(cfg)
         assert cfg is not None
         self.assertEqual(cfg.decision_mode, "llm_driven")
-        self.assertIn("在网站上查到您这边提供设备租赁", cfg.opening_template)
-        self.assertIn("{supplier_name}", cfg.opening_template)
+        self.assertIn("工作站出租吗", cfg.opening_template)
         self.assertGreaterEqual(len(cfg.style_rules), 3)
         self.assertGreaterEqual(len(cfg.contingency_rules), 5)
         ids = {q.id for q in cfg.question_items}
@@ -51,8 +50,8 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
         task = compile_call_tasks(spec)[0]
         prompt = build_agent_b_system_prompt(task)
-        self.assertIn("在网站上查到您这边提供设备租赁", prompt)
-        self.assertIn("优易电脑租赁（深圳）有限公司", prompt, "占位符必须替换为真实供应商名")
+        self.assertIn("工作站出租吗", prompt)
+        self.assertIn("优易电脑租赁（深圳）有限公司", prompt, "供应商名必须渲染进系统提示")
         self.assertNotIn("{supplier_name}", prompt)
 
     def test_disabled_question_never_rendered_as_ask(self) -> None:
@@ -69,7 +68,7 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         old = parse_requirement_universal("帮我找深圳能租4070和4090工作站的供应商", mode="offline")
         self.assertIsNone(old.spec.prompt_config)
         prompt = build_agent_b_system_prompt(compile_call_tasks(old.spec)[0])
-        self.assertNotIn("在网站上查到您这边提供设备租赁", prompt)
+        self.assertNotIn("工作站出租吗", prompt)
         self.assertIn("【说话方式】", prompt)
 
     def test_call_task_spec_accepts_and_roundtrips_config(self) -> None:

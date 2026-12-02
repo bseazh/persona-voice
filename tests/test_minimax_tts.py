@@ -308,6 +308,20 @@ class SharedSessionTests(unittest.IsolatedAsyncioTestCase):
         finally:
             os.environ['MINIMAX_TTS_SPEED'] = '1.0'
 
+    async def test_split_tokens_gpu_models_spoken_normalized(self):
+        engine = MinimaxTTS(key='test-key')
+        ws = FakeWS()
+        tokens = ['我们想租几台带 ', '40', '70 和 ', 'RTX ', '4090', ' 以及 ', '3090 的，能做吗？']
+        await run_duplex(engine, ws, tokens)
+        joined = ''.join(m.get('text', '') for m in ws.sent if m.get('event') == 'task_continue')
+        self.assertIn('四零七零', joined)
+        self.assertIn('四零九零', joined)
+        self.assertIn('三零九零', joined)
+        self.assertNotIn('4070', joined)
+        self.assertNotIn('4090', joined)
+        self.assertNotIn('3090', joined)
+        self.assertNotIn('RTX', joined)
+
 
 if __name__ == '__main__':
     unittest.main()

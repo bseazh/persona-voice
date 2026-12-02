@@ -14,7 +14,7 @@ import psycopg2.extras
 
 LOCK = threading.RLock()
 ACTIVE = ('queued', 'dialing', 'connected', 'uncertain')
-CHANNEL = re.compile(r'^Local/[0-9]{11}@console-outbound-[0-9a-f]+;[12]$')
+CHANNEL = re.compile(r'^Local/[0-9]{11,12}@console-outbound-[0-9a-f]+;[12]$')
 SCHEMA = (
     'CREATE TABLE IF NOT EXISTS phone_console_calls('
     'id TEXT PRIMARY KEY,number TEXT NOT NULL,state TEXT NOT NULL,'
@@ -105,7 +105,7 @@ def ami_originate(number, call_id):
 def dial(number, call_id, allowed, snapshot):
     if not re.fullmatch(r'[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}', str(call_id)):
         return 400, {'error': '无效的拨号请求编号'}
-    if number not in allowed or not re.fullmatch(r'1[0-9]{10}', str(number)):
+    if number not in allowed or not re.fullmatch(r'(?:1[0-9]{10}|0[0-9]{10,11})', str(number)):
         return 400, {'error': '号码不在允许名单中'}
     with LOCK:
         previous = get(call_id)

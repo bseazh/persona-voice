@@ -233,9 +233,9 @@ class M9EOpeningIdentityTests(unittest.TestCase):
     def test_opening_verifies_supplier_identity(self) -> None:
         spec = _dual_spec()
         prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("第一句必须先核实对方身份", prompt)
-        self.assertIn("请问是「优易电脑租赁（深圳）有限公司」这边吗", prompt)
-        self.assertIn("现在方便聊两分钟吗", prompt)
+        self.assertIn("第一句直接问业务", prompt)
+        self.assertIn("请问你们这边工作站出租吗", prompt)
+        self.assertIn("能做吗", prompt)
         # 非工作站场景不硬编码「工作站」
         other = parse_requirement_universal("铝合金CNC精密零件加工打样报价", mode="offline")
         other_prompt = build_agent_b_system_prompt(compile_call_tasks(other.spec)[0])
@@ -275,6 +275,23 @@ class M9DTtsNormalizeTests(unittest.TestCase):
         self.assertEqual(normalize_for_tts("给您配 RTX 4090 的机器"), "给您配 四零九零 的机器")
         self.assertEqual(normalize_for_tts("低配 4070，高配 RTX 5090"), "低配 四零七零，高配 五零九零")
         self.assertEqual(normalize_for_tts("4080 和 5080 都有"), "四零八零 和 五零八零 都有")
+        self.assertEqual(normalize_for_tts("3090 和 3080 也能租"), "三零九零 和 三零八零 也能租")
+
+    def test_standalone_gpu_after_rent_verb_is_spoken(self) -> None:
+        # 实听复盘：开场白「想租几台带 4070 和 4090 的」曾因裸「租」命中价格守卫导致 4070 漏转
+        opening = "你好，请问你们这边工作站出租吗？我们想租几台带 4070 和 4090 的，能做吗？"
+        self.assertEqual(
+            normalize_for_tts(opening),
+            "你好，请问你们这边工作站出租吗？我们想租几台带 四零七零 和 四零九零 的，能做吗？",
+        )
+        self.assertEqual(
+            normalize_for_tts("想租一台 3090 和两台 4070"),
+            "想租一台 三零九零 和两台 四零七零",
+        )
+        self.assertEqual(
+            normalize_for_tts("月租 4070 的机器多少钱"),
+            "月租 四零七零 的机器多少钱",
+        )
 
     def test_letter_models_spoken(self) -> None:
         self.assertEqual(normalize_for_tts("A6000 也行"), "A六千 也行")
@@ -289,6 +306,8 @@ class M9DTtsNormalizeTests(unittest.TestCase):
         self.assertEqual(normalize_for_tts("低配月租1100，签半年1000"), "低配月租1100，签半年1000")
         self.assertEqual(normalize_for_tts("押金 300 元"), "押金 300 元")
         self.assertEqual(normalize_for_tts("4090报价2100一个月"), "四零九零报价2100一个月")
+        self.assertEqual(normalize_for_tts("月租 4090 元"), "月租 4090 元")
+        self.assertEqual(normalize_for_tts("月租4080"), "月租4080")
 
 
 class M9DPromptRulesTests(unittest.TestCase):
@@ -308,6 +327,14 @@ class M9DPromptRulesTests(unittest.TestCase):
             self.assertIn(keyword, prompt)
         self.assertIn("这个我跟技术同事确认后再回您", prompt)
         self.assertIn("我们有现成镜像", prompt)  # 明确点名禁止此类编造
+
+    def test_misheard_and_spoken_gpu_tier_style_rules(self) -> None:
+        spec = _dual_spec()
+        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
+        self.assertIn("没听清", prompt)
+        self.assertIn("不要说『好，我记一下』", prompt)
+        self.assertIn("4070 的", prompt)
+        self.assertIn("4090 的", prompt)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ Group=ubuntu
 WorkingDirectory=/home/ubuntu/Project/persona-voice
 EnvironmentFile=/home/ubuntu/Project/persona-voice/.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/ubuntu/Project/persona-voice/.venv-agent/bin/python /home/ubuntu/Project/persona-voice/services/agent/agent.py start
+ExecStart=/bin/sh -c "LIVEKIT_URL=ws://127.0.0.1:7880 exec /home/ubuntu/Project/persona-voice/.venv-agent/bin/python /home/ubuntu/Project/persona-voice/services/agent/agent.py start"
 Restart=always
 RestartSec=5
 TimeoutStopSec=30

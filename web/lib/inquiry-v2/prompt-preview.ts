@@ -7,7 +7,7 @@
 import type { BuyerFactsView, CallTaskView, PromptConfigView } from "./types";
 
 export const DEFAULT_OPENING_TEMPLATE =
-  "您好，请问是「{supplier_name}」这边吗？我们在网站上查到您这边提供设备租赁，我是{buyer_identity}，想问下咱们这边有没有企业图形工作站可以租？";
+  "你好，请问你们这边工作站出租吗？我们想租几台带 4070 和 4090 的，能做吗？";
 
 /** 由 CallTask 的 target_fields 生成默认问题清单（全部勾选）。 */
 export function defaultPromptConfigForTask(task: CallTaskView): PromptConfigView {
@@ -16,10 +16,12 @@ export function defaultPromptConfigForTask(task: CallTaskView): PromptConfigView
     opening_template: DEFAULT_OPENING_TEMPLATE,
     style_rules: [
       "真人口语，一次一两句、只推进一个问题；对方一次答多项就先接住再顺着聊，不重复问。",
+      "开场白播报过程中若被对方打断（如问『哪里？』『什么事？』），严禁从头重念开场白，直接一句话简短答复来意并继续。",
       "禁止 Markdown/序号/字段名；复述只说对方真实报过的数字，不编造。",
       "交期一律说『付款后X天到』，全程不说『下单』『锁单』。",
       "任务里的参考机型/默认交期/预估价只是内部参考，严禁『标准XX是XX对吧』式诱导反问，一律开放式请教真实值。",
-      "需要思考或记录时只说『好，我记一下』『明白』『行』，严禁『让我想一下』等卡壳口癖。",
+      "只有在对方报出价格、交期、现货或售后等有效信息时才说『好，我记一下』『明白』『行』；对方说『没听清』『喂』或反问时直接简短重述重点，不要说『好，我记一下』；全程严禁说『让我想一下』等卡壳口癖。",
+      "口头提到显卡档位时不要带书面『级』字（不要说『RTX 4070 级』『4090 级』），直接口语说『4070 的』和『4090 的』。",
     ],
     contingency_rules: [
       "对方说『打错了/不是这家公司/私人号码/不做这个』：立刻只说『不好意思打扰您了，祝您工作顺利，再见』并立即调用 end_call 挂断，绝不继续问业务。",

@@ -18,7 +18,7 @@ LOCK = threading.RLock()
 managed_calls.LOCK = LOCK
 PENDING_UNTIL = 0.0
 ALLOWED = tuple(n for n in os.environ.get('PHONE_ALLOWED_NUMBERS', '').split(',') if n)
-CHANNEL = re.compile(r'^Local/[0-9]{11}@console-outbound-[0-9a-f]+;[12]$')
+CHANNEL = re.compile(r'^Local/[0-9]{11,12}@console-outbound-[0-9a-f]+;[12]$')
 
 
 def transcript():
@@ -55,7 +55,7 @@ def snapshot():
 
 def dial(number):
     global PENDING_UNTIL
-    if number not in ALLOWED or not re.fullmatch(r'[0-9]{11}', number):
+    if number not in ALLOWED or not re.fullmatch(r'(?:1[0-9]{10}|0[0-9]{10,11})', number):
         return 400, {'error': '号码不在允许名单中'}
     with LOCK:
         state = snapshot()
@@ -182,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     managed_calls.start_monitor(cli)
-    if len(os.environ.get('PHONE_CONSOLE_PASSWORD', '')) < 24 or not ALLOWED or any(not re.fullmatch(r'[0-9]{11}', n) for n in ALLOWED):
+    if len(os.environ.get('PHONE_CONSOLE_PASSWORD', '')) < 24 or not ALLOWED or any(not re.fullmatch(r'(?:1[0-9]{10}|0[0-9]{10,11})', n) for n in ALLOWED):
         raise SystemExit('Configure a strong password and explicit phone allowlist')
     logging.basicConfig(level=logging.INFO)
     ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()

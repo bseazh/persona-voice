@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -144,7 +145,7 @@ async def persona_voice(ctx: JobContext) -> None:
             turn_handling=TurnHandlingOptions(
                 turn_detection="vad",
                 endpointing={"min_delay": profile['endpoint_min'], "max_delay": profile['endpoint_max']},
-                interruption={"enabled": True, "min_duration": profile.get('interruption_min', 0.35)},
+                interruption={"enabled": True, "min_duration": profile.get('interruption_min', 0.6)},
                 preemptive_generation={"enabled": preflight_enabled() and route != 'pipeline-mimo-all', "preemptive_tts": False,
                                        "max_retries": 2, "max_speech_duration": 10.0},
             ),
@@ -185,6 +186,7 @@ async def persona_voice(ctx: JobContext) -> None:
         controller.attach()
     # 动态问题大纲（M3/M8 双轨）：V2 GoalAdapter（call_task_spec）优先，否则回退 V1 路线 A 大纲编排。
     orchestrator=None
+    v2_opening=None
     orch_mode=resolve_orchestrator_route(route,journal,business_instructions,configuration)
     if orch_mode=='v2_goal_adapter':
         import sys
@@ -193,6 +195,13 @@ async def persona_voice(ctx: JobContext) -> None:
         from services.inquiry.channels import LiveKitGoalAdapter
         from services.inquiry.schemas import CallTaskSpec
         v2_task = CallTaskSpec.model_validate(configuration['call_task_spec'])
+        if v2_task.prompt_config and v2_task.prompt_config.opening_template.strip():
+            v2_opening = (
+                v2_task.prompt_config.opening_template
+                .replace('{supplier_name}', v2_task.supplier.name)
+                .replace('{buyer_identity}', v2_task.buyer_identity)
+                .strip()
+            )
         channel_mode = 'l2_web_voice' if ctx.room.name.startswith('sim-ai-') else 'l3_sip_phone'
         orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
         business_instructions = orchestrator.core.system_prompt
@@ -251,9 +260,13 @@ async def persona_voice(ctx: JobContext) -> None:
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.
-    session.generate_reply(
-        instructions="根据采购任务，用一两句话自然介绍你是哪家采购、来电目的，并询问对方现在是否方便；不主动提 AI 身份；不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"
-    )
+    if v2_opening and route == 'pipeline-minimax':
+        await asyncio.sleep(0.3)
+        session.say(v2_opening, allow_interruptions=False, add_to_chat_ctx=True)
+    else:
+        session.generate_reply(
+            instructions="根据采购任务，用一两句话自然介绍你是哪家采购、来电目的，并询问对方现在是否方便；不主动提 AI 身份；不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"
+        )
 
 
 if __name__ == "__main__":
