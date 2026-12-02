@@ -1695,6 +1695,16 @@ export default function ConsultV2Page() {
           >
             🎤 独立语音调试页{intake?.spec.task_id ? "（携带当前任务）" : ""}
           </Link>
+          <Link
+            href="/consult-v2/phone"
+            target="_blank"
+            rel="noreferrer"
+            className="cv2-btn"
+            data-testid="phone-page-link"
+            style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            📞 真机测试专页 ↗
+          </Link>
           <button className="cv2-btn cv2-btn-accent" onClick={() => void runSelftest()} disabled={busy !== null}>
             {busy === "selftest" ? "自测运行中…" : "▶ 一键端到端自测"}
           </button>
