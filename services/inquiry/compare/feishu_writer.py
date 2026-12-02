@@ -86,10 +86,27 @@ def map_channel(channel: str) -> str:
     return _CHANNEL_BY_VALUE.get(channel, "电话")
 
 
+_OUTCOME_TAGS: dict[str, str] = {
+    "pending_callback": "待回电",
+    "pending_written_quote": "待书面报价",
+    "contact_only": "仅留联系方式",
+}
+
+
+def outcome_tag(result: CallResult) -> str:
+    """M9-B: short outcome status prefix for summary columns."""
+    outcome = getattr(result, "call_outcome", "completed")
+    return _OUTCOME_TAGS.get(outcome, "")
+
+
 def map_call_result(result: CallResult) -> str:
     """HangupReason/business_match -> ts「结果」单选值 (CALL_RESULTS)."""
     if result.business_match == "not_matched":
         return "明确拒绝"
+    if getattr(result, "call_outcome", "") == "pending_callback":
+        return "约回电"
+    if getattr(result, "call_outcome", "") == "pending_written_quote":
+        return "约回电"
     mapped = _CALL_RESULT_BY_HANGUP.get(result.hangup_reason, "已沟通")
     if result.followup_required and mapped == "已沟通":
         return "约回电"
@@ -351,7 +368,9 @@ def _call_summary_text(result: CallResult) -> str:
         for o in result.offers
         if _price_text(o)
     ]
-    head = f"{map_call_result(result)}（{map_intent(result)}）"
+    tag = outcome_tag(result)
+    tag_prefix = f"【{tag}】" if tag else ""
+    head = f"{tag_prefix}{map_call_result(result)}（{map_intent(result)}）"
     if result.business_match == "not_matched":
         return f"{head}：业务不匹配，未获取报价"
     if not quoted:

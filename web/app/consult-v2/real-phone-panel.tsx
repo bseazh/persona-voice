@@ -9,9 +9,22 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { buildRehearsalScript, goalStatusBadge } from "@/lib/inquiry-v2/rehearsal";
+import {
+  buildRehearsalScript,
+  buildRehearsalScripts,
+  goalStatusBadge,
+} from "@/lib/inquiry-v2/rehearsal";
 import { buildTranscriptMarkdown, downloadTextFile } from "@/lib/inquiry-v2/report-export";
-import type { CallResultView, CallTaskView } from "@/lib/inquiry-v2/types";
+import type { BuyerFactsView, CallResultView, CallTaskView } from "@/lib/inquiry-v2/types";
+
+const BUYER_FACTS_FIELDS: { key: keyof BuyerFactsView; label: string; placeholder: string }[] = [
+  { key: "quantity", label: "数量", placeholder: "低配 2 台 + 高配 1 台" },
+  { key: "rental_plan", label: "租期计划", placeholder: "先租半年，效果好续租一年" },
+  { key: "need_by", label: "到位时间", placeholder: "2 周内到位" },
+  { key: "usage", label: "用途", placeholder: "机器人仿真与 AI 模型训练" },
+  { key: "spec_floor", label: "配置下限", placeholder: "低配 64G/2T；高配 128G/4T，可接受准新机" },
+  { key: "delivery_invoice", label: "交付开票", placeholder: "深圳南山，13% 专票" },
+];
 
 interface PhoneReadinessState {
   dial_enabled?: boolean;
@@ -80,6 +93,9 @@ export function RealPhonePanel({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const finishedReportedRef = useRef<string | null>(null);
   const pollFailCountRef = useRef(0);
+  // M9-B：买方底牌卡（拨号前可编辑，随 call_task.buyer_facts 提交）+ 剧本切换。
+  const [buyerFacts, setBuyerFacts] = useState<BuyerFactsView>({});
+  const [scriptTab, setScriptTab] = useState<number | null>(null);
 
   // M8.5：当前选中任务 → 演练答词卡（5 条参考答词 + 1 条隐性条款钩子）。
   const chosenTask: CallTaskView | null = callTasks?.[taskIdx] ?? callTasks?.[0] ?? null;
@@ -87,6 +103,14 @@ export function RealPhonePanel({
     () => (chosenTask ? buildRehearsalScript(chosenTask) : null),
     [chosenTask],
   );
+  const scripts = useMemo(() => buildRehearsalScripts(), [chosenTask]);
+
+  // 切换任务/首次拿到任务时，用任务自带底牌卡初始化编辑值。
+  useEffect(() => {
+    if (chosenTask?.buyer_facts) {
+      setBuyerFacts({ ...chosenTask.buyer_facts });
+    }
+  }, [chosenTask?.call_task_id, chosenTask?.buyer_facts]);
 
   const checkReadiness = useCallback(async () => {
     setBusy("check");
@@ -221,7 +245,7 @@ export function RealPhonePanel({
         body: JSON.stringify({
           number: number.trim(),
           consent,
-          call_task: chosen,
+          call_task: { ...chosen, buyer_facts: buyerFacts },
           title: `V2 真机试拨 · ${chosen.supplier.name}`,
         }),
       });
@@ -241,7 +265,7 @@ export function RealPhonePanel({
     } finally {
       setBusy(null);
     }
-  }, [callTasks, consent, number, restartPolling, taskIdx]);
+  }, [buyerFacts, callTasks, consent, number, restartPolling, taskIdx]);
 
   const handleHangup = useCallback(async () => {
     if (!activeSessionId) return;
@@ -398,6 +422,38 @@ export function RealPhonePanel({
             </div>
           )}
 
+          {/* M9-B：买方底牌卡（拨号前可编辑；被反问时 AI 只按卡如实回答） */}
+          <details className="cv2-details" data-testid="buyer-facts-card">
+            <summary>🃏 买方底牌卡（被反问时 AI 只按卡如实回答；可编辑）</summary>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 2px" }}>
+              {BUYER_FACTS_FIELDS.map((f) => (
+                <label key={f.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+                  <span style={{ width: 62, flexShrink: 0, opacity: 0.8 }}>{f.label}</span>
+                  <input
+                    className="cv2-input"
+                    style={{ flex: 1 }}
+                    value={(buyerFacts[f.key] as string | undefined) ?? ""}
+                    placeholder={f.placeholder}
+                    onChange={(e) => setBuyerFacts((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  />
+                </label>
+              ))}
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+                <span style={{ width: 62, flexShrink: 0, opacity: 0.8 }}>备注</span>
+                <input
+                  className="cv2-input"
+                  style={{ flex: 1 }}
+                  value={buyerFacts.notes ?? ""}
+                  placeholder="其他可如实告知的备注（可选）"
+                  onChange={(e) => setBuyerFacts((prev) => ({ ...prev, notes: e.target.value }))}
+                />
+              </label>
+              <div className="cv2-muted cv2-note">
+                卡上没有的信息，AI 会统一回答「这个我确认后回您」；绝不编造，也绝不主动透露预算。
+              </div>
+            </div>
+          </details>
+
           {rehearsal && (
             <details className="cv2-details" data-testid="rehearsal-card">
               <summary>
@@ -422,6 +478,43 @@ export function RealPhonePanel({
                   }}
                 >
                   🎯 隐性条款测试钩子（照念这句应触发 ⚡ 动态追问）：{rehearsal.hook}
+                </div>
+
+                {/* M9-B：三套难缠销售剧本 */}
+                <div data-testid="scenario-scripts">
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                    {scripts.map((sc, i) => (
+                      <button
+                        key={sc.id}
+                        className="cv2-btn"
+                        style={{
+                          fontSize: 11.5,
+                          padding: "2px 10px",
+                          background: scriptTab === i ? "#1d4ed8" : undefined,
+                          color: scriptTab === i ? "#fff" : undefined,
+                        }}
+                        onClick={() => setScriptTab(scriptTab === i ? null : i)}
+                      >
+                        🎭 {sc.label}
+                      </button>
+                    ))}
+                  </div>
+                  {scriptTab !== null && scripts[scriptTab] && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+                      <div style={{ fontSize: 12, color: "#93c5fd" }}>
+                        预期 AI 表现：{scripts[scriptTab].expected}
+                      </div>
+                      {scripts[scriptTab].lines.map((ln, i) => (
+                        <div key={i} style={{ fontSize: 12.5, borderLeft: "2px solid #2b4d6f", paddingLeft: 8 }}>
+                          <b style={{ color: ln.speaker === "frontdesk" ? "#fbbf24" : "#60a5fa" }}>
+                            {ln.speaker === "frontdesk" ? "前台" : "销售"}：
+                          </b>
+                          {ln.text}
+                          <div style={{ color: "#86efac", fontSize: 11.5 }}>✓ 预期：{ln.expect}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </details>
@@ -533,6 +626,15 @@ export function RealPhonePanel({
                 <div style={{ color: "#86efac", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <span>
                     ✅ 已完成 Grounded 核验：提取 {liveStatus.call_result.offers.length} 条报价，已同步至右侧比价表。
+                    {liveStatus.call_result.call_outcome === "pending_callback" && (
+                      <span style={{ color: "#fbbf24" }}> ⏳ 待回电{liveStatus.call_result.callback_time ? `（${liveStatus.call_result.callback_time}）` : ""}</span>
+                    )}
+                    {liveStatus.call_result.call_outcome === "pending_written_quote" && (
+                      <span style={{ color: "#fbbf24" }}> 📄 待书面报价</span>
+                    )}
+                    {liveStatus.call_result.call_outcome === "contact_only" && (
+                      <span style={{ color: "#fbbf24" }}> ☎ 仅留联系方式</span>
+                    )}
                   </span>
                   <button
                     className="cv2-btn"

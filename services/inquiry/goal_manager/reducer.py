@@ -1,6 +1,8 @@
 """Deterministic state reducer consuming GoalEvents (M1)."""
 from __future__ import annotations
 
+import re
+
 from typing import Iterable
 
 from services.inquiry.schemas import (
@@ -14,6 +16,18 @@ from services.inquiry.schemas import (
 
 from .ledger import GoalLedger
 
+
+
+def _extract_callback_time(evidence: str) -> str | None:
+    """M9-B: pull a short callback-time phrase out of the supplier quote."""
+    m = re.search(r"(今天|明天|后天|下午|上午|中午|[一二三四五六两几]个?小时|\d+\s*分钟|\d+\s*[点时]半?)[^，。；]{0,12}", evidence or "")
+    return m.group(0).strip() if m else None
+
+
+def _extract_contact(evidence: str) -> str | None:
+    """M9-B: pull phone / wechat-ish contact out of the supplier quote."""
+    m = re.search(r"1[3-9]\d{9}|400[-\s]?\d{3}[-\s]?\d{4}", evidence or "")
+    return m.group(0) if m else None
 
 class StateReducer:
     """Pure deterministic reducer: validates events, updates ledger, cascades dependencies."""
@@ -99,6 +113,27 @@ class StateReducer:
                 # Stay near the offer the hidden clause belongs to, mirroring
                 # FIELD_OBSERVED, so Tier 2 picks the spawned question up next turn.
                 ledger.active_offer_id = spawned.offer_id
+            return True
+
+        # M9-B: real-call contingencies — outcome bookkeeping on the ledger,
+        # never goal creation. Payload rides in evidence (verbatim quote);
+        # value optionally carries the parsed callback time / contact.
+        if event.event_type == GoalEventType.CALLBACK_PROMISED:
+            ledger.callback_promised = True
+            parsed = str(event.value) if event.value else _extract_callback_time(event.evidence)
+            ledger.callback_time = parsed or ledger.callback_time
+            return True
+        if event.event_type == GoalEventType.CONTACT_PROVIDED:
+            contact = str(event.value) if event.value else _extract_contact(event.evidence)
+            text = f"{event.evidence} {contact or ''}"
+            if "微信" in text:
+                ledger.written_quote_offered = True
+                ledger.sales_contact = ledger.sales_contact or contact or "微信"
+            elif re.search(r"1[3-9]\d{9}|400[-\s]?\d{3}[-\s]?\d{4}", text):
+                ledger.referral = ledger.referral or contact or event.evidence
+            else:
+                ledger.sales_contact = ledger.sales_contact or contact or event.evidence
+            ledger.contact_provided = True
             return True
 
         # Field-level events require field_id and an existing goal instance.

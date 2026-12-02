@@ -1,4 +1,5 @@
 """Public exports for M0 universal inquiry schemas."""
+from .buyer_facts import BuyerFacts
 from .call_result import CallResult, OfferQuote, UnresolvedGoal
 from .call_task import CallGuardrails, CallTaskSpec, SupplierRef
 from .enums import (
@@ -16,6 +17,7 @@ from .goal_event import EvidenceEntry, GoalEvent, GoalInstance
 from .inquiry_task import ExecutionLimits, InquiryTaskSpec, SubjectSpec
 
 __all__ = [
+    "BuyerFacts",
     "CallGuardrails",
     "CallPhase",
     "CallResult",

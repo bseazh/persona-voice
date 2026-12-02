@@ -13,6 +13,14 @@ import type {
   IntakeResultView,
 } from "./types";
 
+const OUTCOME_LABEL: Record<string, string> = {
+  completed: "已完成",
+  pending_callback: "待回电",
+  pending_written_quote: "待书面报价",
+  not_matched: "不匹配",
+  contact_only: "仅留联系方式",
+};
+
 const HANGUP_LABEL: Record<string, string> = {
   normal_completion: "正常完成",
   supplier_not_matched: "业务不匹配",
@@ -98,9 +106,16 @@ export function buildInquiryReportMarkdown(input: {
   lines.push("## 四、通话结果与结论建议");
   lines.push("");
   for (const r of results) {
+    const outcome = OUTCOME_LABEL[r.call_outcome ?? "completed"];
     lines.push(
-      `- ${r.supplier_name}：${r.business_match === "matched" ? "匹配" : "不匹配"} · ${HANGUP_LABEL[r.hangup_reason] ?? r.hangup_reason} · ${r.turn_count} 轮 · ${r.offers.length} 条报价`,
+      `- ${r.supplier_name}：${outcome} · ${r.business_match === "matched" ? "匹配" : "不匹配"} · ${HANGUP_LABEL[r.hangup_reason] ?? r.hangup_reason} · ${r.turn_count} 轮 · ${r.offers.length} 条报价`,
     );
+    if (r.call_outcome === "pending_callback" && r.callback_time) {
+      lines.push(`  - 约定回电时间：${r.callback_time}`);
+    }
+    if (r.sales_contact) {
+      lines.push(`  - 销售联系方式：${r.sales_contact}`);
+    }
   }
   if (ranked.length) {
     lines.push("");

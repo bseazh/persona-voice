@@ -2158,6 +2158,17 @@ export default function ConsultV2Page() {
                         {r.offers.length} 条报价
                         {r.channel === "l3_sip_phone" ? " · ☎ 真机" : ""}
                       </span>
+                      {r.call_outcome === "pending_callback" && (
+                        <span className="cv2-muted" style={{ color: "#fbbf24" }}>
+                          {" "}· ⏳ 待回电{r.callback_time ? `（${r.callback_time}）` : ""}
+                        </span>
+                      )}
+                      {r.call_outcome === "pending_written_quote" && (
+                        <span className="cv2-muted" style={{ color: "#fbbf24" }}> · 📄 待书面报价</span>
+                      )}
+                      {r.call_outcome === "contact_only" && (
+                        <span className="cv2-muted" style={{ color: "#fbbf24" }}> · ☎ 仅留联系方式</span>
+                      )}
                     </div>
                     <button
                       className="cv2-btn"

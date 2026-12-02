@@ -68,6 +68,14 @@ class GoalLedger(BaseModel):
     allow_alternative_offers: bool = True
     closing_buffer_seconds: int = 40
     max_partial_asks: int = 2
+    # M9-B: question grouping mode + real-call outcome bookkeeping.
+    ask_mode: str = "per_offer"
+    callback_promised: bool = False
+    contact_provided: bool = False
+    written_quote_offered: bool = False
+    callback_time: str | None = None
+    sales_contact: str | None = None
+    referral: str | None = None
 
     # Ordered mapping of offer_id -> human label
     offer_labels: dict[str, str] = Field(default_factory=dict)
@@ -108,6 +116,7 @@ class GoalLedger(BaseModel):
                     depends_on=list(field.depends_on),
                     completion_hint=field.completion_hint,
                     question_hint=field.question_hint,
+                    topic_group=field.topic_group,
                 )
             elif field.scope == FieldScope.OFFER:
                 for subj in call_task.subjects:
@@ -123,6 +132,7 @@ class GoalLedger(BaseModel):
                         depends_on=list(field.depends_on),
                         completion_hint=field.completion_hint,
                         question_hint=field.question_hint,
+                        topic_group=field.topic_group,
                     )
             elif field.scope == FieldScope.OFFER_TERM:
                 dims = _expand_dimensions(field) or ["default"]
@@ -150,6 +160,7 @@ class GoalLedger(BaseModel):
             supplier_name=call_task.supplier.name,
             allow_alternative_offers=call_task.guardrails.allow_alternative_offers,
             closing_buffer_seconds=call_task.guardrails.closing_buffer_seconds,
+            ask_mode=call_task.ask_mode,
             offer_labels=offer_labels,
             field_specs=field_specs,
             goals=goals,

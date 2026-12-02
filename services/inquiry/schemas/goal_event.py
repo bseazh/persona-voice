@@ -54,6 +54,8 @@ class GoalInstance(BaseModel):
     priority: FieldPriority
     order: int = 100
     depends_on: list[str] = Field(default_factory=list)
+    # M9-B: topic group copied from FieldSpec for ask_mode="topic_grouped" selection.
+    topic_group: str | None = None
     dimension_key: str | None = None
     completion_hint: str = ""
     question_hint: str = ""

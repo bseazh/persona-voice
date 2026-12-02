@@ -25,6 +25,21 @@ def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
 
     supplier_note = f"\n供应商线索备注：{call_task.supplier.notes}" if call_task.supplier.notes else ""
 
+    buyer_facts_lines: list[str] = []
+    facts = call_task.buyer_facts
+    if facts is not None:
+        for label, value in (
+            ("采购数量", facts.quantity),
+            ("租期计划", facts.rental_plan),
+            ("到位时间", facts.need_by),
+            ("用途", facts.usage),
+            ("配置要求", facts.spec_floor),
+            ("交付与开票", facts.delivery_invoice),
+            ("补充说明", facts.notes or ""),
+        ):
+            if value and value.strip():
+                buyer_facts_lines.append(f"- {label}：{value.strip()}")
+
     return "\n".join(
         [
             f"你是{call_task.buyer_identity}，正给「{call_task.supplier.name}」打电话询价。",
@@ -40,6 +55,23 @@ def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
             "4. 任务里的参考机型/默认交期/预估价等只是我方内部参考，严禁对供应商说『标准XX是XX对吧』『一般是XX天吧』这类诱导式反问；一律开放式请教对方真实值（如『咱们这边常规交期大概多久？』），只有对方亲口报出具体数字后才可复述核对。",
             "5. 需要思考或记录时只用简洁真人过渡词（如『好，我记一下』『明白』『行』），严禁说『让我想一下』『请稍等我思考一下』『嗯……让我想想』这类卡壳口癖。",
             "6. 对方提出『加个微信我把配置单/报价单发您』时自然接住：『好的，您直接搜我打过来的这个手机号加微信就行，顺便麻烦口头先大概报下月租、半年租、年租区间和有没有现货，我这边先做初筛记录。』——不冷场、不拒绝，也不跳过口头报价这个核心目标。",
+            "",
+            "【开场参考】",
+            f"您好，我是{call_task.buyer_identity}，想租几台图形工作站，咱们这边做企业租赁吗？（按自然语气说，不照念括号）",
+            "",
+            "【身份口径】",
+            "- 不主动提自己是 AI；",
+            "- 对方直接问「你是不是机器人 / AI」时必须如实回答：「我是觅拓的 AI 采购助手，帮同事先收集报价，后续由同事跟您对接。」然后自然继续询价，严禁否认自己是 AI。",
+            "",
+            "【对方反问时可如实回答的信息（底牌卡）】",
+            *(buyer_facts_lines or ["- （本单未配置底牌卡，反问一律记录后回复）"]),
+            "- 铁律：只能按底牌卡如实回答；卡上没有的信息一律说「这个我确认后回您」，严禁编造；严禁主动透露预算、心理价位或其他家报价。",
+            "",
+            "【意外情况应对】",
+            "- 前台/客服接听：请对方转租赁销售；转不了就要销售电话或微信，然后礼貌挂断。",
+            "- 对方说「我问下仓库，回头打给你」：先争取一个大概价格区间（月租/半年租/年租都问），再确认大概什么时候回电。",
+            "- 对方说「我们只卖不租」：问一句是否知道做租赁的合作方，然后礼貌收尾结束。",
+            "- 对方只肯微信发报价：按上面加微信口径接住，至少争取一个大概价格区间再挂断。",
             "",
             "【通话红线】",
             *[f"- {line}" for line in guardrail_lines],

@@ -16,11 +16,67 @@ class NextDirective(BaseModel):
     action: Literal["hard_hangup", "wrapup_close", "confirm_summary", "ask_goal"]
     focus_goal: GoalInstance | None = None
     reason: str
+    # M9-B: topic_grouped mode — all unanswered goals of the current topic group
+    # (across both tiers), so the agent asks one natural question for both offers.
+    group_goals: list[GoalInstance] = []
 
 
 def _dynamic_first(goals: list[GoalInstance]) -> list[GoalInstance]:
     """M7: within one offer, in-call spawned (is_dynamic) follow-ups jump the queue."""
     return sorted(goals, key=lambda g: (not g.is_dynamic, g.order, g.key))
+
+
+def _topic_grouped_directive(ledger: GoalLedger) -> NextDirective | None:
+    """M9-B: pick the first topic group that still has unanswered REQUIRED goals.
+
+    - group order follows the profile field order of each group's first appearance;
+    - dynamics (topic_group=None, is_dynamic) form the highest-priority pseudo group;
+    - a group carries ALL its unanswered goals (both 低配 and 高配) so the agent can
+      ask once and cover both tiers; answered goals simply drop out of the group.
+    """
+    if ledger.ask_mode != "topic_grouped":
+        return None
+
+    dynamics = [
+        g for g in ledger.unresolved_goals(priority=FieldPriority.REQUIRED)
+        if g.is_dynamic
+    ]
+    if dynamics:
+        return NextDirective(
+            tier=2,
+            phase=CallPhase.EXPLORE,
+            action="ask_goal",
+            focus_goal=dynamics[0],
+            group_goals=list(dynamics),
+            reason="dynamic_followup_first",
+        )
+
+    ordered: list[str] = []
+    for g in sorted(
+        ledger.unresolved_goals(priority=FieldPriority.REQUIRED),
+        key=lambda g: (g.order, g.key),
+    ):
+        if g.topic_group and g.topic_group not in ordered:
+            ordered.append(g.topic_group)
+    if not ordered:
+        return None
+    group = ordered[0]
+    members = [
+        g for g in sorted(
+            ledger.unresolved_goals(priority=FieldPriority.REQUIRED),
+            key=lambda g: (g.order, g.offer_id, g.key),
+        )
+        if g.topic_group == group
+    ]
+    supplier_members = [g for g in members if g.scope == FieldScope.SUPPLIER]
+    return NextDirective(
+        tier=1 if supplier_members else 3,
+        phase=CallPhase.QUALIFY if supplier_members else CallPhase.EXPLORE,
+        action="ask_goal",
+        focus_goal=members[0],
+        group_goals=members,
+        reason=f"topic_group:{group}",
+    )
 
 
 def select_next(ledger: GoalLedger, remaining_seconds: float | None = None) -> NextDirective:
@@ -47,6 +103,13 @@ def select_next(ledger: GoalLedger, remaining_seconds: float | None = None) -> N
             action="wrapup_close",
             reason="time_limit_buffer_reached",
         )
+
+    # M9-B: topic_grouped profile — required goals are asked group-by-group,
+    # both tiers in one natural question. Falls through to the shared preferred /
+    # confirm tiers below once every required group is resolved.
+    grouped = _topic_grouped_directive(ledger)
+    if grouped is not None:
+        return grouped
 
     # Tier 1: Supplier qualification blocker must be resolved before asking prices
     supplier_blockers = ledger.unresolved_goals(

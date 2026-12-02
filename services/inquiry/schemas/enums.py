@@ -45,6 +45,9 @@ class GoalEventType(StrEnum):
     # M7: in-call dynamically spawned follow-up goal (e.g. hidden fee / new
     # constraint surfaced by the supplier mid-call); see GoalInstance.is_dynamic.
     SUB_GOAL_SPAWNED = "SUB_GOAL_SPAWNED"
+    # M9-B: real-call contingencies → CallResult.call_outcome (no goals created).
+    CALLBACK_PROMISED = "CALLBACK_PROMISED"
+    CONTACT_PROVIDED = "CONTACT_PROVIDED"
 
 
 class CallPhase(StrEnum):

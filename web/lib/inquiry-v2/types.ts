@@ -98,6 +98,7 @@ export interface CallTaskView {
   guardrails: GuardrailsView;
   subjects: SubjectView[];
   target_fields: FieldSpecView[];
+  buyer_facts?: BuyerFactsView | null;
 }
 
 export interface OfferQuoteView {
@@ -116,6 +117,23 @@ export interface OfferQuoteView {
   evidence_quotes: string[];
 }
 
+export type CallOutcomeValue =
+  | "completed"
+  | "pending_callback"
+  | "pending_written_quote"
+  | "not_matched"
+  | "contact_only";
+
+export interface BuyerFactsView {
+  quantity?: string;
+  rental_plan?: string;
+  need_by?: string;
+  usage?: string;
+  spec_floor?: string;
+  delivery_invoice?: string;
+  notes?: string | null;
+}
+
 export interface CallResultView {
   call_task_id: string;
   parent_task_id: string;
@@ -124,6 +142,10 @@ export interface CallResultView {
   channel: "l1_text" | "l2_web_voice" | "l3_sip_phone";
   business_match: "matched" | "not_matched" | "unknown";
   hangup_reason: string;
+  call_outcome?: CallOutcomeValue;
+  callback_time?: string | null;
+  sales_contact?: string | null;
+  referral?: string | null;
   duration_seconds: number;
   turn_count: number;
   offers: OfferQuoteView[];

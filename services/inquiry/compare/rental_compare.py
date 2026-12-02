@@ -64,6 +64,13 @@ def compare_rental_results(
         unqualified: list[tuple[CallResult, OfferQuote, str]] = []
 
         for res, q in entries:
+            # M9-B D9: pending suppliers stay listed but never price-ranked.
+            if getattr(res, "call_outcome", "completed") == "pending_callback":
+                unqualified.append((res, q, "待回电（已约定回电时间），暂不打分"))
+                continue
+            if getattr(res, "call_outcome", "completed") == "pending_written_quote":
+                unqualified.append((res, q, "待书面报价，暂不打分"))
+                continue
             ok, why = _is_comparable(q)
             if ok:
                 total_cost = float(q.total_tax_included or 0.0) + float(q.mandatory_extra_fees or 0.0)

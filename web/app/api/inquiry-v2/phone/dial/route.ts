@@ -50,6 +50,14 @@ export async function POST(req: NextRequest) {
     if (!body.call_task || typeof body.call_task !== "object") {
       throw new UserError("缺少 V2 call_task 任务定义", 400);
     }
+    // M9-B：call_task（含 buyer_facts 底牌卡）体积硬护栏，防超 20KB 上限。
+    const callTaskSize = JSON.stringify(body.call_task).length;
+    if (callTaskSize > 20 * 1024) {
+      throw new UserError(
+        `call_task 体积 ${callTaskSize} 字节超过 20KB 上限，请精简底牌卡内容`,
+        400,
+      );
+    }
 
     const requestId =
       typeof body.request_id === "string" && UUID_RE.test(body.request_id)

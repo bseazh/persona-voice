@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .buyer_facts import BuyerFacts
 from .field_spec import FieldSpec
 from .inquiry_task import InquiryTaskSpec, SubjectSpec
 
@@ -42,6 +43,9 @@ class CallTaskSpec(BaseModel):
     constraints: dict[str, Any] = Field(default_factory=dict)
     target_fields: list[FieldSpec] = Field(..., min_length=1)
     guardrails: CallGuardrails = Field(default_factory=CallGuardrails)
+    # M9-B: buyer facts card (honest answers when asked back) + grouping mode.
+    buyer_facts: BuyerFacts | None = None
+    ask_mode: str = "per_offer"
 
     @classmethod
     def from_inquiry_task(
@@ -61,6 +65,8 @@ class CallTaskSpec(BaseModel):
             subjects=list(inquiry.subjects),
             constraints=dict(inquiry.constraints),
             target_fields=list(inquiry.target_fields),
+            buyer_facts=inquiry.buyer_facts,
+            ask_mode=inquiry.ask_mode,
             guardrails=CallGuardrails(
                 allow_alternative_offers=(inquiry.alternative_policy == "record_separately"),
                 max_duration_seconds=inquiry.execution_limits.max_call_seconds,

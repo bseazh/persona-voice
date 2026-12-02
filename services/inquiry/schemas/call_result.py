@@ -59,3 +59,14 @@ class CallResult(BaseModel):
     reply_channel: str | None = None
     transcript: list[dict[str, Any]] = Field(default_factory=list)
     cost_ledger: dict[str, float] = Field(default_factory=dict)
+    # M9-B: real-call outcome status (D8).
+    call_outcome: Literal[
+        "completed",
+        "pending_callback",
+        "pending_written_quote",
+        "not_matched",
+        "contact_only",
+    ] = "completed"
+    callback_time: str | None = None
+    sales_contact: str | None = None
+    referral: str | None = None

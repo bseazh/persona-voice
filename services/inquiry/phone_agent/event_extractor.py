@@ -519,7 +519,31 @@ class HeuristicRuleExtractor:
         return {tag: "".join(parts) for tag, parts in segments.items()}
 
     @staticmethod
+    def _tier_segments(text: str) -> dict[str, str]:
+        """M9-B: split dialogue text into 低配/高配 segments by tier markers.
+
+        EVERY occurrence of a marker starts a span that runs to the next marker
+        occurrence (of either tier); spans of the same marker are concatenated, so
+        repeated mentions ("低配…；高配…；低配付款后3天…；高配付款后5天…") all stay
+        with their own tier and never cross-contaminate.
+        """
+        positions = [
+            (m.group(), m.start())
+            for m in re.finditer("低配|高配", text)
+        ]
+        segments: dict[str, str] = {}
+        for i, (marker, pos) in enumerate(positions):
+            end = positions[i + 1][1] if i + 1 < len(positions) else len(text)
+            segments[marker] = segments.get(marker, "") + text[pos:end]
+        return segments
+
+    @staticmethod
     def _detect_offer_id(ledger: GoalLedger, text: str) -> str:
+        # M9-B: dual-tier markers win when the profile uses low_spec/high_spec.
+        if "低配" in text and "low_spec" in ledger.offer_labels:
+            return "low_spec"
+        if "高配" in text and "high_spec" in ledger.offer_labels:
+            return "high_spec"
         if "5080" in text and "alt_1" in ledger.offer_labels:
             return "alt_1"
         if "4090" in text and "high_4090" in ledger.offer_labels:
@@ -870,6 +894,129 @@ class HeuristicRuleExtractor:
                                 evidence=quote,
                             )
                         )
+
+        # 6b. M9-B: dual-tier workstation profile (low_spec/high_spec ×
+        # monthly_rent/half_year_rent/annual_rent + stock/delivery/after_sales).
+        # Activated only when the dual rent fields exist, so other industries and
+        # the M1 workstation profile (rental_price dimensions) behave unchanged.
+        if "monthly_rent" in ledger.field_specs and "half_year_rent" in ledger.field_specs:
+            tier_segments = self._tier_segments(text)
+            for tier_id, marker in (("low_spec", "低配"), ("high_spec", "高配")):
+                if tier_id not in ledger.offer_labels:
+                    continue
+                seg = tier_segments.get(marker, "")
+                if not seg:
+                    continue
+                tier_rent_specs = [fid for fid in ("monthly_rent", "half_year_rent", "annual_rent") if fid in ledger.field_specs]
+                for fid, pattern in (
+                    ("monthly_rent", r"(?:按?月租|每个月?租)[^\d]{0,6}(\d{3,5})"),
+                    ("half_year_rent", r"(?:签?半年[租]?|半年租)[^\d]{0,6}(\d{3,5})"),
+                    ("annual_rent", r"(?:签?一年[租]?|年租)[^\d]{0,6}(\d{3,5})"),
+                ):
+                    if fid not in tier_rent_specs:
+                        continue
+                    m_price = re.search(pattern, seg)
+                    if m_price and ledger.get_goal(tier_id, fid):
+                        events.append(
+                            GoalEvent(
+                                event_type=GoalEventType.FIELD_OBSERVED if (has_tax_info and tax_included_flag) else GoalEventType.FIELD_PARTIAL,
+                                turn_id=turn_id,
+                                offer_id=tier_id,
+                                field_id=fid,
+                                value=int(m_price.group(1)),
+                                unit="CNY/月",
+                                missing_detail=None if (has_tax_info and tax_included_flag) else "未明确是否含税",
+                                evidence=quote,
+                            )
+                        )
+                # stock / delivery / after_sales for this tier
+                if ledger.get_goal(tier_id, "stock_status") and re.search(r"(有\d*台?(?:整机)?现货|有现货|没现货|缺货)", seg):
+                    val = "out_of_stock" if re.search(r"(没现货|缺货|无现货)", seg) else "in_stock"
+                    events.append(
+                        GoalEvent(
+                            event_type=GoalEventType.FIELD_OBSERVED,
+                            turn_id=turn_id,
+                            offer_id=tier_id,
+                            field_id="stock_status",
+                            value=val,
+                            evidence=quote,
+                        )
+                    )
+                if ledger.get_goal(tier_id, "delivery_time"):
+                    m_del = re.search(r"付款后\s*\d+\s*天|\d+\s*(?:个?工作)?日?\s*(?:能|可)?到", seg)
+                    if m_del:
+                        events.append(
+                            GoalEvent(
+                                event_type=GoalEventType.FIELD_OBSERVED,
+                                turn_id=turn_id,
+                                offer_id=tier_id,
+                                field_id="delivery_time",
+                                value=m_del.group(0),
+                                evidence=quote,
+                            )
+                        )
+                if ledger.get_goal(tier_id, "after_sales") and any(
+                    k in seg for k in ("上门", "换新", "售后", "质保", "备用机", "响应")
+                ):
+                    events.append(
+                        GoalEvent(
+                            event_type=GoalEventType.FIELD_OBSERVED,
+                            turn_id=turn_id,
+                            offer_id=tier_id,
+                            field_id="after_sales",
+                            value=seg.strip()[:60],
+                            evidence=quote,
+                        )
+                    )
+            # supplier-level brand/agent identity (qualify group)
+            if ledger.get_goal("supplier", "brand_agent_info") and any(
+                k in text for k in ("代理商", "厂家直租", "厂家直销", "经销")
+            ):
+                events.append(
+                    GoalEvent(
+                        event_type=GoalEventType.FIELD_OBSERVED,
+                        turn_id=turn_id,
+                        offer_id="supplier",
+                        field_id="brand_agent_info",
+                        value=quote,
+                        evidence=quote,
+                    )
+                )
+
+        # 6c. M9-B: real-call contingencies → outcome bookkeeping events.
+        if re.search(r"回头打给你|稍后回你|晚点回你|再(给|回)你电话|问下仓库.{0,12}(回复|电话)|明天(答复|回复|给你)", text):
+            events.append(
+                GoalEvent(
+                    event_type=GoalEventType.CALLBACK_PROMISED,
+                    turn_id=turn_id,
+                    offer_id="supplier",
+                    field_id="callback_time",
+                    evidence=quote,
+                )
+            )
+        if re.search(r"加[一]?个?微信|微信(上)?发(你|给您|我)|微信上给你", text):
+            events.append(
+                GoalEvent(
+                    event_type=GoalEventType.CONTACT_PROVIDED,
+                    turn_id=turn_id,
+                    offer_id="supplier",
+                    field_id="sales_contact",
+                    value="微信",
+                    evidence=quote,
+                )
+            )
+        m_referral = re.search(r"(1[3-9]\d{9}|400[-\s]?\d{3}[-\s]?\d{4})", text)
+        if m_referral and any(k in text for k in ("销售", "同事", "转", "负责")):
+            events.append(
+                GoalEvent(
+                    event_type=GoalEventType.CONTACT_PROVIDED,
+                    turn_id=turn_id,
+                    offer_id="supplier",
+                    field_id="sales_contact",
+                    value=m_referral.group(1),
+                    evidence=quote,
+                )
+            )
 
         # 7. Equipment purchase price (cross-scenario S12)
         if "unit_price_tax_included" in ledger.field_specs:

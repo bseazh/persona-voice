@@ -51,7 +51,23 @@ def render_context_snapshot(
         alts = [ledger.offer_labels[oid] for oid in ledger.alternative_offer_ids[:2]]
         lines.append("替代方案（已单列）：" + "、".join(alts))
 
-    if directive.action == "ask_goal" and directive.focus_goal is not None:
+    if directive.action == "ask_goal" and getattr(directive, "group_goals", None):
+        # M9-B topic_grouped: ask one natural question covering the whole group;
+        # answered members are already dropped by the selector.
+        members = directive.group_goals
+        offers = sorted({m.offer_id for m in members if m.offer_id != "supplier"})
+        if len(offers) > 1:
+            per_offer = "；".join(
+                f"{ledger.offer_labels.get(o, o)}的{'、'.join(dict.fromkeys(m.label for m in members if m.offer_id == o))}"
+                for o in offers
+            )
+            lines.append(f"本轮建议焦点：一句话两档一起问——{per_offer}（已答的部分不要重复问）。")
+        else:
+            fg = members[0]
+            offer_name = "" if fg.offer_id == "supplier" else f"{ledger.offer_labels.get(fg.offer_id, fg.offer_id)}的"
+            labels = "、".join(dict.fromkeys(m.label for m in members))
+            lines.append(f"本轮建议焦点：自然了解{offer_name}{labels}。")
+    elif directive.action == "ask_goal" and directive.focus_goal is not None:
         fg = directive.focus_goal
         offer_name = "" if fg.offer_id == "supplier" else f"{ledger.offer_labels.get(fg.offer_id, fg.offer_id)}的"
         detail = f"（重点补齐：{fg.missing_detail}）" if fg.missing_detail else ""

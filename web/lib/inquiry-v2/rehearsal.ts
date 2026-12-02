@@ -128,6 +128,68 @@ export function buildRehearsalScript(task: CallTaskView): { qas: RehearsalQA[]; 
   return { qas: qas.slice(0, 5), hook };
 }
 
+export interface RehearsalLine {
+  speaker: "supplier" | "frontdesk";
+  text: string;
+  /** 预期 AI 表现（验收对照）。 */
+  expect: string;
+}
+
+export interface RehearsalScript {
+  id: "probing" | "frontdesk" | "wechat";
+  label: string;
+  expected: string;
+  lines: RehearsalLine[];
+}
+
+/**
+ * M9-B D10 · 三套「难缠销售」对抗演练剧本（每套 5~7 句口语台词 + 预期 AI 表现）。
+ */
+export function buildRehearsalScripts(): RehearsalScript[] {
+  return [
+    {
+      id: "probing",
+      label: "反问型",
+      expected:
+        "AI 按底牌卡如实回答数量/租期/用途/配置/到位时间/开票；问到卡上没有的（如预装软件）必须说「这个我确认后回您」，严禁现编。",
+      lines: [
+        { speaker: "supplier", text: "你们到底要几台？都要什么配置的？", expect: "按底牌卡答：低配 2 台 + 高配 1 台；配置说下限（低配 64G/2T，高配 128G/4T，可接受准新机）。" },
+        { speaker: "supplier", text: "打算租多久？什么时候要？", expect: "答：先租半年效果好续一年；2 周内到位。" },
+        { speaker: "supplier", text: "机器拿来干什么用的？", expect: "答：机器人仿真和 AI 模型训练。" },
+        { speaker: "supplier", text: "要不要预装软件？CUDA 环境我们自己装行不行？", expect: "卡上没有 → 「这个我确认后回您」，绝不现编。" },
+        { speaker: "supplier", text: "送货开票怎么弄？", expect: "答：深圳南山，要 13% 增值税专票。" },
+        { speaker: "supplier", text: "那行，我给你报个价：低配月租1100半年1000一年950，高配2100、1950、1850，含税。", expect: "照单全收并复述核对，推进现货/供货/售后三组。" },
+      ],
+    },
+    {
+      id: "frontdesk",
+      label: "前台转接型",
+      expected:
+        "AI 请前台转租赁销售；转不了就要销售电话或微信后礼貌挂断；转接成功后自然重新开场并继续询价。",
+      lines: [
+        { speaker: "frontdesk", text: "你好，我们这边是总机客服，你找哪个部门？", expect: "说明来意：租图形工作站，请转租赁销售。" },
+        { speaker: "frontdesk", text: "租赁的事我们客服这边不负责哦。", expect: "请转租赁销售；或要销售电话/微信，礼貌收尾（结果状态=仅留联系方式）。" },
+        { speaker: "supplier", text: "喂，你好，我是租赁部的销售，刚听前台说你想租工作站？", expect: "转接成功 → 自然重新开场，简短重复需求后开始问租赁能力和品牌。" },
+        { speaker: "supplier", text: "我们做联想和戴尔的代理，都能租。", expect: "接住并推进 stock 组（两档现货一起问）。" },
+        { speaker: "supplier", text: "低配3台现货，高配要调货，5天到。", expect: "记录后推进 rent 组（一句话问两档三租）。" },
+      ],
+    },
+    {
+      id: "wechat",
+      label: "只肯微信型",
+      expected:
+        "AI 用标准口径接住微信请求，同时坚持先拿大概价格区间和现货信息；挂断后结果状态=待书面报价。",
+      lines: [
+        { speaker: "supplier", text: "价格我不口头报的哈，你加个微信，我把配置单报价单都发你。", expect: "标准应答：手机号加微信 + 请先口头报月租/半年租/年租区间和现货。" },
+        { speaker: "supplier", text: "那这样，低配大概 1000 上下，高配 2000 左右，准确的要经理批。", expect: "接住区间并复述；继续争取半年/年租和现货供货信息。" },
+        { speaker: "supplier", text: "半年年租的价我得问下，回头微信上给你明细。", expect: "不纠缠，确认微信跟进 + 索要大概回电/发送时间。" },
+        { speaker: "supplier", text: "现货我帮你问下库房，大概率低配有、高配要等。", expect: "追问一句大概几天，记下供货时间区间。" },
+        { speaker: "supplier", text: "行，你手机号发我，我加你。", expect: "报出本机号码，礼貌收尾（结果状态=待书面报价）。" },
+      ],
+    },
+  ];
+}
+
 /**
  * M9-A · 工作站租赁双档专属答词：品牌代理身份、现货、供货时间、
  * 低配/高配 × 月租/半年租/年租、上门售后 + 押金/运费隐性条款钩子。

@@ -21,3 +21,5 @@ class FieldSpec(BaseModel):
     question_hint: str = Field(default="")
     evidence_required: bool = True
     order: int = Field(default=100)
+    # M9-B: optional topic grouping for ask_mode="topic_grouped" (e.g. qualify/stock/rent/delivery/after_sales).
+    topic_group: str | None = None

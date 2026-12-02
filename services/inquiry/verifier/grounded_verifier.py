@@ -376,7 +376,29 @@ def verify_and_build_call_result(
     deferred = [u for u in unresolved if u.status == GoalStatus.DEFERRED]
     hangup = ledger.hangup_reason or HangupReason.NORMAL_COMPLETION
 
+    # M9-B: real-call outcome (D7/D8). Priority: not_matched > callback >
+    # (no offers + contact) contact_only > (no offers + wechat) pending_written_quote
+    # > completed. Prices present ⇒ completed even if a callback was ALSO promised.
+    has_priced_offers = any(
+        (o.monthly_rent is not None) or (o.total_tax_included is not None)
+        for o in offers
+    )
+    if ledger.business_match == "not_matched":
+        call_outcome = "not_matched"
+    elif getattr(ledger, "callback_promised", False) and not has_priced_offers:
+        call_outcome = "pending_callback"
+    elif not has_priced_offers and (getattr(ledger, "referral", None) or getattr(ledger, "sales_contact", None)):
+        call_outcome = "contact_only" if not getattr(ledger, "written_quote_offered", False) else "pending_written_quote"
+    elif not has_priced_offers:
+        call_outcome = "completed"
+    else:
+        call_outcome = "completed"
+
     return CallResult(
+        call_outcome=call_outcome,
+        callback_time=getattr(ledger, "callback_time", None),
+        sales_contact=getattr(ledger, "sales_contact", None),
+        referral=getattr(ledger, "referral", None),
         call_task_id=ledger.call_task_id,
         parent_task_id=ledger.parent_task_id,
         supplier_id=ledger.supplier_id,
