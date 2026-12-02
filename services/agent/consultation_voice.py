@@ -188,16 +188,21 @@ class VoiceController:
     # M9-D: explicit farewell close-out phrases (assistant actually spoke them).
     FAREWELL_PHRASES = ("感谢您的时间", "后续有进展再联系", "后续有进展我再联系", "再见", "拜拜")
 
-    def v2_wrapup_due(self) -> bool:
-        """M9-D insurance 1: the V2 ledger itself says wrapup_close / hard_hangup."""
+    def v2_wrapup_due(self):
+        """M9-D insurance 1: returns 'hard_hangup' / 'wrapup_close' / None.
+
+        The V2 ledger itself demanding close-out triggers insurance-1 hang-up;
+        'hard_hangup' (wrong number / hard reject) gets an apology-only script.
+        """
         core = getattr(getattr(self, 'orchestrator', None), 'core', None)
         if core is None:
-            return False
+            return None
         try:
             directive = core.next_directive(remaining_seconds=None)
-            return getattr(directive, 'action', None) in ('wrapup_close', 'hard_hangup')
+            action = getattr(directive, 'action', None)
+            return action if action in ('wrapup_close', 'hard_hangup') else None
         except Exception:
-            return False
+            return None
 
     async def force_close_after_farewell(self, delay_seconds: float = 2.0, reason: str = 'farewell_detected'):
         """M9-D insurance 2: the assistant audibly said goodbye → hang up within 2s.
@@ -342,11 +347,15 @@ class VoiceController:
                     await self.close_room('operator_force_end');return
                 wrapup_due=self.phone_deadline is not None and time.monotonic()>=self.phone_deadline-self.WRAPUP_MARGIN
                 # M9-D insurance 1: V2 ledger says wrapup_close / hard_hangup.
-                if self.v2_wrapup_due() and not self.ending_requested and not self.finishing:
+                v2_action=self.v2_wrapup_due()
+                if v2_action and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
-                    self.journal.emit('wrapup_due',{'reason':'v2_goal_wrapup'})
+                    self.journal.emit('wrapup_due',{'reason':'v2_goal_'+str(v2_action)})
                     self.end_deadline=time.monotonic()+45
-                    self.session.generate_reply(instructions=self.wrapup_instructions(),allow_interruptions=False)
+                    # M9-E: hard reject (wrong number) → apology-only, no business talk.
+                    v2_instructions=('对方表示打错了或明确不匹配：只说一句「不好意思打扰您了，祝您工作顺利，再见」，语气礼貌，不追问任何业务。'
+                                     if v2_action=='hard_hangup' else self.wrapup_instructions())
+                    self.session.generate_reply(instructions=v2_instructions,allow_interruptions=False)
                 if (status['ending'] or wrapup_due or time.monotonic()-self.started>900) and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
                     self.journal.emit('wrapup_due',{'reason':'phone_duration_limit' if wrapup_due and not status['ending'] else 'operator_end',

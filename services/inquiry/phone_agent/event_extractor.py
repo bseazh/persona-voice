@@ -983,6 +983,18 @@ class HeuristicRuleExtractor:
                     )
                 )
 
+        # 6b-1. M9-E: wrong number / not this company → immediate hard reject.
+        if re.search(r"打错了|打错电话|不是这家|不是(我们|本人)的?号|私人号(码|机)|我不做这个|我们不做(这个|租赁)", text):
+            events.append(
+                GoalEvent(
+                    event_type=GoalEventType.CALL_REJECTED,
+                    turn_id=turn_id,
+                    offer_id="supplier",
+                    is_wrong_number=True,
+                    evidence=quote,
+                )
+            )
+
         # 6b-2. M9-D: impatience / already-answered → skip current focus goals.
         if re.search(r"刚才不是说了吗|不是(刚|才)说了|说过好几次|我又说了|都说过了|行行行|先这样|别问了", text):
             events.append(

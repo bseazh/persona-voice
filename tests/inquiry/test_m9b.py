@@ -82,7 +82,9 @@ class M9BIdentityAndContingencyPromptTests(unittest.TestCase):
         self.assertIn("我是觅拓的 AI 采购助手，帮同事先收集报价，后续由同事跟您对接", prompt)
         self.assertIn("严禁否认自己是 AI", prompt)
         self.assertIn("开场参考", prompt)
-        self.assertIn("想租几台图形工作站，咱们这边做企业租赁吗", prompt)
+        # M9-E：开场升级为「先核实对方公司身份」句式
+        self.assertIn("第一句必须先核实对方身份", prompt)
+        self.assertIn("现在方便聊两分钟吗", prompt)
 
     def test_four_contingency_plans_present(self) -> None:
         spec = _dual_intake().spec

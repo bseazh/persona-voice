@@ -4,6 +4,19 @@ from __future__ import annotations
 from services.inquiry.schemas import CallTaskSpec
 
 
+def _opening_business(objective: str) -> str:
+    """开场来意短语：取 objective 去括号后的第一个分句（不硬编码行业词）。"""
+    base = (objective or "").split("（")[0]
+    for sep in ("，", "；", "。"):
+        base = base.split(sep)[0]
+    base = base.strip()
+    # 去掉"获取/询问"等前缀动词后的冗余，保留核心业务词
+    for prefix in ("获取", "询问", "了解"):
+        if base.startswith(prefix):
+            base = base[len(prefix):]
+    return base.strip()[:24] or "企业设备租赁"
+
+
 def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
     """Compile natural, spoken-style instructions purely from CallTaskSpec (no industry hardcoding)."""
     subject_lines: list[str] = []
@@ -59,7 +72,7 @@ def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
             "   - 若价格与现货已经报过：只简短说『好的，您直接搜我打过来的这个手机号加微信，把配置单发我就行』——严禁重复索要已经报过的价格/现货。",
             "",
             "【开场参考】",
-            f"您好，我是{call_task.buyer_identity}，想租几台图形工作站，咱们这边做企业租赁吗？（按自然语气说，不照念括号）",
+            f"第一句必须先核实对方身份，再说来意：「您好，请问是「{call_task.supplier.name}」这边吗？我是{call_task.buyer_identity}，想咨询下{_opening_business(call_task.objective)}，现在方便聊两分钟吗？」（按自然语气说，不照念括号）",
             "",
             "【身份口径】",
             "- 不主动提自己是 AI；",
@@ -71,6 +84,7 @@ def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
             "- 技术细节硬红线：凡是底牌卡里没写到的技术细节——预装软件/镜像、CUDA 与驱动版本、操作系统、机房电源、是否需要机架、网络带宽等——一律只回答「这个我跟技术同事确认后再回您」，严禁编造任何环境细节或承诺（如『我们有现成镜像』）。",
             "",
             "【意外情况应对】",
+            "- 打错号/无关人员：对方回应「打错了」「不是这家公司」「私人号码」「不做这个」时，立刻礼貌道歉只说「不好意思打扰您了，祝您工作顺利，再见」并挂断，绝不继续追问业务或报价。",
             "- 前台/客服接听：请对方转租赁销售；转不了就要销售电话或微信，然后礼貌挂断。",
             "- 对方说「我问下仓库，回头打给你」：先争取一个大概价格区间（月租/半年租/年租都问），再确认大概什么时候回电。",
             "- 对方说「我们只卖不租」：问一句是否知道做租赁的合作方，然后礼貌收尾结束。",

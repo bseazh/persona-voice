@@ -227,6 +227,49 @@ class M9DFarewellHangupTests(unittest.TestCase):
         self.assertLess(len(json.dumps(audits[0][1], ensure_ascii=False)), 20 * 1024)
 
 
+class M9EOpeningIdentityTests(unittest.TestCase):
+    """M9-E：开场先核实身份；打错号立即 REJECTED → hard_hangup（2s 自动挂断链路）。"""
+
+    def test_opening_verifies_supplier_identity(self) -> None:
+        spec = _dual_spec()
+        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
+        self.assertIn("第一句必须先核实对方身份", prompt)
+        self.assertIn("请问是「优易电脑租赁（深圳）有限公司」这边吗", prompt)
+        self.assertIn("现在方便聊两分钟吗", prompt)
+        # 非工作站场景不硬编码「工作站」
+        other = parse_requirement_universal("铝合金CNC精密零件加工打样报价", mode="offline")
+        other_prompt = build_agent_b_system_prompt(compile_call_tasks(other.spec)[0])
+        self.assertNotIn("想咨询下企业工作站租赁", other_prompt)
+
+    def test_wrong_number_yields_rejected_and_hard_hangup(self) -> None:
+        spec = _dual_spec()
+        core = PhoneSessionCore(compile_call_tasks(spec)[0], extractor=HeuristicRuleExtractor())
+
+        async def _run():
+            core.apply_instant_turn("你打错了，这不是那家公司，我的私人号码。", remaining_seconds=180)
+            return await core.extract_and_reduce()
+
+        changed = asyncio.run(_run())
+        self.assertGreaterEqual(changed, 1, "打错号必须被识别")
+        self.assertTrue(core.ledger.rejected, "CALL_REJECTED 必须置 rejected")
+        directive = core.next_directive(remaining_seconds=180)
+        self.assertEqual(directive.action, "hard_hangup", "Tier 0 立即 hard_hangup")
+        # 挂断话术为纯道歉（watch 保险 1 分支）
+        voice = (ROOT / "services/agent/consultation_voice.py").read_text(encoding="utf-8")
+        self.assertIn("不好意思打扰您了，祝您工作顺利，再见", voice)
+        self.assertIn("hard_hangup", voice)
+
+    def test_wrong_number_wording_variants(self) -> None:
+        led = _dual_ledger()
+        for line in ("打错了", "不是这家公司", "这是私人号码", "我们不做这个"):
+            StateReducer.apply_batch(
+                led,
+                [GoalEvent(event_type=GoalEventType.CALL_REJECTED, turn_id=1, offer_id="supplier",
+                           is_wrong_number=True, evidence=line)],
+            )
+        self.assertTrue(led.rejected)
+
+
 class M9DTtsNormalizeTests(unittest.TestCase):
     def test_gpu_models_spoken_digit_by_digit(self) -> None:
         self.assertEqual(normalize_for_tts("给您配 RTX 4090 的机器"), "给您配 四零九零 的机器")
