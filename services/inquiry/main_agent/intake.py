@@ -96,6 +96,8 @@ MIN_DYNAMIC_FIELDS = 4
 MAX_DYNAMIC_FIELDS = 8
 
 KNOWN_PROFILE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # M9-A：低配/高配双档主链条更具体，必须排在泛工作站关键词之前优先命中。
+    ("workstation_rental_dual", ("低配版", "高配版", "低配高配", "两档配置")),
     ("workstation_rental", ("工作站", "4070", "4090", "5080")),
     ("equipment_purchase", ("空压机", "螺杆机", "螺杆空压机", "压缩机")),
 )
@@ -945,7 +947,7 @@ def _offline_clarify(
     captured: dict[str, Any] = {}
     questions: list[ClarificationQuestion] = []
 
-    if spec.profile_id != "workstation_rental":
+    if spec.profile_id not in ("workstation_rental", "workstation_rental_dual"):
         # Generic cross-scenario profiles: merge explicit/LLM constraints verbatim.
         for key, value in overrides.items():
             spec.constraints[key] = value
@@ -974,9 +976,11 @@ def _offline_clarify(
 
     # 2. Rental terms
     terms: list[int] = []
+    if "月租" in text or "按月租" in text or "1个月" in text:
+        terms.append(1)
     if "半年" in text or "6个月" in text or "六个月" in text:
         terms.append(6)
-    if "一年" in text or "12个月" in text or "十二个月" in text:
+    if "一年" in text or "12个月" in text or "十二个月" in text or "年租" in text:
         terms.append(12)
     if "rental_terms" in overrides:
         spec.constraints["rental_terms"] = overrides["rental_terms"]
@@ -991,7 +995,7 @@ def _offline_clarify(
                 question="租期是半年、一年都要问，还是只问其中一种？（可多选）",
                 default_value="半年与一年均获取报价",
                 selection_mode="multi",
-                options=["半年（6个月）", "一年（12个月）", "三个月（短租）", "两年及以上"],
+                options=["按月租（1个月起）", "半年（6个月）", "一年（12个月）", "两年及以上"],
                 allow_custom=True,
             )
         )

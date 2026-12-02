@@ -269,19 +269,35 @@ def verify_and_build_call_result(
                 g for g in ledger.goals.values()
                 if g.offer_id == offer_id and g.field_id == "rental_price"
             ]
+            # M9-A: dual-tier flattened rents — 月租/半年租/年租 map onto the SAME
+            # term_months=1/6/12 OfferQuote rows the 60/40 compare already consumes,
+            # so comparison / feishu / CSV all work with zero downstream changes.
+            dual_term_rows = [
+                (g, months)
+                for field_id, months in (
+                    ("monthly_rent", 1),
+                    ("half_year_rent", 6),
+                    ("annual_rent", 12),
+                )
+                if (g := ledger.get_goal(offer_id, field_id)) is not None
+            ]
             unit_price_g = _grounded_goal(
                 ledger.get_goal(offer_id, "unit_price_tax_included"), supplier_corpus
             )
 
-            if term_goals:
-                for tg in sorted(term_goals, key=lambda x: x.dimension_key or ""):
+            if term_goals or dual_term_rows:
+                priced_rows = [
+                    (tg, (
+                        int(tg.dimension_key.split("term_months=")[1].split(",")[0])
+                        if tg.dimension_key and "term_months=" in tg.dimension_key
+                        and tg.dimension_key.split("term_months=")[1].split(",")[0].isdigit()
+                        else None
+                    ))
+                    for tg in sorted(term_goals, key=lambda x: x.dimension_key or "")
+                ]
+                priced_rows.extend(dual_term_rows)
+                for tg, term_months in priced_rows:
                     grounded_tg = _grounded_goal(tg, supplier_corpus)
-                    term_months = None
-                    if tg.dimension_key and "term_months=" in tg.dimension_key:
-                        try:
-                            term_months = int(tg.dimension_key.split("term_months=")[1].split(",")[0])
-                        except ValueError:
-                            term_months = None
                     monthly = float(grounded_tg.value) if (grounded_tg and isinstance(grounded_tg.value, (int, float))) else None
                     # Skip empty alternative rows unless they actually have a grounded price or stock
                     if is_alt and monthly is None and stock_g is None:

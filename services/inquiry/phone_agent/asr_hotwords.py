@@ -31,6 +31,29 @@ ASR_HOTWORDS: tuple[str, ...] = (
     "专票",
     "一个月多少钱",
     "整机租赁",
+    # M9-A · 工作站租赁品牌 / 平台 / 术语
+    "联想",
+    "浪潮",
+    "华为",
+    "华三",
+    "H3C",
+    "戴尔",
+    "惠普",
+    "易点云",
+    "一点云",
+    "A6000",
+    "Xeon",
+    "至强",
+    "ECC",
+    "工作站",
+    "低配版",
+    "高配版",
+    "月租",
+    "半年租",
+    "年租",
+    "现货",
+    "供货时间",
+    "上门售后",
 )
 
 # Ordered colloquial -> canonical replacement rules (applied top to bottom).
@@ -49,6 +72,19 @@ _NORMALIZATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     # Common ASR homophones in this domain
     (re.compile(r"转票|妆票"), "专票"),
     (re.compile(r"压金|押沉"), "押金"),
+    # M9-A · 品牌 / 平台 / 硬件同音纠偏（8kHz 电话高频错字）。
+    # 「华山」在询价语境下不会出现（名山不入通话），独立词整词替换安全。
+    (re.compile(r"朗潮|浪朝"), "浪潮"),
+    (re.compile(r"带尔|代尔"), "戴尔"),
+    (re.compile(r"会普|惠谱"), "惠普"),
+    (re.compile(r"华山|滑三"), "华三"),
+    (re.compile(r"志强"), "至强"),
+    (re.compile(r"月组"), "月租"),
+    # A6000：「a 6000 / A六千 / a六000」→ 规范大写型号。要求 a/A 紧邻数字或「六千」，
+    # 前面不是字母数字，避免误伤普通数字串（如「6000 元」不受影响）。
+    (re.compile(r"(?<![A-Za-z0-9])[aA]\s*[6六]\s*(?:[0零〇]{3}|千)"), "A6000"),
+    # Xeon 志强混写 -> 至强（中文口径统一）
+    (re.compile(r"[xX]eon"), "至强"),
     # Colloquial rent amounts spoken as Chinese numerals, only rewritten when
     # directly followed by a rent unit so unrelated numbers stay untouched (M5 A19).
     (re.compile(r"一\s*千\s*一(?=每?\s*个?\s*月|块|元)"), "1100"),

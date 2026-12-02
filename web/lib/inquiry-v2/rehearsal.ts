@@ -58,8 +58,17 @@ export function ensureRehearsalSupplier(tasks: CallTaskView[], request: string):
 /**
  * 随当前 CallTask 生成 5 条口语化参考答词（对齐任务核心字段），固定附带
  * 1 条「隐性条款测试钩子」——用于验证 V2 动态追问（SUB_GOAL_SPAWNED）。
+ * M9-A：工作站租赁双档任务（low_spec/high_spec + 半年租/年租字段）自动切换专属双档答词。
  */
 export function buildRehearsalScript(task: CallTaskView): { qas: RehearsalQA[]; hook: string } {
+  const ids = new Set(task.subjects.map((s) => s.id));
+  const fieldIds = new Set(task.target_fields.map((f) => f.id));
+  const isWorkstationDual =
+    ids.has("low_spec") &&
+    ids.has("high_spec") &&
+    fieldIds.has("half_year_rent") &&
+    fieldIds.has("annual_rent");
+  if (isWorkstationDual) return buildWorkstationDualScript();
   const subjectLabel = task.subjects[0]?.label ?? "这款产品";
   const fields = task.target_fields ?? [];
   const labelOf = (substrings: string[]) =>
@@ -117,6 +126,58 @@ export function buildRehearsalScript(task: CallTaskView): { qas: RehearsalQA[]; 
     "另外押金按「押三付一」，您这边确认一下没问题我们就往下走。";
 
   return { qas: qas.slice(0, 5), hook };
+}
+
+/**
+ * M9-A · 工作站租赁双档专属答词：品牌代理身份、现货、供货时间、
+ * 低配/高配 × 月租/半年租/年租、上门售后 + 押金/运费隐性条款钩子。
+ */
+function buildWorkstationDualScript(): { qas: RehearsalQA[]; hook: string } {
+  const qas: RehearsalQA[] = [
+    {
+      field: "品牌与代理商信息",
+      question: "咱们是厂家直租还是代理商？主要做哪几家品牌？",
+      answer:
+        "我们主要是代理商，联想和戴尔都做，浪潮、华三的塔式也可以调货，" +
+        "易点云那种共享办公机器我们不做，我们只做企业整机。",
+    },
+    {
+      field: "两档现货情况",
+      question: "低配版（4070 级）和高配版（4090 级）手里有整机现货吗？各几台？",
+      answer:
+        "低配版现在有 3 台整机现货，拿货就能走；" +
+        "高配版 4090 现货比较紧张，只有 1 台，其余要调货。",
+    },
+    {
+      field: "供货时间",
+      question: "供货时间大概多久？付款后几天能送到深圳现场？",
+      answer:
+        "低配有现货的付款后第二天就能送深圳；高配要调货的话 5 到 7 个工作日能到您现场。",
+    },
+    {
+      field: "低配版 · 月租/半年租/年租",
+      question: "低配版按月租、签半年、签一年分别每月多少钱？含税吗？",
+      answer:
+        "低配版按月租是 1100 一个月，签半年能到 1000，签一年 950，都是含税 13 个点的价。",
+    },
+    {
+      field: "高配版 · 月租/半年租/年租",
+      question: "高配版三档价分别怎么报？",
+      answer:
+        "高配版月租 2100，签半年 1950，签一年 1850，都含税，一次性付一年我再给您让 50。",
+    },
+    {
+      field: "售后服务",
+      question: "售后服务怎么样？坏件怎么换、多久响应，深圳能上门吗？",
+      answer:
+        "整机我们保一年原厂保，坏件直接整机换新不修，深圳本地我们上门，" +
+        "当天响应、第二天上门处理，修不好给您换同档备用机，停机期间租金顺延。",
+    },
+  ];
+  const hook =
+    "对了说明一下：我们这单要收 500 元押金一台（退租无损坏 7 个工作日退回），" +
+    "送货上门深圳市内免费，但 要开发票的话加 3 个税点，您看可以吧？";
+  return { qas, hook };
 }
 
 export type GoalBadge = { icon: string; label: string; style: CSSProperties };

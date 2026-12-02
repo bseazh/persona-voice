@@ -1,0 +1,162 @@
+{
+  "schema_version": "2.0",
+  "task_id": "workstation_rental_dual_001",
+  "task_revision": 1,
+  "profile_id": "workstation_rental_dual",
+  "objective": "获取企业塔式工作站租赁报价（低配版/高配版双档），每档确认有无现货、供货时间、月租/半年租/年租与售后服务，不核对复杂硬件参数",
+  "transaction_type": "rental",
+  "buyer_identity": "深圳市觅拓机器人科技有限公司的智能询价助手",
+  "subjects": [
+    {
+      "id": "low_spec",
+      "label": "低配版 · RTX 4070 级塔式工作站",
+      "requirements": {
+        "gpu": "RTX 4070 级单卡",
+        "form_factor": "塔式工作站"
+      },
+      "reference_models": ["联想 ThinkStation P3", "戴尔 Precision 3680", "惠普 Z 系列"]
+    },
+    {
+      "id": "high_spec",
+      "label": "高配版 · RTX 4090 级塔式工作站",
+      "requirements": {
+        "gpu": "RTX 4090 级单卡",
+        "form_factor": "塔式工作站"
+      },
+      "reference_models": ["联想 ThinkStation P5/P7", "戴尔 Precision 5860", "浪潮/华为塔式工作站"]
+    }
+  ],
+  "constraints": {
+    "delivery_city": "深圳",
+    "quantity": 1,
+    "rental_terms": [1, 6, 12],
+    "stock_policy": "preferred",
+    "brand_scope": ["联想", "浪潮", "华为", "华三", "戴尔", "惠普", "易点云"],
+    "discovery": {
+      "brand_keywords": ["联想", "浪潮", "华为", "华三", "戴尔", "惠普", "易点云"],
+      "scene_word": "工作站",
+      "extra_queries": [
+        "深圳 工作站租赁 代理商 联想 浪潮 华三 戴尔 惠普 电话",
+        "深圳 GPU工作站 出租 易点云 联想 400 电话",
+        "深圳 图形工作站 租赁公司 联系电话 现货"
+      ]
+    }
+  },
+  "target_fields": [
+    {
+      "id": "rental_available",
+      "label": "实体工作站租赁能力",
+      "scope": "supplier",
+      "priority": "required",
+      "value_type": "boolean",
+      "depends_on": [],
+      "completion_hint": "需明确是否提供企业实体工作站租赁（排除纯云算力与仅售机）",
+      "question_hint": "请问贵司能做企业实体塔式工作站的租赁吗？",
+      "order": 10
+    },
+    {
+      "id": "brand_agent_info",
+      "label": "品牌与代理商信息",
+      "scope": "supplier",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确是厂家直租还是代理商、主营哪些品牌（联想/浪潮/华为/华三/戴尔/惠普/易点云）",
+      "question_hint": "咱们是厂家直租还是代理商？主要做哪几家品牌？",
+      "order": 20
+    },
+    {
+      "id": "stock_status",
+      "label": "两档现货情况",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "分别明确低配版与高配版现在有无整机现货、有几台",
+      "question_hint": "低配版和高配版手里现在有整机现货吗？各几台？",
+      "order": 30
+    },
+    {
+      "id": "delivery_time",
+      "label": "供货时间",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "duration",
+      "unit": "day",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确付款后几天能送到深圳现场、有无现货差异",
+      "question_hint": "供货时间大概多久？付款后几天能送到深圳现场？",
+      "order": 40
+    },
+    {
+      "id": "monthly_rent",
+      "label": "月租",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "currency",
+      "unit": "CNY",
+      "depends_on": ["rental_available"],
+      "completion_hint": "低配版与高配版分别的每月租金，是否含税",
+      "question_hint": "低配版和高配版按月租的话，每月分别多少钱？含税吗？",
+      "order": 50
+    },
+    {
+      "id": "half_year_rent",
+      "label": "半年租",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "currency",
+      "unit": "CNY",
+      "depends_on": ["rental_available"],
+      "completion_hint": "签半年的月租价格，两档分别报",
+      "question_hint": "签半年的话，两档每月分别能到什么价？",
+      "order": 60
+    },
+    {
+      "id": "annual_rent",
+      "label": "年租",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "currency",
+      "unit": "CNY",
+      "depends_on": ["rental_available"],
+      "completion_hint": "签一年的月租价格，两档分别报",
+      "question_hint": "签一年的话，两档每月分别能到什么价？",
+      "order": 70
+    },
+    {
+      "id": "after_sales",
+      "label": "售后服务",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "明确坏件怎么换、多久响应、深圳能否上门、备用机与停机租金规则",
+      "question_hint": "售后服务怎么样？坏件怎么换、多久响应，深圳能上门吗？",
+      "order": 80
+    },
+    {
+      "id": "written_quote_contact",
+      "label": "微信发报价单",
+      "scope": "supplier",
+      "priority": "preferred",
+      "value_type": "string",
+      "depends_on": ["rental_available"],
+      "completion_hint": "对方提出加微信发报价单时按标准应答接住，同时先拿口头价格区间",
+      "question_hint": "配置单和报价单方便微信发我一份吗？",
+      "order": 90
+    }
+  ],
+  "alternative_policy": "record_separately",
+  "execution_limits": {
+    "max_suppliers": 14,
+    "max_attempts_per_supplier": 1,
+    "max_call_seconds": 600,
+    "closing_buffer_seconds": 40,
+    "approval_required": true
+  },
+  "internal_scoring": {
+    "price_weight": 60.0,
+    "delivery_weight": 40.0
+  }
+}

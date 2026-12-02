@@ -124,6 +124,15 @@ def derive_search_keywords(profile: InquiryTaskSpec) -> list[str]:
             queries.append(" ".join(parts))
     extra = profile.constraints.get(_DISCOVERY_CONSTRAINT_KEY)
     if isinstance(extra, dict):
+        # M9-A: brand/platform keywords — one focused query per brand so agent /
+        # platform rental pages (联想/浪潮/华三/易点云…) surface with real phones.
+        # Scene vocabulary stays profile-owned via ``scene_word``; engine stays blind.
+        brands = [str(b).strip() for b in extra.get("brand_keywords", ()) if str(b).strip()]
+        scene = str(extra.get("scene_word", "") or "").strip()
+        for brand in brands:
+            for verb in verbs:
+                parts = [p for p in (city, scene, brand, verb) if p]
+                queries.append(" ".join(parts))
         queries.extend(str(q) for q in extra.get("extra_queries", ()) if str(q).strip())
     seen: set[str] = set()
     ordered: list[str] = []

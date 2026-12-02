@@ -91,6 +91,16 @@ const FEEDBACK_ACTION_LABEL: Record<FeedbackSuggestionView["action_type"], strin
   relax_constraint: "放宽约束条件",
 };
 
+/**
+ * M9-A · 一期 A 主链条：左栏第一顺位一键场景（工作站租赁低配/高配双档询价）。
+ * 覆盖 8 项核心信息：品牌/代理商、现货、供货时间、低配三租、高配三租、售后。
+ */
+const WORKSTATION_DUAL_SCENARIO =
+  "帮我在深圳找企业塔式工作站租赁供应商（联想、浪潮、华为、华三、戴尔、惠普、易点云这类品牌/代理商都可以），" +
+  "要低配版和高配版两档一起询价：每档分别问手里有没有整机现货、供货时间（付款后几天到深圳）、" +
+  "月租、半年租、年租三个价（含税），以及售后服务怎么样（坏件怎么换、多久响应、能否上门）。" +
+  "不核对详细硬件参数，先跑通询价主链条。";
+
 /** 快捷测试句胶囊：覆盖 L1/M7 关键场景（含隐性费用派生子目标与替代型号）。 */
 const QUICK_LINES: { label: string; text: string }[] = [
   {
@@ -1694,6 +1704,19 @@ export default function ConsultV2Page() {
             <h2 className="cv2-col-title">① 对话澄清</h2>
 
             <label className="cv2-label">提出需求（任意行业自由文本，自动编译目标与选项澄清卡片）</label>
+            <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+              <button
+                className="cv2-btn cv2-btn-accent"
+                data-testid="scenario-workstation-dual"
+                title="一期 A 主链条：工作站租赁低配/高配双档询价（8 项核心信息一键填入）"
+                onClick={() => {
+                  setRequest(WORKSTATION_DUAL_SCENARIO);
+                  setPlanRequestText(null);
+                }}
+              >
+                ★ 工作站租赁 · 低配/高配双档询价（联想/浪潮/华为/华三/戴尔/惠普/易点云）
+              </button>
+            </div>
             <textarea
               className="cv2-textarea"
               rows={3}
