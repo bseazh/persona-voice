@@ -135,6 +135,8 @@ class ConsultationAssistant(Agent):
         self.orchestrator=None  # pipeline 路线的 ReAct 编排器：每轮生成前注入最新进度
 
     async def llm_node(self, chat_ctx, tools, model_settings):
+        if getattr(self.controller, 'finishing', False) or getattr(self.controller, 'closed', False):
+            return
         if self.orchestrator:
             progress=self.orchestrator.pop_progress()
             if progress:
@@ -182,9 +184,11 @@ class ConsultationAssistant(Agent):
             return '正在结束'
         context.disallow_interruptions()
         await context.wait_for_playout()
-        # close_room 内部先跑 before_close（flush v2_call_result <20KB）再发 closed，
-        # 2 秒延迟让刚播出的告别语自然收尾（与 M9-D 告别兜底构成双保险）。
-        asyncio.create_task(controller.force_close_after_farewell(2.0, f'llm_end_call:{reason[:60]}'))
+        # close_room 内部先跑 before_close（flush v2_call_result <20KB）再发 closed；
+        # await sleep(0) 让 force_close_after_farewell 立刻置位 finishing=True，
+        # 配合 llm_node 顶部守卫彻底阻止告别后再多说一句话。
+        asyncio.create_task(controller.force_close_after_farewell(0.5, f'llm_end_call:{reason[:60]}'))
+        await asyncio.sleep(0)
         return '正在挂断电话'
 
 
