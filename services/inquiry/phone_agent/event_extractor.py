@@ -1018,7 +1018,8 @@ class HeuristicRuleExtractor:
                     evidence=quote,
                 )
             )
-        if re.search(r"加[一]?个?微信|微信(上)?发(你|给您|我)|微信上给你", text):
+        # M9-G: also the supplier-side phrasing "你加我微信 / 加个微信吧" (导流微信).
+        if re.search(r"加(?:我|你|一下|一个|个)?微信|微信(上)?发(?:你|给您|我)|微信上给你", text):
             events.append(
                 GoalEvent(
                     event_type=GoalEventType.CONTACT_PROVIDED,

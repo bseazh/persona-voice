@@ -1,6 +1,7 @@
 """Goal ledger with multi-Offer isolation and dynamic alternative slots (M1)."""
 from __future__ import annotations
 
+import time
 from itertools import product
 from typing import Iterable, Literal
 
@@ -39,6 +40,11 @@ ALTERNATIVE_CORE_FIELDS = frozenset({
 # fee after fee can never diverge the goal set unboundedly.
 MAX_DYNAMIC_GOALS_PER_OFFER = 3
 
+# M9-G quick_screen mode: hard stop so a cold call never drags past the 30s
+# target (+ grace), and the marker left on goals skipped by the mode.
+QUICK_SCREEN_MAX_SECONDS = 45.0
+QUICK_SCREEN_SKIP_NOTE = "初筛模式不问，留给微信跟进"
+
 
 def make_goal_key(offer_id: str, field_id: str, dimension_key: str | None = None) -> str:
     if dimension_key:
@@ -70,6 +76,9 @@ class GoalLedger(BaseModel):
     max_partial_asks: int = 2
     # M9-B: question grouping mode + real-call outcome bookkeeping.
     ask_mode: str = "per_offer"
+    # M9-G: "quick_screen" → only core fields asked in-call, early close-out.
+    call_mode: str = "full"
+    quick_screen_started: float | None = Field(default=None, exclude=True, repr=False)
     callback_promised: bool = False
     contact_provided: bool = False
     written_quote_offered: bool = False
@@ -161,9 +170,39 @@ class GoalLedger(BaseModel):
             allow_alternative_offers=call_task.guardrails.allow_alternative_offers,
             closing_buffer_seconds=call_task.guardrails.closing_buffer_seconds,
             ask_mode=call_task.ask_mode,
+            call_mode=getattr(call_task, "call_mode", "full"),
+            quick_screen_started=(
+                time.monotonic() if getattr(call_task, "call_mode", "full") == "quick_screen" else None
+            ),
             offer_labels=offer_labels,
             field_specs=field_specs,
             goals=goals,
+        )
+
+    def apply_quick_screen(self, core_field_ids: set[str]) -> set[str]:
+        """M9-G: defer every goal outside the quick-screen core set.
+
+        Returns the skipped field ids. Skipped goals are DEFERRED (resolved for
+        the selector / export), carrying ``QUICK_SCREEN_SKIP_NOTE`` so reports
+        read "skipped by mode" rather than "supplier refused".
+        """
+        skipped: set[str] = set()
+        for goal in self.goals.values():
+            if goal.field_id in core_field_ids:
+                continue
+            if goal.status in RESOLVED_STATUSES:
+                continue
+            goal.status = GoalStatus.DEFERRED
+            goal.missing_detail = QUICK_SCREEN_SKIP_NOTE
+            skipped.add(goal.field_id)
+        return skipped
+
+    def quick_screen_budget_exceeded(self) -> bool:
+        started = self.quick_screen_started
+        return (
+            self.call_mode == "quick_screen"
+            and started is not None
+            and time.monotonic() - started >= QUICK_SCREEN_MAX_SECONDS
         )
 
     def add_alternative_offer(self, alt_label: str, offer_id: str | None = None) -> str | None:

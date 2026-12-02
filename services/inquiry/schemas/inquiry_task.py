@@ -43,6 +43,8 @@ class InquiryTaskSpec(BaseModel):
     ask_mode: Literal["per_offer", "topic_grouped"] = "per_offer"
     # M10: declarative talk-track / question config (None → legacy behaviour).
     prompt_config: PromptConfig | None = None
+    # M9-G: "quick_screen" = 30 秒初筛 + 导流微信 light outbound mode.
+    call_mode: Literal["full", "quick_screen"] = "full"
     execution_limits: ExecutionLimits = Field(default_factory=ExecutionLimits)
     # Internal-only fields: MUST NEVER be forwarded to CallTaskSpec / Agent B.
     internal_scoring: dict[str, float] = Field(

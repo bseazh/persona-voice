@@ -70,3 +70,6 @@ class CallResult(BaseModel):
     callback_time: str | None = None
     sales_contact: str | None = None
     referral: str | None = None
+    # M9-G: outbound mode that produced this result. quick-screen calls skip
+    # non-core fields on purpose, so "missing" there is by design, not a failure.
+    call_mode: Literal["full", "quick_screen"] = "full"

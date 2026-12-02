@@ -115,6 +115,21 @@ def select_next(ledger: GoalLedger, remaining_seconds: float | None = None) -> N
             g.status = GoalStatus.DEFERRED
             g.missing_detail = g.missing_detail or "已追问仍无回应，跳过不再纠缠"
 
+    # M9-G quick_screen: once every in-scope goal is resolved (core answered,
+    # rest skipped by mode) close right away — no confirm round-trip on a cold
+    # call; and never let a quick-screen call drag past its hard budget.
+    if ledger.call_mode == "quick_screen":
+        if not ledger.unresolved_goals(include_alternatives=False):
+            return NextDirective(
+                tier=4, phase=CallPhase.CLOSE, action="wrapup_close",
+                reason="quick_screen_core_resolved",
+            )
+        if ledger.quick_screen_budget_exceeded():
+            return NextDirective(
+                tier=4, phase=CallPhase.CLOSE, action="wrapup_close",
+                reason="quick_screen_time_budget",
+            )
+
     # M9-B: topic_grouped profile — required goals are asked group-by-group,
     # both tiers in one natural question. Falls through to the shared preferred /
     # confirm tiers below once every required group is resolved.

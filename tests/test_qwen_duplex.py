@@ -66,6 +66,31 @@ class DuplexTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(client.closed)
             await engine.aclose()
 
+    async def test_split_gpu_code_tokens_are_spoken_digit_by_digit(self):
+        # M9-G: "RTX " + "40" + "70" arrive as separate tokens; per-token rewriting
+        # would miss the code. Joined text sent to Qwen must already be 四零七零.
+        client = FakeClient()
+        with patch('qwen_tts.dashscope.Client', return_value=client), patch.dict('os.environ', {'QWEN_TTS_MODE':'duplex-v1'}):
+            engine = QwenTTS(key='test')
+            stream = engine.stream()
+            frames = []; done = asyncio.Event()
+            async def consume():
+                async for event in stream: frames.append(event)
+                done.set()
+            task = asyncio.create_task(consume())
+            for token in ['我们想租几台带 ', 'RTX ', '40', '70 和 ', '40', '90', ' 的，能做吗？']:
+                stream.push_text(token)
+            stream.end_input()
+            await asyncio.wait_for(done.wait(), 3)
+            await stream.aclose()
+            sent = ''.join(client.sessions[0].text)
+            self.assertIn('四零七零', sent)
+            self.assertIn('四零九零', sent)
+            self.assertNotIn('4070', sent)
+            self.assertNotIn('RTX', sent)
+            self.assertEqual(sent.count('40'), 0)
+            await engine.aclose()
+
     async def test_interruption_closes_pending_reader(self):
         client = FakeClient()
         with patch('qwen_tts.dashscope.Client', return_value=client), patch.dict('os.environ', {'QWEN_TTS_MODE':'duplex-v1'}):

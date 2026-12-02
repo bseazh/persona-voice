@@ -198,21 +198,21 @@ function buildWorkstationDualScript(): { qas: RehearsalQA[]; hook: string } {
   const qas: RehearsalQA[] = [
     {
       field: "品牌与代理商信息",
-      question: "咱们是厂家直租还是代理商？主要做哪几家品牌？",
+      question: "咱们是厂家直租还是代理商？主要做哪几个牌子？",
       answer:
         "我们主要是代理商，联想和戴尔都做，浪潮、华三的塔式也可以调货，" +
         "易点云那种共享办公机器我们不做，我们只做企业整机。",
     },
     {
       field: "两档现货情况",
-      question: "低配版（4070 级）和高配版（4090 级）手里有整机现货吗？各几台？",
+      question: "4070 和 4090 的现在有现货吗？各几台？",
       answer:
         "低配版现在有 3 台整机现货，拿货就能走；" +
         "高配版 4090 现货比较紧张，只有 1 台，其余要调货。",
     },
     {
       field: "供货时间",
-      question: "供货时间大概多久？付款后几天能送到深圳现场？",
+      question: "付款后几天能送到深圳？",
       answer:
         "低配有现货的付款后第二天就能送深圳；高配要调货的话 5 到 7 个工作日能到您现场。",
     },
@@ -230,7 +230,7 @@ function buildWorkstationDualScript(): { qas: RehearsalQA[]; hook: string } {
     },
     {
       field: "售后服务",
-      question: "售后服务怎么样？坏件怎么换、多久响应，深圳能上门吗？",
+      question: "售后怎么样？坏了怎么换，深圳能上门吗？",
       answer:
         "整机我们保一年原厂保，坏件直接整机换新不修，深圳本地我们上门，" +
         "当天响应、第二天上门处理，修不好给您换同档备用机，停机期间租金顺延。",

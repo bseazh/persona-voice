@@ -1,7 +1,7 @@
 """Single-call delegation specification from Agent A to Agent B (M0)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,6 +48,8 @@ class CallTaskSpec(BaseModel):
     buyer_facts: BuyerFacts | None = None
     ask_mode: str = "per_offer"
     prompt_config: PromptConfig | None = None
+    # M9-G: "quick_screen" = 30 秒初筛 + 导流微信 (only core fields asked in-call).
+    call_mode: Literal["full", "quick_screen"] = "full"
 
     @classmethod
     def from_inquiry_task(
@@ -70,6 +72,7 @@ class CallTaskSpec(BaseModel):
             buyer_facts=inquiry.buyer_facts,
             ask_mode=inquiry.ask_mode,
             prompt_config=inquiry.prompt_config,
+            call_mode=inquiry.call_mode,
             guardrails=CallGuardrails(
                 allow_alternative_offers=(inquiry.alternative_policy == "record_separately"),
                 max_duration_seconds=inquiry.execution_limits.max_call_seconds,

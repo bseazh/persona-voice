@@ -396,6 +396,7 @@ def verify_and_build_call_result(
 
     return CallResult(
         call_outcome=call_outcome,
+        call_mode=getattr(ledger, "call_mode", "full"),
         callback_time=getattr(ledger, "callback_time", None),
         sales_contact=getattr(ledger, "sales_contact", None),
         referral=getattr(ledger, "referral", None),

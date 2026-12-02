@@ -97,39 +97,65 @@ def render_wrapup_summary(ledger: GoalLedger) -> str:
     return "以下项目尚未拿到完整信息，收尾时说明后续再补问：" + "、".join(left[:5]) + "。"
 
 
-def render_llm_driven_note(ledger, prompt_config=None, max_chars: int = 500) -> str:
+def render_llm_driven_note(
+    ledger, prompt_config=None, max_chars: int = 500, *, quick_screen_core: set[str] | None = None
+) -> str:
     """M10: 3-line note for decision_mode="llm_driven" — NO per-field commands.
 
-    Line1 已获取 / Line2 还缺 (only enabled question labels) / Line3 pacing +
-    end_call reminder. The LLM decides how/when to ask and hang up.
+    Line1 已获取 (answered only — goals deferred by breaker/mode are NOT claimed)
+    / Line2 还缺 (only enabled question labels) / Line3 pacing + end_call reminder.
+    ``quick_screen_core`` (M9-G) narrows 还缺 to the quick-screen core fields and
+    swaps the reminder for the 30-second closure rule. The LLM decides how/when
+    to ask and hang up.
     """
-    resolved = {
+    answered = {
         g.field_id
         for g in ledger.goals.values()
-        if g.status.value in ("answered", "deferred", "not_applicable")
+        if g.status == GoalStatus.ANSWERED
+    }
+    resolved = answered | {
+        g.field_id
+        for g in ledger.goals.values()
+        if g.status.value in ("deferred", "not_applicable")
     }
     got_items: list[str] = []
     missing_items: list[str] = []
     if prompt_config is not None and getattr(prompt_config, "question_items", None):
-        for q in prompt_config.question_items:
-            if not q.enabled:
-                continue
-            if q.id in resolved:
-                got_items.append(q.label)
-            else:
-                missing_items.append(q.label)
+        items = [(q.id, q.label) for q in prompt_config.question_items if q.enabled]
+        if quick_screen_core is not None:
+            items = [(qid, label) for qid, label in items if qid in quick_screen_core]
+            covered = {qid for qid, _ in items}
+            # Core field without a question item (e.g. written_quote_contact)
+            # still counts — the WeChat step is the whole point of quick-screen.
+            specs = getattr(ledger, "field_specs", {}) or {}
+            items += [
+                (fid, spec.label)
+                for fid, spec in specs.items()
+                if fid in quick_screen_core and fid not in covered
+            ]
+        for qid, label in items:
+            if qid in answered:
+                got_items.append(label)
+            elif qid not in resolved:
+                missing_items.append(label)
     else:
         for g in sorted(ledger.goals.values(), key=lambda x: (x.order, x.key)):
             if g.is_alternative or g.scope.value != "offer":
                 continue
-            if g.status.value in ("answered", "deferred", "not_applicable"):
+            if g.status.value == "answered":
                 got_items.append(g.label)
             elif g.status.value in ("pending", "partial") and g.priority.value == "required":
                 missing_items.append(g.label)
+    reminder = (
+        "提醒：这是 30 秒初筛电话，只确认「租不租 + 月租大概区间 + 加微信发配置单」，不追问其他；"
+        "三件拿到、对方不耐烦或要挂时，道谢一句后立刻调用 end_call 挂断。"
+        if quick_screen_core is not None
+        else "提醒：按真人聊天节奏自然衔接，对方不耐烦或重复说过的直接跳过；打错号/聊完/对方要挂时，简短告别后立刻调用 end_call 挂断。"
+    )
     lines = [
         "已获取：" + ("；".join(got_items[:8]) if got_items else "（暂无）"),
         "还缺：" + ("；".join(missing_items[:8]) if missing_items else "（无，可以收尾）"),
-        "提醒：按真人聊天节奏自然衔接，对方不耐烦或重复说过的直接跳过；打错号/聊完/对方要挂时，简短告别后立刻调用 end_call 挂断。",
+        reminder,
     ]
     text = "\n".join(lines)
     return text if len(text) <= max_chars else text[:max_chars]

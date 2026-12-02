@@ -36,6 +36,8 @@ test("专页关键 UI 锚点齐全（三栏 / 底牌卡 / 剧本 tab / 交付按
     "phone-page-saved",
     "dial-target-card",
     "scenario-scripts",
+    "quick-screen-toggle",
+    "prompt-cfg-notice",
   ]) {
     assert.ok(pageSource.includes(`data-testid="${anchor}"`) || pageSource.includes(`data-testid={\``) , `缺少锚点 ${anchor}`);
   }

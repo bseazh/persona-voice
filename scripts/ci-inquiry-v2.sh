@@ -88,6 +88,8 @@ echo "=== [2/4] Compile & V2 Inquiry Test Suite ==="
 echo "=== [3/4] Baseline Zero-Regression Guard ==="
 "$PYTHON" -m unittest discover -s tests -p 'test_preflight.py' -v
 "$PYTHON" -m unittest discover -s tests -p 'test_realtime_control.py' -v
+"$PYTHON" -m unittest discover -s tests -p 'test_opening_audio.py' -v
+"$PYTHON" -m unittest discover -s tests -p 'test_qwen_duplex.py' -v
 if command -v node >/dev/null 2>&1; then
   node scripts/test-templates.cjs
   echo "=== [3b] Web guardrails unit tests (M8 Route B) ==="

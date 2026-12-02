@@ -142,10 +142,18 @@ async def persona_voice(ctx: JobContext) -> None:
                 activation_threshold=0.35,
             ),
             transcription_timeout=4.0,
+            aec_warmup_duration=2.0,
             turn_handling=TurnHandlingOptions(
                 turn_detection="vad",
                 endpointing={"min_delay": profile['endpoint_min'], "max_delay": profile['endpoint_max']},
-                interruption={"enabled": True, "min_duration": profile.get('interruption_min', 0.6)},
+                interruption={
+                    "enabled": True,
+                    "min_duration": profile.get('interruption_min', 0.6),
+                    "min_words": 2,
+                    "false_interruption_timeout": 1.2,
+                    "resume_false_interruption": True,
+                    "discard_audio_if_uninterruptible": True,
+                },
                 preemptive_generation={"enabled": preflight_enabled() and route != 'pipeline-mimo-all', "preemptive_tts": False,
                                        "max_retries": 2, "max_speech_duration": 10.0},
             ),
@@ -187,6 +195,7 @@ async def persona_voice(ctx: JobContext) -> None:
     # 动态问题大纲（M3/M8 双轨）：V2 GoalAdapter（call_task_spec）优先，否则回退 V1 路线 A 大纲编排。
     orchestrator=None
     v2_opening=None
+    opening_audio=None
     orch_mode=resolve_orchestrator_route(route,journal,business_instructions,configuration)
     if orch_mode=='v2_goal_adapter':
         import sys
@@ -204,6 +213,13 @@ async def persona_voice(ctx: JobContext) -> None:
             )
         channel_mode = 'l2_web_voice' if ctx.room.name.startswith('sim-ai-') else 'l3_sip_phone'
         orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
+        # M9-G: pre-rendered opening audio (0ms TTFB). Start now — the callee is
+        # still ringing — and await it right before session.say(); a disk-cache
+        # hit costs nothing, a miss renders through an isolated TTS session.
+        if v2_opening and route == 'pipeline-minimax':
+            from opening_audio import OpeningAudio
+            opening_audio = OpeningAudio(synthesis, v2_opening, audit=journal.emit)
+            opening_audio.start()
         business_instructions = orchestrator.core.system_prompt
         ctx.add_shutdown_callback(orchestrator.aclose)
         if controller:
@@ -262,10 +278,13 @@ async def persona_voice(ctx: JobContext) -> None:
         return  # Lite starts from real user audio; do not issue unsupported response.create.
     if v2_opening and route == 'pipeline-minimax':
         await asyncio.sleep(0.3)
-        session.say(v2_opening, allow_interruptions=False, add_to_chat_ctx=True)
+        # Cached Moss frames (text still enters chat ctx via add_to_chat_ctx);
+        # None → live TTS fallback with the exact same text / interrupt setting.
+        audio = await opening_audio.frames() if opening_audio is not None else None
+        session.say(v2_opening, audio=audio, allow_interruptions=False, add_to_chat_ctx=True)
     else:
         session.generate_reply(
-            instructions="根据采购任务，用一两句话自然介绍你是哪家采购、来电目的，并询问对方现在是否方便；不主动提 AI 身份；不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"
+            instructions="根据采购任务，用一两句口语直接说来意：先问业务本身，再报公司名，控制在 4 秒内；不要问『现在是否方便』这类客套话，不主动提 AI 身份，不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"
         )
 
 

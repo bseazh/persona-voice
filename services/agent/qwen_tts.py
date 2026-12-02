@@ -39,6 +39,31 @@ def _spoken(text: str) -> str:
         return text
 
 
+# M9-G: streaming LLM tokens may split a GPU code ("RTX " + "40" + "70"); a
+# per-token rewrite would miss it. Hold back a short trailing ASCII run until a
+# breaker (CJK / punctuation) arrives, then rewrite the joined text.
+_TAIL_RUN = re.compile(r'[A-Za-z0-9 ]{1,10}$')
+
+
+class _SpokenStream:
+    def __init__(self) -> None:
+        self._carry = ''
+
+    def feed(self, token: str) -> str:
+        buf = self._carry + token
+        match = _TAIL_RUN.search(buf)
+        if match:
+            self._carry = match.group(0)
+            buf = buf[:match.start()]
+        else:
+            self._carry = ''
+        return _spoken(buf) if buf else ''
+
+    def flush(self) -> str:
+        out, self._carry = self._carry, ''
+        return _spoken(out) if out else ''
+
+
 class QwenTTS(tts.TTS):
     def __init__(self, *, key=None, workspace=None):
         self.mode = tts_mode()
@@ -69,7 +94,20 @@ class QwenTTS(tts.TTS):
 class QwenDuplex(tts.SynthesizeStream):
     def push_text(self, text: str) -> None:
         # M9-D: spoken-form rewrite for synthesis only (subtitles keep raw text).
-        super().push_text(_spoken(text))
+        # M9-G: joined across token boundaries so split codes ("40" + "70") still
+        # become 四零七零; the held tail is flushed on the flush sentinel / at end.
+        if getattr(self, '_spoken_tail', None) is None:
+            self._spoken_tail = _SpokenStream()
+        piece = self._spoken_tail.feed(text)
+        if piece:
+            super().push_text(piece)
+
+    async def _send(self, session, text, state):
+        await asyncio.to_thread(session.send_text, text)
+        state['chars'] += len(text.strip())
+        if state['chars'] >= 8 and re.search(r'[，。！？；,.!?;\n]', text):
+            await asyncio.to_thread(session.flush)
+            state['chars'] = 0
 
     async def _run(self, output_emitter):
         engine = self._tts
@@ -78,7 +116,7 @@ class QwenDuplex(tts.SynthesizeStream):
         session = None
         receiver = None
         starting = None
-        buffered_chars = 0
+        state = {'chars': 0}
         output_emitter.initialize(request_id=uuid.uuid4().hex, sample_rate=24000,
                                   num_channels=1, mime_type='audio/pcm',
                                   frame_size_ms=20, stream=True)
@@ -92,14 +130,20 @@ class QwenDuplex(tts.SynthesizeStream):
                 output_emitter.push(chunk)
 
         async def finish_segment():
-            nonlocal session, receiver, buffered_chars
+            nonlocal session, receiver
             if session is None:
                 return
+            tail = getattr(self, '_spoken_tail', None)
+            if tail is not None and session is not None:
+                piece = tail.flush()
+                if piece:
+                    await self._send(session, piece, state)
             await asyncio.to_thread(session.stop)
             await receiver
             output_emitter.end_segment()
             await asyncio.to_thread(session.close)
-            session, receiver, buffered_chars = None, None, 0
+            session, receiver = None, None
+            state['chars'] = 0
 
         try:
             async for item in self._input_ch:
@@ -118,11 +162,7 @@ class QwenDuplex(tts.SynthesizeStream):
                     output_emitter.start_segment(segment_id=uuid.uuid4().hex)
                     receiver = asyncio.create_task(receive(session))
                 # Producer and consumer run concurrently; never wait for full LLM output.
-                await asyncio.to_thread(session.send_text, item)
-                buffered_chars += len(item.strip())
-                if buffered_chars >= 8 and re.search(r'[，。！？；,.!?;\n]', item):
-                    await asyncio.to_thread(session.flush)
-                    buffered_chars = 0
+                await self._send(session, item, state)
             await finish_segment()
         except asyncio.CancelledError:
             raise

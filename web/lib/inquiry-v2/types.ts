@@ -100,7 +100,11 @@ export interface CallTaskView {
   target_fields: FieldSpecView[];
   buyer_facts?: BuyerFactsView | null;
   prompt_config?: PromptConfigView | null;
+  /** M9-G: "quick_screen" = 30 秒初筛 + 导流微信（只问租不租 + 月租区间 + 加微信）。 */
+  call_mode?: "full" | "quick_screen";
 }
+
+export type CallModeValue = "full" | "quick_screen";
 
 export interface OfferQuoteView {
   offer_id: string;
@@ -158,6 +162,7 @@ export interface CallResultView {
   channel: "l1_text" | "l2_web_voice" | "l3_sip_phone";
   business_match: "matched" | "not_matched" | "unknown";
   hangup_reason: string;
+  call_mode?: CallModeValue;
   call_outcome?: CallOutcomeValue;
   callback_time?: string | null;
   sales_contact?: string | null;

@@ -1,7 +1,24 @@
 """Dynamic anti-AI-flavor system prompt builder from CallTaskSpec (M3)."""
 from __future__ import annotations
 
-from services.inquiry.schemas import CallTaskSpec, PromptConfig
+from services.inquiry.schemas import CallTaskSpec, PromptConfig, PromptQuestionItem
+
+from .quick_screen import QUICK_SCREEN_MAX_SECONDS, is_quick_screen, quick_screen_core_fields
+
+# M9-G task 4: 「30 秒初筛 + 导流微信」mode block (cold-call retention).
+QUICK_SCREEN_BLOCK = (
+    "【本通模式：30 秒初筛 + 导流微信】",
+    f"目标 {int(QUICK_SCREEN_MAX_SECONDS - 15)} 秒内结束，只确认三件事：①租不租 ②大概月租区间（两档各一句，有区间就行）"
+    "③加微信发配置单。现货、交期、售后、半年租、年租这些一概不追问；"
+    "三件拿到、对方不耐烦或表示要挂，就道谢一句并立刻调用 end_call 挂断，不恋战。",
+)
+
+
+def _quick_screen_lines(call_task: CallTaskSpec, cfg: PromptConfig | None) -> tuple[list[str], set[str]]:
+    """(prompt block lines, core field ids) for quick_screen mode; ([], set()) otherwise."""
+    if not is_quick_screen(call_task):
+        return [], set()
+    return list(QUICK_SCREEN_BLOCK), quick_screen_core_fields(call_task)
 
 
 def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> str:
@@ -23,6 +40,23 @@ def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> st
 
     enabled = [q for q in cfg.question_items if q.enabled]
     disabled = [q.label for q in cfg.question_items if not q.enabled]
+    quick_lines, core = _quick_screen_lines(call_task, cfg)
+    if core:
+        # quick_screen: only core questions stay askable; the rest are explicitly
+        # "leave for WeChat" so the LLM never treats them as missing.
+        deferred_by_mode = [q.label for q in enabled if q.id not in core]
+        enabled = [q for q in enabled if q.id in core]
+        disabled = [label for label in disabled if label not in deferred_by_mode]
+        # A core field with no question item (e.g. written_quote_contact) is
+        # pulled from target_fields so the WeChat step is explicitly askable.
+        covered = {q.id for q in enabled}
+        enabled += [
+            PromptQuestionItem(id=f.id, label=f.label, enabled=True, hint=f.question_hint)
+            for f in sorted(call_task.target_fields, key=lambda f: (f.order, f.id))
+            if f.id in core and f.id not in covered
+        ]
+    else:
+        deferred_by_mode = []
 
     guardrail_lines = []
     if not call_task.guardrails.allow_order_commitment:
@@ -59,6 +93,8 @@ def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> st
             "（第一句直接问业务、控制在 4 秒内，不念长公司名和客套话；对方接话后再报公司名；若被对方打断，严禁从头重念开场白，直接简短接话）",
             opening,
             "",
+            *quick_lines,
+            *([""] if quick_lines else []),
             "【说话风格】",
             *(f"- {r}" for r in cfg.style_rules),
             "",
@@ -68,6 +104,7 @@ def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> st
             "【要问的问题清单（按真人聊天节奏自然问完即可，顺序由你把握）】",
             *(f"- {q.label}" + (f"（参考问法：{q.hint}）" if q.hint else "") for q in enabled),
             *(f"- （用户已关闭，不要问：{label}）" for label in disabled),
+            *(f"- （初筛模式不问，留给微信跟进：{label}）" for label in deferred_by_mode),
             "",
             "【对方反问时可如实回答的信息（底牌卡）】",
             *(buyer_lines or ["- （本单未配置底牌卡，反问一律记录后回复）"]),
@@ -115,6 +152,7 @@ def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
         guardrail_lines.append("对方推荐替代型号时礼貌记下并单独核实价格库存，不与原目标型号混为一谈。")
 
     supplier_note = f"\n供应商线索备注：{call_task.supplier.notes}" if call_task.supplier.notes else ""
+    quick_lines, _core = _quick_screen_lines(call_task, None)
 
     buyer_facts_lines: list[str] = []
     facts = call_task.buyer_facts
@@ -139,6 +177,8 @@ def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
             *subject_lines,
             supplier_note.strip(),
             "",
+            *quick_lines,
+            *([""] if quick_lines else []),
             "【说话方式】",
             "1. 真人口语，一次一两句、只推进一个问题；对方一次答多项就先接住再顺着后台焦点问，不重复问。",
             "2. 禁止 Markdown/序号/字段名；复述只说对方真实报过的数字，不编造。",

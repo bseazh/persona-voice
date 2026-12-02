@@ -3,11 +3,23 @@
  *
  * 预览结构与后端 prompt_builder._render_from_prompt_config 对齐（100% 透明）；
  * 纯函数，web/tests/m10-prompt-config.test.mjs 离线覆盖。
+ * M9-G：① 去 AI 味默认规则 + few-shot 示例（与 profile 同步）② quick_screen
+ * 「30 秒初筛 + 导流微信」模式预览 ③ localStorage 话术带基线指纹，任务默认话术
+ * 更新后自动失效，不再被浏览器里的旧话术悄悄覆盖。
  */
 import type { BuyerFactsView, CallTaskView, PromptConfigView } from "./types";
 
+export const PROMPT_CFG_STORAGE_KEY = "m10-phone-prompt-config";
+
 export const DEFAULT_OPENING_TEMPLATE =
   "你好，请问你们这边工作站出租吗？我们想租几台带 4070 和 4090 的，能做吗？";
+
+/** M9-G quick_screen：与后端 prompt_builder.QUICK_SCREEN_BLOCK 逐字一致。 */
+export const QUICK_SCREEN_BLOCK_LINES = [
+  "【本通模式：30 秒初筛 + 导流微信】",
+  "目标 30 秒内结束，只确认三件事：①租不租 ②大概月租区间（两档各一句，有区间就行）③加微信发配置单。" +
+    "现货、交期、售后、半年租、年租这些一概不追问；三件拿到、对方不耐烦或表示要挂，就道谢一句并立刻调用 end_call 挂断，不恋战。",
+];
 
 /** 由 CallTask 的 target_fields 生成默认问题清单（全部勾选）。 */
 export function defaultPromptConfigForTask(task: CallTaskView): PromptConfigView {
@@ -15,13 +27,19 @@ export function defaultPromptConfigForTask(task: CallTaskView): PromptConfigView
     decision_mode: "llm_driven",
     opening_template: DEFAULT_OPENING_TEMPLATE,
     style_rules: [
-      "真人口语，一次一两句、只推进一个问题；对方一次答多项就先接住再顺着聊，不重复问。",
+      "真人口语，像平时打电话跟供应商聊：一轮一两句、只推进一个话题（两档同一话题可以一起问），说完就停下听对方讲；对方一次答了多项就顺着聊，不重复问。",
       "开场白播报过程中若被对方打断（如问『哪里？』『什么事？』），严禁从头重念开场白，直接一句话简短答复来意并继续。",
-      "禁止 Markdown/序号/字段名；复述只说对方真实报过的数字，不编造。",
+      "不用书面腔和客服腔：不说『首先/其次/此外/另外/总之/基于/针对/以便/进行/烦请/是否可以/贵司』，不说『请问您是否方便』这种公文问法；不排比，不说『不是…而是…』，不堆客套话。",
+      "禁止 Markdown/序号/字段名/括号说明；复述只说对方真实报过的数字，不编造。",
       "交期一律说『付款后X天到』，全程不说『下单』『锁单』。",
-      "任务里的参考机型/默认交期/预估价只是内部参考，严禁『标准XX是XX对吧』式诱导反问，一律开放式请教真实值。",
-      "只有在对方报出价格、交期、现货或售后等有效信息时才说『好，我记一下』『明白』『行』；对方说『没听清』『喂』或反问时直接简短重述重点，不要说『好，我记一下』；全程严禁说『让我想一下』等卡壳口癖。",
-      "口头提到显卡档位时不要带书面『级』字（不要说『RTX 4070 级』『4090 级』），直接口语说『4070 的』和『4090 的』。",
+      "任务里的参考机型/默认交期/预估价只是内部参考，严禁『标准XX是XX对吧』式诱导反问，一律开放式请教真实值，对方亲口报数后才可复述核对。",
+      "只有对方报出价格、交期、现货或售后等有效信息时才顺口说『行』『明白』；对方说『没听清』『喂』或反问时直接把重点再用一句话说一遍，不要说『好，我记一下』，不道歉不客套；全程严禁说『让我想一下』『请稍等我思考一下』等卡壳口癖。",
+      "显卡型号直接写数字『4070』『4090』（不要写成『四千零七十』），口头不带书面『级』字：说『4070 的』『4090 的』，不说『RTX 4070 级』；金额按口语说（1200 说『一千二』）。",
+      "不刻意加语气词，不每句都用『嗯』『那个』开头；一轮一般不超过 60 个字。",
+      "示例（只学语气和节奏，内容不照抄）· 问价：✅『4070 的和 4090 的，月租分别多少钱？含税吗？』 ❌『针对两档配置，烦请告知相应月租报价及其含税情况。』",
+      "示例 · 对方说没听清：✅『我再说一下，我们想租几台带 4070 和 4090 的工作站，这边能做吗？』 ❌『好的，我记一下。关于您未能听清的问题，我将重新说明。』",
+      "示例 · 导流微信：✅『那您加我微信，配置单发我一下，号码就是我打的这个。』 ❌『烦请您通过微信将配置单发送至本人，以便进行后续确认。』",
+      "示例 · 记录报价：✅『行，4070 的一千一含税，我记下了。』 ❌『好的，已收到您提供的报价信息，稍后将进行核对。』",
     ],
     contingency_rules: [
       "对方说『打错了/不是这家公司/私人号码/不做这个』：立刻只说『不好意思打扰您了，祝您工作顺利，再见』并立即调用 end_call 挂断，绝不继续问业务。",
@@ -39,6 +57,35 @@ export function defaultPromptConfigForTask(task: CallTaskView): PromptConfigView
       hint: f.question_hint ?? "",
     })),
   };
+}
+
+/**
+ * M9-G quick_screen 核心字段（与后端 quick_screen_core_fields 同规则）：
+ * ① supplier 级布尔能力项 ② 第一个必填价格项 ③ 书面报价/联系方式渠道。
+ */
+export function quickScreenCoreFieldIds(task: CallTaskView): string[] {
+  const fields = [...(task.target_fields ?? [])].sort(
+    (a, b) => (a.order ?? 100) - (b.order ?? 100) || a.id.localeCompare(b.id),
+  );
+  const core = new Set<string>();
+  const capability = fields.find(
+    (f) => f.scope === "supplier" && (f.depends_on?.length ?? 0) === 0 && f.value_type === "boolean",
+  );
+  if (capability) core.add(capability.id);
+  const price = fields.find((f) => f.value_type === "currency" && (f.priority ?? "required") === "required");
+  if (price) core.add(price.id);
+  for (const f of fields) {
+    const id = f.id.toLowerCase();
+    if (
+      id.startsWith("written_quote") ||
+      id.includes("contact") ||
+      id.includes("wechat") ||
+      ["微信", "报价单", "联系方式"].some((h) => f.label.includes(h))
+    ) {
+      core.add(f.id);
+    }
+  }
+  return [...core];
 }
 
 function renderOpening(template: string, task: CallTaskView): string {
@@ -66,6 +113,11 @@ export function renderPromptPreview(task: CallTaskView, cfg: PromptConfigView, f
   lines.push("【开场（第一句）】");
   lines.push(renderOpening(cfg.opening_template, task));
   lines.push("");
+  const quickScreen = task.call_mode === "quick_screen";
+  if (quickScreen) {
+    lines.push(...QUICK_SCREEN_BLOCK_LINES);
+    lines.push("");
+  }
   lines.push("【说话风格】");
   for (const r of cfg.style_rules) lines.push(`- ${r}`);
   lines.push("");
@@ -73,13 +125,32 @@ export function renderPromptPreview(task: CallTaskView, cfg: PromptConfigView, f
   for (const r of cfg.contingency_rules) lines.push(`- ${r}`);
   lines.push("");
   lines.push("【要问的问题清单（按真人聊天节奏自然问完即可，顺序由你把握）】");
+  const core = new Set(quickScreen ? quickScreenCoreFieldIds(task) : []);
+  const deferredByMode: string[] = [];
+  const askable: { label: string; hint: string }[] = [];
   for (const q of cfg.question_items) {
-    if (q.enabled) {
-      lines.push(`- ${q.label}${q.hint ? `（参考问法：${q.hint}）` : ""}`);
+    if (!q.enabled) continue;
+    if (quickScreen && !core.has(q.id)) {
+      deferredByMode.push(q.label);
     } else {
-      lines.push(`- （用户已关闭，不要问：${q.label}）`);
+      askable.push({ label: q.label, hint: q.hint });
     }
   }
+  if (quickScreen) {
+    // 核心字段没有 question_items 条目时（如微信发报价单）从 target_fields 补上
+    const covered = new Set(
+      cfg.question_items.filter((q) => q.enabled && core.has(q.id)).map((q) => q.id),
+    );
+    for (const f of [...(task.target_fields ?? [])].sort((a, b) => a.order - b.order)) {
+      if (core.has(f.id) && !covered.has(f.id)) askable.push({ label: f.label, hint: f.question_hint ?? "" });
+    }
+  }
+  for (const q of askable) lines.push(`- ${q.label}${q.hint ? `（参考问法：${q.hint}）` : ""}`);
+  for (const q of cfg.question_items) {
+    if (q.enabled || deferredByMode.includes(q.label)) continue;
+    lines.push(`- （用户已关闭，不要问：${q.label}）`);
+  }
+  for (const label of deferredByMode) lines.push(`- （初筛模式不问，留给微信跟进：${label}）`);
   if (facts) {
     lines.push("");
     lines.push("【对方反问时可如实回答的信息（底牌卡）】");
@@ -89,6 +160,68 @@ export function renderPromptPreview(task: CallTaskView, cfg: PromptConfigView, f
     lines.push("- 铁律：卡上没有的一律「这个我确认后回您」，严禁编造；严禁主动透露预算。");
   }
   return lines.join("\n");
+}
+
+// ---- localStorage 话术：带基线指纹，任务默认话术更新后自动失效 -------------
+
+/** djb2 — 够用的短指纹（非安全用途），只用于判断「任务默认话术是否变过」。 */
+function fingerprint(text: string): string {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+
+/** 任务自带话术优先，其次前端默认生成 —— 与页面初始化逻辑一致。 */
+export function taskPromptConfigBase(task: CallTaskView): PromptConfigView {
+  return task.prompt_config ?? defaultPromptConfigForTask(task);
+}
+
+export function promptConfigFingerprint(task: CallTaskView): string {
+  return fingerprint(JSON.stringify(taskPromptConfigBase(task)));
+}
+
+/** 存入 localStorage 的信封：{ v, base: 基线指纹, cfg }。 */
+export function serializePromptConfig(task: CallTaskView, cfg: PromptConfigView): string {
+  return JSON.stringify({ v: 1, base: promptConfigFingerprint(task), cfg });
+}
+
+export interface StoredPromptConfig {
+  cfg: PromptConfigView;
+  /** true = 用的是浏览器里保存的版本 */
+  fromStorage: boolean;
+  /** true = 存在旧版本但已失效（基线话术变过 / 旧格式），调用方可提示并清理 */
+  stale: boolean;
+}
+
+/**
+ * 读 localStorage 里的配置台话术。只有「保存时的任务默认话术」与当前任务默认话术
+ * 一致才沿用；否则（profile 更新、任务切换、M10 旧格式裸对象）视为过期，回退到
+ * 任务默认话术 —— 避免浏览器里的旧话术悄悄覆盖新上线的话术。
+ */
+export function loadStoredPromptConfig(task: CallTaskView, raw: string | null): StoredPromptConfig {
+  const base = taskPromptConfigBase(task);
+  if (!raw) return { cfg: base, fromStorage: false, stale: false };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { cfg: base, fromStorage: false, stale: true };
+  }
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    (parsed as { v?: unknown }).v === 1 &&
+    typeof (parsed as { base?: unknown }).base === "string" &&
+    (parsed as { cfg?: unknown }).cfg &&
+    typeof (parsed as { cfg?: unknown }).cfg === "object"
+  ) {
+    const envelope = parsed as { v: 1; base: string; cfg: PromptConfigView };
+    if (envelope.base === promptConfigFingerprint(task)) {
+      return { cfg: envelope.cfg, fromStorage: true, stale: false };
+    }
+    return { cfg: base, fromStorage: false, stale: true };
+  }
+  return { cfg: base, fromStorage: false, stale: true };
 }
 
 /**

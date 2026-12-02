@@ -31,7 +31,10 @@ import { SCENARIO_PRESETS, WORKSTATION_DUAL_SCENARIO } from "@/lib/inquiry-v2/sc
 import {
   checkCallTaskSize,
   defaultPromptConfigForTask,
+  loadStoredPromptConfig,
+  PROMPT_CFG_STORAGE_KEY,
   renderPromptPreview,
+  serializePromptConfig,
 } from "@/lib/inquiry-v2/prompt-preview";
 import type {
   BuyerFactsView,
@@ -41,8 +44,6 @@ import type {
   IntakeResultView,
   PromptConfigView,
 } from "@/lib/inquiry-v2/types";
-
-const PROMPT_CFG_STORAGE_KEY = "m10-phone-prompt-config";
 
 const BUYER_FACTS_FIELDS: { key: keyof BuyerFactsView; label: string; placeholder: string }[] = [
   { key: "quantity", label: "数量", placeholder: "低配 2 台 + 高配 1 台" },
@@ -145,7 +146,10 @@ export default function PhoneTestPage() {
   const [buyerFacts, setBuyerFacts] = useState<BuyerFactsView>({ ...DEFAULT_BUYER_FACTS });
   // M10：话术与问题配置台（所见即所得，拨号时随 call_task.prompt_config 提交）。
   const [promptCfg, setPromptCfg] = useState<PromptConfigView | null>(null);
+  const [promptCfgNotice, setPromptCfgNotice] = useState<string | null>(null);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
+  // M9-G：⚡ 30 秒初筛 + 导流微信模式（call_task.call_mode="quick_screen"）。
+  const [quickScreen, setQuickScreen] = useState(false);
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const finishedRef = useRef<string | null>(null);
@@ -262,27 +266,39 @@ export default function PhoneTestPage() {
     }
   }, [chosenTask]);
 
-  // M10：话术配置 = 任务自带 → localStorage 覆盖 → 任务默认生成。
+  // M10：话术配置 = 任务自带 → localStorage 覆盖（带基线指纹）→ 任务默认生成。
+  // M9-G：浏览器里保存的话术只在「任务默认话术没变」时生效；profile 话术更新或
+  // 旧格式存储一律视为过期，回退任务默认并提示一次，避免旧话术悄悄盖住新话术。
   useEffect(() => {
     if (!chosenTask) return;
-    let next: PromptConfigView | null = chosenTask.prompt_config ?? null;
+    let raw: string | null = null;
     try {
-      const stored = window.localStorage.getItem(PROMPT_CFG_STORAGE_KEY);
-      if (stored) next = JSON.parse(stored) as PromptConfigView;
+      raw = window.localStorage.getItem(PROMPT_CFG_STORAGE_KEY);
     } catch {
-      // localStorage unavailable / corrupted → task cfg / defaults
+      raw = null;
     }
-    setPromptCfg(next ?? defaultPromptConfigForTask(chosenTask));
+    const resolved = loadStoredPromptConfig(chosenTask, raw);
+    if (resolved.stale) {
+      try {
+        window.localStorage.removeItem(PROMPT_CFG_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      setPromptCfgNotice("本地保存的旧话术已失效（任务默认话术已更新），已加载任务默认话术。");
+    } else {
+      setPromptCfgNotice(null);
+    }
+    setPromptCfg(resolved.cfg);
   }, [chosenTask]);
 
   const updatePromptCfg = useCallback(
     (updater: (prev: PromptConfigView) => PromptConfigView) => {
       setPromptCfg((prev) => {
-        const base = prev ?? (chosenTask ? defaultPromptConfigForTask(chosenTask) : null);
-        if (!base) return prev;
+        const base = prev;
+        if (!base || !chosenTask) return prev;
         const next = updater(base);
         try {
-          window.localStorage.setItem(PROMPT_CFG_STORAGE_KEY, JSON.stringify(next));
+          window.localStorage.setItem(PROMPT_CFG_STORAGE_KEY, serializePromptConfig(chosenTask, next));
         } catch {
           // storage unavailable
         }
@@ -294,25 +310,13 @@ export default function PhoneTestPage() {
 
   const resetPromptCfg = useCallback(() => {
     if (!chosenTask) return;
-    setPromptCfg(defaultPromptConfigForTask(chosenTask));
+    setPromptCfg(chosenTask.prompt_config ?? defaultPromptConfigForTask(chosenTask));
+    setPromptCfgNotice(null);
     try {
       window.localStorage.removeItem(PROMPT_CFG_STORAGE_KEY);
     } catch {
       // ignore
     }
-  }, [chosenTask]);
-
-  // M10：话术配置 = 任务自带 → localStorage 覆盖 → 任务默认生成。
-  useEffect(() => {
-    if (!chosenTask) return;
-    let next: PromptConfigView | null = chosenTask.prompt_config ?? null;
-    try {
-      const stored = window.localStorage.getItem(PROMPT_CFG_STORAGE_KEY);
-      if (stored) next = JSON.parse(stored) as PromptConfigView;
-    } catch {
-      // localStorage unavailable / corrupted → task cfg / defaults
-    }
-    setPromptCfg(next ?? defaultPromptConfigForTask(chosenTask));
   }, [chosenTask]);
 
   // ------------------------------------------------------------------
@@ -450,11 +454,13 @@ export default function PhoneTestPage() {
       setError("请先等场景任务准备完成（或切换预设重新生成）。");
       return;
     }
-    const sizeErr = checkCallTaskSize({
+    const callTask = {
       ...chosenTask,
       buyer_facts: buyerFacts,
       prompt_config: promptCfg,
-    });
+      call_mode: quickScreen ? ("quick_screen" as const) : ("full" as const),
+    };
+    const sizeErr = checkCallTaskSize(callTask);
     if (sizeErr) {
       setError(sizeErr);
       return;
@@ -475,8 +481,8 @@ export default function PhoneTestPage() {
         body: JSON.stringify({
           number: number.trim(),
           consent,
-          call_task: { ...chosenTask, buyer_facts: buyerFacts, prompt_config: promptCfg },
-          title: `真机专页试拨 · ${chosenTask.supplier.name}`,
+          call_task: callTask,
+          title: `真机专页试拨 · ${chosenTask.supplier.name}${quickScreen ? "（30秒初筛）" : ""}`,
         }),
       });
       if (res.status === 401) {
@@ -494,7 +500,7 @@ export default function PhoneTestPage() {
     } finally {
       setBusy(null);
     }
-  }, [buyerFacts, chosenTask, consent, number, promptCfg, restartPolling]);
+  }, [buyerFacts, chosenTask, consent, number, promptCfg, quickScreen, restartPolling]);
 
   const handleHangup = useCallback(async () => {
     if (!activeSessionId) return;
@@ -746,6 +752,24 @@ export default function PhoneTestPage() {
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             我确认经 SIM 2 真机拨打白名单号码（走 V2 Goal Manager）
           </label>
+          <label
+            style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12.5 }}
+            data-testid="quick-screen-toggle"
+            title="冷呼留存模式：前 30 秒只确认租不租 + 月租大概区间 + 加微信发配置单，拿到就挂断"
+          >
+            <input
+              type="checkbox"
+              style={{ marginTop: 2 }}
+              checked={quickScreen}
+              onChange={(e) => setQuickScreen(e.target.checked)}
+            />
+            <span>
+              ⚡ 30 秒初筛 + 导流微信
+              <span className="cv2-muted" style={{ fontSize: 11.5 }}>
+                （只问「租不租 + 月租大概区间 + 加微信发配置单」，现货/交期/售后留到微信；45 秒兜底挂断）
+              </span>
+            </span>
+          </label>
 
           <div style={{ display: "flex", gap: 8 }}>
             <button
@@ -951,9 +975,19 @@ export default function PhoneTestPage() {
                   👁 预览发给 AI 的完整指令
                 </button>
                 <span className="cv2-muted" style={{ fontSize: 11.5 }}>
-                  模式：{promptCfg?.decision_mode ?? "llm_driven"} · 自动存本地，刷新不丢
+                  模式：{promptCfg?.decision_mode ?? "llm_driven"}
+                  {quickScreen ? " + ⚡30秒初筛" : ""} · 自动存本地，刷新不丢
                 </span>
               </div>
+              {promptCfgNotice && (
+                <div
+                  role="status"
+                  data-testid="prompt-cfg-notice"
+                  style={{ fontSize: 11.5, color: "#fbbf24" }}
+                >
+                  ℹ️ {promptCfgNotice}
+                </div>
+              )}
               {showPromptPreview && (
                 <pre
                   data-testid="prompt-cfg-preview"
@@ -969,7 +1003,11 @@ export default function PhoneTestPage() {
                   }}
                 >
                   {chosenTask && promptCfg
-                    ? renderPromptPreview(chosenTask, promptCfg, buyerFacts)
+                    ? renderPromptPreview(
+                        { ...chosenTask, call_mode: quickScreen ? "quick_screen" : "full" },
+                        promptCfg,
+                        buyerFacts,
+                      )
                     : "等待任务生成…"}
                 </pre>
               )}

@@ -19,6 +19,7 @@ from .asr_hotwords import normalize_asr_text
 from .event_extractor import EventExtractor, HeuristicRuleExtractor
 from .guardrails import GuardrailSignal, check_instant_guardrails
 from .prompt_builder import build_agent_b_system_prompt
+from .quick_screen import is_quick_screen, quick_screen_core_fields
 
 
 class PhoneSessionCore:
@@ -33,6 +34,12 @@ class PhoneSessionCore:
         self.ledger = GoalLedger.from_call_task(call_task)
         self.extractor: EventExtractor = extractor or HeuristicRuleExtractor()
         self.system_prompt = build_agent_b_system_prompt(call_task)
+        # M9-G quick_screen: non-core goals are skipped on purpose (deferred with
+        # a mode marker) so the selector / 3-line note / prompt all agree.
+        self.quick_screen_core: set[str] = set()
+        if is_quick_screen(call_task):
+            self.quick_screen_core = quick_screen_core_fields(call_task)
+            self.ledger.apply_quick_screen(self.quick_screen_core)
         self.turns: list[tuple[str, str]] = []
         self.transcript: list[dict[str, Any]] = []
         self.turn_id: int = 0
@@ -109,7 +116,10 @@ class PhoneSessionCore:
         if cfg is not None and getattr(cfg, "decision_mode", "strict_selector") == "llm_driven":
             from services.inquiry.goal_manager.snapshot import render_llm_driven_note
 
-            note = render_llm_driven_note(self.ledger, cfg)
+            note = render_llm_driven_note(
+                self.ledger, cfg,
+                quick_screen_core=self.quick_screen_core or None,
+            )
             if self.last_caution_note:
                 note = f"{note}\n【即时红线提醒】{self.last_caution_note}"
                 self.last_caution_note = None
