@@ -11,7 +11,7 @@ from services.inquiry.goal_manager.selector import select_next
 from services.inquiry.goal_manager.snapshot import render_llm_driven_note
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
 from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
-from services.inquiry.phone_agent.prompt_builder import build_agent_b_system_prompt
+from services.inquiry.phone_agent.prompt_builder import build_agent_b_system_prompt, build_chat_brain_prompt
 from services.inquiry.phone_agent.quick_screen import quick_screen_core_fields
 from services.inquiry.phone_agent.tts_normalize import normalize_for_tts
 from services.inquiry.schemas import GoalEvent, GoalEventType, GoalStatus
@@ -102,8 +102,29 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
         self.assertLess(len(prompt), 4200, "系统提示词控制体积（延迟）")
 
 
+class M9P0ChatBrainTests(unittest.TestCase):
+    """P0-3：两脑分离 chat brain ≤250 字、纯中文与线路确认规则、动态短名。"""
+
+    def test_chat_brain_compact_with_new_line_rules(self) -> None:
+        prompt = build_chat_brain_prompt(_task())
+        self.assertLessEqual(len(prompt), 250, f"chat brain 必须保持极简：\n{prompt}")
+        self.assertIn("纯中文", prompt)
+        self.assertIn("workstation", prompt, "英文词反例必须点名（不说 workstation）")
+        self.assertIn("确认线路", prompt)
+        self.assertIn("15字", prompt)
+        self.assertNotIn("的的", prompt, "identity 以「的」结尾时不得出现双「的」")
+
+
 class M9GQuickScreenModeTests(unittest.TestCase):
     """任务 4：30 秒初筛 + 导流微信。"""
+
+    def test_quick_screen_closing_buffer_fits_budget(self) -> None:
+        # 45s 预算装不下全局 40s 收尾缓冲（只剩 1-2 轮就被 time_limit 收尾）；
+        # quick 模式必须用收窄的专用缓冲，full 保持 guardrails 原值。
+        quick = PhoneSessionCore(_task(call_mode="quick_screen"), extractor=HeuristicRuleExtractor())
+        self.assertEqual(quick.ledger.closing_buffer_seconds, 12.0)
+        full = PhoneSessionCore(_task(), extractor=HeuristicRuleExtractor())
+        self.assertEqual(full.ledger.closing_buffer_seconds, 40)
 
     def test_core_fields_are_capability_price_and_wechat(self) -> None:
         self.assertEqual(

@@ -44,6 +44,9 @@ MAX_DYNAMIC_GOALS_PER_OFFER = 3
 # target (+ grace), and the marker left on goals skipped by the mode.
 QUICK_SCREEN_MAX_SECONDS = 45.0
 QUICK_SCREEN_SKIP_NOTE = "初筛模式不问，留给微信跟进"
+# 45s 预算装不下全局 40s 收尾缓冲（否则只剩 1-2 轮提问就被 time_limit 强制收尾，
+# 微信导流必丢）；初筛自带小结，收尾缓冲单独收窄。
+QUICK_SCREEN_CLOSING_BUFFER_SECONDS = 12.0
 
 
 def make_goal_key(offer_id: str, field_id: str, dimension_key: str | None = None) -> str:
@@ -162,17 +165,22 @@ class GoalLedger(BaseModel):
                             question_hint=field.question_hint,
                         )
 
+        call_mode = getattr(call_task, "call_mode", "full")
         return cls(
             call_task_id=call_task.call_task_id,
             parent_task_id=call_task.parent_task_id,
             supplier_id=call_task.supplier.supplier_id,
             supplier_name=call_task.supplier.name,
             allow_alternative_offers=call_task.guardrails.allow_alternative_offers,
-            closing_buffer_seconds=call_task.guardrails.closing_buffer_seconds,
+            closing_buffer_seconds=(
+                QUICK_SCREEN_CLOSING_BUFFER_SECONDS
+                if call_mode == "quick_screen"
+                else call_task.guardrails.closing_buffer_seconds
+            ),
             ask_mode=call_task.ask_mode,
-            call_mode=getattr(call_task, "call_mode", "full"),
+            call_mode=call_mode,
             quick_screen_started=(
-                time.monotonic() if getattr(call_task, "call_mode", "full") == "quick_screen" else None
+                time.monotonic() if call_mode == "quick_screen" else None
             ),
             offer_labels=offer_labels,
             field_specs=field_specs,

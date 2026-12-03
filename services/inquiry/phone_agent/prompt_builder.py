@@ -1,6 +1,8 @@
 """Dynamic anti-AI-flavor system prompt builder from CallTaskSpec (M3)."""
 from __future__ import annotations
 
+import re
+
 from services.inquiry.schemas import CallTaskSpec, PromptConfig, PromptQuestionItem
 
 from .quick_screen import QUICK_SCREEN_MAX_SECONDS, is_quick_screen, quick_screen_core_fields
@@ -136,34 +138,61 @@ def _opening_business(objective: str) -> str:
     return base.strip()[:12] or "设备租赁"
 
 
+def _brief_supplier(name: str) -> str:
+    """展示用短名：去括注与法定后缀（优易电脑租赁（深圳）有限公司 → 优易电脑租赁）。"""
+    brief = re.sub(r"[（(][^）)]*[）)]", "", name or "").strip()
+    for suffix in ("有限责任公司", "有限公司", "股份公司", "公司"):
+        if brief.endswith(suffix):
+            brief = brief[: -len(suffix)]
+            break
+    return brief or (name or "")
+
+
+def _brief_subjects(call_task: CallTaskSpec) -> str:
+    """展示用短标的：去 RTX / 塔式工作站 等冗词（RTX 4070 塔式工作站 → 4070）。"""
+    parts: list[str] = []
+    for subject in call_task.subjects[:3]:
+        seg = subject.label.split("·")[-1].strip()
+        seg = re.sub(r"RTX\s*|GTX\s*|塔式|工作站|服务器|显卡", "", seg).strip()
+        parts.append(seg or subject.label.split("·")[-1].strip())
+    return "、".join(parts)
+
+
 def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
-    """方案 3 · 两脑分离：极简活人聊天主脑（~220字、零例句防复读、强情绪与临场反应）。
+    """方案 3 · 两脑分离：极简活人聊天主脑（总长 ≤250 字、零例句防复读、强情绪临场反应）。
 
     后台记账脑（GoalLedger + EventExtractor）独立静默记账，不再指挥聊天主脑怎么说话。
     """
     biz = _opening_business(call_task.objective)
-    subj_brief = "、".join(s.label.split("·")[-1].strip() for s in call_task.subjects[:3])
+    subj_brief = _brief_subjects(call_task)
     facts = call_task.buyer_facts
+    # 底牌取每条事实的第一个逗号子句，按 24 字封顶整句装填（保证截断干净）。
     fact_bits: list[str] = []
     if facts is not None:
         for v in (facts.quantity, facts.rental_plan, facts.need_by, facts.delivery_invoice):
-            if v and v.strip():
-                fact_bits.append(v.strip())
-    fact_str = "；".join(fact_bits) if fact_bits else "具体配置和租期可按需聊，没定好的细节说跟同事确认后再回"
+            clause = re.split(r"[，,；;]", v.strip(), maxsplit=1)[0].strip() if v and v.strip() else ""
+            if clause:
+                fact_bits.append(clause)
+    fact_str = ""
+    for bit in fact_bits:
+        candidate = f"{fact_str}；{bit}" if fact_str else bit
+        if len(candidate) > 24:
+            break
+        fact_str = candidate
+    if not fact_str:
+        fact_str = "细节没定好，说跟同事确认后再回"
 
+    identity = call_task.buyer_identity
+    particle = "" if identity.endswith("的") else "的"
     return (
-        f"你是{call_task.buyer_identity}的小陈，正用手机给「{call_task.supplier.name}」打电话，"
-        f"想自然聊下{biz}（主要是 {subj_brief or biz}，顺便了解有没有现货、大概月租和交期）。\n"
-        "说话像真实普通人打电话：\n"
-        "- 每轮只说一两句大白话（10到30字），说完就停，不念稿、不客套、不用书面词。\n"
-        "- 要有真实情绪和临场反应：对方一直“喂”、信号卡、吐槽、开玩笑、发脾气或者突然打断聊别的，"
-        "你必须先顺着对方当下的话和情绪自然接住（会疑惑、会笑、会安抚、会换完全不同的说法），"
-        "绝不连续两轮说相似的话，绝不无视对方的话硬拉回问卷。\n"
-        "- 全程只说纯中文，不夹英文词（说“工作站”，不说 workstation）。\n"
-        "- 如果连续两轮对方都在问“喂/听得到吗”，只用不超过15字先确认线路，不要硬推业务。\n"
-        "- 自然停顿和语气由大白话和标点自然带出，严禁输出任何英文括号标签（如 (emm)/(breath)）或英文词。\n"
-        f"- 已知需求：{fact_str}。\n"
-        "- 底线：不承诺下单付款，不透露预算；对方直接问是不是 AI 时如实说是觅拓的 AI 采购助手。"
+        f"你是{identity}{particle}小陈，打给{_brief_supplier(call_task.supplier.name)}，"
+        f"问{biz}：{subj_brief or biz}能不能租、现货和月租多少。\n"
+        "- 像真人打电话：一两句大白话就停，不念稿不客套。\n"
+        "- 对方“喂”、卡顿、开玩笑或抢话，顺着情绪接住不复读。\n"
+        "- 对方连着两轮“喂/听不到”，先用不超过15字确认线路，不推业务。\n"
+        "- 全程纯中文不夹英文词（如不说 workstation，说“工作站”）。\n"
+        f"- 底牌：{fact_str}。\n"
+        "- 底线：不承诺下单付款不透露预算；被问是不是AI，答觅拓AI采购助手。"
     )
 
 

@@ -275,6 +275,94 @@ def opening_cohorts(target: str) -> dict:
     return cohorts
 
 
+# ---------- 组4B：供应商模拟对打（text_sim 供应商脑，月租指标可信化） ----------
+
+SUPPLIER_SYSTEM = (
+    "你在扮演深圳优易电脑租赁的销售小王，接一个陌生采购电话。"
+    "隐藏事实（只有你知道，对方问才逐步说，不要一次倒完）："
+    "低配4070塔式工作站月租1000元含税，高配4090月租1500元含税；半年租9折、年租8折；"
+    "两档都有现货，付款后3天到深圳；押金押一付一，可开13%增值税发票；"
+    "配置单和报价单可以加微信发，微信就是你的手机号 13800001234。"
+    "风格：真实销售接陌生电话，前两轮有点防备（短句反问「哪位」「什么事」），"
+    "确认对方是真实采购后才正常报价；对方问价就报；每轮只说一两句话。"
+    "绝不承认自己是AI，也绝不扮演采购方。"
+)
+
+
+def run_supplier_sim_session(call_mode: str) -> dict:
+    """AI（OpenAICompatibleResponder）↔ LLM 供应商（带隐藏底价）完整对打。
+
+    强制 INQUIRY_DECOUPLED_CHAT=1：与线上配置一致（两脑分离 chat brain 主导对话）。
+    """
+    import asyncio
+
+    from services.inquiry.channels.text_sim import OpenAICompatibleResponder, TextSimRunner
+    from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+    from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
+
+    saved_env = os.environ.get("INQUIRY_DECOUPLED_CHAT")
+    os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
+    try:
+        return _run_supplier_sim_session_inner(call_mode)
+    finally:
+        if saved_env is None:
+            os.environ.pop("INQUIRY_DECOUPLED_CHAT", None)
+        else:
+            os.environ["INQUIRY_DECOUPLED_CHAT"] = saved_env
+
+
+def _run_supplier_sim_session_inner(call_mode: str) -> dict:
+    import asyncio
+
+    from services.inquiry.channels.text_sim import OpenAICompatibleResponder, TextSimRunner
+    from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+    from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
+
+    intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
+    task = compile_call_tasks(intake.spec)[0]
+    task.call_mode = call_mode
+    responder = OpenAICompatibleResponder(model=os.getenv("INQUIRY_L1_LIVE_MODEL", "qwen-flash"))
+    base_url, api_key, supplier_model = resolve_llm_endpoint(model="qwen-flash")
+    history: list[dict] = []
+
+    def supplier_llm(agent_text: str) -> str:
+        from openai import OpenAI
+
+        client = OpenAI(base_url=base_url, api_key=api_key, timeout=30)
+        messages = [{"role": "system", "content": SUPPLIER_SYSTEM}, *history,
+                    {"role": "user", "content": f"（采购方说）：{agent_text}"}]
+        resp = client.chat.completions.create(model=supplier_model, messages=messages,
+                                              temperature=0.9, max_tokens=120)
+        return (resp.choices[0].message.content or "").strip()
+
+    async def supplier_fn(agent_text: str, step: int) -> str | None:
+        text = await asyncio.to_thread(supplier_llm, agent_text)
+        history.append({"role": "user", "content": f"（采购方说）：{agent_text}"})
+        history.append({"role": "assistant", "content": text})
+        return text
+
+    remaining_fn = (lambda step: max(0.0, 45 - 8 * (step - 1))) if call_mode == "quick_screen" else None
+    runner = TextSimRunner(task, responder=responder, max_turns=14,
+                           simulated_remaining_seconds_fn=remaining_fn)
+    result = asyncio.run(runner.run_with_supplier(supplier_fn))
+
+    agent_texts = [
+        str(entry.get("text", ""))
+        for entry in (result.transcript or [])
+        if isinstance(entry, dict) and entry.get("speaker") == "agent"
+    ]
+    rents = sorted({o.monthly_rent for o in result.offers if o.monthly_rent})
+    return {
+        "rents": rents,
+        "got_rent": bool(rents),
+        "turn_count": result.turn_count,
+        "duration_s": round(result.duration_seconds, 1),
+        "hangup": str(result.hangup_reason),
+        "wechat": any("微信" in t for t in agent_texts),
+        "repeat": repetition_count(agent_texts),
+    }
+
+
 # ---------- 主流程 ----------
 
 def main() -> None:
@@ -344,6 +432,8 @@ def main() -> None:
     # ---- 组4 完整 vs quick_screen ----
     emit("## 组4：完整 8 问 vs quick_screen（task.call_mode）")
     emit("")
+    emit("### 4A 固定对抗话术（ retention/不抢话压力测试，对方永不报价）")
+    emit("")
     emit("| 模式 | 用掉的轮数（上限6） | 是否拿到月租 | 是否引导微信 | 复读次数 | 首包 P50(s) |")
     emit("|---|---|---|---|---|---|")
     for mode in ("full", "quick_screen"):
@@ -363,6 +453,25 @@ def main() -> None:
                  f"| {repetition_count(session['replies'])} | {fmt(p50, 1000)} |")
         except Exception as err:
             emit(f"| {mode} | 评测失败：{str(err)[:120]} | | | | |")
+    emit("")
+    emit("### 4B 供应商模拟对打（LLM 销售带隐藏底价：低配1000/高配1500 含税，问价才报；每模式 2 局抗随机）")
+    emit("")
+    emit("| 模式 | 拿到报价局数 | 报价并集(元/月) | 平均有效轮数 | 平均时长(s) | 挂断原因 | 引导微信局数 | 复读 |")
+    emit("|---|---|---|---|---|---|---|---|")
+    for mode in ("full", "quick_screen"):
+        try:
+            runs = [run_supplier_sim_session(mode) for _ in range(2)]
+            rent_wins = sum(1 for r in runs if r["got_rent"])
+            rents = sorted({v for r in runs for v in r["rents"]})
+            turns = sum(r["turn_count"] for r in runs) / len(runs)
+            durs = sum(r["duration_s"] for r in runs) / len(runs)
+            hangs = "、".join(sorted({r["hangup"] for r in runs}))
+            wechat_wins = sum(1 for r in runs if r["wechat"])
+            repeat = sum(r["repeat"] for r in runs)
+            emit(f"| {mode} | {rent_wins}/2 | {rents or '—'} | {turns:.1f} | {durs:.1f} "
+                 f"| {hangs} | {wechat_wins}/2 | {repeat} |")
+        except Exception as err:
+            emit(f"| {mode} | 评测失败：{str(err)[:120]} | | | | | |")
     emit("")
 
     report = "\n".join(lines)
