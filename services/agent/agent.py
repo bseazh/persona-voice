@@ -295,10 +295,25 @@ async def persona_voice(ctx: JobContext) -> None:
         business_instructions += SPOKEN_STYLE
     assistant=RealtimeAssistant(business_instructions,knowledge) if route=='qwen-realtime' else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
+    # P0-1 Wait-for-Hello：真机（非 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
+    hello_gate = None
+    if v2_opening and route == 'pipeline-minimax' and not ctx.room.name.startswith('sim-ai-'):
+        from wait_for_hello import HelloGate
+        hello_gate = HelloGate()
+
+        @session.on('user_state_changed')
+        def _hello_state(event):
+            hello_gate.on_user_state(event.new_state)
     await session.start(agent=assistant, room=ctx.room)
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.
     if v2_opening and route == 'pipeline-minimax':
+        if hello_gate is not None and await hello_gate.callee_spoke_first(float(os.getenv('HELLO_WINDOW_SECONDS', '2.0'))):
+            # 对方先喊了「喂」：不抢话，框架会在对方说完后由聊天主脑自然短回应。
+            journal.emit('hello_gate', {'callee_first': True}) if journal else None
+            return
+        if hello_gate is not None and journal:
+            journal.emit('hello_gate', {'callee_first': False})
         session.generate_reply(
             instructions=(
                 f"自然简短地开口打招呼并引出话题（参考意思：{v2_opening}），"

@@ -8,10 +8,26 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services' / 'agent'))
-os.environ['MINIMAX_API_KEY'] = os.environ.get('MINIMAX_API_KEY', 'test-key')
-os.environ['MINIMAX_TTS_SPEED'] = '1.0'
 import websockets  # noqa: E402
 from minimax_tts import MinimaxTTS, MinimaxDuplex  # noqa: E402
+
+# 环境注入挪到运行期（setUpModule/tearDownModule）：import 期改 os.environ 会
+# 泄漏到同进程 discover 的其他测试模块（曾把 inquiry M4 的 speed 断言搞挂）。
+_SAVED_ENV: dict[str, str | None] = {}
+
+
+def setUpModule():
+    for name, value in (('MINIMAX_API_KEY', 'test-key'), ('MINIMAX_TTS_SPEED', '1.0')):
+        _SAVED_ENV[name] = os.environ.get(name)
+        os.environ[name] = value
+
+
+def tearDownModule():
+    for name, saved in _SAVED_ENV.items():
+        if saved is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = saved
 
 
 class FakeEmitter:

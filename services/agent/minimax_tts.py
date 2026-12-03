@@ -74,7 +74,7 @@ _SEND_MODES = ("sentence", "debounce", "throttle")
 _DEFAULT_DEBOUNCE_MS = 700
 _DEFAULT_THROTTLE_MS = 2500
 _DEFAULT_MAX_PENDING_CHARS = 400
-_FIRST_SENTENCE_MIN_CHARS = 6
+_FIRST_SENTENCE_MIN_CHARS = 4
 
 
 def _send_mode() -> str:

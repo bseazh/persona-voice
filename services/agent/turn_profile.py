@@ -10,8 +10,9 @@ PROFILES = {
                       'interruption_min': 0.40},
     # Disfluent speakers pause mid-sentence ("呃…"): a 0.3s endpoint read those
     # pauses as turn ends and the reply kept self-interrupting (2026-11-19).
-    # M8.5 首通真机复盘 + dynamic endpointing: 0.65s VAD silence + 0.50–2.0s dynamic window.
-    'phone-balanced-v1': {'vad_silence': 0.65, 'endpoint_min': 0.50, 'endpoint_max': 2.0,
+    # M8.5 首通真机复盘 + dynamic endpointing; P1: 放宽到 0.75s + 0.55–2.2s，
+    # 给「喂/呃」类首音更多余量（dynamic endpointing 会自动往快端收敛）。
+    'phone-balanced-v1': {'vad_silence': 0.75, 'endpoint_min': 0.55, 'endpoint_max': 2.2,
                           'interruption_min': 0.55},
 }
 

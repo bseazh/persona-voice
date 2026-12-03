@@ -13,12 +13,27 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services' / 'agent'))
-os.environ['MINIMAX_API_KEY'] = os.environ.get('MINIMAX_API_KEY', 'test-key')
-os.environ['MINIMAX_TTS_SPEED'] = '1.0'
 
 import opening_audio  # noqa: E402
 from minimax_tts import MinimaxTTS  # noqa: E402
 from opening_audio import OpeningAudio, load_wav, pcm_to_frames, save_wav, wav_path  # noqa: E402
+
+# 环境注入挪到运行期：import 期改 os.environ 会泄漏到同进程 discover 的其他模块。
+_SAVED_ENV: dict[str, str | None] = {}
+
+
+def setUpModule():
+    for name, value in (('MINIMAX_API_KEY', 'test-key'), ('MINIMAX_TTS_SPEED', '1.0')):
+        _SAVED_ENV[name] = os.environ.get(name)
+        os.environ[name] = value
+
+
+def tearDownModule():
+    for name, saved in _SAVED_ENV.items():
+        if saved is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = saved
 
 PCM_10_FRAMES = b'\x01\x00' * 4800  # 4800 samples @24k = 0.2s = 10 × 20ms frames
 
