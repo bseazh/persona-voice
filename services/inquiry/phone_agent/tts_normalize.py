@@ -59,6 +59,8 @@ _UNIT_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bDDR5\b"), "DDR五"),
     (re.compile(r"\bH3C\b"), "华三"),
     (re.compile(r"\bXeon\b", re.IGNORECASE), "至强"),
+    # 兜底清洗任何残留英文拟声括号标签（如 (emm)/（emm）），防止被逐字母拼读成 e-m-m
+    (re.compile(r"[（(]\s*(?:emm|um|uh|breath|chuckle|laughs|sighs)\s*[）)]", re.IGNORECASE), "嗯，"),
 )
 
 
