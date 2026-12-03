@@ -727,7 +727,10 @@ export async function routeSpeechSettings(route: VoiceRoute, secret = false) {
     return {
       ...speech,
       configured: !!minimaxKey,
-      voice: (speech.voice as string) || process.env.MINIMAX_VOICE || "Chinese (Mandarin)_Reliable_Executive",
+      voice:
+        process.env.MINIMAX_VOICE_ID ||
+        process.env.MINIMAX_VOICE ||
+        "Chinese (Mandarin)_Southern_Young_Man",
       ...(secret ? { key: minimaxKey, stt_key: speech.key } : {}),
     };
   }

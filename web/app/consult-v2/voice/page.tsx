@@ -259,6 +259,20 @@ async function getJson<T>(url: string): Promise<T> {
   return data;
 }
 
+const VOICE_SETTINGS_KEY = "v2-voice-settings";
+
+const VOICE_PRESETS: Array<{ id: string; label: string }> = [
+  { id: "", label: "跟随服务器默认（南方小哥）" },
+  { id: "Chinese (Mandarin)_Southern_Young_Man", label: "南方小哥 · Southern_Young_Man" },
+  { id: "moss_audio_ce44fc67-7ce3-11f0-8de5-96e35d26fb85", label: "Moss 原音色" },
+  { id: "Chinese (Mandarin)_Sincere_Adult", label: "真诚青年 · Sincere_Adult" },
+  { id: "Chinese (Mandarin)_Gentle_Youth", label: "温润青年 · Gentle_Youth" },
+  { id: "Chinese (Mandarin)_Gentleman", label: "温润男声 · Gentleman" },
+  { id: "Chinese (Mandarin)_Reliable_Executive", label: "沉稳高管 · Reliable_Executive" },
+  { id: "Chinese (Mandarin)_Warm_Bestie", label: "温暖闺蜜 · Warm_Bestie" },
+  { id: "Chinese (Mandarin)_Gentle_Senior", label: "温柔学姐 · Gentle_Senior" },
+];
+
 export default function VoiceStudioPage() {
   const [requestText, setRequestText] = useState(DEFAULT_REQUEST);
   const [sessionMode, setSessionMode] = useState<"live" | "offline">("live");
@@ -278,7 +292,13 @@ export default function VoiceStudioPage() {
   const [handsFree, setHandsFree] = useState(false);
   const [vadThreshold, setVadThreshold] = useState(0.025);
   const [silenceMs, setSilenceMs] = useState(750);
-  const [ttsSpeed, setTtsSpeed] = useState(1.2);
+  const [ttsSpeed, setTtsSpeed] = useState(1.1);
+  const [ttsVoice, setTtsVoice] = useState("");
+  const [ttsVol, setTtsVol] = useState(1.0);
+  const [ttsPitch, setTtsPitch] = useState(0);
+  const [ttsEmotion, setTtsEmotion] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [testingVoice, setTestingVoice] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [metrics, setMetrics] = useState<TurnMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -308,6 +328,43 @@ export default function VoiceStudioPage() {
   useEffect(() => {
     sessionStateRef.current = sessionState;
   }, [sessionState]);
+
+  // Restore & persist user voice settings in localStorage
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(VOICE_SETTINGS_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Partial<{
+        ttsSpeed: number;
+        ttsVoice: string;
+        ttsVol: number;
+        ttsPitch: number;
+        ttsEmotion: string;
+        vadThreshold: number;
+        silenceMs: number;
+      }>;
+      if (typeof saved.ttsSpeed === "number") setTtsSpeed(saved.ttsSpeed);
+      if (typeof saved.ttsVoice === "string") setTtsVoice(saved.ttsVoice);
+      if (typeof saved.ttsVol === "number") setTtsVol(saved.ttsVol);
+      if (typeof saved.ttsPitch === "number") setTtsPitch(saved.ttsPitch);
+      if (typeof saved.ttsEmotion === "string") setTtsEmotion(saved.ttsEmotion);
+      if (typeof saved.vadThreshold === "number") setVadThreshold(saved.vadThreshold);
+      if (typeof saved.silenceMs === "number") setSilenceMs(saved.silenceMs);
+    } catch {
+      // ignore corrupted localStorage
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        VOICE_SETTINGS_KEY,
+        JSON.stringify({ ttsSpeed, ttsVoice, ttsVol, ttsPitch, ttsEmotion, vadThreshold, silenceMs }),
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [ttsSpeed, ttsVoice, ttsVol, ttsPitch, ttsEmotion, vadThreshold, silenceMs]);
   useEffect(() => {
     linkedTaskIdRef.current = linkedTaskId;
   }, [linkedTaskId]);
@@ -447,7 +504,14 @@ export default function VoiceStudioPage() {
             audio_mime?: string;
             provider?: string;
             tts_latency_ms?: number;
-          }>("/api/inquiry-v2/voice/tts", { text: s, speed: ttsSpeed }),
+          }>("/api/inquiry-v2/voice/tts", {
+            text: s,
+            speed: ttsSpeed,
+            voice_id: ttsVoice.trim() || undefined,
+            vol: ttsVol,
+            pitch: ttsPitch,
+            emotion: ttsEmotion || undefined,
+          }),
         );
 
         let firstMs = 0;
@@ -479,8 +543,30 @@ export default function VoiceStudioPage() {
         return { firstMs: 0, provider: fallbackProv };
       }
     },
-    [stopPlayback, ttsConfig?.provider, ttsSpeed],
+    [stopPlayback, ttsConfig?.provider, ttsSpeed, ttsVoice, ttsVol, ttsPitch, ttsEmotion],
   );
+
+  const handleTestVoice = useCallback(async () => {
+    setTestingVoice(true);
+    setError(null);
+    try {
+      await speakPipelined("喂你好，请问这边工作站租赁能做吗？<#0.25#>带 4070 和 4090 那种。");
+    } catch (err) {
+      setError(`试听失败：${String(err)}`);
+    } finally {
+      setTestingVoice(false);
+    }
+  }, [speakPipelined]);
+
+  const handleResetVoiceSettings = useCallback(() => {
+    setTtsVoice("");
+    setTtsSpeed(0.95);
+    setTtsVol(1.0);
+    setTtsPitch(0);
+    setTtsEmotion("");
+    setVadThreshold(0.025);
+    setSilenceMs(750);
+  }, []);
 
   const sendTurnText = useCallback(
     async (
@@ -845,11 +931,141 @@ export default function VoiceStudioPage() {
           >
             🔊 TTS 音色：{activeProvider}
           </span>
+          <button
+            type="button"
+            className={`vs-btn ${settingsOpen ? "vs-btn-live" : ""}`}
+            onClick={() => setSettingsOpen((v) => !v)}
+            data-testid="voice-settings-toggle"
+          >
+            ⚙️ 语音设置
+          </button>
           <Link href={backHref} className="vs-link-btn" data-testid="back-to-workbench-link">
             ← 返回三栏工作台{linkedTaskId ? "（同步当前任务）" : ""}
           </Link>
         </div>
       </header>
+
+      {settingsOpen && (
+        <section className="vs-settings-panel" data-testid="voice-settings-panel">
+          <div className="vs-settings-grid">
+            <label className="vs-set-item">
+              <span>音色</span>
+              <select
+                className="vs-select"
+                value={VOICE_PRESETS.some((p) => p.id === ttsVoice) ? ttsVoice : "__custom__"}
+                onChange={(e) => {
+                  if (e.target.value !== "__custom__") setTtsVoice(e.target.value);
+                }}
+              >
+                {VOICE_PRESETS.map((p) => (
+                  <option key={p.id || "default"} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+                <option value="__custom__">自定义 voice_id…</option>
+              </select>
+            </label>
+
+            <label className="vs-set-item">
+              <span>自定义 voice_id（选填）</span>
+              <input
+                className="vs-text-input"
+                value={ttsVoice}
+                onChange={(e) => setTtsVoice(e.target.value)}
+                placeholder="留空走默认，或贴 moss_audio_..."
+              />
+            </label>
+
+            <label className="vs-set-item">
+              <span>语速：<b>{ttsSpeed.toFixed(2)}x</b></span>
+              <input
+                type="range"
+                min={0.7}
+                max={1.3}
+                step={0.05}
+                value={ttsSpeed}
+                onChange={(e) => setTtsSpeed(Number(e.target.value))}
+              />
+            </label>
+
+            <label className="vs-set-item">
+              <span>音量：<b>{ttsVol.toFixed(1)}</b></span>
+              <input
+                type="range"
+                min={0.6}
+                max={1.8}
+                step={0.1}
+                value={ttsVol}
+                onChange={(e) => setTtsVol(Number(e.target.value))}
+              />
+            </label>
+
+            <label className="vs-set-item">
+              <span>情感</span>
+              <select
+                className="vs-select"
+                value={ttsEmotion}
+                onChange={(e) => setTtsEmotion(e.target.value)}
+              >
+                <option value="">自动推断（推荐）</option>
+                <option value="calm">calm · 沉稳</option>
+                <option value="happy">happy · 轻快</option>
+                <option value="neutral">neutral · 中性</option>
+              </select>
+            </label>
+
+            <label className="vs-set-item">
+              <span>音高：<b>{ttsPitch > 0 ? `+${ttsPitch}` : ttsPitch}</b></span>
+              <input
+                type="range"
+                min={-4}
+                max={4}
+                step={1}
+                value={ttsPitch}
+                onChange={(e) => setTtsPitch(Number(e.target.value))}
+              />
+            </label>
+
+            <label className="vs-set-item">
+              <span>VAD 灵敏度：<b>{vadThreshold.toFixed(3)}</b></span>
+              <input
+                type="range"
+                min={0.01}
+                max={0.06}
+                step={0.005}
+                value={vadThreshold}
+                onChange={(e) => setVadThreshold(Number(e.target.value))}
+              />
+            </label>
+
+            <label className="vs-set-item">
+              <span>静音断句：<b>{silenceMs}ms</b></span>
+              <input
+                type="range"
+                min={400}
+                max={1500}
+                step={50}
+                value={silenceMs}
+                onChange={(e) => setSilenceMs(Number(e.target.value))}
+              />
+            </label>
+          </div>
+          <div className="vs-settings-actions">
+            <button
+              type="button"
+              className="vs-btn vs-btn-primary"
+              disabled={testingVoice}
+              onClick={() => void handleTestVoice()}
+            >
+              {testingVoice ? "试听中…" : "🔊 试听当前设置"}
+            </button>
+            <button type="button" className="vs-btn" onClick={handleResetVoiceSettings}>
+              ↺ 恢复默认
+            </button>
+            <span className="vs-set-hint">已自动保存在浏览器本地，实时生效于下一次播报</span>
+          </div>
+        </section>
+      )}
 
       {linkedTask && (
         <div className="vs-sync-bar" data-testid="voice-linked-task">
@@ -1208,5 +1424,11 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-
 .vs-goal-val { margin-top: 4px; color: #86efac; }
 .vs-goal-ev { margin-top: 3px; color: var(--muted); font-size: 11.5px; }
 .vs-finish-card { margin: 12px; padding: 12px; border-radius: 10px; background: #0d2b1d; border: 1px solid #22c55e; font-size: 13px; line-height: 1.7; }
+.vs-settings-panel { background: var(--card); border: 1px solid #1f4d39; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.vs-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.vs-set-item { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.vs-set-item b { color: var(--ink); font-family: ui-monospace, Menlo, monospace; }
+.vs-settings-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+.vs-set-hint { font-size: 12px; color: var(--muted); margin-left: auto; }
 @media (max-width: 960px) { .vs-grid { grid-template-columns: 1fr; } }
 `;

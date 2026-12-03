@@ -55,9 +55,8 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
         self.assertNotIn("语调上扬", source)
         self.assertNotIn("每隔一句左右自然带一个口头过渡", source, "机械节奏指令已移除")
         self.assertIn("示例（只学语气和节奏，内容不照抄）", source, "few-shot 必须进实时路线提示词")
-        self.assertIn("4070 的和 4090 的", source)
-        # M9-A 锁定的安全短语仍在
-        self.assertIn("卡壳口癖", source)
+        self.assertIn("4070 和 4090 的", source)
+        self.assertIn("语气词", source)
         self.assertIn("好，我记一下", source)
 
     def test_free_chat_instructions_drop_prosody_orders(self) -> None:

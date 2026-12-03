@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-# Fixed GPU model vocabulary → digit-by-digit spoken form.
+# Fixed GPU & workstation model vocabulary → digit-by-digit spoken form.
 _MODEL_SPOKEN: dict[str, str] = {
     "5090": "五零九零",
     "5080": "五零八零",
@@ -25,6 +25,9 @@ _MODEL_SPOKEN: dict[str, str] = {
     "3080": "三零八零",
     "3070": "三零七零",
     "3060": "三零六零",
+    "3680": "三六八零",
+    "5860": "五八六零",
+    "7960": "七九六零",
 }
 
 # GPU model token: optional RTX/GTX prefix + the model code.

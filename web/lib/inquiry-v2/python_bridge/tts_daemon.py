@@ -37,17 +37,56 @@ def _get_dashscope_client():
     return _DASHSCOPE_CLIENT
 
 
-def _synth_minimax(text: str, speed: float) -> tuple[str, str, str]:
+def _spoken(text: str) -> str:
+    """TTS-only spoken-form rewrite (e.g. RTX 4070 -> 四零七零); never alters subtitles."""
+    try:
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[4]
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from services.inquiry.phone_agent.tts_normalize import normalize_for_tts
+
+        return normalize_for_tts(text)
+    except Exception:
+        return text
+
+
+def _synth_minimax(
+    text: str,
+    speed: float,
+    *,
+    voice_id_override: str = "",
+    vol: float = 1.0,
+    pitch: int = 0,
+    emotion_override: str = "",
+) -> tuple[str, str, str]:
+    text = _spoken(text)
     api_key = os.getenv("MINIMAX_API_KEY", "")
     group_id = os.getenv("MINIMAX_GROUP_ID", "")
     url = f"https://api.minimax.chat/v1/t2a_v2?GroupId={group_id}" if group_id else "https://api.minimax.chat/v1/t2a_v2"
-    voice_id = os.getenv("MINIMAX_VOICE_ID") or os.getenv("MINIMAX_VOICE") or "moss"
+    voice_id = (
+        voice_id_override.strip()
+        or os.getenv("MINIMAX_VOICE_ID")
+        or os.getenv("MINIMAX_VOICE")
+        or "Chinese (Mandarin)_Southern_Young_Man"
+    )
+    voice_setting = {
+        "voice_id": voice_id,
+        "speed": max(0.5, min(2.0, float(speed))),
+        "vol": max(0.5, min(2.0, float(vol))),
+        "pitch": max(-12, min(12, int(pitch))),
+    }
+    emotion = (emotion_override or os.getenv("MINIMAX_TTS_EMOTION", "")).strip()
+    if emotion:
+        voice_setting["emotion"] = emotion
     payload = json.dumps(
         {
-            "model": os.getenv("MINIMAX_TTS_MODEL", "speech-02-turbo"),
+            "model": os.getenv("MINIMAX_TTS_MODEL", "speech-2.8-hd"),
             "text": text,
             "stream": False,
-            "voice_setting": {"voice_id": voice_id, "speed": speed, "vol": 1.0, "pitch": 0},
+            "continuous_sound": True,
+            "voice_setting": voice_setting,
             "audio_setting": {"sample_rate": 24000, "bitrate": 128000, "format": "mp3", "channel": 1},
         }
     ).encode("utf-8")
@@ -110,11 +149,22 @@ def main() -> None:
             req = json.loads(line)
             req_id = str(req.get("id", ""))
             text = str(req.get("text", "")).strip()
-            speed = float(req.get("speed") or os.getenv("MINIMAX_TTS_SPEED", "1.2"))
+            speed = float(req.get("speed") or os.getenv("MINIMAX_TTS_SPEED", "1.0"))
+            voice_id_override = str(req.get("voice_id") or "")
+            vol = float(req.get("vol") if req.get("vol") is not None else os.getenv("MINIMAX_TTS_VOL", "1.0"))
+            pitch = int(req.get("pitch") if req.get("pitch") is not None else 0)
+            emotion_override = str(req.get("emotion") or "")
             if not text:
                 raise ValueError("text_required")
             if os.getenv("MINIMAX_API_KEY"):
-                b64, mime, provider = _synth_minimax(text, speed)
+                b64, mime, provider = _synth_minimax(
+                    text,
+                    speed,
+                    voice_id_override=voice_id_override,
+                    vol=vol,
+                    pitch=pitch,
+                    emotion_override=emotion_override,
+                )
             else:
                 b64, mime, provider = _synth_qwen(text)
             out = {

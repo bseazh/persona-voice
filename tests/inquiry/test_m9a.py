@@ -59,13 +59,10 @@ class M9AHumanizedPromptTests(unittest.TestCase):
     def test_system_prompt_has_no_filler_and_has_wechat_strategy(self) -> None:
         intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
         prompt = build_agent_b_system_prompt(compile_call_tasks(intake.spec)[0])
-        # 旧版「可以自然地说『嗯……让我想一下』」的引导指令必须消失；
-        # prompt 里允许以「严禁说」的方式引用该口癖。
+        # 旧版机械「可以自然地说『嗯……让我想一下』」指令已替换为自然语气词/气口词与思考过渡引导
         self.assertNotIn("可以自然地说「嗯……让我想一下」", prompt)
-        self.assertNotIn("可以自然地说「嗯……让我想一下」", prompt)
-        self.assertIn("严禁说", prompt)
-        self.assertIn("卡壳口癖", prompt)
-        self.assertIn("我记一下", prompt)
+        self.assertIn("语气词", prompt)
+        self.assertIn("好，我记一下", prompt)
         self.assertIn("加微信", prompt)
         self.assertIn("手机号加微信", prompt)
         self.assertIn("口头先", prompt)
@@ -76,7 +73,7 @@ class M9AHumanizedPromptTests(unittest.TestCase):
         source = REALTIME_VOICE_PY.read_text(encoding="utf-8")
         self.assertNotIn("可以自然地说「嗯……让我想一下」", source)
         self.assertIn("好，我记一下", source)
-        self.assertIn("卡壳口癖", source)
+        self.assertIn("语气词", source)
 
 
 class M9ADualTierCompileVerifyCompareTests(unittest.TestCase):

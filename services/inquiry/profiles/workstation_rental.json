@@ -5,7 +5,7 @@
   "profile_id": "workstation_rental",
   "objective": "获取深圳现场交付的企业实体塔式工作站租赁报价（低配 RTX 4070 / 高配 RTX 4090，各租半年与一年）及现货、到货时间与售后条款",
   "transaction_type": "rental",
-  "buyer_identity": "深圳市觅拓机器人科技有限公司的智能询价助手",
+  "buyer_identity": "深圳觅拓采购这边的",
   "subjects": [
     {
       "id": "low_4070",
@@ -53,7 +53,7 @@
       "value_type": "boolean",
       "depends_on": [],
       "completion_hint": "需明确是否提供企业实体工作站租赁（排除纯云算力与仅售机）",
-      "question_hint": "请问贵司能做企业实体工作站租赁吗？哪位同事负责配置和报价？",
+      "question_hint": "咱们这边工作站能租吗？",
       "order": 10
     },
     {

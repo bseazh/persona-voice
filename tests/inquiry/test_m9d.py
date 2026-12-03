@@ -233,9 +233,9 @@ class M9EOpeningIdentityTests(unittest.TestCase):
     def test_opening_verifies_supplier_identity(self) -> None:
         spec = _dual_spec()
         prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("第一句直接问业务", prompt)
+        self.assertIn("大白话开场", prompt)
         self.assertIn("请问你们这边工作站出租吗", prompt)
-        self.assertIn("能做吗", prompt)
+        self.assertIn("严禁从头重念开场白", prompt)
         # 非工作站场景不硬编码「工作站」
         other = parse_requirement_universal("铝合金CNC精密零件加工打样报价", mode="offline")
         other_prompt = build_agent_b_system_prompt(compile_call_tasks(other.spec)[0])
@@ -332,7 +332,7 @@ class M9DPromptRulesTests(unittest.TestCase):
         spec = _dual_spec()
         prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
         self.assertIn("没听清", prompt)
-        self.assertIn("不要说『好，我记一下』", prompt)
+        self.assertIn("别说『好，我记一下』", prompt)
         self.assertIn("4070 的", prompt)
         self.assertIn("4090 的", prompt)
 

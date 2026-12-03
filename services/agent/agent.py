@@ -76,7 +76,28 @@ class PersonaAssistant(Agent):
         )
 
 
-server = AgentServer(num_idle_processes=int(os.getenv('LIVEKIT_AGENT_IDLE_PROCESSES', '1')))
+def _load_silero_vad(silence_s: float):
+    return silero.VAD.load(
+        min_speech_duration=0.08,
+        min_silence_duration=silence_s,
+        prefix_padding_duration=0.3,
+        activation_threshold=0.5,
+        deactivation_threshold=0.35,
+    )
+
+
+def prewarm(proc) -> None:
+    """Pre-load Silero VAD ONNX models once per worker process (0ms cold-start lag)."""
+    proc.userdata["vad_cache"] = {
+        0.45: _load_silero_vad(0.45),
+        0.65: _load_silero_vad(0.65),
+    }
+
+
+server = AgentServer(
+    setup_fnc=prewarm,
+    num_idle_processes=int(os.getenv('LIVEKIT_AGENT_IDLE_PROCESSES', '1')),
+)
 
 
 @server.rtc_session(agent_name=AGENT_NAME)
@@ -126,30 +147,34 @@ async def persona_voice(ctx: JobContext) -> None:
                                               key=speech.get('stt_key'), workspace=speech.get('workspace')) if consultation else QwenSTT()
         else:
             speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None, **speech) if consultation or os.getenv('ASR_MODE', 'streaming') == 'streaming' else QwenSTT()
+        vad_cache = ctx.proc.userdata.get("vad_cache") if hasattr(ctx, "proc") else None
+        vad_silence = profile['vad_silence']
+        vad = (vad_cache.get(vad_silence) if isinstance(vad_cache, dict) else None) or _load_silero_vad(vad_silence)
         session = AgentSession(
             stt=speech_to_text,
             llm=openai.LLM.with_deepseek(
                 api_key=required("DEEPSEEK_API_KEY"),
                 model=os.getenv("LLM_MODEL", "deepseek-chat"),
                 base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
-                temperature=0.6,
+                temperature=0.8,
             ),
             tts=synthesis,
-            vad=silero.VAD.load(
-                min_speech_duration=0.08,
-                min_silence_duration=profile['vad_silence'],
-                prefix_padding_duration=0.3,
-                activation_threshold=0.35,
-            ),
+            vad=vad,
             transcription_timeout=4.0,
             aec_warmup_duration=2.0,
             turn_handling=TurnHandlingOptions(
                 turn_detection="vad",
-                endpointing={"min_delay": profile['endpoint_min'], "max_delay": profile['endpoint_max']},
+                endpointing={
+                    "mode": "dynamic",
+                    "min_delay": profile['endpoint_min'],
+                    "max_delay": profile['endpoint_max'],
+                    "alpha": 0.9,
+                },
                 interruption={
                     "enabled": True,
-                    "min_duration": profile.get('interruption_min', 0.6),
-                    "min_words": 2,
+                    "mode": "vad",
+                    "min_duration": profile.get('interruption_min', 0.45),
+                    "min_words": 0,
                     "false_interruption_timeout": 1.2,
                     "resume_false_interruption": True,
                     "discard_audio_if_uninterruptible": True,
@@ -213,14 +238,11 @@ async def persona_voice(ctx: JobContext) -> None:
             )
         channel_mode = 'l2_web_voice' if ctx.room.name.startswith('sim-ai-') else 'l3_sip_phone'
         orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
-        # M9-G: pre-rendered opening audio (0ms TTFB). Start now — the callee is
-        # still ringing — and await it right before session.say(); a disk-cache
-        # hit costs nothing, a miss renders through an isolated TTS session.
-        if v2_opening and route == 'pipeline-minimax':
-            from opening_audio import OpeningAudio
-            opening_audio = OpeningAudio(synthesis, v2_opening, audit=journal.emit)
-            opening_audio.start()
-        business_instructions = orchestrator.core.system_prompt
+        if os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes"):
+            from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+            business_instructions = build_chat_brain_prompt(v2_task)
+        else:
+            business_instructions = orchestrator.core.system_prompt
         ctx.add_shutdown_callback(orchestrator.aclose)
         if controller:
             controller.orchestrator = orchestrator
@@ -277,11 +299,14 @@ async def persona_voice(ctx: JobContext) -> None:
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.
     if v2_opening and route == 'pipeline-minimax':
-        await asyncio.sleep(0.3)
-        # Cached Moss frames (text still enters chat ctx via add_to_chat_ctx);
-        # None → live TTS fallback with the exact same text / interrupt setting.
-        audio = await opening_audio.frames() if opening_audio is not None else None
-        session.say(v2_opening, audio=audio, allow_interruptions=False, add_to_chat_ctx=True)
+        session.generate_reply(
+            instructions=(
+                f"自然简短地开口打招呼并引出话题（参考意思：{v2_opening}），"
+                "像真人打电话那样，说一句 15 字左右的短话就行，说完立刻停下等对方接话；"
+                "不要死板念稿，不要一口气把所有需求都倒出来；如果对方先开口或中途打断你，立刻顺着对方的话接。"
+            ),
+            allow_interruptions=True,
+        )
     else:
         session.generate_reply(
             instructions="根据采购任务，用一两句口语直接说来意：先问业务本身，再报公司名，控制在 4 秒内；不要问『现在是否方便』这类客套话，不主动提 AI 身份，不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"

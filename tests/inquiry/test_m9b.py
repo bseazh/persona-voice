@@ -81,10 +81,10 @@ class M9BIdentityAndContingencyPromptTests(unittest.TestCase):
         self.assertIn("不主动提自己是 AI", prompt)
         self.assertIn("我是觅拓的 AI 采购助手，帮同事先收集报价，后续由同事跟您对接", prompt)
         self.assertIn("严禁否认自己是 AI", prompt)
-        self.assertIn("开场（第一句）", prompt)
-        # M10+/直问型开场：先报工作站出租来意，控制在 4 秒内
-        self.assertIn("第一句直接问业务", prompt)
-        self.assertIn("能做吗", prompt)
+        self.assertIn("开场（参考方向", prompt)
+        # M10+/短句灵活开场：不背稿，先简短问业务，被打断灵活接话
+        self.assertIn("请问你们这边工作站出租吗", prompt)
+        self.assertIn("严禁从头重念开场白", prompt)
 
     def test_four_contingency_plans_present(self) -> None:
         spec = _dual_intake().spec

@@ -175,13 +175,13 @@ class M85CloseOrderingTests(unittest.TestCase):
 class M85VadProfileTests(unittest.TestCase):
     def test_phone_balanced_profile_silence_raised_to_070(self) -> None:
         profile = turn_profile(prefer_phone=True)
-        self.assertEqual(profile["vad_silence"], 0.70)
-        self.assertGreaterEqual(profile["endpoint_min"], 0.5)
-        self.assertLessEqual(profile["endpoint_max"], 1.5, "endpoint_max 必须保持合理区间")
+        self.assertEqual(profile["vad_silence"], 0.65)
+        self.assertGreaterEqual(profile["endpoint_min"], 0.45)
+        self.assertLessEqual(profile["endpoint_max"], 2.2, "endpoint_max 必须保持合理区间")
 
     def test_default_stays_baseline_without_phone_preference(self) -> None:
         self.assertEqual(turn_profile()["name"], "baseline")
-        self.assertEqual(turn_profile()["vad_silence"], 0.5)
+        self.assertEqual(turn_profile()["vad_silence"], 0.45)
 
     def test_env_pins_and_override_keep_precedence(self) -> None:
         import os
@@ -190,7 +190,7 @@ class M85VadProfileTests(unittest.TestCase):
         old_ms = os.environ.get("VOICE_VAD_SILENCE_MS")
         try:
             os.environ["VOICE_TURN_PROFILE"] = "phone-balanced-v1"
-            self.assertEqual(turn_profile(prefer_phone=False)["vad_silence"], 0.70)
+            self.assertEqual(turn_profile(prefer_phone=False)["vad_silence"], 0.65)
             os.environ["VOICE_VAD_SILENCE_MS"] = "900"
             profile = turn_profile(prefer_phone=False)
             self.assertEqual(profile["vad_silence"], 0.9)

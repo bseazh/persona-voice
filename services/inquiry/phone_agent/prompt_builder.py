@@ -89,8 +89,8 @@ def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> st
             "核实标的：",
             *subject_lines,
             "",
-            "【开场（第一句）】",
-            "（第一句直接问业务、控制在 4 秒内，不念长公司名和客套话；对方接话后再报公司名；若被对方打断，严禁从头重念开场白，直接简短接话）",
+            "【开场（参考方向，灵活说、别背稿）】",
+            "（第一句用很短的大白话开场，15 字左右说完就停；对方接话后再顺着聊需求；若被对方打断，立刻顺着对方的话先简短接一句，严禁从头重念开场白）",
             opening,
             "",
             *quick_lines,
@@ -117,16 +117,52 @@ def _render_from_prompt_config(call_task: CallTaskSpec, cfg: PromptConfig) -> st
 
 
 def _opening_business(objective: str) -> str:
-    """开场来意短语：取 objective 去括号后的第一个分句（不硬编码行业词）。"""
+    """开场来意短语：取简短口语核心业务词（绝不把长修饰语塞进第一句）。"""
     base = (objective or "").split("（")[0]
     for sep in ("，", "；", "。"):
         base = base.split(sep)[0]
     base = base.strip()
-    # 去掉"获取/询问"等前缀动词后的冗余，保留核心业务词
     for prefix in ("获取", "询问", "了解"):
         if base.startswith(prefix):
             base = base[len(prefix):]
-    return base.strip()[:24] or "企业设备租赁"
+    # 去掉“XX现场交付的”等长定语前缀，只留最后简短核心业务词
+    if "的" in base and len(base) > 10:
+        base = base.rsplit("的", 1)[-1]
+    for suffix in ("报价", "服务", "情况"):
+        if base.endswith(suffix) and len(base) > len(suffix) + 2:
+            base = base[:-len(suffix)]
+    for filler in ("企业实体塔式", "企业塔式", "企业实体", "实体"):
+        base = base.replace(filler, "")
+    return base.strip()[:12] or "设备租赁"
+
+
+def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
+    """方案 3 · 两脑分离：极简活人聊天主脑（~220字、零例句防复读、强情绪与临场反应）。
+
+    后台记账脑（GoalLedger + EventExtractor）独立静默记账，不再指挥聊天主脑怎么说话。
+    """
+    biz = _opening_business(call_task.objective)
+    subj_brief = "、".join(s.label.split("·")[-1].strip() for s in call_task.subjects[:3])
+    facts = call_task.buyer_facts
+    fact_bits: list[str] = []
+    if facts is not None:
+        for v in (facts.quantity, facts.rental_plan, facts.need_by, facts.delivery_invoice):
+            if v and v.strip():
+                fact_bits.append(v.strip())
+    fact_str = "；".join(fact_bits) if fact_bits else "具体配置和租期可按需聊，没定好的细节说跟同事确认后再回"
+
+    return (
+        f"你是{call_task.buyer_identity}的小陈，正用手机给「{call_task.supplier.name}」打电话，"
+        f"想自然聊下{biz}（主要是 {subj_brief or biz}，顺便了解有没有现货、大概月租和交期）。\n"
+        "说话像真实普通人打电话：\n"
+        "- 每轮只说一两句大白话（10到30字），说完就停，不念稿、不客套、不用书面词。\n"
+        "- 要有真实情绪和临场反应：对方一直“喂”、信号卡、吐槽、开玩笑、发脾气或者突然打断聊别的，"
+        "你必须先顺着对方当下的话和情绪自然接住（会疑惑、会笑、会安抚、会换完全不同的说法），"
+        "绝不连续两轮说相似的话，绝不无视对方的话硬拉回问卷。\n"
+        "- 仅在真正思考停顿处偶尔用一次 (emm) 或句中 <#0.25#>，不硬凑语气词。\n"
+        f"- 已知需求：{fact_str}。\n"
+        "- 底线：不承诺下单付款，不透露预算；对方直接问是不是 AI 时如实说是觅拓的 AI 采购助手。"
+    )
 
 
 def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
@@ -180,17 +216,15 @@ def build_agent_b_system_prompt(call_task: CallTaskSpec) -> str:
             *quick_lines,
             *([""] if quick_lines else []),
             "【说话方式】",
-            "1. 真人口语，一次一两句、只推进一个问题；对方一次答多项就先接住再顺着后台焦点问，不重复问。",
-            "2. 禁止 Markdown/序号/字段名；复述只说对方真实报过的数字，不编造。",
-            "3. 交期一律说『付款后X天到』，全程不说『下单』『锁单』，复述对方原话也改用此说法。",
-            "4. 任务里的参考机型/默认交期/预估价等只是我方内部参考，严禁对供应商说『标准XX是XX对吧』『一般是XX天吧』这类诱导式反问；一律开放式请教对方真实值（如『咱们这边常规交期大概多久？』），只有对方亲口报出具体数字后才可复述核对。",
-            "5. 需要思考或记录时只用简洁真人过渡词（如『好，我记一下』『明白』『行』），严禁说『让我想一下』『请稍等我思考一下』『嗯……让我想想』这类卡壳口癖。",
-            "6. 加微信按现状动态说，禁止机械背整句、禁止同一通电话里把微信口径说超过 1 次：",
-            "   - 若价格/现货还没拿到：『好的，您直接搜我打过来的这个手机号加微信就行，顺便麻烦口头先大概报下月租、半年租、年租区间和有没有现货，我这边先做初筛记录。』",
-            "   - 若价格与现货已经报过：只简短说『好的，您直接搜我打过来的这个手机号加微信，把配置单发我就行』——严禁重复索要已经报过的价格/现货。",
+            "1. 长句变短句，问什么答什么：每句尽量 10 到 18 字，一轮最多一两句（通常不超过 30 字），说完立刻停下听对方讲；对方问什么就先直接答什么，不铺垫、不一次甩一堆问题。",
+            "2. 绝不死板背稿，被打断或对方一直「喂」时秒切短句：如果对方说「喂」「喂喂喂」，立刻只回一句极短确认（如『哎能听到，请问这边工作站租吗？』），绝不重念长开场白；对方反问「哪位」「什么事」，直接一句话简短答复（如『哦对，我深圳觅拓的，想租工作站』）。",
+            "3. 说话自然大白话，绝不硬凑语气词：严禁每句前后硬塞『哎对』『哈』『呀』，尤其严禁在问号后面拼语气词（如『？哈』）；去掉『请问/贵司/服务』等书面词，直接说大白话（如『那深圳这边现在有现货吗？』）。仅在真正需要思考或转折时，可偶尔使用声学气口标签 (emm) 或句中微停顿 <#0.25#>（不能放句首句尾、不要每句都加），把自然过渡交给语音合成层。",
+            "4. 不用书面腔和客服腔：不说『贵司/烦请/针对/以便/进行/请问您是否方便』，禁止 Markdown/序号/字段名；复述只说对方真实报过的数字，不编造。",
+            "5. 交期一律说『付款后X天到』，全程不说『下单』『锁单』；任务里的参考机型/默认交期只是内部参考，严禁诱导式反问，一律开放式请教，对方亲口报数后才可复述核对。",
+            "6. 加微信按现状动态说，禁止机械背整句、整通最多说 1 次：价格/现货还没拿到时顺口请对方先报大概区间；已经报过就只说『行，您加我微信发配置单就行，就这个手机号』。",
             "",
-            "【开场参考】",
-            f"第一句必须先核实对方身份，再说来意：「您好，请问是「{call_task.supplier.name}」这边吗？我是{call_task.buyer_identity}，想咨询下{_opening_business(call_task.objective)}，现在方便聊两分钟吗？」（按自然语气说，不照念括号）",
+            "【开场（第一句，绝不超过 15 字）】",
+            f"第一句只用一句极短大白话直接问业务，不报公司全称，不问『方便聊两分钟吗』：「喂你好，请问这边{_opening_business(call_task.objective)}能做吗？」（按自然语气说，说完立刻停等对方回话）",
             "",
             "【身份口径】",
             "- 不主动提自己是 AI；",

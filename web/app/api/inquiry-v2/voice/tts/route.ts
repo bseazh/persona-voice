@@ -32,9 +32,16 @@ export async function GET() {
  * POST /api/inquiry-v2/voice/tts — fast persistent-daemon TTS synthesis.
  */
 export async function POST(req: NextRequest) {
-  let body: { text?: string; speed?: number };
+  let body: {
+    text?: string;
+    speed?: number;
+    voice_id?: string;
+    vol?: number;
+    pitch?: number;
+    emotion?: string;
+  };
   try {
-    body = (await req.json()) as { text?: string; speed?: number };
+    body = (await req.json()) as typeof body;
   } catch {
     return Response.json({ ok: false, error: "invalid_json_body" }, { status: 400 });
   }
@@ -42,9 +49,13 @@ export async function POST(req: NextRequest) {
   if (!text) {
     return Response.json({ ok: false, error: "text_required" }, { status: 400 });
   }
-  const speed = typeof body.speed === "number" && body.speed >= 0.7 && body.speed <= 1.8 ? body.speed : 1.2;
+  const speed = typeof body.speed === "number" && body.speed >= 0.5 && body.speed <= 2.0 ? body.speed : 1.0;
+  const vol = typeof body.vol === "number" && body.vol >= 0.5 && body.vol <= 2.0 ? body.vol : undefined;
+  const pitch = typeof body.pitch === "number" && body.pitch >= -12 && body.pitch <= 12 ? Math.round(body.pitch) : undefined;
+  const voice_id = typeof body.voice_id === "string" && body.voice_id.trim() ? body.voice_id.trim().slice(0, 120) : undefined;
+  const emotion = typeof body.emotion === "string" && body.emotion.trim() ? body.emotion.trim().slice(0, 32) : undefined;
   try {
-    const out = await warmSynthesize(text, speed);
+    const out = await warmSynthesize(text, speed, { voice_id, vol, pitch, emotion });
     if (!out.ok) {
       return Response.json(out, { status: 502 });
     }

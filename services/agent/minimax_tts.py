@@ -415,10 +415,19 @@ class MinimaxTTS(tts.TTS):
         # Credentials stay server-side: env var or the dial-injected key only.
         self.api_key = key or os.getenv("MINIMAX_API_KEY", "")
         self.ws_url = os.getenv("MINIMAX_TTS_WS_URL", DEFAULT_BIDI_WS_URL)
-        self.tts_voice = os.getenv("MINIMAX_VOICE", "Chinese (Mandarin)_Reliable_Executive")
+        self.tts_voice = (
+            os.getenv("MINIMAX_VOICE_ID")
+            or os.getenv("MINIMAX_VOICE")
+            or "Chinese (Mandarin)_Southern_Young_Man"
+        )
         self.pcm_sample_rate = int(os.getenv("MINIMAX_TTS_SAMPLE_RATE", "16000"))
         self.speech_rate = _rate_limit()
         self.volume = 1.0
+        try:
+            self.volume = max(0.5, min(2.0, float(os.getenv("MINIMAX_TTS_VOL", "1.0"))))
+        except ValueError:
+            self.volume = 1.0
+        self.emotion = os.getenv("MINIMAX_TTS_EMOTION", "").strip()
         self.pitch = 0
         self.language_boost = os.getenv("MINIMAX_TTS_LANG_BOOST", "auto")
         self.connect_timeout = 10.0
@@ -456,12 +465,15 @@ class MinimaxTTS(tts.TTS):
 
     def _voice_setting(self) -> dict:
         # speed stays at the configured baseline (1.0 unless explicitly set).
-        return {
+        setting = {
             "voice_id": self.tts_voice,
             "speed": self.speech_rate,
             "vol": self.volume,
             "pitch": self.pitch,
         }
+        if self.emotion:
+            setting["emotion"] = self.emotion
+        return setting
 
     def _emit(self, event: str, **fields) -> None:
         if self.audit is None:
@@ -475,6 +487,7 @@ class MinimaxTTS(tts.TTS):
         return {
             "event": "task_start",
             "model": self.model,
+            "continuous_sound": True,
             "voice_setting": self._voice_setting(),
             "audio_setting": {
                 "sample_rate": self.pcm_sample_rate,

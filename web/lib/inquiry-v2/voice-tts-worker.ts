@@ -13,6 +13,13 @@ interface PendingReq {
   timer: ReturnType<typeof setTimeout>;
 }
 
+export interface TtsOptions {
+  voice_id?: string;
+  vol?: number;
+  pitch?: number;
+  emotion?: string;
+}
+
 export interface TtsResult {
   ok: boolean;
   audio_base64?: string;
@@ -72,7 +79,7 @@ class WarmTtsWorker {
     return proc;
   }
 
-  async synthesize(text: string, speed = 1.2): Promise<TtsResult> {
+  async synthesize(text: string, speed = 1.0, opts?: TtsOptions): Promise<TtsResult> {
     const proc = this.ensureProc();
     const id = `tts_${++this.seq}_${Date.now()}`;
     return await new Promise<TtsResult>((resolve, reject) => {
@@ -81,16 +88,16 @@ class WarmTtsWorker {
         reject(new Error("tts_daemon_timeout"));
       }, 30_000);
       this.pending.set(id, { resolve, reject, timer });
-      proc.stdin.write(JSON.stringify({ id, text, speed }) + "\n");
+      proc.stdin.write(JSON.stringify({ id, text, speed, ...(opts || {}) }) + "\n");
     });
   }
 }
 
 const g = globalThis as unknown as { __inquiryWarmTts?: WarmTtsWorker };
 
-export async function warmSynthesize(text: string, speed = 1.2): Promise<TtsResult> {
+export async function warmSynthesize(text: string, speed = 1.0, opts?: TtsOptions): Promise<TtsResult> {
   if (!g.__inquiryWarmTts) {
     g.__inquiryWarmTts = new WarmTtsWorker();
   }
-  return g.__inquiryWarmTts.synthesize(text, speed);
+  return g.__inquiryWarmTts.synthesize(text, speed, opts);
 }

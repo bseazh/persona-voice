@@ -2,14 +2,17 @@
 import os
 
 PROFILES = {
-    'baseline': {'vad_silence': 0.5, 'endpoint_min': 0.45, 'endpoint_max': 1.5},
-    'local-fast-v1': {'vad_silence': 0.35, 'endpoint_min': 0.30, 'endpoint_max': 1.5},
-    'phone-fast-v1': {'vad_silence': 0.30, 'endpoint_min': 0.25, 'endpoint_max': 1.2},
+    'baseline': {'vad_silence': 0.45, 'endpoint_min': 0.40, 'endpoint_max': 1.8,
+                 'interruption_min': 0.40},
+    'local-fast-v1': {'vad_silence': 0.35, 'endpoint_min': 0.30, 'endpoint_max': 1.5,
+                      'interruption_min': 0.35},
+    'phone-fast-v1': {'vad_silence': 0.30, 'endpoint_min': 0.25, 'endpoint_max': 1.2,
+                      'interruption_min': 0.40},
     # Disfluent speakers pause mid-sentence ("呃…"): a 0.3s endpoint read those
     # pauses as turn ends and the reply kept self-interrupting (2026-11-19).
-    # M8.5 首通真机复盘: 0.45s 仍把思考停顿当句尾，「呃……」被抢话 3 次 → 0.70s。
-    'phone-balanced-v1': {'vad_silence': 0.70, 'endpoint_min': 0.55, 'endpoint_max': 1.2,
-                          'interruption_min': 0.6},
+    # M8.5 首通真机复盘 + dynamic endpointing: 0.65s VAD silence + 0.50–2.0s dynamic window.
+    'phone-balanced-v1': {'vad_silence': 0.65, 'endpoint_min': 0.50, 'endpoint_max': 2.0,
+                          'interruption_min': 0.55},
 }
 
 def turn_profile(prefer_phone=False):

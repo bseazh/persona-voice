@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from typing import Awaitable, Callable, Protocol
 
@@ -121,13 +122,24 @@ class OpenAICompatibleResponder:
     ) -> tuple[str, HangupReason | None]:
         if not self.api_key:
             raise RuntimeError("agent_b_api_key_missing")
-        messages = [{"role": "system", "content": core.system_prompt}]
-        # O4: tightened dialogue window (8 turns) to bound prefill for the
-        # 2.0s first-packet budget; the goal snapshot carries the older context.
-        for role, text in core.turns[-8:]:
+        # 方案 3 · 两脑分离：聊天主脑使用极简活人人设（零例句、有情绪），
+        # 后台记账脑静默提取报价，不再每轮往末尾硬塞「本轮建议焦点」掰回问卷。
+        decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+        if decoupled:
+            from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+
+            sys_prompt = build_chat_brain_prompt(core.call_task)
+        else:
+            sys_prompt = core.system_prompt
+        messages = [{"role": "system", "content": sys_prompt}]
+        # O4: tightened dialogue window (10 turns) so the chat brain sees recent
+        # repetitions/emotions clearly and never parrots itself.
+        for role, text in core.turns[-10:]:
             messages.append({"role": "assistant" if role == "agent" else "user", "content": text})
-        if context_snapshot:
+        if not decoupled and context_snapshot:
             messages.append({"role": "system", "content": context_snapshot})
+        elif decoupled and core.last_caution_note:
+            messages.append({"role": "system", "content": f"红线提醒：{core.last_caution_note}"})
 
         last_error: Exception | None = None
         text: str | None = None
@@ -144,8 +156,9 @@ class OpenAICompatibleResponder:
                     request_body: dict = {
                         "model": self.model,
                         "messages": messages,
-                        "temperature": 0.4,
-                        "max_tokens": 220,
+                        "temperature": 0.8 if decoupled else 0.6,
+                        "presence_penalty": 0.5 if decoupled else 0.0,
+                        "max_tokens": 85,
                         "stream": True,
                         # M5 cost ledger: final SSE chunk carries usage accounting.
                         "stream_options": {"include_usage": True},
