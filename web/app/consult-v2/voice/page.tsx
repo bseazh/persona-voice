@@ -1356,6 +1356,7 @@ export default function VoiceStudioPage() {
 const VOICE_CSS = `
 :root { --bg: #f4f1ea; --card: #ffffff; --line: #e4ded3; --ink: #1d1a16; --muted: #746d64; --accent: #c0431d; }
 * { box-sizing: border-box; }
+input[type="range"] { accent-color: var(--accent); }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
 .vs-shell { max-width: 1440px; margin: 0 auto; padding: 18px 24px 32px; display: flex; flex-direction: column; gap: 12px; min-height: 100vh; }
 .vs-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; flex-wrap: wrap; }
@@ -1405,15 +1406,15 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-
 .vs-m-prov { margin-left: auto; color: #2b5f8a; font-family: ui-monospace, Menlo, monospace; font-weight: 600; }
 .vs-controls { padding: 14px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; background: #f0ebe3; }
 .vs-voice-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.vs-ptt { flex: 1; min-width: 220px; padding: 13px 16px; border-radius: 10px; border: 1px solid #c0431d; background: #f0ebe3; color: #dcfce7; font-size: 15px; font-weight: 650; cursor: pointer; user-select: none; }
-.vs-ptt-active { background: #c0431d; color: #fff; box-shadow: 0 0 18px rgba(34,197,94,.45); }
+.vs-ptt { flex: 1; min-width: 220px; padding: 13px 16px; border-radius: 10px; border: 1px solid #c0431d; background: #f0ebe3; color: #e2f2e8; font-size: 15px; font-weight: 650; cursor: pointer; user-select: none; }
+.vs-ptt-active { background: #c0431d; color: #fff; box-shadow: 0 0 18px rgba(192,67,29,.45); }
 .vs-ptt:disabled { opacity: .45; cursor: not-allowed; }
-.vs-meter-wrap { width: 110px; height: 12px; background: #05100c; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.vs-meter-wrap { width: 110px; height: 12px; background: #faf8f4; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
 .vs-meter-fill { height: 100%; background: linear-gradient(90deg, #c0431d, #b45309); transition: width 60ms linear; }
 .vs-tuning { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .vs-tuning label { display: flex; align-items: center; gap: 6px; }
 .vs-pills { display: flex; gap: 6px; flex-wrap: wrap; }
-.vs-pill { border: 1px solid var(--line); background: #0c1f17; color: #b7d3c6; padding: 4px 10px; border-radius: 99px; font-size: 11.5px; cursor: pointer; }
+.vs-pill { border: 1px solid var(--line); background: #f9e7df; color: #8c3113; padding: 4px 10px; border-radius: 99px; font-size: 11.5px; cursor: pointer; }
 .vs-pill:hover { border-color: var(--accent); color: #c0431d; }
 .vs-text-row { display: flex; gap: 8px; }
 .vs-text-input { flex: 1; background: #ffffff; border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; border-radius: 8px; font-size: 13.5px; }
@@ -1426,7 +1427,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-
 .vs-badge { font-size: 11px; border: 1px solid; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
 .vs-goal-val { margin-top: 4px; color: #8c3113; }
 .vs-goal-ev { margin-top: 3px; color: var(--muted); font-size: 11.5px; }
-.vs-finish-card { margin: 12px; padding: 12px; border-radius: 10px; background: #0d2b1d; border: 1px solid #c0431d; font-size: 13px; line-height: 1.7; }
+.vs-finish-card { margin: 12px; padding: 12px; border-radius: 10px; background: #faf8f4; border: 1px solid #c0431d; font-size: 13px; line-height: 1.7; }
 .vs-settings-panel { background: var(--card); border: 1px solid #cfc7ba; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .vs-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
 .vs-set-item { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
