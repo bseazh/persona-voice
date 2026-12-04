@@ -317,12 +317,11 @@ async def persona_voice(ctx: JobContext) -> None:
             return
         if hello_gate is not None and journal:
             journal.emit('hello_gate', {'callee_first': False})
-        supplier_name = v2_task.supplier.name if v2_task else ""
+        supplier_name = v2_task.supplier.name if v2_task else "目标公司"
         session.generate_reply(
             instructions=(
-                "只说开场三步里的第一步（7~12 字）：问对方是不是"
-                + (f"「{supplier_name}」" if supplier_name else "做工作站租赁的公司")
-                + "，说完立刻停下等对方回应；不报名字、不提需求、不提 AI。"
+                f"只说这一句：「您好，请问这边是{supplier_name}吗？这边做工作站租赁吗？」"
+                "说完立刻停下等对方回应；不报名字、不提需求、不提 AI。"
             ),
             allow_interruptions=False,
         )
