@@ -154,7 +154,7 @@ async def persona_voice(ctx: JobContext) -> None:
             stt=speech_to_text,
             llm=openai.LLM.with_deepseek(
                 api_key=required("DEEPSEEK_API_KEY"),
-                model=os.getenv("LLM_MODEL", "deepseek-chat"),
+                model=os.getenv("LLM_MODEL", "deepseek-v4.1-flash-1017"),
                 base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
                 temperature=0.8,
             ),

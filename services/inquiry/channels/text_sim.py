@@ -163,7 +163,7 @@ class OpenAICompatibleResponder:
                         # M5 cost ledger: final SSE chunk carries usage accounting.
                         "stream_options": {"include_usage": True},
                     }
-                    if self.model.startswith("qwen"):
+                    if self.model.startswith(("qwen", "deepseek")):
                         request_body["enable_thinking"] = False
                     async with http.post(
                         f"{self.base_url}/chat/completions",

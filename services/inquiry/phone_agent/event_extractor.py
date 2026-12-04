@@ -93,7 +93,10 @@ def resolve_llm_endpoint(
         resolved_key = api_key or dash_key or ds_key
     elif resolved_model.startswith("deepseek"):
         resolved_url = base_url or os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_DEFAULT_BASE_URL)
-        resolved_key = api_key or ds_key or dash_key
+        # DashScope 也代售 deepseek 系模型（deepseek-v4.x）：端点指向 dashscope 时
+        # key 必须配套，否则会出现「dashscope 端点 + deepseek 官方 key」的 401/402 错配。
+        preferred = dash_key if "dashscope" in resolved_url else ds_key
+        resolved_key = api_key or preferred or ds_key or dash_key
     else:
         resolved_url = base_url or os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_DEFAULT_BASE_URL)
         resolved_key = api_key or dash_key or ds_key
@@ -239,7 +242,7 @@ class OpenAICompatibleExtractor:
         # qwen3-family models stream a thinking phase before JSON output; it
         # tripled extraction latency in live runs with identical event output,
         # so it is disabled for qwen models (other providers: field omitted).
-        self.disable_thinking: bool = self.model.startswith("qwen")
+        self.disable_thinking: bool = self.model.startswith(("qwen", "deepseek"))
         # Live-eval observability: total LLM calls and cumulative latency.
         self.call_count = 0
         self.total_latency_seconds = 0.0

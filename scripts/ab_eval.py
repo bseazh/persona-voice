@@ -321,8 +321,8 @@ def _run_supplier_sim_session_inner(call_mode: str) -> dict:
     intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
     task = compile_call_tasks(intake.spec)[0]
     task.call_mode = call_mode
-    responder = OpenAICompatibleResponder(model=os.getenv("INQUIRY_L1_LIVE_MODEL", "qwen-flash"))
-    base_url, api_key, supplier_model = resolve_llm_endpoint(model="qwen-flash")
+    responder = OpenAICompatibleResponder(model=os.getenv("INQUIRY_L1_LIVE_MODEL", "deepseek-v4.1-flash-1017"))
+    base_url, api_key, supplier_model = resolve_llm_endpoint(model="deepseek-v4.1-flash-1017")
     history: list[dict] = []
 
     def supplier_llm(agent_text: str) -> str:
@@ -342,7 +342,10 @@ def _run_supplier_sim_session_inner(call_mode: str) -> dict:
         return text
 
     remaining_fn = (lambda step: max(0.0, 45 - 8 * (step - 1))) if call_mode == "quick_screen" else None
-    runner = TextSimRunner(task, responder=responder, max_turns=14,
+    # 记账脑提取器与线上 live 模式一致（LLM 语义抽取），不用规则兜底默认值。
+    from services.inquiry.phone_agent.event_extractor import OpenAICompatibleExtractor
+    extractor = OpenAICompatibleExtractor(model=os.getenv("INQUIRY_L1_LIVE_MODEL", "deepseek-v4.1-flash-1017"))
+    runner = TextSimRunner(task, responder=responder, extractor=extractor, max_turns=14,
                            simulated_remaining_seconds_fn=remaining_fn)
     result = asyncio.run(runner.run_with_supplier(supplier_fn))
 

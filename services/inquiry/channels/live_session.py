@@ -26,7 +26,7 @@ from services.inquiry.verifier import verify_and_build_call_result
 
 from .text_sim import DeterministicDemoResponder, OpenAICompatibleResponder
 
-DEFAULT_LIVE_MODEL = "qwen-flash"
+DEFAULT_LIVE_MODEL = "deepseek-v4.1-flash-1017"
 
 
 class LiveSessionState(BaseModel):
