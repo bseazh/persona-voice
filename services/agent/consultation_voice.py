@@ -121,6 +121,23 @@ class VoiceJournal:
         await self.http.close()
 
 
+def chat_brain_facts_message(orchestrator) -> str | None:
+    """decoupled 模式：从编排器账本生成「纯事实」system 消息（无可测副作用）。
+
+    orchestrator.core 是 PhoneSessionCore；缺账本/任务时返回 None（不注入）。
+    """
+    core = getattr(orchestrator, "core", None)
+    ledger = getattr(core, "ledger", None)
+    call_task = getattr(core, "call_task", None)
+    if ledger is None or call_task is None:
+        return None
+    from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
+    facts = render_chat_brain_facts(ledger, call_task)
+    if not facts:
+        return None
+    return f"当前已确认事实（只读背景，不要念字段名）：\n{facts}"
+
+
 class ConsultationAssistant(Agent):
     def __init__(self, controller, instructions=None, knowledge=None):
         if instructions:
@@ -146,6 +163,12 @@ class ConsultationAssistant(Agent):
             progress=self.orchestrator.pop_progress()
             if progress:
                 chat_ctx.add_message(role='system',content=progress)
+        # 两脑分离：把「纯事实」只读快照注入主脑（替代旧 progress）——主脑据此
+        # 避免重复问已报价项或漏问双档配置；账本经 orchestrator.core 获取。
+        if decoupled and self.orchestrator is not None:
+            facts_message = chat_brain_facts_message(self.orchestrator)
+            if facts_message:
+                chat_ctx.add_message(role='system', content=facts_message)
         # 「喂喂喂」连击过滤：最近一条 user 是纯口癖时交给合并器，
         # 非首次直接回固定短句（不进 LLM，避免每次生成线路诊断话术）。
         latest_user = next((item for item in reversed(chat_ctx.items)

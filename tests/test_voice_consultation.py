@@ -76,3 +76,42 @@ class EndingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([payload['reason'] for kind,payload in events if kind=='closed'],['farewell_playback_failed'])
 
 if __name__=='__main__':unittest.main()
+
+
+class ChatBrainFactsMessageTests(unittest.TestCase):
+    """第一轮改造③：电话路线 decoupled 下给主脑注入「纯事实」system 消息。"""
+
+    def test_facts_message_injected_from_orchestrator_ledger(self) -> None:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+        from services.inquiry.goal_manager.ledger import GoalLedger
+        from services.inquiry.goal_manager.reducer import StateReducer
+        from services.inquiry.phone_agent.session_core import PhoneSessionCore
+        from consultation_voice import chat_brain_facts_message
+
+        intake = parse_requirement_universal(
+            "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价，问现货和月租。",
+            mode="offline",
+        )
+        task = compile_call_tasks(intake.spec)[0]
+        core = PhoneSessionCore(task)
+        StateReducer.apply_batch(core.ledger, [
+            __import__("services.inquiry.schemas", fromlist=["GoalEvent"]).GoalEvent(
+                offer_id="low_spec", field_id="monthly_rent",
+                event_type=__import__("services.inquiry.schemas", fromlist=["GoalEventType"]).GoalEventType.FIELD_OBSERVED,
+                value=1000, evidence="4070月租1000含税", turn_id=1,
+            ),
+        ])
+        orchestrator = SimpleNamespace(core=core)
+        message = chat_brain_facts_message(orchestrator)
+        self.assertIsNotNone(message)
+        self.assertIn("1000", message)
+        self.assertIn("只读背景", message)
+        for banned in ("建议焦点", "必须问", "两档一起问"):
+            self.assertNotIn(banned, message)
+
+    def test_facts_message_none_without_ledger(self) -> None:
+        from types import SimpleNamespace as NS
+        from consultation_voice import chat_brain_facts_message
+        self.assertIsNone(chat_brain_facts_message(NS()))
+        self.assertIsNone(chat_brain_facts_message(NS(core=NS())))
