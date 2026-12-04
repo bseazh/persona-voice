@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { Bot, Check, LogOut, Radio, Settings, Wifi, WifiOff } from "lucide-react";
+import { Bot, Check, LogOut, Mic, Radio, Settings, Wifi, WifiOff } from "lucide-react";
 import { cx, icon } from "./ui";
 import type { Page } from "./types";
 
@@ -72,6 +72,9 @@ export function Shell({ onNav, stepState, stepBadge, line, llm, templateTitle, t
           </button>
         </div>
         <div className="cw-top-actions">
+          <a className="cw-btn cw-btn-quiet cw-btn-sm" href="/consult-v2/voice" title="网页语音模拟通话：浏览器开麦直接测">
+            <Mic {...icon(17)} /><span className="cw-btn-label">语音测试</span>
+          </a>
           <button type="button" className="cw-btn cw-btn-quiet cw-btn-sm" onClick={() => onSettings("speech")} title="设置：线路、语音、模板、飞书">
             <Settings {...icon(17)} /><span className="cw-btn-label">设置</span>
           </button>

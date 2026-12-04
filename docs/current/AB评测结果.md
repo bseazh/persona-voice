@@ -44,3 +44,13 @@
 | full | 1/2 | [1000.0] | 14.0 | 17.8 | normal_completion | 2/2 | 0 |
 | quick_screen | 1/2 | [1000.0] | 6.0 | 7.9 | time_limit_reached | 2/2 | 0 |
 
+
+## 结论（2026-12-04 更新：4B 供应商对打 + buffer 修复后）
+
+1. **组1（LLM）**：qwen-flash 首包 P50 0.76s（本轮）持续显著快于 qwen-plus 1.11s，且 ≤1.3s 达标；复读均 0 → **维持 qwen-flash**。
+2. **组2（TTS 首包）**：hd 441ms vs turbo 435ms（多轮多次测量两者都在 ~440ms 量级，无实质差异）→ **维持 hd**（音质优先）。
+3. **组3（开场策略）**：legacy e2e P50 1.61s/146 样本；Wait-for-Hello 队列仍 0 样本——**网关手机 SIP 未注册（gateway_online=False），真机通话被硬件阻塞**，恢复后重跑本脚本闭环。
+4. **组4B（供应商对打，线上同款 chat brain）**：
+   - **发现并修复一个规格级矛盾**：quick_screen 的 45s 预算被全局 closing_buffer=40s 吃掉 89%，初筛只剩 1-2 轮就被强制收尾、微信必丢。修复：quick 模式专用 12s 收尾缓冲（`QUICK_SCREEN_CLOSING_BUFFER_SECONDS`）。修复前 2 轮 0 报价 0 微信 → 修复后 **6 轮、报价 1/2、微信 2/2**。
+   - full 模式报价 1/2、微信 2/2、复读 0——chat brain 问价的**双档完整性**（低配拿到后是否追问高配）仍不稳定，是下一个调优点。
+5. **总体**：文本层首包达标、复读≈0；quick_screen 经 buffer 修复后功能可用；剩余闭环依赖真机（网关恢复）。
