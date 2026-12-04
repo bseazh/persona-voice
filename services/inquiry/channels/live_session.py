@@ -8,6 +8,7 @@ supplier turn, and returns the new ``state`` alongside the agent reply and goal 
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -180,26 +181,49 @@ async def step_live_session(
     hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else None
 
     extract_ms: float | None = None
-    t_extract = time.monotonic()
-    # Both modes extract: live uses the qwen extractor, offline the deterministic
-    # 0-token verbatim-rule extractor (same pipeline as the L1 offline suite).
-    await core.extract_and_reduce()
-    extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
-
-    snap = core.pop_context_injection(remaining_seconds=remaining)
+    # 第一轮精简改造：≤4 字且无数字的纯口癖（喂/嗯/好/行）没有可记账事实，跳过 LLM 提取。
+    from services.inquiry.phone_agent.turn_policy import should_skip_extraction
+    skip_extract = should_skip_extraction(supplier_text)
+    decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+    snap: str | None = None
     directive = core.next_directive(remaining_seconds=remaining)
     agent_reply, hangup = None, None
     llm_ms: float | None = None
     llm_first_token_ms: float | None = None
     responder = None
-    if directive.action not in ("hard_hangup", "wrapup_close") or state.mode == "offline":
-        t_reply = time.monotonic()
+    need_reply = directive.action not in ("hard_hangup", "wrapup_close") or state.mode == "offline"
+    if decoupled and need_reply and not skip_extract:
+        # 第一轮精简改造：两脑并发——主脑不依赖本轮提取结果（它看到的是上一轮为止的
+        # 账本事实 + 本轮原话），reply 与 extract 同时在途，砍掉串行等待。
         responder = _build_responder(state)
-        agent_reply, hangup = await responder.reply(core, directive, snap)
+        reply_task = asyncio.create_task(responder.reply(core, directive, snap))
+        t_extract = time.monotonic()
+        extract_task = asyncio.create_task(core.extract_and_reduce())
+        t_reply = time.monotonic()
+        agent_reply, hangup = await reply_task
         llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
         first = getattr(responder, "last_first_token_seconds", None)
         llm_first_token_ms = round(first * 1000, 1) if first is not None else None
+        await extract_task
+        extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
         core.note_agent_turn(agent_reply)
+    else:
+        # Both modes extract: live uses the qwen extractor, offline the deterministic
+        # 0-token verbatim-rule extractor (same pipeline as the L1 offline suite).
+        if not skip_extract:
+            t_extract = time.monotonic()
+            await core.extract_and_reduce()
+            extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
+        snap = core.pop_context_injection(remaining_seconds=remaining)
+        directive = core.next_directive(remaining_seconds=remaining)
+        if need_reply:
+            t_reply = time.monotonic()
+            responder = _build_responder(state)
+            agent_reply, hangup = await responder.reply(core, directive, snap)
+            llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
+            first = getattr(responder, "last_first_token_seconds", None)
+            llm_first_token_ms = round(first * 1000, 1) if first is not None else None
+            core.note_agent_turn(agent_reply)
     if hangup is not None:
         hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else hangup.value
 

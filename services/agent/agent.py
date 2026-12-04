@@ -174,7 +174,7 @@ async def persona_voice(ctx: JobContext) -> None:
                     "enabled": True,
                     "mode": "vad",
                     "min_duration": profile.get('interruption_min', 0.45),
-                    "min_words": 0,
+                    "min_words": 2,
                     "false_interruption_timeout": 1.2,
                     "resume_false_interruption": True,
                     "discard_audio_if_uninterruptible": True,
@@ -238,7 +238,8 @@ async def persona_voice(ctx: JobContext) -> None:
             )
         channel_mode = 'l2_web_voice' if ctx.room.name.startswith('sim-ai-') else 'l3_sip_phone'
         orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
-        if os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes"):
+        decoupled_chat = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+        if decoupled_chat:
             from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
             business_instructions = build_chat_brain_prompt(v2_task)
         else:
@@ -291,7 +292,9 @@ async def persona_voice(ctx: JobContext) -> None:
         from procurement_knowledge import ProcurementKnowledge
         knowledge=ProcurementKnowledge(audit=journal.emit)
         ctx.add_shutdown_callback(knowledge.aclose)
-    if route == 'pipeline-minimax' and business_instructions:
+    decoupled_chat = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+    if route == 'pipeline-minimax' and business_instructions and not decoupled_chat:
+        # 两脑分离（decoupled）时禁拼 SPOKEN_STYLE：极简主脑不能混入带例句的旧规则。
         business_instructions += SPOKEN_STYLE
     assistant=RealtimeAssistant(business_instructions,knowledge) if route=='qwen-realtime' else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
@@ -314,17 +317,18 @@ async def persona_voice(ctx: JobContext) -> None:
             return
         if hello_gate is not None and journal:
             journal.emit('hello_gate', {'callee_first': False})
+        supplier_name = v2_task.supplier.name if v2_task else ""
         session.generate_reply(
             instructions=(
-                f"自然简短地开口打招呼并引出话题（参考意思：{v2_opening}），"
-                "像真人打电话那样，说一句 15 字左右的短话就行，说完立刻停下等对方接话；"
-                "不要死板念稿，不要一口气把所有需求都倒出来；如果对方先开口或中途打断你，立刻顺着对方的话接。"
+                "只说开场三步里的第一步（7~12 字）：问对方是不是"
+                + (f"「{supplier_name}」" if supplier_name else "做工作站租赁的公司")
+                + "，说完立刻停下等对方回应；不报名字、不提需求、不提 AI。"
             ),
-            allow_interruptions=True,
+            allow_interruptions=False,
         )
     else:
         session.generate_reply(
-            instructions="根据采购任务，用一两句口语直接说来意：先问业务本身，再报公司名，控制在 4 秒内；不要问『现在是否方便』这类客套话，不主动提 AI 身份，不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"
+            instructions="按开场三步用一两句口语说来意：先确认对方是不是目标公司，再自报深圳觅拓小陈，再聊租赁需求；控制在 4 秒内，说完就停；不要问『现在是否方便』这类客套话，不主动提 AI 身份，不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"
         )
 
 

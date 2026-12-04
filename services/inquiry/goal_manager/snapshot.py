@@ -159,3 +159,36 @@ def render_llm_driven_note(
     ]
     text = "\n".join(lines)
     return text if len(text) <= max_chars else text[:max_chars]
+
+
+def render_chat_brain_facts(ledger: GoalLedger, call_task) -> str:
+    """方案3·两脑分离：给聊天主脑的「纯事实」只读快照（第一轮精简改造）。
+
+    只输出客观事实：采购需求、已确认的型号/现货/报价/含税、还缺哪些信息、
+    对方是否说待确认。严禁包含「本轮建议焦点 / 下一句必须问 / 一句话两档
+    一起问」等任何指令——主脑怎么说话完全由它的人设决定。
+    """
+    lines: list[str] = [f"采购需求：{call_task.objective[:60]}"]
+
+    confirmed: list[str] = []
+    missing: list[str] = []
+    followup: list[str] = []
+    for g in sorted(ledger.goals.values(), key=lambda x: (x.order, x.key)):
+        if g.is_alternative:
+            continue
+        if g.status in (GoalStatus.ANSWERED, GoalStatus.PARTIAL):
+            confirmed.append(_format_goal_brief(ledger, g.key))
+        elif g.status == GoalStatus.PENDING and g.priority.value == "required":
+            missing.append(g.label)
+        elif g.status == GoalStatus.DEFERRED:
+            followup.append(g.label)
+
+    if confirmed:
+        lines.append("已确认：" + "；".join(confirmed[:8]))
+    if missing:
+        lines.append("还没问到：" + "；".join(missing[:8]))
+    if followup:
+        lines.append("对方说后续确认（勿追问）：" + "；".join(followup[:4]))
+    if ledger.hangup_reason and ledger.hangup_reason.value != "none":
+        lines.append(f"通话状态：{ledger.hangup_reason.value}")
+    return "\n".join(lines)

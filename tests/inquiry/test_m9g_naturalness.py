@@ -103,15 +103,19 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
 
 
 class M9P0ChatBrainTests(unittest.TestCase):
-    """P0-3：两脑分离 chat brain ≤250 字、纯中文与线路确认规则、动态短名。"""
+    """P0-3+第一轮精简改造：chat brain ≤250 字、三步动态开场、纯中文、动态短名。"""
 
-    def test_chat_brain_compact_with_new_line_rules(self) -> None:
+    def test_chat_brain_compact_with_three_step_opening(self) -> None:
         prompt = build_chat_brain_prompt(_task())
         self.assertLessEqual(len(prompt), 250, f"chat brain 必须保持极简：\n{prompt}")
         self.assertIn("纯中文", prompt)
         self.assertIn("workstation", prompt, "英文词反例必须点名（不说 workstation）")
-        self.assertIn("确认线路", prompt)
-        self.assertIn("15字", prompt)
+        # 第一轮精简改造：删「确认线路/15字」（防小模型条件反射反复说信号不好），
+        # 换真人三步动态开场（确认公司→报身份→聊需求，对方抢答就跳步）。
+        self.assertNotIn("确认线路", prompt)
+        self.assertNotIn("15字", prompt)
+        self.assertIn("跳步", prompt)
+        self.assertIn("不主动说是 AI", prompt)
         self.assertNotIn("的的", prompt, "identity 以「的」结尾时不得出现双「的」")
 
 

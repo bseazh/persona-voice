@@ -184,15 +184,15 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
 
     identity = call_task.buyer_identity
     particle = "" if identity.endswith("的") else "的"
+    supplier_short = _brief_supplier(call_task.supplier.name)
     return (
-        f"你是{identity}{particle}小陈，打给{_brief_supplier(call_task.supplier.name)}，"
-        f"问{biz}：{subj_brief or biz}能不能租、现货和月租多少。\n"
+        f"你是{identity}{particle}小陈，电话问：{subj_brief or biz}能不能租、现货和月租多少。\n"
         "- 像真人打电话：一两句大白话就停，不念稿不客套。\n"
-        "- 对方“喂”、卡顿、开玩笑或抢话，顺着情绪接住不复读。\n"
-        "- 对方连着两轮“喂/听不到”，先用不超过15字确认线路，不推业务。\n"
-        "- 全程纯中文不夹英文词（如不说 workstation，说“工作站”）。\n"
-        f"- 底牌：{fact_str}。\n"
-        "- 底线：不承诺下单付款不透露预算；被问是不是AI，答觅拓AI采购助手。"
+        f"- 开场三步，对方抢答就跳步：①确认是不是{supplier_short}的 ②自报觅拓小陈 ③聊租{biz}。\n"
+        "- 不主动说是 AI，被问如实答觅拓 AI 采购助手。\n"
+        "- 对方连说「喂」，回一次「哎，在的」就接正事，不说信号。\n"
+        "- 全程纯中文不夹英文词（如 workstation→工作站）。\n"
+        f"- 底牌：{fact_str}；不承诺下单付款、不透露预算。"
     )
 
 

@@ -138,8 +138,20 @@ class OpenAICompatibleResponder:
             messages.append({"role": "assistant" if role == "agent" else "user", "content": text})
         if not decoupled and context_snapshot:
             messages.append({"role": "system", "content": context_snapshot})
-        elif decoupled and core.last_caution_note:
-            messages.append({"role": "system", "content": f"红线提醒：{core.last_caution_note}"})
+        elif decoupled:
+            # 第一轮精简改造：注入「纯事实」只读快照（snapshot.render_chat_brain_facts，
+            # 无建议焦点/无指令），主脑据此避免重复问已报价项或漏问双档配置。
+            # asyncio 单线程下 facts 的同步生成段不会被并发的 extract 打断。
+            from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
+
+            facts = render_chat_brain_facts(core.ledger, core.call_task)
+            if facts:
+                messages.append({
+                    "role": "system",
+                    "content": f"当前已确认事实（只读背景，不要念字段名）：\n{facts}",
+                })
+            if core.last_caution_note:
+                messages.append({"role": "system", "content": f"红线提醒：{core.last_caution_note}"})
 
         last_error: Exception | None = None
         text: str | None = None

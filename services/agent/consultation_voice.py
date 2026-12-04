@@ -133,14 +133,29 @@ class ConsultationAssistant(Agent):
         super().__init__(instructions=instructions or INSTRUCTIONS, tools=tools)
         self.controller=controller
         self.orchestrator=None  # pipeline 路线的 ReAct 编排器：每轮生成前注入最新进度
+        # 第一轮精简改造：连续「喂」合并器——重复纯口癖不进 LLM，直接固定短回应。
+        from services.inquiry.phone_agent.turn_policy import HalloEchoGate
+        self.hallo_gate = HalloEchoGate()
 
     async def llm_node(self, chat_ctx, tools, model_settings):
         if getattr(self.controller, 'finishing', False) or getattr(self.controller, 'closed', False):
             return
-        if self.orchestrator:
+        decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+        # 两脑分离时禁注编排器 progress：那是带「建议焦点」的旧快照，会掰回问卷腔。
+        if self.orchestrator and not decoupled:
             progress=self.orchestrator.pop_progress()
             if progress:
                 chat_ctx.add_message(role='system',content=progress)
+        # 「喂喂喂」连击过滤：最近一条 user 是纯口癖时交给合并器，
+        # 非首次直接回固定短句（不进 LLM，避免每次生成线路诊断话术）。
+        latest_user = next((item for item in reversed(chat_ctx.items)
+                            if getattr(item, 'role', None) == 'user'), None)
+        latest_text = (getattr(latest_user, 'text_content', '') or '').strip() if latest_user else ''
+        if latest_text:
+            echo = self.hallo_gate.on_turn(latest_text)
+            if echo:
+                yield echo
+                return
         generated=[]
         started=time.monotonic()
         cancelled=False
