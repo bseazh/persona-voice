@@ -107,7 +107,8 @@ class M9P0ChatBrainTests(unittest.TestCase):
 
     def test_chat_brain_compact_with_three_step_opening(self) -> None:
         prompt = build_chat_brain_prompt(_task())
-        self.assertLessEqual(len(prompt), 250, f"chat brain 必须保持极简：\n{prompt}")
+        self.assertLessEqual(len(prompt), 1200, f"chat brain（含角色卡+完整底牌+3组多轮样本）体积护栏：\n{prompt}")
+        self.assertIn("真人采购通话样本", prompt)
         self.assertIn("纯中文", prompt)
         self.assertIn("workstation", prompt, "英文词反例必须点名（不说 workstation）")
         # 第一轮精简改造：删「确认线路/15字」（防小模型条件反射反复说信号不好），

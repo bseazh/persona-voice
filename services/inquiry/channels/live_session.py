@@ -46,6 +46,8 @@ class LiveSessionState(BaseModel):
     budget_probe_count: int = 0
     order_push_count: int = 0
     last_caution_note: str | None = None
+    hello_streak: int = 0
+    interruption_streak: int = 0
 
     def to_json(self) -> str:
         return self.model_dump_json()
@@ -182,9 +184,58 @@ async def step_live_session(
 
     extract_ms: float | None = None
     # 第一轮精简改造：≤4 字且无数字的纯口癖（喂/嗯/好/行）没有可记账事实，跳过 LLM 提取。
-    from services.inquiry.phone_agent.turn_policy import should_skip_extraction
+    from services.inquiry.phone_agent.turn_policy import (
+        TurnPolicyEngine,
+        format_turn_text_with_interruption,
+        should_skip_extraction,
+    )
     skip_extract = should_skip_extraction(supplier_text)
     decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+
+    # 代码级回合控制器：三级连喂阶梯 + 打断 1 补 2 让（不靠 Prompt 赌模型自觉）
+    if decoupled:
+        policy = TurnPolicyEngine()
+        policy.hello_streak = state.hello_streak
+        # 若调用方把上一轮 AI 消息标了打断（或以省略号/破折号硬截断），计入打断连击
+        last_agent = next((t for r, t in reversed(core.turns[:-1]) if r == "agent"), "")
+        if "（被打断" in last_agent:
+            policy.interruption_streak = state.interruption_streak + 1
+            # 确保历史文本显式带上打断标记供主脑识别截断位置
+            for idx in range(len(core.turns) - 2, -1, -1):
+                if core.turns[idx][0] == "agent":
+                    core.turns[idx] = (
+                        "agent",
+                        format_turn_text_with_interruption(core.turns[idx][1], interrupted=True),
+                    )
+                    break
+        else:
+            policy.interruption_streak = 0
+
+        decision = policy.evaluate_user_turn(supplier_text)
+        state.hello_streak = decision.hello_streak
+        state.interruption_streak = policy.interruption_streak
+        if decision.canned_reply is not None:
+            core.note_agent_turn(decision.canned_reply)
+            if decision.should_hangup:
+                hangup_reason = HangupReason.TECHNICAL_ERROR.value
+                core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
+            state = _persist_core(state, core)
+            directive = core.next_directive(remaining_seconds=remaining)
+            allowed_done, _ = _can_finish(core)
+            return {
+                "state": state.model_dump(),
+                "agent_reply": decision.canned_reply,
+                "directive": {"action": directive.action, "tier": directive.tier},
+                "goal_state": _goal_state(core, directive),
+                "hangup_reason": hangup_reason,
+                "can_finish": allowed_done or decision.should_hangup,
+                "guardrails_triggered": guardrails_triggered,
+                "extract_latency_ms": 0.0,
+                "llm_latency_ms": 0.0,
+                "llm_first_token_ms": 0.0,
+                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
+            }
+        core.interruption_directive = decision.interruption_directive  # type: ignore[attr-defined]
     snap: str | None = None
     directive = core.next_directive(remaining_seconds=remaining)
     agent_reply, hangup = None, None

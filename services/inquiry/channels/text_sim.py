@@ -152,6 +152,9 @@ class OpenAICompatibleResponder:
                 })
             if core.last_caution_note:
                 messages.append({"role": "system", "content": f"红线提醒：{core.last_caution_note}"})
+        interruption_directive = getattr(core, "interruption_directive", None)
+        if interruption_directive:
+            messages.append({"role": "system", "content": interruption_directive})
 
         last_error: Exception | None = None
         text: str | None = None
@@ -226,6 +229,12 @@ class OpenAICompatibleResponder:
         if not text:
             self.last_error = str(last_error)
             raise RuntimeError(f"agent_b_llm_failed_after_retry: {last_error}")
+        if decoupled:
+            from services.inquiry.phone_agent.de_robotize import PhraseFrequencyTracker, de_robotize_text
+
+            cleaned, hits = de_robotize_text(text)
+            PhraseFrequencyTracker().record_turn(text, hits=hits)
+            text = cleaned
         hangup: HangupReason | None = None
         if directive.action in ("hard_hangup", "wrapup_close"):
             hangup = core.ledger.hangup_reason or (

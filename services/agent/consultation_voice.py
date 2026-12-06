@@ -15,6 +15,9 @@ from qwen_tts import tts_mode
 from preflight import preflight_enabled
 
 ROOT = Path(__file__).resolve().parents[2]
+import sys
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 logger = logging.getLogger(__name__)
 INSTRUCTIONS = """你是小禾，一个中文自由对话 AI 助手，现在进行语音交互体验测试。
 开场简短说明你是AI，会保存文字转录并生成对话摘要，不保存原始录音，询问是否方便开始；拒绝时礼貌结束。
@@ -150,9 +153,12 @@ class ConsultationAssistant(Agent):
         super().__init__(instructions=instructions or INSTRUCTIONS, tools=tools)
         self.controller=controller
         self.orchestrator=None  # pipeline 路线的 ReAct 编排器：每轮生成前注入最新进度
-        # 第一轮精简改造：连续「喂」合并器——重复纯口癖不进 LLM，直接固定短回应。
-        from services.inquiry.phone_agent.turn_policy import HalloEchoGate
+        from services.inquiry.phone_agent.turn_policy import HalloEchoGate, TurnPolicyEngine
+        from services.inquiry.phone_agent.de_robotize import PhraseFrequencyTracker
         self.hallo_gate = HalloEchoGate()
+        self.turn_policy = TurnPolicyEngine()
+        self.freq_tracker = PhraseFrequencyTracker()
+        self.filler_count = 0
 
     async def llm_node(self, chat_ctx, tools, model_settings):
         if getattr(self.controller, 'finishing', False) or getattr(self.controller, 'closed', False):
@@ -163,36 +169,128 @@ class ConsultationAssistant(Agent):
             progress=self.orchestrator.pop_progress()
             if progress:
                 chat_ctx.add_message(role='system',content=progress)
-        # 两脑分离：把「纯事实」只读快照注入主脑（替代旧 progress）——主脑据此
-        # 避免重复问已报价项或漏问双档配置；账本经 orchestrator.core 获取。
+        # 两脑分离：把「纯事实」只读快照注入主脑（含线索状态、我方对接人、完整底牌）。
         if decoupled and self.orchestrator is not None:
             facts_message = chat_brain_facts_message(self.orchestrator)
             if facts_message:
                 chat_ctx.add_message(role='system', content=facts_message)
-        # 「喂喂喂」连击过滤：最近一条 user 是纯口癖时交给合并器，
-        # 非首次直接回固定短句（不进 LLM，避免每次生成线路诊断话术）。
+
+        # 统计紧邻本轮之前连续被打断的 assistant 消息数，并记录最后实际播出的半句
+        interruption_streak = 0
+        last_interrupted_played = ""
+        for item in reversed(chat_ctx.items):
+            if getattr(item, 'role', None) != 'assistant':
+                continue
+            if getattr(item, 'interrupted', False):
+                interruption_streak += 1
+                if not last_interrupted_played:
+                    last_interrupted_played = (getattr(item, 'text_content', '') or '').strip()
+            else:
+                break
+        self.turn_policy.interruption_streak = interruption_streak
+
         latest_user = next((item for item in reversed(chat_ctx.items)
                             if getattr(item, 'role', None) == 'user'), None)
         latest_text = (getattr(latest_user, 'text_content', '') or '').strip() if latest_user else ''
-        if latest_text:
+        if latest_text and decoupled:
+            decision = self.turn_policy.evaluate_user_turn(latest_text)
+            if decision.canned_reply is not None:
+                if decision.boost_volume and self.controller is not None:
+                    tts_obj = getattr(getattr(self.controller, 'session', None), 'tts', None)
+                    if tts_obj is not None and hasattr(tts_obj, 'volume'):
+                        tts_obj.volume = min(2.0, round(float(tts_obj.volume) * 1.25, 2))
+                yield decision.canned_reply
+                if decision.should_hangup and self.controller is not None:
+                    asyncio.create_task(
+                        self.controller.force_close_after_farewell(4.5, 'hello_streak_wechat_hangup')
+                    )
+                return
+            if decision.interruption_directive:
+                played_note = (
+                    f"（你上一句实际只播到：「{last_interrupted_played}」就被打断，后半句对方没听到）\n"
+                    if last_interrupted_played else ""
+                )
+                chat_ctx.add_message(role='system', content=played_note + decision.interruption_directive)
+        elif latest_text:
             echo = self.hallo_gate.on_turn(latest_text)
             if echo:
                 yield echo
                 return
+
+        from services.inquiry.phone_agent.de_robotize import de_robotize_text
+        import random
         generated=[]
         started=time.monotonic()
         cancelled=False
+        stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings).__aiter__()
+        prefix_buf = ""
+        prefix_flushed = not decoupled  # 非 decoupled 不做句首替换缓冲
+        filler_budget_ok = (
+            decoupled
+            and self.filler_count < 2
+            and len(latest_text) >= 4
+            and os.getenv("VOICE_TIMEOUT_FILLER", "1").strip().lower() not in ("0", "false", "no")
+        )
+        first_pull = True
         try:
-            async for chunk in Agent.default.llm_node(self,chat_ctx,tools,model_settings):
-                if isinstance(chunk,str):generated.append(chunk)
-                elif getattr(chunk,'delta',None) and chunk.delta.content:generated.append(chunk.delta.content)
-                yield chunk
+            while True:
+                if first_pull and filler_budget_ok:
+                    first_pull = False
+                    next_task = asyncio.ensure_future(stream.__anext__())
+                    try:
+                        chunk = await asyncio.wait_for(asyncio.shield(next_task), timeout=0.50)
+                    except asyncio.TimeoutError:
+                        # 超 500ms 仍未出首字：先垫一句简短口语盖住空白（整通限 2 次）
+                        self.filler_count += 1
+                        filler = random.choice(("嗯嗯，", "哦对，", "我看看啊，"))
+                        yield filler
+                        try:
+                            chunk = await next_task
+                        except StopAsyncIteration:
+                            break
+                    except StopAsyncIteration:
+                        break
+                else:
+                    first_pull = False
+                    try:
+                        chunk = await stream.__anext__()
+                    except StopAsyncIteration:
+                        break
+
+                piece = ""
+                if isinstance(chunk, str):
+                    piece = chunk
+                elif getattr(chunk, 'delta', None) and chunk.delta.content:
+                    piece = chunk.delta.content
+
+                if not piece:
+                    yield chunk
+                    continue
+
+                generated.append(piece)
+                if not prefix_flushed:
+                    prefix_buf += piece
+                    if len(prefix_buf) >= 12 or any(p in prefix_buf for p in ("，", "。", "？", "！", ",")):
+                        cleaned, _ = de_robotize_text(prefix_buf)
+                        prefix_buf = ""
+                        prefix_flushed = True
+                        if cleaned:
+                            yield cleaned
+                else:
+                    yield chunk
+            if not prefix_flushed and prefix_buf:
+                cleaned, _ = de_robotize_text(prefix_buf)
+                if cleaned:
+                    yield cleaned
         except asyncio.CancelledError:
             cancelled=True
             raise
         finally:
+            raw_text = ''.join(generated)[:8000]
+            if decoupled and raw_text:
+                self.freq_tracker.record_turn(raw_text)
             user_ids=[item.id for item in chat_ctx.items if getattr(item,'role',None)=='user']
-            self.controller.journal.emit('generated',{'text':''.join(generated)[:8000],
+            self.controller.journal.emit('generated',{'text':raw_text,
                 'elapsed_ms':round((time.monotonic()-started)*1000),'template':'free-chat-v1',
                 'source_message_id':user_ids[-1] if user_ids else None,
                 'cancelled':cancelled, 'at':time.time(), 'status':'generated_not_playback_confirmation'})

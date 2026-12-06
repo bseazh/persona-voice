@@ -162,13 +162,41 @@ def render_llm_driven_note(
 
 
 def render_chat_brain_facts(ledger: GoalLedger, call_task) -> str:
-    """方案3·两脑分离：给聊天主脑的「纯事实」只读快照（第一轮精简改造）。
+    """方案3·两脑分离：给聊天主脑的「纯事实」只读快照（全量具体背景，取消截断）。
 
-    只输出客观事实：采购需求、已确认的型号/现货/报价/含税、还缺哪些信息、
-    对方是否说待确认。严禁包含「本轮建议焦点 / 下一句必须问 / 一句话两档
-    一起问」等任何指令——主脑怎么说话完全由它的人设决定。
+    只输出客观事实：线索状态、我方对接人、完整采购底牌、已确认的报价/现货、
+    还缺哪些信息、对方是否说待确认。严禁包含「建议焦点 / 必须问 / 两档一起问 /
+    下一句」等任何指令——主脑怎么说话完全由它的人设和代码回合状态机决定。
     """
-    lines: list[str] = [f"采购需求：{call_task.objective[:60]}"]
+    clue = (getattr(call_task.supplier, "notes", None) or "").strip()
+    clue_str = (
+        f"首次主动致电（官网线索备注：{clue}），此前对方销售未联系过小陈"
+        if clue
+        else "官网查号首次主动致电，此前无人联系过小陈（对方若称已派人联系，可核对对方贵姓或尾号）"
+    )
+    lines: list[str] = [
+        f"采购目标：{call_task.objective[:80]}",
+        f"线索状态：{clue_str}",
+        "我方团队：采购专员小陈（本机手机号可直接搜微信）；技术细节由技术部李工在微信核对",
+    ]
+
+    facts = getattr(call_task, "buyer_facts", None)
+    if facts is not None:
+        fact_parts = [
+            f"{k}：{v.strip()}"
+            for k, v in (
+                ("数量", facts.quantity),
+                ("租期", facts.rental_plan),
+                ("到位时间", facts.need_by),
+                ("用途", facts.usage),
+                ("配置底线", facts.spec_floor),
+                ("收货开票", facts.delivery_invoice),
+                ("备注", facts.notes or ""),
+            )
+            if v and v.strip()
+        ]
+        if fact_parts:
+            lines.append("我方底牌：" + "；".join(fact_parts))
 
     confirmed: list[str] = []
     missing: list[str] = []

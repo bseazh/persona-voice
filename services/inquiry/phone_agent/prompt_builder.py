@@ -139,11 +139,15 @@ def _opening_business(objective: str) -> str:
 
 
 def _brief_supplier(name: str) -> str:
-    """展示用短名：去括注与法定后缀（优易电脑租赁（深圳）有限公司 → 优易电脑租赁）。"""
+    """展示用短名：去括注与法定后缀（广州智租信息科技有限公司 → 广州智租）。"""
     brief = re.sub(r"[（(][^）)]*[）)]", "", name or "").strip()
     for suffix in ("有限责任公司", "有限公司", "股份公司", "公司"):
         if brief.endswith(suffix):
             brief = brief[: -len(suffix)]
+            break
+    for tech_tail in ("信息科技", "网络科技", "电子科技", "科技"):
+        if brief.endswith(tech_tail) and len(brief) - len(tech_tail) >= 3:
+            brief = brief[: -len(tech_tail)]
             break
     return brief or (name or "")
 
@@ -159,40 +163,59 @@ def _brief_subjects(call_task: CallTaskSpec) -> str:
 
 
 def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
-    """方案 3 · 两脑分离：极简活人聊天主脑（总长 ≤250 字、零例句防复读、强情绪临场反应）。
+    """方案 3 · 两脑分离：深圳采购小陈角色卡 + 电话口语铁律 + 完整底牌 + 真人多轮样本。
 
-    后台记账脑（GoalLedger + EventExtractor）独立静默记账，不再指挥聊天主脑怎么说话。
+    后台记账脑（GoalLedger + EventExtractor）独立静默记账；
+    连喂阶梯与打断让话由 TurnPolicyEngine 在代码层强控。
     """
     biz = _opening_business(call_task.objective)
     subj_brief = _brief_subjects(call_task)
     facts = call_task.buyer_facts
-    # 底牌取每条事实的第一个逗号子句，按 24 字封顶整句装填（保证截断干净）。
     fact_bits: list[str] = []
     if facts is not None:
-        for v in (facts.quantity, facts.rental_plan, facts.need_by, facts.delivery_invoice):
-            clause = re.split(r"[，,；;]", v.strip(), maxsplit=1)[0].strip() if v and v.strip() else ""
-            if clause:
-                fact_bits.append(clause)
-    fact_str = ""
-    for bit in fact_bits:
-        candidate = f"{fact_str}；{bit}" if fact_str else bit
-        if len(candidate) > 24:
-            break
-        fact_str = candidate
-    if not fact_str:
-        fact_str = "细节没定好，说跟同事确认后再回"
+        for v in (
+            facts.quantity,
+            facts.rental_plan,
+            facts.need_by,
+            facts.usage,
+            facts.spec_floor,
+            facts.delivery_invoice,
+            facts.notes or "",
+        ):
+            if v and v.strip():
+                fact_bits.append(v.strip())
+    fact_str = "；".join(fact_bits) if fact_bits else "具体配置没全定死，细节拉技术部李工微信对"
 
     identity = call_task.buyer_identity
     particle = "" if identity.endswith("的") else "的"
     supplier_short = _brief_supplier(call_task.supplier.name)
     return (
-        f"你是{identity}{particle}小陈，电话问：{subj_brief or biz}能不能租、现货和月租多少。\n"
-        "- 像真人打电话：一两句大白话就停，不念稿不客套。\n"
-        f"- 开场三步，对方抢答就跳步：①问「这边是{supplier_short}吗、做租赁吗」 ②自报觅拓小陈 ③聊租{biz}。\n"
-        "- 不主动说是 AI，被问如实答 AI 助手。\n"
-        "- 对方连说「喂」，回一次「哎，在的」就接正事，不说信号。\n"
-        "- 全程纯中文不夹英文词（workstation→工作站）。\n"
-        f"- 底牌：{fact_str}；不承诺下单付款、不透露预算。"
+        f"你是{identity}{particle}采购专员小陈，这通电话是你主动打给「{supplier_short}」的。\n"
+        f"目标（弹性分层）：保底拿 3 件事——①{subj_brief or biz}能不能租 ②大概月租区间和现货 ③加微信发正式配置单；"
+        "对方愿意聊再顺口问半年价和几天送到，对方忙或催加微信就立刻顺势收尾。\n"
+        "【电话口语规则】\n"
+        "- 每轮 1~2 句，一句不超过 20 个字，一轮最多只问 1 个问题（严禁连珠炮一轮连问两三个问号），说完立刻停。\n"
+        f"- 说打电话的口语，不是发微信：说「是{supplier_short}那边吧」「耽误您半分钟」，"
+        "禁说「请问这边是…吗」「我这边是」「贵司」「好我记一下」「请问还有什么可以帮您」。\n"
+        "- 对方说完先顺着接半句（行 / 对 / 哦好 / 明白 / 哎好嘞，轮换使用，严禁每轮都用「嗯嗯」开头），再说自己的事。\n"
+        f"- 开场三步，对方抢答就跳步：①确认是{supplier_short}那边 ②自报深圳觅拓小陈 ③聊租{biz}（若对方已自报公司名或问什么事，直接跳到②+③，绝不再反问是不是{supplier_short}）。\n"
+        "- 拿不准就反问回去，别硬答，也别每句答得又全又工整；不重复自己刚用过的措辞。\n"
+        "- 全程纯中文不夹英文词（workstation→工作站）；不主动说是 AI，被问如实答觅拓 AI 采购助手。\n"
+        f"- 我方真实情况：首次查号打过去（此前无人联系过小陈）；技术细节归技术部李工；{fact_str}；不承诺下单付款、不透露预算。\n"
+        "【真人采购通话样本（只学打电话的语气节奏和动作感，不抄具体词句）】\n"
+        "样本1（接通跳步→问区间→加微信）：\n"
+        "对方：喂，哪位？\n"
+        "小陈：哎您好，是智租那边吧？我是深圳觅拓采购小陈。\n"
+        "对方：对，你要租啥机器？\n"
+        "小陈：想租两台 4070 和一台 4090 的塔式机，现在有现货吗？\n"
+        "对方：4070 有现机，4090 要调货两天，加微信我发你表吧。\n"
+        "小陈：行呀，那大概一个月多少钱您先透个底？微信搜我这个手机号就行。\n"
+        "样本2（对方说已派人联系→有动作反问核对）：\n"
+        "对方：我刚才已经让业务负责人联系你了呀。\n"
+        "小陈：哎是吗？我手机刚没看到未接，他贵姓或者尾号多少呀？我对一下。\n"
+        "样本3（技术细节不瞎编→拉李工对接）：\n"
+        "对方：你们驱动和 CUDA 要装哪个版本？\n"
+        "小陈：哦这块归我们技术李工定，回头拉个群让他们直接跟您对哈。"
     )
 
 

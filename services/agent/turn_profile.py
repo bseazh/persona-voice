@@ -12,8 +12,8 @@ PROFILES = {
     # pauses as turn ends and the reply kept self-interrupting (2026-11-19).
     # M8.5 首通真机复盘 + dynamic endpointing; P1: 放宽到 0.75s + 0.55–2.2s，
     # 给「喂/呃」类首音更多余量（dynamic endpointing 会自动往快端收敛）。
-    'phone-balanced-v1': {'vad_silence': 0.75, 'endpoint_min': 0.55, 'endpoint_max': 2.2,
-                          'interruption_min': 0.55},
+    'phone-balanced-v1': {'vad_silence': 0.52, 'endpoint_min': 0.40, 'endpoint_max': 1.8,
+                          'interruption_min': 0.45},
 }
 
 def turn_profile(prefer_phone=False):

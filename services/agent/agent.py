@@ -90,7 +90,7 @@ def prewarm(proc) -> None:
     """Pre-load Silero VAD ONNX models once per worker process (0ms cold-start lag)."""
     proc.userdata["vad_cache"] = {
         0.45: _load_silero_vad(0.45),
-        0.65: _load_silero_vad(0.65),
+        0.52: _load_silero_vad(0.52),
     }
 
 
@@ -174,7 +174,7 @@ async def persona_voice(ctx: JobContext) -> None:
                     "enabled": True,
                     "mode": "vad",
                     "min_duration": profile.get('interruption_min', 0.45),
-                    "min_words": 2,
+                    "min_words": 0,
                     "false_interruption_timeout": 1.2,
                     "resume_false_interruption": True,
                     "discard_audio_if_uninterruptible": True,
@@ -317,13 +317,14 @@ async def persona_voice(ctx: JobContext) -> None:
             return
         if hello_gate is not None and journal:
             journal.emit('hello_gate', {'callee_first': False})
-        supplier_name = v2_task.supplier.name if v2_task else "目标公司"
+        from services.inquiry.phone_agent.prompt_builder import _brief_supplier
+        supplier_short = _brief_supplier(v2_task.supplier.name) if v2_task else "你们"
         session.generate_reply(
             instructions=(
-                f"只说这一句：「您好，请问这边是{supplier_name}吗？这边做工作站租赁吗？」"
-                "说完立刻停下等对方回应；不报名字、不提需求、不提 AI。"
+                f"只用打电话口语说这一句短开场：「喂您好，是{supplier_short}那边吧？」"
+                "说完立刻停下等对方接话；严禁说『请问这边是』、严禁报全称或一口气背需求。"
             ),
-            allow_interruptions=False,
+            allow_interruptions=True,
         )
     else:
         session.generate_reply(

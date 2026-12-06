@@ -1,0 +1,110 @@
+"""代码级回合策略状态机 + 0ms 机器人腔替换 + 全量具体事实快照单测。"""
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+import unittest
+
+from services.inquiry.goal_manager.ledger import GoalLedger
+from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
+from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.inquiry.phone_agent.de_robotize import (
+    PhraseFrequencyTracker,
+    char_bigram_jaccard,
+    de_robotize_text,
+)
+from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+from services.inquiry.phone_agent.turn_policy import (
+    HELLO_STEP1_REPLY,
+    HELLO_STEP3_WECHAT_HANGUP,
+    INTERRUPTED_TAG,
+    TurnPolicyEngine,
+    format_turn_text_with_interruption,
+)
+
+
+class TurnPolicyEngineTests(unittest.TestCase):
+    def test_three_step_hello_ladder(self) -> None:
+        eng = TurnPolicyEngine()
+        d1 = eng.evaluate_user_turn("喂。")
+        self.assertEqual(d1.canned_reply, HELLO_STEP1_REPLY)
+        self.assertFalse(d1.should_hangup)
+        self.assertFalse(d1.boost_volume)
+
+        d2 = eng.evaluate_user_turn("喂喂？能听到吗？")
+        self.assertIn("深圳觅拓小陈", d2.canned_reply or "")
+        self.assertTrue(d2.boost_volume)
+        self.assertFalse(d2.should_hangup)
+
+        d3 = eng.evaluate_user_turn("喂？")
+        self.assertEqual(d3.canned_reply, HELLO_STEP3_WECHAT_HANGUP)
+        self.assertTrue(d3.should_hangup)
+
+    def test_substantive_turn_resets_hello_and_applies_interrupt_rules(self) -> None:
+        eng = TurnPolicyEngine()
+        eng.evaluate_user_turn("喂")
+        eng.note_assistant_outcome(interrupted=True)
+        d_int1 = eng.evaluate_user_turn("你说啥事？")
+        self.assertIsNone(d_int1.canned_reply)
+        self.assertEqual(d_int1.hello_streak, 0)
+        self.assertIn("没说完的那半句", d_int1.interruption_directive or "")
+
+        eng.note_assistant_outcome(interrupted=True)
+        d_int2 = eng.evaluate_user_turn("等会我刚没听清，我先跟你说")
+        self.assertIn("必须让话", d_int2.interruption_directive or "")
+
+        eng.note_assistant_outcome(interrupted=False)
+        d_clean = eng.evaluate_user_turn("4070 有现货")
+        self.assertIsNone(d_clean.interruption_directive)
+
+    def test_interrupted_history_marker(self) -> None:
+        marked = format_turn_text_with_interruption("我是深圳觅拓机", interrupted=True)
+        self.assertIn(INTERRUPTED_TAG, marked)
+        unmarked = format_turn_text_with_interruption("我是深圳觅拓小陈。", interrupted=False)
+        self.assertNotIn(INTERRUPTED_TAG, unmarked)
+
+
+class DeRobotizeAndFactsTests(unittest.TestCase):
+    def test_zero_ms_robotic_rewrite_and_tracker(self) -> None:
+        raw = "您好，请问这边是广州智租吗？我这边是智能询价助手，好的，我记一下，烦请告知贵司报价。"
+        cleaned, hits = de_robotize_text(raw)
+        self.assertNotIn("请问这边是", cleaned)
+        self.assertNotIn("我这边是", cleaned)
+        self.assertNotIn("贵司", cleaned)
+        self.assertNotIn("记一下", cleaned)
+        self.assertGreaterEqual(len(hits), 4)
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "freq.json"
+            tr = PhraseFrequencyTracker(path=p)
+            tr.record_turn(raw, hits=hits)
+            self.assertTrue(p.exists())
+
+    def test_bigram_jaccard_detects_self_repeat(self) -> None:
+        self.assertGreater(
+            char_bigram_jaccard("哎能听到，您这边做工作站租赁吗？", "哎能听到，您这边做工作站租赁吗？"),
+            0.9,
+        )
+        self.assertLess(
+            char_bigram_jaccard("嗯嗯，那 4070 现在有现机吗？", "行呀，微信搜我这手机号就行。"),
+            0.2,
+        )
+
+    def test_full_facts_not_truncated_at_24_chars(self) -> None:
+        intake = parse_requirement_universal(
+            "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价，问现货和月租。",
+            mode="offline",
+        )
+        task = compile_call_tasks(intake.spec)[0]
+        prompt = build_chat_brain_prompt(task)
+        self.assertIn("李工", prompt)
+        self.assertIn("深圳南山", prompt, "底牌不得再被 24 字截断丢掉交付与专票信息")
+        ledger = GoalLedger.from_call_task(task)
+        facts = render_chat_brain_facts(ledger, task)
+        self.assertIn("线索状态", facts)
+        self.assertIn("李工", facts)
+        self.assertIn("深圳南山", facts)
+
+
+if __name__ == "__main__":
+    unittest.main()
