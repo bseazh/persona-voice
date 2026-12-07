@@ -142,8 +142,10 @@ def chat_brain_facts_message(orchestrator) -> str | None:
     return f"当前已确认事实（只读背景，不要念字段名）：\n{facts}"
 
 
-# R2 复盘改动 3：垫音触发后，对 LLM 首段输出做句首叹词去重，避免拼出「嗯嗯，哎好」双垫词。
-_LEADING_FILLER_RE = re.compile(r"^[哎哦嗯那呃欸嘿呀啊哦噢]{1,2}[\s，,、]*")
+# R2/R5：垫音（含 0ms 音频微垫音）触发后，对 LLM 首段输出做句首叹词去重，避免拼出「嗯…哎好嘞」。
+_LEADING_FILLER_RE = re.compile(
+    r"^(?:(?:哎好嘞|哦好嘞|好嘞|哎好|哦好|嗯嗯|行呀|行啊|好的)|[哎哦嗯那呃欸嘿呀啊噢行好]{1,2})[\s，,、]*"
+)
 
 
 def strip_leading_filler(piece: str) -> str:
@@ -174,6 +176,10 @@ class ConsultationAssistant(Agent):
         self.turn_policy = TurnPolicyEngine()
         self.freq_tracker = PhraseFrequencyTracker()
         self.filler_count = 0
+        self.filler_pool = None
+        self._turn_filler_eligible = False
+        self._turn_filler_user_text = ""
+        self._audio_filler_fired = False
 
     async def llm_node(self, chat_ctx, tools, model_settings):
         if getattr(self.controller, 'finishing', False) or getattr(self.controller, 'closed', False):
@@ -221,8 +227,18 @@ class ConsultationAssistant(Agent):
         latest_user = next((item for item in reversed(chat_ctx.items)
                             if getattr(item, 'role', None) == 'user'), None)
         latest_text = (getattr(latest_user, 'text_content', '') or '').strip() if latest_user else ''
+        self._turn_filler_eligible = False
+        self._turn_filler_user_text = ""
+        self._audio_filler_fired = False
         if latest_text and decoupled:
             decision = self.turn_policy.evaluate_user_turn(latest_text)
+            if decision.skip_turn:
+                if self.controller is not None:
+                    self.controller.journal.emit('turn_skipped', {
+                        'reason': 'pure_backchannel_ack',
+                        'text': latest_text,
+                    })
+                return
             if decision.canned_reply is not None:
                 if decision.boost_volume and self.controller is not None:
                     tts_obj = getattr(getattr(self.controller, 'session', None), 'tts', None)
@@ -254,8 +270,19 @@ class ConsultationAssistant(Agent):
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings).__aiter__()
         prefix_buf = ""
         prefix_flushed = not decoupled  # 非 decoupled 不做句首替换缓冲
+        # R5：开启 0ms 音频级微垫音池时，由 tts_node 负责竞态播报内存 PCM，关闭旧文字垫音避免重复。
+        audio_filler_active = (
+            decoupled
+            and self.filler_pool is not None
+            and getattr(self.filler_pool, 'enabled', False)
+            and len(latest_text) >= 3
+        )
+        self._turn_filler_eligible = audio_filler_active
+        self._turn_filler_user_text = latest_text if audio_filler_active else ""
+
         filler_budget_ok = (
             decoupled
+            and not audio_filler_active
             and self.filler_count < 2
             and len(latest_text) >= 4
             and os.getenv("VOICE_TIMEOUT_FILLER", "1").strip().lower() not in ("0", "false", "no")
@@ -303,12 +330,13 @@ class ConsultationAssistant(Agent):
                     continue
 
                 generated.append(piece)
-                # 垫音已播过 → 对 LLM 首段输出做句首叹词去重，避免拼出「嗯嗯，哎好」。
-                if strip_next_filler and piece:
+                # 垫音（文字或 0ms 音频微垫音）已播过 → 对 LLM 首段输出做句首叹词去重，避免拼出「嗯…哎好嘞」。
+                if (strip_next_filler or self._audio_filler_fired) and piece:
                     piece = strip_leading_filler(piece)
                     if not piece:
                         continue  # 整段都是叹词，继续等下一段再判断
                     strip_next_filler = False
+                    self._audio_filler_fired = False
                 if not prefix_flushed:
                     prefix_buf += piece
                     if len(prefix_buf) >= 5 or any(p in prefix_buf for p in ("，", "。", "？", "！", ",")):
@@ -335,6 +363,68 @@ class ConsultationAssistant(Agent):
                 'elapsed_ms':round((time.monotonic()-started)*1000),'template':'free-chat-v1',
                 'source_message_id':user_ids[-1] if user_ids else None,
                 'cancelled':cancelled, 'at':time.time(), 'status':'generated_not_playback_confirmation'})
+
+    async def tts_node(self, text, model_settings):
+        """R5：0ms 预缓存 PCM 微垫音竞态调度（超时即 0ms 吐内存微垫音，正文到达无缝续播）。"""
+        eligible = self._turn_filler_eligible
+        user_text = self._turn_filler_user_text
+        self._turn_filler_eligible = False
+        self._turn_filler_user_text = ""
+
+        body_stream = Agent.default.tts_node(self, text, model_settings).__aiter__()
+        if not eligible or self.filler_pool is None:
+            async for frame in body_stream:
+                yield frame
+            return
+
+        from filler_audio import filler_delay_seconds
+        delay_s = filler_delay_seconds()
+        started = time.monotonic()
+        next_frame_task = asyncio.ensure_future(body_stream.__anext__())
+        first_body_frame = None
+        filler_used = False
+        filler_id = ""
+        first_audio_ms = None
+        try:
+            first_body_frame = await asyncio.wait_for(asyncio.shield(next_frame_task), timeout=delay_s)
+            first_audio_ms = round((time.monotonic() - started) * 1000, 1)
+        except asyncio.TimeoutError:
+            picked = self.filler_pool.pick(user_text)
+            if picked is not None:
+                filler_id, filler_text, filler_frames = picked
+                self._audio_filler_fired = True
+                filler_used = True
+                first_audio_ms = round((time.monotonic() - started) * 1000, 1)
+                for f in filler_frames:
+                    yield f
+                if self.controller is not None:
+                    self.controller.journal.emit('audio_filler', {
+                        'filler_id': filler_id,
+                        'text': filler_text,
+                        'first_audio_ms': first_audio_ms,
+                    })
+            try:
+                first_body_frame = await next_frame_task
+            except StopAsyncIteration:
+                first_body_frame = None
+        except StopAsyncIteration:
+            first_body_frame = None
+        except BaseException:
+            if not next_frame_task.done():
+                next_frame_task.cancel()
+            raise
+
+        if first_body_frame is not None:
+            body_ttfb_ms = round((time.monotonic() - started) * 1000, 1)
+            if self.controller is not None and filler_used:
+                self.controller.journal.emit('audio_filler_body_joined', {
+                    'filler_id': filler_id,
+                    'first_audio_ms': first_audio_ms,
+                    'body_ttfb_ms': body_ttfb_ms,
+                })
+            yield first_body_frame
+            async for frame in body_stream:
+                yield frame
 
     @function_tool()
     async def finish_consultation(self, context: RunContext, farewell: str):

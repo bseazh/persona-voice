@@ -353,6 +353,12 @@ async def persona_voice(ctx: JobContext) -> None:
         from opening_audio import OpeningAudio
         pre_opening = OpeningAudio(session.tts, opening_text, audit=journal.emit if journal else None)
         pre_opening.start()
+        # R5：0ms 预缓存微垫音音频池（price/long/general），随开场音频同步在振铃期后台预热。
+        if isinstance(assistant, ConsultationAssistant):
+            from filler_audio import FillerAudioPool
+            filler_pool = FillerAudioPool(session.tts, audit=journal.emit if journal else None)
+            assistant.filler_pool = filler_pool
+            filler_pool.start()
         if hello_gate is not None and await hello_gate.callee_spoke_first(float(os.getenv('HELLO_WINDOW_SECONDS', '1.2'))):
             # 对方先喊了「喂」：不在 agent.py 抢播，交给 llm_node → TurnPolicyEngine
             #（opening_delivered=False → 立刻 0ms 吐出 opening_text 主动完成开场）。

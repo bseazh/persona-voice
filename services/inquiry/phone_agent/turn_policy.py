@@ -24,6 +24,8 @@ import re
 import time
 
 _BACKCHANNEL_RE = re.compile(r"^[喂嗯啊哦嘿欸诶哈呀呃]{1,4}[\s。！!？?~～，,]*$")
+# R5：已开场后对方单说「嗯。」「啊。」「呃。」属于思考/应和口癖，不是线路试探。
+_POST_OPENING_THINKING_ACK_RE = re.compile(r"^[嗯啊呃哦噢]{1,2}[\s。！!？?~～，,]*$")
 _HELLO_CALLOUT_RE = re.compile(
     r"^(?:[喂哎诶嗯]+[\s，,。！!？?]*)+(?:你好|您好|在吗|听得到吗|能听到吗)?[\s，,。！!？?~～]*$"
 )
@@ -40,6 +42,14 @@ INTERRUPTED_TAG = "（被打断，后半句对方没听到）"
 def is_pure_backchannel(text: str) -> bool:
     """纯口癖：只有喂/嗯/啊类单字堆叠（≤4 字）加标点，无其他内容。"""
     return bool(_BACKCHANNEL_RE.match((text or "").strip()))
+
+
+def is_post_opening_thinking_ack(text: str) -> bool:
+    """已开场后纯思考/应和单字（「嗯。」「啊。」「呃。」），不含「喂」或问候词。"""
+    t = (text or "").strip()
+    if not t:
+        return False
+    return bool(_POST_OPENING_THINKING_ACK_RE.match(t))
 
 
 def is_hello_probe(text: str) -> bool:
@@ -84,6 +94,7 @@ class TurnDecision:
     """代码级回合决策结果。"""
 
     canned_reply: str | None = None  # 非 None 时直接播报该句，跳过 LLM
+    skip_turn: bool = False          # True 时静默跳过本轮（如已开场后对方只说「嗯。」）
     should_hangup: bool = False      # 播完后是否立即挂断（第 3 次喂转微信）
     boost_volume: bool = False       # 是否建议提高音量（第 2 次喂）
     interruption_directive: str | None = None  # 注入给 LLM 的打断恢复/让话指令
@@ -144,6 +155,16 @@ class TurnPolicyEngine:
                     hello_streak=0,
                     interruption_streak=self.interruption_streak,
                 )
+
+        # R5 修复：已开场后对方只说一声「嗯。」「啊。」「呃。」属于思考/听讲口癖，
+        # 不应误触发「哎在的在的，能听到吧？」打断对方，静默等待对方说完即可。
+        if is_post_opening_thinking_ack(clean):
+            self.hello_streak = 0
+            return TurnDecision(
+                skip_turn=True,
+                hello_streak=0,
+                interruption_streak=self.interruption_streak,
+            )
 
         if is_hello_probe(clean):
             self.hello_streak += 1
