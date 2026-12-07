@@ -18,6 +18,7 @@ from filler_audio import (  # noqa: E402
     FillerAudioPool,
     classify_filler_category,
     filler_cache_key,
+    trim_trailing_silence,
 )
 from consultation_voice import strip_leading_filler  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
@@ -134,5 +135,77 @@ class R5TurnPolicyAndStripTests(unittest.TestCase):
         self.assertIn("复述确认口径", prompt)
 
 
+class TrimTrailingSilenceTests(unittest.TestCase):
+    """R5 审查修复：裁掉 TTS 尾静音（0.65–0.73s → ~0.35s），防压正文首字。"""
+
+    def test_trims_tail_and_keeps_head(self) -> None:
+        sr = 16000
+        voiced = (b"\x00\x20" * (sr // 5))       # 200ms 低幅信号（>150 阈值）
+        silence = b"\x00\x00" * (sr)             # 1000ms 纯静音
+        pcm = voiced + silence
+        out = trim_trailing_silence(pcm, sr)
+        out_ms = len(out) // 2 * 1000 // sr
+        self.assertLess(out_ms, 400, f"裁切后应只剩人声+90ms 余量，实际 {out_ms}ms")
+        self.assertGreaterEqual(out_ms, 200)
+
+    def test_fully_silent_passthrough(self) -> None:
+        pcm = b"\x00\x00" * 16000
+        self.assertEqual(trim_trailing_silence(pcm, 16000), pcm)
+
+    def test_full_signal_capped_to_420ms(self) -> None:
+        # 无静音可裁的满幅长信号 → cap 兜底硬顶 420ms（防垫音压正文首字）
+        pcm = b"\x10\x27" * 16000  # 1000ms 全幅
+        out_ms = len(trim_trailing_silence(pcm, 16000)) // 2 * 1000 // 16000
+        self.assertLessEqual(out_ms, 430)
+
+
+class DoubleFillerStripTests(unittest.TestCase):
+    """0ms 微垫音后正文句首 100% 剥离（含双垫词撞车组合）。"""
+
+    def test_strip_variants_after_filler(self) -> None:
+        cases = {
+            "哎好嘞，那这就说定了。": "那这就说定了。",
+            "哦好，我知道了。": "我知道了。",
+            "好嘞，马上安排。": "马上安排。",
+            "嗯嗯，可以的话微信发我。": "可以的话微信发我。",
+            "行呀，那就这么定。": "那就这么定。",
+            "哎，我这边是深圳觅拓的。": "我这边是深圳觅拓的。",
+            "嗯，问下你们工作站租赁。": "问下你们工作站租赁。",
+        }
+        for body, expected in cases.items():
+            self.assertEqual(strip_leading_filler(body), expected, body)
+
+    def test_plain_body_untouched(self) -> None:
+        self.assertEqual(strip_leading_filler("4070 有两台现货，月租 1000 含税。"),
+                         "4070 有两台现货，月租 1000 含税。")
+
+
+class PreOpeningAckTests(unittest.TestCase):
+    """未开场首声「嗯。」也必须主动完成开场（不走 skip）。"""
+
+    def _engine(self) -> TurnPolicyEngine:
+        return TurnPolicyEngine()
+
+    def test_pre_opening_ack_triggers_opening_line(self) -> None:
+        engine = self._engine()
+        decision = engine.evaluate_user_turn("嗯。")
+        self.assertFalse(decision.skip_turn)
+        self.assertTrue(decision.canned_reply, "未开场任何首声都应主动完成开场")
+
+    def test_post_opening_ack_skips(self) -> None:
+        engine = self._engine()
+        engine.mark_opening_delivered()
+        decision = engine.evaluate_user_turn("嗯。")
+        self.assertTrue(decision.skip_turn)
+
+    def test_real_hello_after_opening_goes_ladder(self) -> None:
+        engine = self._engine()
+        engine.mark_opening_delivered()
+        decision = engine.evaluate_user_turn("喂。")
+        self.assertFalse(decision.skip_turn)
+        self.assertEqual(decision.canned_reply, HELLO_STEP1_REPLY)
+
+
 if __name__ == "__main__":
+
     unittest.main()

@@ -228,8 +228,17 @@ class ConsultationAssistant(Agent):
                             if getattr(item, 'role', None) == 'user'), None)
         latest_text = (getattr(latest_user, 'text_content', '') or '').strip() if latest_user else ''
         self._turn_filler_eligible = False
-        self._turn_filler_user_text = ""
+        self._turn_filler_user_text = latest_text
         self._audio_filler_fired = False
+        # R5 审查修复：eligibility 不再提前置位——等 LLM 真正产出首个非空文本 piece
+        # 才 arm（下方流循环内）。工具调用轮（finish_consultation/end_call）与空文本
+        # 轮永远不会 arm，杜绝「告别时刻播出幽灵微垫音」。
+        turn_filler_pending = (
+            decoupled
+            and self.filler_pool is not None
+            and getattr(self.filler_pool, 'enabled', False)
+            and len(latest_text) >= 3
+        )
         if latest_text and decoupled:
             decision = self.turn_policy.evaluate_user_turn(latest_text)
             if decision.skip_turn:
@@ -270,19 +279,10 @@ class ConsultationAssistant(Agent):
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings).__aiter__()
         prefix_buf = ""
         prefix_flushed = not decoupled  # 非 decoupled 不做句首替换缓冲
-        # R5：开启 0ms 音频级微垫音池时，由 tts_node 负责竞态播报内存 PCM，关闭旧文字垫音避免重复。
-        audio_filler_active = (
-            decoupled
-            and self.filler_pool is not None
-            and getattr(self.filler_pool, 'enabled', False)
-            and len(latest_text) >= 3
-        )
-        self._turn_filler_eligible = audio_filler_active
-        self._turn_filler_user_text = latest_text if audio_filler_active else ""
-
+        # R5：0ms 音频级微垫音由 tts_node 竞态播报（eligibility 见上方 turn_filler_pending），
+        # 文字垫音与音频垫音互斥，避免「嗯…哎好嘞」双垫词。
         filler_budget_ok = (
             decoupled
-            and not audio_filler_active
             and self.filler_count < 2
             and len(latest_text) >= 4
             and os.getenv("VOICE_TIMEOUT_FILLER", "1").strip().lower() not in ("0", "false", "no")
@@ -330,6 +330,10 @@ class ConsultationAssistant(Agent):
                     continue
 
                 generated.append(piece)
+                if turn_filler_pending and piece.strip():
+                    self._turn_filler_eligible = True
+                    self._turn_filler_user_text = latest_text
+                    turn_filler_pending = False
                 # 垫音（文字或 0ms 音频微垫音）已播过 → 对 LLM 首段输出做句首叹词去重，避免拼出「嗯…哎好嘞」。
                 if (strip_next_filler or self._audio_filler_fired) and piece:
                     piece = strip_leading_filler(piece)
@@ -370,6 +374,9 @@ class ConsultationAssistant(Agent):
         user_text = self._turn_filler_user_text
         self._turn_filler_eligible = False
         self._turn_filler_user_text = ""
+        # R5 审查修复：空文本/纯工具调用轮绝不垫音（防告别时刻幽灵垫音）。
+        if not (text or '').strip():
+            eligible = False
 
         body_stream = Agent.default.tts_node(self, text, model_settings).__aiter__()
         if not eligible or self.filler_pool is None:
@@ -413,6 +420,10 @@ class ConsultationAssistant(Agent):
             if not next_frame_task.done():
                 next_frame_task.cancel()
             raise
+        finally:
+            # barge-in / aclose 时确保 pending 的 body 取数任务被回收，不阻塞下一轮。
+            if not next_frame_task.done():
+                next_frame_task.cancel()
 
         if first_body_frame is not None:
             body_ttfb_ms = round((time.monotonic() - started) * 1000, 1)

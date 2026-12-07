@@ -66,6 +66,58 @@ def filler_cache_dir() -> Path:
     return Path(os.getenv("FILLER_AUDIO_CACHE_DIR") or DEFAULT_FILLER_CACHE_DIR)
 
 
+def trim_trailing_silence(pcm: bytes, sample_rate: int, *, tail_ratio: float = 0.12, keep_tail_ms: int = 120) -> bytes:
+    """裁掉 TTS 渲染的尾部静音/鼻音拖尾（10ms 窗 + 相对峰值阈值）。
+
+    「嗯。」类鼻音拖尾能量是渐变的，绝对阈值裁不动（实测 1671ms 没法裁）；
+    改用相对峰值：阈值 = max(120, 全局峰值 × tail_ratio)，从尾部倒扫最后一个
+    超阈窗，保留 keep_tail_ms 余量。
+    """
+    width = 2  # int16
+    total = len(pcm) // width
+    if total == 0 or sample_rate <= 0:
+        return pcm
+    win = max(1, sample_rate // 100)  # 10ms
+    peaks: list[int] = []
+    for start in range(0, total, win):
+        seg = pcm[start * width:(start + win) * width]
+        peak = 0
+        for off in range(0, len(seg) - 1, 2):
+            v = int.from_bytes(seg[off:off + 2], "little", signed=True)
+            if abs(v) > peak:
+                peak = abs(v)
+        peaks.append(peak)
+    global_peak = max(peaks) if peaks else 0
+    threshold = max(120, int(global_peak * tail_ratio))
+    last_active_end = -1
+    for idx in range(len(peaks) - 1, -1, -1):
+        if peaks[idx] > threshold:
+            last_active_end = min(total, (idx + 1) * win)
+            break
+    if last_active_end <= 0:
+        return pcm  # 全静音（异常渲染）：原样返回，交由上层兜底
+    keep = min(total, last_active_end + int(sample_rate * keep_tail_ms / 1000))
+    return cap_duration(pcm[:keep * width], sample_rate)
+
+
+def cap_duration(pcm: bytes, sample_rate: int, *, max_ms: int | None = None, fade_ms: int = 20) -> bytes:
+    """硬上限截断（鼻音长尾裁不动时兜底）+ 尾部 20ms 线性淡出防爆音。"""
+    max_ms = max_ms if max_ms is not None else int(os.getenv("FILLER_AUDIO_MAX_MS", "420"))
+    width = 2
+    max_samples = int(sample_rate * max_ms / 1000)
+    total = len(pcm) // width
+    if total <= max_samples:
+        return pcm
+    out = bytearray(pcm[:max_samples * width])
+    fade = max(1, int(sample_rate * fade_ms / 1000))
+    for i in range(max(0, max_samples - fade), max_samples):
+        factor = 1 - (i - (max_samples - fade)) / max(1, fade)
+        v = int.from_bytes(out[i * width:i * width + 2], "little", signed=True)
+        v = int(v * factor)
+        out[i * width:i * width + 2] = max(-32768, min(32767, v)).to_bytes(2, "little", signed=True)
+    return bytes(out)
+
+
 def classify_filler_category(user_text: str) -> str:
     """Route callee utterance to ``price`` / ``long`` / ``general``."""
     clean = (user_text or "").strip()
@@ -124,6 +176,8 @@ class FillerAudioPool:
                 save_wav(path, pcm, self._sample_rate)
             except OSError:
                 pass
+        pcm = trim_trailing_silence(pcm, self._sample_rate)  # R5 审查修复：裁尾静音
+        pcm = cap_duration(pcm, self._sample_rate)  # R5 审查修复：420ms 硬顶（鼻音长尾相对阈值裁不动）
         self._clips[filler_id] = (text, pcm_to_frames(pcm, self._sample_rate))
         return source
 
