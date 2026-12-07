@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import time
 import uuid
@@ -141,6 +142,20 @@ def chat_brain_facts_message(orchestrator) -> str | None:
     return f"当前已确认事实（只读背景，不要念字段名）：\n{facts}"
 
 
+# R2 复盘改动 3：垫音触发后，对 LLM 首段输出做句首叹词去重，避免拼出「嗯嗯，哎好」双垫词。
+_LEADING_FILLER_RE = re.compile(r"^[哎哦嗯那呃欸嘿呀啊哦噢]{1,2}[\s，,、]*")
+
+
+def strip_leading_filler(piece: str) -> str:
+    """去掉 LLM 首段输出的重复起手叹词（「嗯嗯，哎好」→「哎好」）；全叹词时返回空串继续等下一段。"""
+    if not piece:
+        return piece
+    cleaned = _LEADING_FILLER_RE.sub("", piece, count=1)
+    if cleaned == piece:
+        return piece
+    return cleaned.lstrip()
+
+
 class ConsultationAssistant(Agent):
     def __init__(self, controller, instructions=None, knowledge=None):
         if instructions:
@@ -173,7 +188,21 @@ class ConsultationAssistant(Agent):
         if decoupled and self.orchestrator is not None:
             facts_message = chat_brain_facts_message(self.orchestrator)
             if facts_message:
-                chat_ctx.add_message(role='system', content=facts_message)
+                # R4 改动 1：全通只维护一条「事实快照」system 消息（有变化时末尾原位换新），
+                # 不再每轮追加新条目，避免历史前缀反复变化打穿 LLM 的 Prefix KV Cache。
+                existing = next(
+                    (item for item in reversed(chat_ctx.items)
+                     if getattr(item, 'role', None) == 'system'
+                     and (getattr(item, 'text_content', '') or '').startswith('当前已确认事实')),
+                    None,
+                )
+                if existing is None:
+                    chat_ctx.add_message(role='system', content=facts_message)
+                elif existing.text_content != facts_message:
+                    chat_ctx.items.remove(existing)
+                    chat_ctx.add_message(role='system', content=facts_message)
+                # R4 改动 1：滑动窗口裁剪（保留最近约 8 轮 = 20 条）；truncate 自动保留首条 system 指令。
+                chat_ctx.truncate(max_items=int(os.getenv("VOICE_HISTORY_MAX_ITEMS", "20")))
 
         # 统计紧邻本轮之前连续被打断的 assistant 消息数，并记录最后实际播出的半句
         interruption_streak = 0
@@ -231,6 +260,10 @@ class ConsultationAssistant(Agent):
             and len(latest_text) >= 4
             and os.getenv("VOICE_TIMEOUT_FILLER", "1").strip().lower() not in ("0", "false", "no")
         )
+        # R2 复盘改动 3：垫音阈值从 0.50s 提到 1.0s（可用 VOICE_TIMEOUT_FILLER_S 配置），
+        # 避免撞上 LLM 正常 0.50~0.65s 首字时间，硬拼出「哦对，哎您好」双垫词。
+        filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", "1.0"))
+        strip_next_filler = False
         first_pull = True
         try:
             while True:
@@ -238,12 +271,14 @@ class ConsultationAssistant(Agent):
                     first_pull = False
                     next_task = asyncio.ensure_future(stream.__anext__())
                     try:
-                        chunk = await asyncio.wait_for(asyncio.shield(next_task), timeout=0.50)
+                        chunk = await asyncio.wait_for(asyncio.shield(next_task), timeout=filler_timeout_s)
                     except asyncio.TimeoutError:
-                        # 超 500ms 仍未出首字：先垫一句简短口语盖住空白（整通限 2 次）
+                        # 超 VOICE_TIMEOUT_FILLER_S（默认 1.0s）仍未出首字：先垫一句简短口语盖住空白（整通限 2 次）
                         self.filler_count += 1
-                        filler = random.choice(("嗯嗯，", "哦对，", "我看看啊，"))
+                        # R4 改动 1：垫词精简为单字（避免垫音本身又拖长首包）
+                        filler = random.choice(("嗯，", "哎，"))
                         yield filler
+                        strip_next_filler = True
                         try:
                             chunk = await next_task
                         except StopAsyncIteration:
@@ -268,9 +303,15 @@ class ConsultationAssistant(Agent):
                     continue
 
                 generated.append(piece)
+                # 垫音已播过 → 对 LLM 首段输出做句首叹词去重，避免拼出「嗯嗯，哎好」。
+                if strip_next_filler and piece:
+                    piece = strip_leading_filler(piece)
+                    if not piece:
+                        continue  # 整段都是叹词，继续等下一段再判断
+                    strip_next_filler = False
                 if not prefix_flushed:
                     prefix_buf += piece
-                    if len(prefix_buf) >= 12 or any(p in prefix_buf for p in ("，", "。", "？", "！", ",")):
+                    if len(prefix_buf) >= 5 or any(p in prefix_buf for p in ("，", "。", "？", "！", ",")):
                         cleaned, _ = de_robotize_text(prefix_buf)
                         prefix_buf = ""
                         prefix_flushed = True

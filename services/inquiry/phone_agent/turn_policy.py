@@ -4,10 +4,14 @@
 1. should_skip_extraction：≤4 字且不含数字的纯口癖跳过 LLM 记账提取；
 2. HalloEchoGate：兼容旧单测的轻量纯「喂」合并器；
 3. TurnPolicyEngine（核心新增）：
-   - 三级连喂阶梯：
-     * 第 1 次纯「喂 / 哎你好」呼应 → 回「哎在在，您说。」并停下，不推进自我介绍
-     * 第 2 次纯「喂」 → 提高清晰度短报来意（「哎听得到吗？我是深圳觅拓小陈，问下工作站出租。」）
-     * 第 3 次纯「喂」 → 直接转微信并挂断（「可能信号不太好，我用这个号加您微信聊哈，先挂啦。」）
+   - 主叫开场状态机（R2 复盘）：
+     * 未完成开场前，对方首声「喂」→ 立刻主动播 opening_line（确认对方 + 自报家门 + 来意），
+       绝不回「哎在在，您说。」把主叫变成被叫
+     * 对方第一句是实质内容（「哪位啊」）→ 走 LLM 并同样标记开场已完成
+     * 已开场后再连喂才走三级阶梯：
+       第 1 次 → 「哎在的在的，能听到吧？」（不交出主动权）
+       第 2 次 → 提高清晰度短报来意（「哎能听到吗？我是深圳觅拓小陈，问下工作站出租。」）
+       第 3 次 → 直接转微信并挂断（「可能信号不太好，我用这个号加您微信聊哈，先挂啦。」）
    - 打断截半与让话控制：
      * 历史里所有 interrupted=True 的 AI 消息显式追加「（被打断，后半句对方没听到）」
      * 连续被打断 1 次 → 注入「只补刚才没说完的那半句，绝不从头重说」
@@ -27,7 +31,8 @@ _HELLO_CALLOUT_RE = re.compile(
 # 兼容旧单测导出
 HELLO_ECHO_REPLY = "哎，在的，您说。"
 
-HELLO_STEP1_REPLY = "哎在在，您说。"
+# R2 复盘：已开场后第 1 次连喂不再交出主动权，只给一个简短确认信号。
+HELLO_STEP1_REPLY = "哎在的在的，能听到吧？"
 HELLO_STEP3_WECHAT_HANGUP = "可能信号不太好，我用这个号加您微信聊哈，先挂啦。"
 INTERRUPTED_TAG = "（被打断，后半句对方没听到）"
 
@@ -89,11 +94,32 @@ class TurnDecision:
 class TurnPolicyEngine:
     """把「三级连喂阶梯」与「打断 1 补 2 让」写死在代码里的回合控制器。"""
 
-    def __init__(self, *, buyer_short: str = "深圳觅拓小陈", biz_short: str = "工作站出租") -> None:
+    def __init__(
+        self,
+        *,
+        buyer_short: str = "深圳觅拓小陈",
+        biz_short: str = "工作站出租",
+        supplier_short: str = "",
+        opening_line: str = "",
+    ) -> None:
         self.buyer_short = buyer_short
         self.biz_short = biz_short
+        self.supplier_short = supplier_short
+        # R2 复盘改动 1：主叫开场状态机。接通后无论对方是否先说「喂」，
+        # 都必须由我方主动完成「确认对方 + 自报家门 + 一句话来意」。
+        self.opening_line = opening_line or self._default_opening_line()
+        self.opening_delivered: bool = False
         self.hello_streak: int = 0
         self.interruption_streak: int = 0
+
+    def _default_opening_line(self) -> str:
+        if self.supplier_short:
+            return f"喂您好，是{self.supplier_short}那边吧？我是{self.buyer_short}，想问下{self.biz_short}的事。"
+        return f"喂您好，我是{self.buyer_short}，想问下{self.biz_short}的事。"
+
+    def mark_opening_delivered(self) -> None:
+        """开场音频已由 agent.py 预缓存直播时（callee 未先开口），在此标记完成。"""
+        self.opening_delivered = True
 
     def note_assistant_outcome(self, *, interrupted: bool) -> None:
         """每次 AI 播报结束时记录是否被中途打断。"""
@@ -105,6 +131,20 @@ class TurnPolicyEngine:
     def evaluate_user_turn(self, user_text: str) -> TurnDecision:
         """根据用户最新一句话与当前打断计数，返回确定性回合策略。"""
         clean = (user_text or "").strip()
+
+        # R2 复盘改动 1：未完成开场前，任何首声都不回「哎在在，您说。」——
+        # 对方先说「喂」→ 立刻主动完成开场（0ms 固定句，不走 LLM）；
+        # 对方第一句是实质内容（「哪位啊」「什么事」）→ 走 LLM 正常回复，
+        # 但同样视为开场已完成（LLM 按提示词跳步自报家门）。
+        if not self.opening_delivered:
+            self.opening_delivered = True
+            if is_hello_probe(clean):
+                return TurnDecision(
+                    canned_reply=self.opening_line,
+                    hello_streak=0,
+                    interruption_streak=self.interruption_streak,
+                )
+
         if is_hello_probe(clean):
             self.hello_streak += 1
             if self.hello_streak == 1:

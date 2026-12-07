@@ -10,10 +10,11 @@ PROFILES = {
                       'interruption_min': 0.40},
     # Disfluent speakers pause mid-sentence ("呃…"): a 0.3s endpoint read those
     # pauses as turn ends and the reply kept self-interrupting (2026-11-19).
-    # M8.5 首通真机复盘 + dynamic endpointing; P1: 放宽到 0.75s + 0.55–2.2s，
-    # 给「喂/呃」类首音更多余量（dynamic endpointing 会自动往快端收敛）。
-    'phone-balanced-v1': {'vad_silence': 0.52, 'endpoint_min': 0.40, 'endpoint_max': 1.8,
-                          'interruption_min': 0.45},
+    # R2 复盘改动 4：真机 EOU 底座 0.70~1.02s 偏高，整体压缩一档
+    #（vad_silence 0.52→0.40 / endpoint_min 0.40→0.30 / endpoint_max 1.8→1.5 /
+    # interruption_min 0.45→0.40）；prewarm 的 vad_cache 已预载 0.40 避免 worker 冷启动。
+    'phone-balanced-v1': {'vad_silence': 0.40, 'endpoint_min': 0.30, 'endpoint_max': 1.5,
+                          'interruption_min': 0.40},
 }
 
 def turn_profile(prefer_phone=False):

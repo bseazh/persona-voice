@@ -89,6 +89,7 @@ def _load_silero_vad(silence_s: float):
 def prewarm(proc) -> None:
     """Pre-load Silero VAD ONNX models once per worker process (0ms cold-start lag)."""
     proc.userdata["vad_cache"] = {
+        0.40: _load_silero_vad(0.40),
         0.45: _load_silero_vad(0.45),
         0.52: _load_silero_vad(0.52),
     }
@@ -152,11 +153,16 @@ async def persona_voice(ctx: JobContext) -> None:
         vad = (vad_cache.get(vad_silence) if isinstance(vad_cache, dict) else None) or _load_silero_vad(vad_silence)
         session = AgentSession(
             stt=speech_to_text,
-            llm=openai.LLM.with_deepseek(
-                api_key=required("DEEPSEEK_API_KEY"),
+            # R4 改动 1：改用泛型 openai.LLM 构造（with_deepseek 不透传 max_tokens/extra_body）。
+            # max_completion_tokens=80：电话短句场景硬顶回复长度，压 TTFT 与生成时长；
+            # extra_body 关闭 DashScope 兼容入口的思考模式（qwen 系模型必关，deepseek 系忽略该字段）。
+            llm=openai.LLM(
                 model=os.getenv("LLM_MODEL", "deepseek-v4.1-flash-1017"),
+                api_key=required("DEEPSEEK_API_KEY"),
                 base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
                 temperature=0.8,
+                max_completion_tokens=int(os.getenv("LLM_MAX_TOKENS", "80")),
+                extra_body={"enable_thinking": False},
             ),
             tts=synthesis,
             vad=vad,
@@ -184,6 +190,22 @@ async def persona_voice(ctx: JobContext) -> None:
             ),
         )
         if journal and route == 'pipeline-minimax':
+            user_stage: dict = {}
+            @session.on('metrics_collected')
+            def eou_capture(event):
+                # R4 改动 3：EOU（end_of_turn_delay）只出现在 metrics_collected 的 EOUMetrics
+                # 上（assistant item.metrics 不带），先暂存，随下一条 assistant turn_latency 一起落盘。
+                metrics_obj = getattr(event, 'metrics', None)
+                if type(metrics_obj).__name__ != 'EOUMetrics':
+                    return
+                # 对外字段名是 end_of_utterance_delay（内部 _EndOfTurnMetrics 才叫 end_of_turn_delay）
+                value = getattr(metrics_obj, 'end_of_utterance_delay', None)
+                if isinstance(value, (int, float)):
+                    user_stage['end_of_turn_delay'] = round(value, 3)
+                for key in ('transcription_delay', 'on_user_turn_completed_delay'):
+                    value = getattr(metrics_obj, key, None)
+                    if isinstance(value, (int, float)):
+                        user_stage[key] = round(value, 3)
             @session.on('conversation_item_added')
             def turn_metrics(event):
                 # Per-turn latency (seconds) for the phone latency test; numbers
@@ -192,13 +214,17 @@ async def persona_voice(ctx: JobContext) -> None:
                 metrics = getattr(item, 'metrics', None)
                 if getattr(item, 'role', None) != 'assistant' or not metrics:
                     return
-                journal.emit('turn_latency', payload={
+                payload = {
                     key: round(value, 3) for key in (
                         'e2e_latency', 'llm_node_ttft', 'llm_node_ttfs',
                         'tts_node_ttfb', 'end_of_turn_delay',
                         'transcription_delay', 'playback_latency',
                     ) if isinstance((value := metrics.get(key)), (int, float))
-                })
+                }
+                # R4 改动 3：补挂本轮 EOU 拆解（EOU + LLM + TTS = E2E）。
+                payload.update(user_stage)
+                user_stage.clear()
+                journal.emit('turn_latency', payload=payload)
     else:
         raise ValueError('Unsupported voice route')
 
@@ -311,21 +337,34 @@ async def persona_voice(ctx: JobContext) -> None:
     if route == 'baidu-realtime':
         return  # Lite starts from real user audio; do not issue unsupported response.create.
     if v2_opening and route == 'pipeline-minimax':
-        if hello_gate is not None and await hello_gate.callee_spoke_first(float(os.getenv('HELLO_WINDOW_SECONDS', '2.0'))):
-            # 对方先喊了「喂」：不抢话，框架会在对方说完后由聊天主脑自然短回应。
+        # R4 改动 2：开场句改「先报自己 + 最后确认对方」的极短句（~18 字，2.2s 说完），
+        # 问句放最后：对方抢答「是的」不会切掉关键信息；整体 allow_interruptions=False
+        # 防接通瞬间杂音/误识别截断开场（仅开场这一句，后续轮次保持可打断）。
+        from services.inquiry.phone_agent.prompt_builder import _brief_supplier
+        supplier_short = _brief_supplier(v2_task.supplier.name) if v2_task else "你们"
+        buyer_short = "深圳觅拓小陈"
+        opening_text = f"喂您好，{buyer_short}，是{supplier_short}这边吧？"
+        if hasattr(assistant, 'turn_policy'):
+            assistant.turn_policy.supplier_short = supplier_short
+            assistant.turn_policy.buyer_short = buyer_short
+            assistant.turn_policy.opening_line = opening_text
+        # 0ms 开场音频预缓存：利用振铃期后台渲染/读盘（OPENING_AUDIO_CACHE=1）；
+        # 等待窗放宽到 1.5s，保证首通（无磁盘缓存）也能命中渲染结果。
+        from opening_audio import OpeningAudio
+        pre_opening = OpeningAudio(session.tts, opening_text, audit=journal.emit if journal else None)
+        pre_opening.start()
+        if hello_gate is not None and await hello_gate.callee_spoke_first(float(os.getenv('HELLO_WINDOW_SECONDS', '1.2'))):
+            # 对方先喊了「喂」：不在 agent.py 抢播，交给 llm_node → TurnPolicyEngine
+            #（opening_delivered=False → 立刻 0ms 吐出 opening_text 主动完成开场）。
             journal.emit('hello_gate', {'callee_first': True}) if journal else None
             return
         if hello_gate is not None and journal:
             journal.emit('hello_gate', {'callee_first': False})
-        from services.inquiry.phone_agent.prompt_builder import _brief_supplier
-        supplier_short = _brief_supplier(v2_task.supplier.name) if v2_task else "你们"
-        session.generate_reply(
-            instructions=(
-                f"只用打电话口语说这一句短开场：「喂您好，是{supplier_short}那边吧？」"
-                "说完立刻停下等对方接话；严禁说『请问这边是』、严禁报全称或一口气背需求。"
-            ),
-            allow_interruptions=True,
-        )
+        # 1.2s 内对方没先开口：主叫直接播预缓存开场，不再走 session.generate_reply 调一次 LLM。
+        if hasattr(assistant, 'turn_policy'):
+            assistant.turn_policy.mark_opening_delivered()
+        frames = await pre_opening.frames(timeout=1.5)
+        session.say(opening_text, audio=frames, allow_interruptions=False)
     else:
         session.generate_reply(
             instructions="按开场三步用一两句口语说来意：先确认对方是不是目标公司，再自报深圳觅拓小陈，再聊租赁需求；控制在 4 秒内，说完就停；不要问『现在是否方便』这类客套话，不主动提 AI 身份，不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"

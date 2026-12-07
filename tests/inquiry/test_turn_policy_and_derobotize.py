@@ -24,9 +24,31 @@ from services.inquiry.phone_agent.turn_policy import (
 
 
 class TurnPolicyEngineTests(unittest.TestCase):
-    def test_three_step_hello_ladder(self) -> None:
+    def test_pre_opening_first_hello_triggers_active_opening(self) -> None:
+        """R2 复盘验收①：未开场首声「喂」→ 主动完成开场，绝不回「哎在在，您说。」"""
+        eng = TurnPolicyEngine(supplier_short="广州智租", biz_short="工作站出租")
+        self.assertEqual(
+            eng.opening_line,
+            "喂您好，是广州智租那边吧？我是深圳觅拓小陈，想问下工作站出租的事。",
+        )
+        d = eng.evaluate_user_turn("喂。")
+        self.assertEqual(d.canned_reply, eng.opening_line)
+        self.assertFalse(d.should_hangup)
+        self.assertFalse(d.boost_volume)
+        self.assertTrue(eng.opening_delivered)
+
+    def test_pre_opening_substantive_turn_marks_opening_delivered(self) -> None:
+        """对方第一句是实质内容（哪位啊/什么事）→ 走 LLM 且开场视为已完成。"""
         eng = TurnPolicyEngine()
-        d1 = eng.evaluate_user_turn("喂。")
+        d = eng.evaluate_user_turn("哪位啊？什么事？")
+        self.assertIsNone(d.canned_reply)
+        self.assertTrue(eng.opening_delivered)
+
+    def test_post_opening_hello_ladder(self) -> None:
+        """R2 复盘验收②：已开场后再连喂，走 1/2/3 级阶梯。"""
+        eng = TurnPolicyEngine(supplier_short="广州智租")
+        eng.evaluate_user_turn("喂")  # 未开场首声 → 主动开场
+        d1 = eng.evaluate_user_turn("喂")
         self.assertEqual(d1.canned_reply, HELLO_STEP1_REPLY)
         self.assertFalse(d1.should_hangup)
         self.assertFalse(d1.boost_volume)
@@ -39,6 +61,13 @@ class TurnPolicyEngineTests(unittest.TestCase):
         d3 = eng.evaluate_user_turn("喂？")
         self.assertEqual(d3.canned_reply, HELLO_STEP3_WECHAT_HANGUP)
         self.assertTrue(d3.should_hangup)
+
+    def test_mark_opening_delivered_skips_canned_opening(self) -> None:
+        """callee 未先开口时 agent.py 预缓存直播开场，需手动标记防二次播报。"""
+        eng = TurnPolicyEngine()
+        eng.mark_opening_delivered()
+        d = eng.evaluate_user_turn("喂")
+        self.assertEqual(d.canned_reply, HELLO_STEP1_REPLY)
 
     def test_substantive_turn_resets_hello_and_applies_interrupt_rules(self) -> None:
         eng = TurnPolicyEngine()

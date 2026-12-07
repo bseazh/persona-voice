@@ -174,9 +174,10 @@ class M85CloseOrderingTests(unittest.TestCase):
 
 class M85VadProfileTests(unittest.TestCase):
     def test_phone_balanced_profile_silence_tuned_for_sub800ms(self) -> None:
+        # R2 复盘改动 4：真机 EOU 底座压缩（0.52→0.40 / 0.40→0.30 / 1.8→1.5 / 0.45→0.40）。
         profile = turn_profile(prefer_phone=True)
-        self.assertEqual(profile["vad_silence"], 0.52)
-        self.assertGreaterEqual(profile["endpoint_min"], 0.35)
+        self.assertEqual(profile["vad_silence"], 0.40)
+        self.assertGreaterEqual(profile["endpoint_min"], 0.30)
         self.assertLessEqual(profile["endpoint_max"], 2.2, "endpoint_max 必须保持合理区间")
         self.assertGreaterEqual(profile["interruption_min"], 0.40)
 
@@ -191,7 +192,7 @@ class M85VadProfileTests(unittest.TestCase):
         old_ms = os.environ.get("VOICE_VAD_SILENCE_MS")
         try:
             os.environ["VOICE_TURN_PROFILE"] = "phone-balanced-v1"
-            self.assertEqual(turn_profile(prefer_phone=False)["vad_silence"], 0.52)
+            self.assertEqual(turn_profile(prefer_phone=False)["vad_silence"], 0.40)
             os.environ["VOICE_VAD_SILENCE_MS"] = "900"
             profile = turn_profile(prefer_phone=False)
             self.assertEqual(profile["vad_silence"], 0.9)

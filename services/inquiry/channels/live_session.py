@@ -196,6 +196,10 @@ async def step_live_session(
     if decoupled:
         policy = TurnPolicyEngine()
         policy.hello_streak = state.hello_streak
+        # 已开场判定：本轮之前 transcript 里已有 agent 轮（开场白/上一轮回复），
+        # 则对方再「喂」应走三级连喂阶梯，而不是重新播 opening_line。
+        if any(r == "agent" for r, _ in core.turns[:-1]):
+            policy.mark_opening_delivered()
         # 若调用方把上一轮 AI 消息标了打断（或以省略号/破折号硬截断），计入打断连击
         last_agent = next((t for r, t in reversed(core.turns[:-1]) if r == "agent"), "")
         if "（被打断" in last_agent:
