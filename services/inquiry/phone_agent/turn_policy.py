@@ -8,8 +8,9 @@
      * 未完成开场前，对方首声「喂」→ 立刻主动播 opening_line（确认对方 + 自报家门 + 来意），
        绝不回「哎在在，您说。」把主叫变成被叫
      * 对方第一句是实质内容（「哪位啊」）→ 走 LLM 并同样标记开场已完成
-     * 已开场后再连喂才走三级阶梯：
-       第 1 次 → 「哎在的在的，能听到吧？」（不交出主动权）
+     * 已开场后再连喂才走三级阶梯（R7 重构：第 1 次绝不闭嘴交权）：
+       第 1 次 → 不再回 canned「哎在的在的，能听到吧？」（R6 复测两次答非所问逼用户催话），
+         改为 canned_reply=None + 注入推进指令，交回 LLM 顺业务推进
        第 2 次 → 提高清晰度短报来意（「哎能听到吗？我是深圳觅拓小陈，问下工作站出租。」）
        第 3 次 → 直接转微信并挂断（「可能信号不太好，我用这个号加您微信聊哈，先挂啦。」）
    - 打断截半与让话控制：
@@ -33,8 +34,15 @@ _HELLO_CALLOUT_RE = re.compile(
 # 兼容旧单测导出
 HELLO_ECHO_REPLY = "哎，在的，您说。"
 
-# R2 复盘：已开场后第 1 次连喂不再交出主动权，只给一个简短确认信号。
+# R2 复盘旧第 1 级 canned（R7 起弃用：第 1 次「喂」改为交回 LLM 推进，见
+# HELLO_STEP1_DIRECTIVE）；常量保留仅供历史日志对照。
 HELLO_STEP1_REPLY = "哎在的在的，能听到吧？"
+# R7：已开场后第 1 次纯「喂」的推进指令——绝不闭嘴、绝不反问「能听到吧」后干等。
+HELLO_STEP1_DIRECTIVE = (
+    "【本轮回合策略（必须执行）】对方刚喊了一声「喂」，是在催话或确认在线，不是在试线路："
+    "先用 3~4 字轻接（如「哎在的，」），立刻顺着推进当前业务问题（下一问），"
+    "严禁反问「能听到吧？」后停下等对方，也严禁逐字重复你前面已经说过的话。"
+)
 HELLO_STEP3_WECHAT_HANGUP = "可能信号不太好，我用这个号加您微信聊哈，先挂啦。"
 INTERRUPTED_TAG = "（被打断，后半句对方没听到）"
 
@@ -169,8 +177,12 @@ class TurnPolicyEngine:
         if is_hello_probe(clean):
             self.hello_streak += 1
             if self.hello_streak == 1:
+                # R7 重构：第 1 次纯「喂」绝不闭嘴交权——R6 复测两次 canned
+                # 「哎在的在的，能听到吧？」答非所问，逼用户连催「能能能你说」。
+                # 改为交回 LLM：轻接一声立刻推进业务（canned_reply=None）。
                 return TurnDecision(
-                    canned_reply=HELLO_STEP1_REPLY,
+                    canned_reply=None,
+                    interruption_directive=HELLO_STEP1_DIRECTIVE,
                     hello_streak=1,
                     interruption_streak=self.interruption_streak,
                 )

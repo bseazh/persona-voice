@@ -13,8 +13,10 @@ PROFILES = {
     # R2 复盘改动 4：真机 EOU 底座 0.70~1.02s 偏高，整体压缩一档
     #（vad_silence 0.52→0.40 / endpoint_min 0.40→0.30 / endpoint_max 1.8→1.5 /
     # interruption_min 0.45→0.40）；prewarm 的 vad_cache 已预载 0.40 避免 worker 冷启动。
+    # R7 复盘：interruption_min 0.40→0.65——真机网关回声泄漏多为 0.3~0.5s 碎片脉冲
+    #（R6 复测 4/7 轮被「打扰了」「一半的在的」类回声自掐），而真人主动插话通常 ≥0.65s。
     'phone-balanced-v1': {'vad_silence': 0.40, 'endpoint_min': 0.30, 'endpoint_max': 1.5,
-                          'interruption_min': 0.40},
+                          'interruption_min': 0.65},
 }
 
 def turn_profile(prefer_phone=False):

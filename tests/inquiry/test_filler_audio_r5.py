@@ -24,7 +24,6 @@ from consultation_voice import strip_leading_filler  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt  # noqa: E402
 from services.inquiry.phone_agent.turn_policy import (  # noqa: E402
-    HELLO_STEP1_REPLY,
     TurnPolicyEngine,
 )
 
@@ -112,10 +111,11 @@ class R5TurnPolicyAndStripTests(unittest.TestCase):
             self.assertTrue(d.skip_turn, msg=f"expected skip_turn for {ack!r}")
             self.assertIsNone(d.canned_reply)
 
-        # 真喊「喂。」仍正常进入连喂阶梯
+        # 真喊「喂。」→ R7：第 1 次不闭嘴交权（canned=None + 推进指令），不再「能听到吧？」
         d_hello = eng.evaluate_user_turn("喂。")
         self.assertFalse(d_hello.skip_turn)
-        self.assertEqual(d_hello.canned_reply, HELLO_STEP1_REPLY)
+        self.assertIsNone(d_hello.canned_reply)
+        self.assertTrue(d_hello.interruption_directive)
 
     def test_strip_leading_filler_for_audio_filler_join(self) -> None:
         self.assertEqual(strip_leading_filler("哎好嘞，那加微信发配置单哈。"), "那加微信发配置单哈。")
@@ -203,7 +203,9 @@ class PreOpeningAckTests(unittest.TestCase):
         engine.mark_opening_delivered()
         decision = engine.evaluate_user_turn("喂。")
         self.assertFalse(decision.skip_turn)
-        self.assertEqual(decision.canned_reply, HELLO_STEP1_REPLY)
+        # R7：第 1 次「喂」不闭嘴交权——交回 LLM 推进业务。
+        self.assertIsNone(decision.canned_reply)
+        self.assertTrue(decision.interruption_directive)
 
 
 if __name__ == "__main__":

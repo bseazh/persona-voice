@@ -48,10 +48,12 @@ class R6GreetingPavingTests(unittest.TestCase):
 
     def test_turn2_has_greeting_and_project_paving(self) -> None:
         prompt = _prompt()
-        self.assertIn("不好意思打扰您一分钟哈", prompt)
+        # R7 起寒暄压成 4~6 字气口融进问句（独立长客套句易被回声打断，R6 复测实证）
+        self.assertIn("哎打扰一下哈", prompt)
         self.assertIn("我们公司最近有个项目", prompt)
         self.assertIn("寒暄", prompt)
         self.assertIn("查户口", prompt, "必须点名「不干甩型号查户口」反模式")
+        self.assertNotIn("不好意思打扰您一分钟哈", prompt, "R6 的独立长客套句已废弃")
 
     def test_turn3_ack_first_then_soft_ask(self) -> None:
         prompt = _prompt()

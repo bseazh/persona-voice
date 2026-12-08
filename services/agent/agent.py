@@ -15,7 +15,7 @@ from qwen_tts import QwenTTS
 from mimo_tts import MiMoTTS
 from mimo_stt import MiMoSTT
 from phone_transcript import attach_phone_transcript
-from consultation_voice import VoiceJournal, VoiceController, ConsultationAssistant
+from consultation_voice import VoiceJournal, VoiceController, ConsultationAssistant, build_turn_latency_payload
 from turn_profile import turn_profile
 from preflight import preflight_enabled
 from qwen_realtime import QwenRealtime
@@ -191,6 +191,7 @@ async def persona_voice(ctx: JobContext) -> None:
         )
         if journal and route == 'pipeline-minimax':
             user_stage: dict = {}
+            orch_ref: dict = {}  # R7：orchestrator.core.turn_id 在后面才创建，用引用字典回填。
             @session.on('metrics_collected')
             def eou_capture(event):
                 # R4 改动 3：EOU（end_of_turn_delay）只出现在 metrics_collected 的 EOUMetrics
@@ -214,15 +215,16 @@ async def persona_voice(ctx: JobContext) -> None:
                 metrics = getattr(item, 'metrics', None)
                 if getattr(item, 'role', None) != 'assistant' or not metrics:
                     return
-                payload = {
-                    key: round(value, 3) for key in (
-                        'e2e_latency', 'llm_node_ttft', 'llm_node_ttfs',
-                        'tts_node_ttfb', 'end_of_turn_delay',
-                        'transcription_delay', 'playback_latency',
-                    ) if isinstance((value := metrics.get(key)), (int, float))
-                }
-                # R4 改动 3：补挂本轮 EOU 拆解（EOU + LLM + TTS = E2E）。
-                payload.update(user_stage)
+                # R7 改动 5：turn_latency 补 turn_id / interrupted / message_id——
+                # 区分正常轮与被掐轮（时延 P50/P95 不再被碎片轮污染），并与
+                # consult_messages(message_id)、v2_extract_latency(turn_id) 对齐。
+                core = orch_ref.get('core')
+                payload = build_turn_latency_payload(
+                    metrics, user_stage,
+                    turn_id=getattr(core, 'turn_id', None),
+                    interrupted=bool(getattr(item, 'interrupted', False)),
+                    message_id=getattr(item, 'id', None),
+                )
                 user_stage.clear()
                 journal.emit('turn_latency', payload=payload)
     else:
@@ -240,9 +242,20 @@ async def persona_voice(ctx: JobContext) -> None:
                 else VoiceController(ctx,session,journal)) if journal else None
     if controller:
         controller.voice_route = route
+        controller._r7_last_tts_discard_ms = None  # R7：捕获最近一次 TTS 丢弃毫秒数。
         if isinstance(controller,RealtimeController):
             controller.update_phone_deadline(configuration.get('phone_remaining_seconds'))
         controller.attach()
+        # R7 改动 5：tee journal.emit 捕获 tts_interrupted_ms（供 turn_interrupted.discarded_ms）。
+        _base_emit = journal.emit
+        def _r7_emit_capture(action, payload=None):
+            if action == 'tts_interrupted_ms':
+                try:
+                    controller._r7_last_tts_discard_ms = (payload or {}).get('ms')
+                except Exception:
+                    pass
+            return _base_emit(action, payload)
+        journal.emit = _r7_emit_capture
     # 动态问题大纲（M3/M8 双轨）：V2 GoalAdapter（call_task_spec）优先，否则回退 V1 路线 A 大纲编排。
     orchestrator=None
     v2_opening=None
@@ -264,6 +277,7 @@ async def persona_voice(ctx: JobContext) -> None:
             )
         channel_mode = 'l2_web_voice' if ctx.room.name.startswith('sim-ai-') else 'l3_sip_phone'
         orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
+        orch_ref['core'] = orchestrator.core  # R7：供 turn_latency 回填 turn_id。
         decoupled_chat = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
         if decoupled_chat:
             from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
@@ -286,6 +300,61 @@ async def persona_voice(ctx: JobContext) -> None:
                 orchestrator.on_user_transcript(text)
             elif getattr(item, 'role', None) == 'assistant':
                 orchestrator.note_assistant(text)
+        # R7 改动 5：话轮因果追踪（注册在 v2_outline_turn 之后——保证本 handler 读到的
+        # core.turn_id 已含当前用户话轮，与 v2_extract_latency / consult_messages 对齐）。
+        # assistant 在本块之后才创建，经 controller.assistant 回引（session.start 前必已就位）。
+        if journal and isinstance(controller, VoiceController):
+            @session.on('conversation_item_added')
+            def r7_turn_trace(event):
+                item = getattr(event, 'item', None)
+                role = getattr(item, 'role', None)
+                text = (getattr(item, 'text_content', '') or '').strip()
+                if not text or role not in ('user', 'assistant'):
+                    return
+                trace_assistant = getattr(controller, 'assistant', None)
+                if trace_assistant is None:
+                    return
+                metrics = getattr(item, 'metrics', {}) or {}
+                turn_id_now = getattr(orchestrator.core, 'turn_id', None)
+                if role == 'assistant':
+                    interrupted = bool(getattr(item, 'interrupted', False))
+                    trace_assistant.note_ai_played(text)
+                    from consultation_voice import emit_turn_played_summary
+                    emit_turn_played_summary(
+                        journal, turn_id=turn_id_now,
+                        filler_text=trace_assistant._last_filler_text,
+                        body_text=trace_assistant._last_generated_text or text,
+                        interrupted=interrupted,
+                        actual_played_text=text,
+                        message_id=getattr(item, 'id', None),
+                    )
+                    if interrupted:
+                        controller._r7_pending_interrupt = {
+                            'turn_id': turn_id_now,
+                            'played_text': text,
+                            'message_id': getattr(item, 'id', None),
+                            'stopped_speaking_at': metrics.get('stopped_speaking_at'),
+                        }
+                    else:
+                        controller._r7_pending_interrupt = None
+                else:
+                    pending = getattr(controller, '_r7_pending_interrupt', None)
+                    controller._r7_pending_interrupt = None
+                    if pending:
+                        user_started = metrics.get('started_speaking_at')
+                        ai_stopped = pending.get('stopped_speaking_at')
+                        overlap_ms = None
+                        if isinstance(user_started, (int, float)) and isinstance(ai_stopped, (int, float)):
+                            overlap_ms = round(max(0.0, (ai_stopped - user_started)) * 1000, 1)
+                        from consultation_voice import emit_turn_interrupted
+                        emit_turn_interrupted(
+                            journal, turn_id=pending.get('turn_id'),
+                            played_text=pending.get('played_text'),
+                            discarded_ms=getattr(controller, '_r7_last_tts_discard_ms', None),
+                            trigger_asr_text=text,
+                            trigger_turn_id=turn_id_now,
+                            overlap_with_ai_ms=overlap_ms,
+                        )
     elif orch_mode=='v1_outline':
         # M3 ReAct 编排器：两条路线都挂。qwen-realtime 注回 session.update；
         # pipeline-minimax 由 ConsultationAssistant.llm_node 在下一轮生成前读取进度。
@@ -324,6 +393,7 @@ async def persona_voice(ctx: JobContext) -> None:
         business_instructions += SPOKEN_STYLE
     assistant=RealtimeAssistant(business_instructions,knowledge) if route=='qwen-realtime' else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
+    if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
     # P0-1 Wait-for-Hello：真机（非 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
     hello_gate = None
     if v2_opening and route == 'pipeline-minimax' and not ctx.room.name.startswith('sim-ai-'):

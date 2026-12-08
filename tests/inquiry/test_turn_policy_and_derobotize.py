@@ -15,7 +15,6 @@ from services.inquiry.phone_agent.de_robotize import (
 )
 from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
 from services.inquiry.phone_agent.turn_policy import (
-    HELLO_STEP1_REPLY,
     HELLO_STEP3_WECHAT_HANGUP,
     INTERRUPTED_TAG,
     TurnPolicyEngine,
@@ -45,13 +44,16 @@ class TurnPolicyEngineTests(unittest.TestCase):
         self.assertTrue(eng.opening_delivered)
 
     def test_post_opening_hello_ladder(self) -> None:
-        """R2 复盘验收②：已开场后再连喂，走 1/2/3 级阶梯。"""
+        """R2 复盘验收② + R7 重构：已开场后再连喂——第 1 次绝不闭嘴交权。"""
         eng = TurnPolicyEngine(supplier_short="广州智租")
         eng.evaluate_user_turn("喂")  # 未开场首声 → 主动开场
         d1 = eng.evaluate_user_turn("喂")
-        self.assertEqual(d1.canned_reply, HELLO_STEP1_REPLY)
+        # R7：第 1 次纯「喂」不再回 canned「哎在的在的，能听到吧？」（R6 两次答非所问）
+        self.assertIsNone(d1.canned_reply)
         self.assertFalse(d1.should_hangup)
         self.assertFalse(d1.boost_volume)
+        self.assertIn("喂", d1.interruption_directive or "")
+        self.assertIn("推进", d1.interruption_directive or "", "必须指令顺业务推进")
 
         d2 = eng.evaluate_user_turn("喂喂？能听到吗？")
         self.assertIn("深圳觅拓小陈", d2.canned_reply or "")
@@ -67,7 +69,9 @@ class TurnPolicyEngineTests(unittest.TestCase):
         eng = TurnPolicyEngine()
         eng.mark_opening_delivered()
         d = eng.evaluate_user_turn("喂")
-        self.assertEqual(d.canned_reply, HELLO_STEP1_REPLY)
+        # R7：已开场后第 1 次「喂」交回 LLM 推进（不闭嘴），不再是 canned。
+        self.assertIsNone(d.canned_reply)
+        self.assertTrue(d.interruption_directive)
 
     def test_substantive_turn_resets_hello_and_applies_interrupt_rules(self) -> None:
         eng = TurnPolicyEngine()

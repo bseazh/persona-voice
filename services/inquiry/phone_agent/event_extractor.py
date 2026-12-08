@@ -167,7 +167,7 @@ EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取
 【关键判断规则】
 - NOT_MATCHED 严格限定：只用于对方明确表示**不做这类业务**（如"我们只做云算力""只卖不租""不做租赁"）。对方仅说某型号没货/缺货、某型号做得少、"价格我不知道/得问同事"，都**不是** NOT_MATCHED：缺货 → 该型号 stock_status="out_of_stock"；不知道价格/要问同事 → FIELD_DEFERRED。业务整体仍在做时不要输出 NOT_MATCHED，也不要让一个型号的状况改变 supplier 级资质字段的值。
 - 对方拒口头报价、要加微信/发报价单/配置单后才给价格的（如"价格我不口头报，加微信发你配置单"）：对相应价格目标输出 FIELD_DEFERRED，missing_detail 写"待对方微信发送书面报价单"；同时可对 written_quote_contact 输出 FIELD_OBSERVED（value 放原句）。
-- stock_status 的 value 只能是字符串 "in_stock" 或 "out_of_stock"（库存数量说进 evidence，不放 value）："4090没有现货/没现货" → value="out_of_stock"；"有N台现货/有现货/现装" → value="in_stock"。
+- stock_status 的 value 只能是字符串 "in_stock" 或 "out_of_stock"（库存数量说进 evidence，不放 value）："4090没有现货/没现货" → value="out_of_stock"；"有N台现货/有现货/现装" → value="in_stock"。对方用「目前没有/暂时没货/都没有」等裸否定回答你上一轮的现机/现货问题时：对上一轮问到的全部档位各输出一条 stock_status="out_of_stock"（offer_id 按账本对应档位，evidence=对方原话）。
 - 报了价格但没说是否含税 → FIELD_PARTIAL，missing_detail="未明确是否含税及开票类型"；之后对方用"含税/专票"补全或修正（如"800是未税，含税904"）→ 输出 FIELD_OBSERVED，value 填最终含税价。
 - "我得问下库房/下午回复价格" → FIELD_DEFERRED，missing_detail 填待确认内容（如"价格与交期待查库房后回复"）。
 - 只说"下单后三天"没说起算日与是否到现场 → FIELD_PARTIAL（value 放原句）；后续对方补充明确起算日和送达地点（如"从收到付款起算，3个工作日送到深圳现场"）→ 必须升级为 FIELD_OBSERVED，value 放这句完整澄清原话，覆盖之前的 PARTIAL。
@@ -794,6 +794,36 @@ class HeuristicRuleExtractor:
                         evidence=quote,
                     )
                 )
+
+        # R7 改动 4：裸否定兜底——对方对「有没有现机/现货」直接答「目前没有。」「暂时没货」
+        # 等（无 4070/4090/低配/高配锚点）时，LLM 提取器因无 offer 锚点整轮漏记
+        # （R6 真机 events_applied=0）。规则层在「上一轮 AI 正在问现货/现机」的语境下，
+        # 对账本中全部待答 stock_status 目标补 out_of_stock（0-token、原话锚定）。
+        if not any(e.field_id == "stock_status" for e in events) and re.fullmatch(
+            r"(?:目前|现在|暂时|最近|这阵子)?(?:都)?没有(?:现货|现机|货|了)?[的了吗吧哦呀哈呢。．，,！!]?",
+            (text or "").strip(),
+        ):
+            last_agent_turn = next(
+                (t for r, t in reversed(turns[:-1]) if r == "agent"), ""
+            )
+            if re.search(r"现机|现货|有货|有现|货吗", last_agent_turn or ""):
+                stock_offer_ids: list[str] = []
+                for goal in ledger.goals.values():
+                    if getattr(goal, "field_id", "") == "stock_status" and getattr(
+                        goal, "offer_id", ""
+                    ) not in ("supplier",) and getattr(goal, "offer_id", "") not in stock_offer_ids:
+                        stock_offer_ids.append(goal.offer_id)
+                for oid in stock_offer_ids:
+                    events.append(
+                        GoalEvent(
+                            event_type=GoalEventType.FIELD_OBSERVED,
+                            turn_id=turn_id,
+                            offer_id=oid,
+                            field_id="stock_status",
+                            value="out_of_stock",
+                            evidence=quote,
+                        )
+                    )
 
         # 6. Rental prices (supports 6m / 12m, partial tax-unknown -> tax-included correction)
         has_tax_info = any(k in text for k in ("含税", "专票", "普票", "不含税", "未税"))
