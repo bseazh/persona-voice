@@ -80,6 +80,11 @@ class VoiceJournal:
 
     def emit(self, action, payload=None):
         record={'room':self.room,'action':action,'payload':payload or {},'event_id':str(uuid.uuid4())}
+        # R7：4 类话轮因果日志同步透传 journald（ops 可 journalctl -u persona-voice-agent
+        # | grep voice_turn_trace 直读，不必查 PG；事件本体仍走持久 outbox → consult_events）。
+        if action in ('turn_policy_decision', 'turn_interrupted', 'turn_played_summary', 'turn_latency'):
+            logger.info('voice_turn_trace %s %s', action,
+                        json.dumps(payload or {}, ensure_ascii=False)[:600])
         path=self.directory/(record['event_id']+'.json')
         temporary=path.with_suffix('.pending')
         fd=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -174,6 +179,7 @@ _ECHO_INTERJECTION_RE = re.compile(r"[嗯啊哦呃欸嘿呀噢诶喂喔]")
 _ECHO_ACK_WHITELIST = {
     "好的", "好", "好嘞", "行", "行吧", "行呀", "对", "对的", "是的", "可以", "要的",
     "嗯嗯", "嗯", "你说", "说吧", "讲吧", "走吧", "行了", " OK", "ok", "OK",
+    "嗯是的", "是的呢", "是啊", "是呀", "对呀", "嗯对", "对的呢", "是啊呢", "没错",
 }
 
 
@@ -190,6 +196,11 @@ def is_likely_echo(
     规则（规范改动 2）：长度 ≤8 字、不含数字与实质意图词、去标点后有效字符 ≥2，
     且与任一 recent_ai_text 的字符重叠率 ≥0.5 → 回声。绝不误杀「没有」「1万4」
     「挂了」「微信发我」等实质回复（意图词/数字直通 False）。
+
+    R7 真机补丁（第一通验收「嗯，是的。」被误杀 → AI 静默 → 用户连催挂断）：
+    仅 2 个有效字符的回答（如「是的」）只与单字重合 0.5 即达标太宽松——改为
+    2 字符需重叠 ≥0.6（即近全含）；3 字符以上维持 0.5（「打扰了」=1.0、「一半的
+    在的」=0.5 仍精准拦截）。
     """
     raw = (user_text or "").strip()
     if not raw or len(raw) > max_len:
@@ -209,7 +220,9 @@ def is_likely_echo(
         ai_chars = set(_ECHO_STRIP_RE.sub("", ai_text or ""))
         if not ai_chars:
             continue
-        if len(user_chars & ai_chars) / len(user_chars) >= overlap_threshold:
+        overlap = len(user_chars & ai_chars) / len(user_chars)
+        required = overlap_threshold if len(user_chars) >= 3 else overlap_threshold + 0.1
+        if overlap >= required:
             return True
     return False
 

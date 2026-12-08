@@ -63,6 +63,16 @@ class EchoFilterTests(unittest.TestCase):
         for text in ("好的", "行", "对", "嗯嗯", "是的", "你说"):
             self.assertFalse(is_likely_echo(text, [self.GREETING, self.CANNED]), text)
 
+    def test_identity_confirmation_not_echo_r7_hotfix(self) -> None:
+        """R7 真机回归：第 2 通拨测「嗯，是的。」被误杀 → AI 静默 → 用户连催挂断。
+
+        根因：2 个有效字符（「是的」）与开场白单字重合 0.5 即判回声。补丁后
+        2 字符需 ≥0.6（近全含）；并对 AI 开场后的身份确认回答永不误杀。
+        """
+        opening = "喂您好，深圳觅拓小陈，是优易电脑租赁这边吧？"
+        for answer in ("嗯，是的。", "是的。", "对呀。", "嗯对。"):
+            self.assertFalse(is_likely_echo(answer, [opening]), answer)
+
     def test_long_or_digit_or_intent_short_circuit(self) -> None:
         long_text = "我们公司最近有个项目想租两台4070"  # >8 字：不进回声判定
         self.assertFalse(is_likely_echo(long_text, [long_text]))
