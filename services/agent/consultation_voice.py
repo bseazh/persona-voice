@@ -369,14 +369,17 @@ class ConsultationAssistant(Agent):
                 'cancelled':cancelled, 'at':time.time(), 'status':'generated_not_playback_confirmation'})
 
     async def tts_node(self, text, model_settings):
-        """R5：0ms 预缓存 PCM 微垫音竞态调度（超时即 0ms 吐内存微垫音，正文到达无缝续播）。"""
+        """R5：0ms 预缓存 PCM 微垫音竞态调度（超时即 0ms 吐内存微垫音，正文到达无缝续播）。
+
+        text 是 LLM 文本流（AsyncIterable[str]，livekit 1.8 语义）。仅工具调用/空
+        文本轮 livekit 不会调用 tts_node，因此不存在「幽灵垫音」场景——eligibility
+        由 llm_node 在首个非空文本 piece 到达时 arm（勿在此对 text 做字符串操作：
+        它是 async generator，任何 .strip() 都会让 TTS 任务崩溃、AI 全程哑巴）。
+        """
         eligible = self._turn_filler_eligible
         user_text = self._turn_filler_user_text
         self._turn_filler_eligible = False
         self._turn_filler_user_text = ""
-        # R5 审查修复：空文本/纯工具调用轮绝不垫音（防告别时刻幽灵垫音）。
-        if not (text or '').strip():
-            eligible = False
 
         body_stream = Agent.default.tts_node(self, text, model_settings).__aiter__()
         if not eligible or self.filler_pool is None:
