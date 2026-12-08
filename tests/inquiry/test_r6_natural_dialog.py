@@ -70,8 +70,10 @@ class R6EmotionAndNoParrotTests(unittest.TestCase):
 
     def test_wechat_no_repeat_rule_present(self) -> None:
         prompt = _prompt()
-        self.assertIn("严禁再说「加微信发配置单」", prompt)
+        self.assertIn("严禁再重复「加微信发配置单」", prompt)
         self.assertIn("finish_consultation", prompt)
+        # 样本4 收尾示范：对方应和后纯道别，不再复读推广句（小模型跟样本不跟规则）
+        self.assertIn("回头微信联系哈，拜拜", prompt)
 
     def test_sample4_tuition_turnaround_present(self) -> None:
         # 样本4：对方吐槽 → 先轻松圆场再自然收尾（不装没听见）
