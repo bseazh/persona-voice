@@ -74,7 +74,7 @@ class HalloEchoGateTests(unittest.TestCase):
 
 
 class OpeningSkipTests(unittest.TestCase):
-    """验收②：对方抢答公司名/需求时开场自动跳步（prompt 指令锁）。"""
+    """R8：chat brain 模板 100% 由 CallTaskSpec 驱动（目标/供应商/身份动态渲染）。"""
 
     def test_prompt_has_dynamic_skip_and_no_ai_ad(self) -> None:
         from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
@@ -85,8 +85,9 @@ class OpeningSkipTests(unittest.TestCase):
             mode="offline",
         )
         prompt = build_chat_brain_prompt(compile_call_tasks(intake.spec)[0])
-        self.assertIn("跳步", prompt)
-        self.assertIn("不主动说是 AI", prompt)
+        self.assertIn("深圳觅拓机器人采购这边", prompt, "buyer_identity 动态渲染")
+        self.assertIn("优易电脑租赁", prompt, "供应商短名动态渲染")
+        self.assertIn("低配版", prompt, "标的动态渲染")
 
 
 class PureFactsSnapshotTests(unittest.TestCase):

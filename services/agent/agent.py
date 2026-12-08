@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -29,6 +30,39 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 
 logger = logging.getLogger("persona-voice-agent")
+
+
+def _build_turn_detector():
+    """R8 Step 5：LiveKit 原生多语言语义判停器（带优雅降级，无权重环境回落 VAD）。"""
+    if os.getenv("VOICE_SEMANTIC_EOU", "1").strip().lower() in ("0", "false", "off", "no"):
+        return "vad"
+    try:
+        from livekit.plugins.turn_detector.multilingual import MultilingualModel
+        return MultilingualModel()
+    except Exception as exc:
+        logger.warning("multilingual_turn_detector_unavailable_fallback_vad: %s", exc)
+        return "vad"
+
+
+def _brief_buyer(buyer_identity: str) -> str:
+    """R8 Step 5：从 CallTaskSpec.buyer_identity 提取开场自报短称呼（零硬编码公司/人名）。
+
+    「深圳觅拓机器人采购这边的采购专员」→「深圳觅拓机器人采购」；
+    「广州星河会展的采购专员」→「广州星河会展」。
+    """
+    identity = (buyer_identity or "").strip()
+    if not identity:
+        return ""
+    cleaned = identity
+    for suffix in ("采购专员", "采购助理", "采购负责人", "专员", "助理", "这边", "的"):
+        while cleaned.endswith(suffix):
+            cleaned = cleaned[: -len(suffix)]
+    cleaned = cleaned.strip("的地")
+    if not cleaned:
+        return ""
+    if "公司" in cleaned:
+        cleaned = cleaned.split("公司")[0] + "公司"
+    return cleaned[:12]
 AGENT_NAME = os.getenv("LIVEKIT_AGENT_NAME", "persona-voice-agent")
 
 
@@ -157,11 +191,11 @@ async def persona_voice(ctx: JobContext) -> None:
             # max_completion_tokens=80：电话短句场景硬顶回复长度，压 TTFT 与生成时长；
             # extra_body 关闭 DashScope 兼容入口的思考模式（qwen 系模型必关，deepseek 系忽略该字段）。
             llm=openai.LLM(
-                model=os.getenv("LLM_MODEL", "deepseek-v4.1-flash-1017"),
+                model=os.getenv("LLM_MODEL", "qwen-plus"),
                 api_key=required("DEEPSEEK_API_KEY"),
                 base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
-                temperature=0.8,
-                max_completion_tokens=int(os.getenv("LLM_MAX_TOKENS", "80")),
+                temperature=float(os.getenv("LLM_TEMPERATURE", "0.7")),
+                max_completion_tokens=int(os.getenv("LLM_MAX_TOKENS", "100")),
                 extra_body={"enable_thinking": False},
             ),
             tts=synthesis,
@@ -169,19 +203,22 @@ async def persona_voice(ctx: JobContext) -> None:
             transcription_timeout=4.0,
             aec_warmup_duration=2.0,
             turn_handling=TurnHandlingOptions(
-                turn_detection="vad",
+                turn_detection=_build_turn_detector(),
                 endpointing={
                     "mode": "dynamic",
-                    "min_delay": profile['endpoint_min'],
-                    "max_delay": profile['endpoint_max'],
+                    "min_delay": float(os.getenv("VOICE_ENDPOINT_MIN_S", str(profile['endpoint_min']))),
+                    "max_delay": float(os.getenv("VOICE_ENDPOINT_MAX_S", str(profile['endpoint_max']))),
                     "alpha": 0.9,
                 },
                 interruption={
                     "enabled": True,
                     "mode": "vad",
-                    "min_duration": profile.get('interruption_min', 0.45),
-                    "min_words": 0,
-                    "false_interruption_timeout": 1.2,
+                    "min_duration": float(os.getenv("VOICE_INTERRUPTION_MIN_S", str(profile.get('interruption_min', 0.45)))),
+                    # R8：LiveKit 1.8.10 中文按单汉字计词（split_character=True）——
+                    # min_words=2 使单字口癖（「嗯/喂/啊」）不掐断 AI，静默后由
+                    # resume_false_interruption 自动断点续播；≥2 字真实说话正常打断。
+                    "min_words": int(os.getenv("VOICE_INTERRUPTION_MIN_WORDS", "2")),
+                    "false_interruption_timeout": float(os.getenv("VOICE_FALSE_INTERRUPTION_S", "1.2")),
                     "resume_false_interruption": True,
                     "discard_audio_if_uninterruptible": True,
                 },
@@ -192,6 +229,10 @@ async def persona_voice(ctx: JobContext) -> None:
         if journal and route == 'pipeline-minimax':
             user_stage: dict = {}
             orch_ref: dict = {}  # R7：orchestrator.core.turn_id 在后面才创建，用引用字典回填。
+            @session.on('agent_false_interruption')
+            def false_interruption(event):
+                # R8 Step 5：LiveKit 原生假打断（单字口癖不掐断，静默后断点续播）观测。
+                journal.emit('false_interruption', {'resumed': bool(getattr(event, 'resumed', False))})
             @session.on('metrics_collected')
             def eou_capture(event):
                 # R4 改动 3：EOU（end_of_turn_delay）只出现在 metrics_collected 的 EOUMetrics
@@ -412,8 +453,23 @@ async def persona_voice(ctx: JobContext) -> None:
         # 防接通瞬间杂音/误识别截断开场（仅开场这一句，后续轮次保持可打断）。
         from services.inquiry.phone_agent.prompt_builder import _brief_supplier
         supplier_short = _brief_supplier(v2_task.supplier.name) if v2_task else "你们"
-        buyer_short = "深圳觅拓小陈"
-        opening_text = f"喂您好，{buyer_short}，是{supplier_short}这边吧？"
+        # R8 Step 5：开场白参数化——优先用 CallTaskSpec.prompt_config.opening_template
+        #（支持 {supplier_name}/{supplier_short}/{buyer_identity} 模板变量）；
+        # 无模板时从 buyer_identity 动态提取买方短称呼，零硬编码公司/人名。
+        opening_template = ((v2_task.prompt_config.opening_template if v2_task and v2_task.prompt_config else "") or "").strip()
+        if opening_template:
+            opening_text = (
+                opening_template
+                .replace("{supplier_name}", v2_task.supplier.name)
+                .replace("{supplier_short}", supplier_short)
+                .replace("{buyer_identity}", (v2_task.buyer_identity or "").strip())
+            )
+        else:
+            buyer_short = _brief_buyer(v2_task.buyer_identity) if v2_task else ""
+            if buyer_short:
+                opening_text = f"喂您好，{buyer_short}，是{supplier_short}这边吧？"
+            else:
+                opening_text = f"喂您好，是{supplier_short}这边吧？"
         if hasattr(assistant, 'turn_policy'):
             assistant.turn_policy.supplier_short = supplier_short
             assistant.turn_policy.buyer_short = buyer_short

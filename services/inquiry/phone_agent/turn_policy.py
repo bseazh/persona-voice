@@ -1,22 +1,21 @@
-"""代码级回合策略状态机（不靠 Prompt 赌模型自觉）。
+"""代码级回合策略状态机（R8 大减法：只管物理边界，话轮语义 100% 交给主脑）。
 
 职责：
 1. should_skip_extraction：≤4 字且不含数字的纯口癖跳过 LLM 记账提取；
 2. HalloEchoGate：兼容旧单测的轻量纯「喂」合并器；
-3. TurnPolicyEngine（核心新增）：
-   - 主叫开场状态机（R2 复盘）：
+3. TurnPolicyEngine：
+   - 主叫开场状态机：
      * 未完成开场前，对方首声「喂」→ 立刻主动播 opening_line（确认对方 + 自报家门 + 来意），
        绝不回「哎在在，您说。」把主叫变成被叫
      * 对方第一句是实质内容（「哪位啊」）→ 走 LLM 并同样标记开场已完成
-     * 已开场后再连喂才走三级阶梯（R7 重构：第 1 次绝不闭嘴交权）：
-       第 1 次 → 不再回 canned「哎在的在的，能听到吧？」（R6 复测两次答非所问逼用户催话），
-         改为 canned_reply=None + 注入推进指令，交回 LLM 顺业务推进
-       第 2 次 → 提高清晰度短报来意（「哎能听到吗？我是深圳觅拓小陈，问下工作站出租。」）
-       第 3 次 → 直接转微信并挂断（「可能信号不太好，我用这个号加您微信聊哈，先挂啦。」）
-   - 打断截半与让话控制：
+     * 已开场后再连喂只管物理边界（R8：第 1/2 次不拦截、不发死板指令，
+       100% 交给高智商主脑自然接话）：
+       第 1 次 → 空 TurnDecision（hello_streak=1），交回 LLM 顺上下文接话
+       第 2 次 → 仅置位 boost_volume（稍提音量），仍交回 LLM
+       第 3 次 → 判定线路故障：转微信安全挂断
+   - 打断截半与让话控制（极简）：
      * 历史里所有 interrupted=True 的 AI 消息显式追加「（被打断，后半句对方没听到）」
-     * 连续被打断 1 次 → 注入「只补刚才没说完的那半句，绝不从头重说」
-     * 连续被打断 ≥2 次 → 注入「本轮必须让话：只回≤10字短句，等对方讲完」
+     * 连续被打断 ≥2 次 → 仅一句极轻提示（简短回应让对方先说完）；≤1 次不注入任何指令
 """
 from __future__ import annotations
 
@@ -34,15 +33,8 @@ _HELLO_CALLOUT_RE = re.compile(
 # 兼容旧单测导出
 HELLO_ECHO_REPLY = "哎，在的，您说。"
 
-# R2 复盘旧第 1 级 canned（R7 起弃用：第 1 次「喂」改为交回 LLM 推进，见
-# HELLO_STEP1_DIRECTIVE）；常量保留仅供历史日志对照。
+# R2 复盘旧第 1 级 canned（R8 起彻底弃用：第 1/2 次「喂」交回主脑自然接话）。
 HELLO_STEP1_REPLY = "哎在的在的，能听到吧？"
-# R7：已开场后第 1 次纯「喂」的推进指令——绝不闭嘴、绝不反问「能听到吧」后干等。
-HELLO_STEP1_DIRECTIVE = (
-    "【本轮回合策略（必须执行）】对方刚喊了一声「喂」，是在催话或确认在线，不是在试线路："
-    "先用 3~4 字轻接（如「哎在的，」），立刻顺着推进当前业务问题（下一问），"
-    "严禁反问「能听到吧？」后停下等对方，也严禁逐字重复你前面已经说过的话。"
-)
 HELLO_STEP3_WECHAT_HANGUP = "可能信号不太好，我用这个号加您微信聊哈，先挂啦。"
 INTERRUPTED_TAG = "（被打断，后半句对方没听到）"
 
@@ -116,8 +108,8 @@ class TurnPolicyEngine:
     def __init__(
         self,
         *,
-        buyer_short: str = "深圳觅拓小陈",
-        biz_short: str = "工作站出租",
+        buyer_short: str = "",
+        biz_short: str = "",
         supplier_short: str = "",
         opening_line: str = "",
     ) -> None:
@@ -126,15 +118,18 @@ class TurnPolicyEngine:
         self.supplier_short = supplier_short
         # R2 复盘改动 1：主叫开场状态机。接通后无论对方是否先说「喂」，
         # 都必须由我方主动完成「确认对方 + 自报家门 + 一句话来意」。
+        # R8：零硬编码人设——buyer_short 由外部从 CallTaskSpec.buyer_identity 注入。
         self.opening_line = opening_line or self._default_opening_line()
         self.opening_delivered: bool = False
         self.hello_streak: int = 0
         self.interruption_streak: int = 0
 
     def _default_opening_line(self) -> str:
+        if self.supplier_short and self.buyer_short:
+            return f"喂您好，是{self.supplier_short}那边吧？我是{self.buyer_short}，想问下{self.biz_short or '业务'}的事。"
         if self.supplier_short:
-            return f"喂您好，是{self.supplier_short}那边吧？我是{self.buyer_short}，想问下{self.biz_short}的事。"
-        return f"喂您好，我是{self.buyer_short}，想问下{self.biz_short}的事。"
+            return f"喂您好，是{self.supplier_short}那边吧？您好，想跟您咨询下业务。"
+        return "您好，想跟您咨询下业务。"
 
     def mark_opening_delivered(self) -> None:
         """开场音频已由 agent.py 预缓存直播时（callee 未先开口），在此标记完成。"""
@@ -176,19 +171,16 @@ class TurnPolicyEngine:
 
         if is_hello_probe(clean):
             self.hello_streak += 1
+            # R8 大减法：第 1/2 次纯「喂」不再发 canned 或死板指令——
+            # 100% 交给主脑（qwen-plus）结合上下文自然接话；仅第 2 次稍微提音量，
+            # 连续第 3 次纯「喂」判定线路故障才安全挂断。
             if self.hello_streak == 1:
-                # R7 重构：第 1 次纯「喂」绝不闭嘴交权——R6 复测两次 canned
-                # 「哎在的在的，能听到吧？」答非所问，逼用户连催「能能能你说」。
-                # 改为交回 LLM：轻接一声立刻推进业务（canned_reply=None）。
                 return TurnDecision(
-                    canned_reply=None,
-                    interruption_directive=HELLO_STEP1_DIRECTIVE,
                     hello_streak=1,
                     interruption_streak=self.interruption_streak,
                 )
             if self.hello_streak == 2:
                 return TurnDecision(
-                    canned_reply=f"哎听得到吗？我是{self.buyer_short}，问下{self.biz_short}。",
                     boost_volume=True,
                     hello_streak=2,
                     interruption_streak=self.interruption_streak,
@@ -200,46 +192,13 @@ class TurnPolicyEngine:
                 interruption_streak=self.interruption_streak,
             )
 
-        # 对方说了实质内容：清零连喂计数，检查上一轮 AI 是否被打断
+        # 对方说了实质内容：清零连喂计数。R8 大减法——删除 R5/R7 的整段场景化
+        # 强指令（没听清/套预算/自报公司等），LiveKit 历史里已有实际播出文本，
+        # 高智商主脑天然看得懂；仅连续 ≥2 次被打断时给一句极轻提示。
         self.hello_streak = 0
         directive: str | None = None
-        if self.interruption_streak == 1:
-            directive = (
-                "【本轮回合策略（必须执行）】你上一句说到一半被打断了（见历史末尾标注）："
-                "先用两三个字接住对方刚说的话，再只补完你刚才没说完的那半句，严禁把整句话从头重说一遍。"
-            )
-        elif self.interruption_streak >= 2:
-            directive = (
-                "【本轮回合策略（必须执行）】你已连续两次被对方打断，本轮必须让话："
-                "只顺着对方回一句不超过 10 个字的短应答，立刻停下等对方把话说完，严禁推进新问题。"
-            )
-        else:
-            # R5 复盘：对方给出实质信号时的定向回合指令（先接对方的问题，再推进）。
-            if re.search(r"没听清|听不清|没听懂|信号卡|信号不好", clean) and re.search(
-                r"哪位|你是谁|你是谁呀", clean
-            ):
-                directive = (
-                    "【本轮回合策略（必须执行）】对方没听清并问你是哪位："
-                    "先用不超过 12 个字自报「我是深圳觅拓小陈」，说完就停等对方反应；"
-                    "不要倒需求清单，也不要解释信号原因。"
-                )
-            elif re.search(r"没听清|听不清|没听懂|信号卡|信号不好", clean):
-                directive = (
-                    "【本轮回合策略（必须执行）】对方说没听清：先说「哎抱歉」，"
-                    "再用更短的一句把来意重说一遍（不超过 10 个字），只重说一次，不解释信号原因。"
-                )
-            elif re.search(r"请问什么事|什么事|啥事|找我什么事|你是哪位|你是谁", clean):
-                directive = (
-                    "【本轮回合策略（必须执行）】对方已自报公司并问你什么事："
-                    "一句话说来意（深圳觅拓，想租工作站询价），"
-                    "不再反问对方是谁、不再确认对方公司名。"
-                )
-            elif re.search(r"预算|你说个数|报个数|给个底价|底价", clean):
-                directive = (
-                    "【红线（必须执行）】对方在套你的预算数字：一句话挡回——"
-                    "「预算得看配置和租期，您那边什么配置什么价，我们对一下」。"
-                    "说完就停；绝不报任何数字，也不追加任何别的要求。"
-                )
+        if self.interruption_streak >= 2:
+            directive = "（提示：刚才连续两次话音重叠，本轮请简短回应并让对方先说完）"
         return TurnDecision(
             interruption_directive=directive,
             hello_streak=0,

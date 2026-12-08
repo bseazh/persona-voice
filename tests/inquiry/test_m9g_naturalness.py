@@ -107,18 +107,17 @@ class M9P0ChatBrainTests(unittest.TestCase):
 
     def test_chat_brain_compact_with_three_step_opening(self) -> None:
         prompt = build_chat_brain_prompt(_task())
-        # R2 复盘改动 2：新增「通话三拍节奏」块（+约 190 字），护栏同步放宽至 1400。
-        self.assertLessEqual(len(prompt), 1400, f"chat brain（含角色卡+完整底牌+3组多轮样本）体积护栏：\n{prompt}")
-        self.assertIn("真人采购通话样本", prompt)
-        self.assertIn("纯中文", prompt)
-        self.assertIn("workstation", prompt, "英文词反例必须点名（不说 workstation）")
-        # 第一轮精简改造：删「确认线路/15字」（防小模型条件反射反复说信号不好），
-        # 换真人三步动态开场（确认公司→报身份→聊需求，对方抢答就跳步）。
+        # R8 大减法：通用参数化模板——零死台词样本、零行业硬编码，体积护栏仍 ≤1400。
+        self.assertLessEqual(len(prompt), 1400, f"chat brain 体积护栏：\n{prompt}")
+        self.assertNotIn("真人采购通话样本", prompt, "R8 删除全部死台词样本")
+        self.assertNotIn("样本1", prompt)
+        self.assertIn("现货", prompt, "统一说「现货」")
+        self.assertIn("的「现机」", prompt, "模板明示禁用「现机」")
+        self.assertNotIn("有现机", prompt, "不得出现「现机」使用式问法")
         self.assertNotIn("确认线路", prompt)
         self.assertNotIn("15字", prompt)
-        self.assertIn("跳步", prompt)
-        self.assertIn("不主动说是 AI", prompt)
         self.assertNotIn("的的", prompt, "identity 以「的」结尾时不得出现双「的」")
+        self.assertIn("finish_consultation", prompt)
 
 
 class M9GQuickScreenModeTests(unittest.TestCase):

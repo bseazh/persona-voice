@@ -163,68 +163,8 @@ def strip_leading_filler(piece: str) -> str:
     return cleaned.lstrip()
 
 
-# ── R7 改动 2：回声自检过滤器 ──────────────────────────────────────────────
-# 根因证据（R6 复测）：AI 刚播「哎在的在的，能听到吧？」→ 0.8s 后 ASR 收到「一半的在的。」；
-# AI 刚播「不好意思打扰您一分钟哈」→ 1.3s 后 ASR 收到「打扰了。」——网关听筒→麦克风的
-# 回声泄漏被当成用户插话，触发打断 + LLM 重生成，整通碎片率 57%。
-_ECHO_INTENT_RE = re.compile(
-    r"没有|没了|没货|不要|不用|有货|有现|现货|挂了|拜拜|再见|微信|什么事|哪位|哪款|多少|价格|价钱|"
-    r"费用|租金|月租|半年|一年|发票|退|换|修|便宜|贵|发送|发我|ok|OK|[0-9０-９]"
-)
-# 只去标点与空白（保留「的/了」等字参与重叠计数——规范示例「一半的在的」⊂「哎在的在的」依赖它们）。
-_ECHO_STRIP_RE = re.compile(r"[\s，,。！!？?~～、．·：:；;\"'“”‘’「」『』（）()【】\[\]]")
-# 纯口癖字符不计入「有效字符」（「嗯嗯」「呃。」等应交由 TurnPolicy 的 skip 处理）。
-_ECHO_INTERJECTION_RE = re.compile(r"[嗯啊哦呃欸嘿呀噢诶喂喔]")
-# 常见 legit 短应答白名单（避免「好的」「对」被高重叠 AI 文本误杀）。
-_ECHO_ACK_WHITELIST = {
-    "好的", "好", "好嘞", "行", "行吧", "行呀", "对", "对的", "是的", "可以", "要的",
-    "嗯嗯", "嗯", "你说", "说吧", "讲吧", "走吧", "行了", " OK", "ok", "OK",
-    "嗯是的", "是的呢", "是啊", "是呀", "对呀", "嗯对", "对的呢", "是啊呢", "没错",
-}
-
-
-def is_likely_echo(
-    user_text: str,
-    recent_ai_texts: list[str],
-    *,
-    max_len: int = 8,
-    overlap_threshold: float = 0.5,
-    min_effective_chars: int = 2,
-) -> bool:
-    """R7 改动 2：判定短转写是否为 4 秒窗口内 AI 刚播出文本的回声泄漏。
-
-    规则（规范改动 2）：长度 ≤8 字、不含数字与实质意图词、去标点后有效字符 ≥2，
-    且与任一 recent_ai_text 的字符重叠率 ≥0.5 → 回声。绝不误杀「没有」「1万4」
-    「挂了」「微信发我」等实质回复（意图词/数字直通 False）。
-
-    R7 真机补丁（第一通验收「嗯，是的。」被误杀 → AI 静默 → 用户连催挂断）：
-    仅 2 个有效字符的回答（如「是的」）只与单字重合 0.5 即达标太宽松——改为
-    2 字符需重叠 ≥0.6（即近全含）；3 字符以上维持 0.5（「打扰了」=1.0、「一半的
-    在的」=0.5 仍精准拦截）。
-    """
-    raw = (user_text or "").strip()
-    if not raw or len(raw) > max_len:
-        return False
-    if any(ch.isdigit() for ch in raw):
-        return False
-    if _ECHO_INTENT_RE.search(raw):
-        return False
-    cleaned = _ECHO_STRIP_RE.sub("", raw)
-    if cleaned in _ECHO_ACK_WHITELIST:
-        return False
-    effective = _ECHO_INTERJECTION_RE.sub("", cleaned)
-    user_chars = set(effective)
-    if len(user_chars) < min_effective_chars:
-        return False
-    for ai_text in recent_ai_texts or []:
-        ai_chars = set(_ECHO_STRIP_RE.sub("", ai_text or ""))
-        if not ai_chars:
-            continue
-        overlap = len(user_chars & ai_chars) / len(user_chars)
-        required = overlap_threshold if len(user_chars) >= 3 else overlap_threshold + 0.1
-        if overlap >= required:
-            return True
-    return False
+# R8 大减法：R7 的回声字符串猜测器（is_likely_echo + 白名单 + 正则组）已整体删除——
+# 话轮语义 100% 交给 LiveKit 原生 min_words=2 / resume_false_interruption 与高智商主脑。
 
 
 # ── R7 改动 5：4 条因果日志助手（统一 turn_id，journal.emit 直落 consult_events）──
@@ -400,21 +340,8 @@ class ConsultationAssistant(Agent):
         self._audio_filler_fired = False
         self._last_filler_text = ""
         journal = getattr(self.controller, 'journal', None) if self.controller else None
-        # R7 改动 2：回声自检（在 turn_policy 之前）——网关回声泄漏的短碎片
-        # （「打扰了」「一半的在的」）静默丢弃，绝不触发打断与 LLM 重生成。
-        if latest_text:
-            now_mono = time.monotonic()
-            self._recent_ai_utterances = [
-                (ts, txt) for (ts, txt) in self._recent_ai_utterances if now_mono - ts <= 5.0
-            ]
-            if is_likely_echo(latest_text, [txt for _, txt in self._recent_ai_utterances]):
-                emit_turn_policy_decision(
-                    journal, turn_id=self._turn_id(), action='echo_filtered',
-                    reason='overlap_with_recent_ai', user_text=latest_text,
-                    hello_streak=self.turn_policy.hello_streak,
-                    interruption_streak=interruption_streak,
-                )
-                return
+        # R8 大减法：删除 is_likely_echo 回声字符串猜测与防复读正则注入——
+        # 话轮语义 100% 交给高智商主脑（qwen-plus）。
         # R5 审查修复：eligibility 不再提前置位——等 LLM 真正产出首个非空文本 piece
         # 才 arm（下方流循环内）。工具调用轮（finish_consultation/end_call）与空文本
         # 轮永远不会 arm，杜绝「告别时刻播出幽灵微垫音」。
@@ -426,7 +353,7 @@ class ConsultationAssistant(Agent):
         )
         if latest_text and decoupled:
             decision = self.turn_policy.evaluate_user_turn(latest_text)
-            # R7 改动 5：本轮回合策略决策日志（echo/skip/canned/directive/llm 全覆盖）。
+            # R7 改动 5（保留）：本轮回合策略决策日志（skip/canned/directive/llm 全覆盖）。
             if decision.skip_turn:
                 policy_action, policy_reason = 'skip', 'pure_backchannel_ack'
             elif decision.canned_reply is not None:
@@ -437,12 +364,7 @@ class ConsultationAssistant(Agent):
                 )
             elif decision.interruption_directive is not None:
                 policy_action = 'directive'
-                policy_reason = (
-                    'hello_step1_push' if decision.hello_streak == 1
-                    else 'interruption_recovery' if interruption_streak == 1
-                    else 'yield_pass' if interruption_streak >= 2
-                    else 'situational'
-                )
+                policy_reason = 'yield_pass_after_repeated_interruptions'
             else:
                 policy_action, policy_reason = 'llm', 'normal'
             emit_turn_policy_decision(
@@ -458,11 +380,12 @@ class ConsultationAssistant(Agent):
                         'text': latest_text,
                     })
                 return
+            if decision.boost_volume and self.controller is not None:
+                # R8：第 2 次喂不再 canned，仅稍微提音量后照常走 LLM。
+                tts_obj = getattr(getattr(self.controller, 'session', None), 'tts', None)
+                if tts_obj is not None and hasattr(tts_obj, 'volume'):
+                    tts_obj.volume = min(2.0, round(float(tts_obj.volume) * 1.25, 2))
             if decision.canned_reply is not None:
-                if decision.boost_volume and self.controller is not None:
-                    tts_obj = getattr(getattr(self.controller, 'session', None), 'tts', None)
-                    if tts_obj is not None and hasattr(tts_obj, 'volume'):
-                        tts_obj.volume = min(2.0, round(float(tts_obj.volume) * 1.25, 2))
                 self._last_generated_text = decision.canned_reply
                 self.note_ai_played(decision.canned_reply)
                 yield decision.canned_reply
@@ -477,38 +400,19 @@ class ConsultationAssistant(Agent):
                     if last_interrupted_played else ""
                 )
                 chat_ctx.add_message(role='system', content=played_note + decision.interruption_directive)
-            # R7 改动 4：防逐字复读——打断/催话轮显式禁止重复已完整问过的问题。
-            if interruption_streak >= 1 or re.search(r"你说|说吧|讲吧|继续说|接着说", latest_text):
-                asked_questions = []
-                for item in reversed(chat_ctx.items):
-                    if getattr(item, 'role', None) != 'assistant' or getattr(item, 'interrupted', False):
-                        continue
-                    asked = (getattr(item, 'text_content', '') or '').strip()
-                    if asked and asked[-1] in '？?':
-                        asked_questions.append(asked)
-                    if len(asked_questions) >= 3:
-                        break
-                if asked_questions:
-                    chat_ctx.add_message(role='system', content=(
-                        "【防复读（必须执行）】你前面已经完整问过："
-                        + "；".join(f"「{q}」" for q in asked_questions)
-                        + "。严禁把这些问题逐字再问一遍：对方已回答过的（如「没有现货」）直接推进下一问"
-                        "（调货周期或月租区间），未回答过的换更短的措辞问。"
-                    ))
         elif latest_text:
             echo = self.hallo_gate.on_turn(latest_text)
             if echo:
                 yield echo
                 return
 
-        from services.inquiry.phone_agent.de_robotize import de_robotize_text
         import random
         generated=[]
         started=time.monotonic()
         cancelled=False
         stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings).__aiter__()
-        prefix_buf = ""
-        prefix_flushed = not decoupled  # 非 decoupled 不做句首替换缓冲
+        # R8 大减法：取消 prefix_buf 攒 5 字阻塞缓冲（token 直通 TTS，压首包延迟），
+        # 仅保留句首叹词去重防与 0ms 微垫音叠词。
         # R5：0ms 音频级微垫音由 tts_node 竞态播报（eligibility 见上方 turn_filler_pending），
         # 文字垫音与音频垫音互斥，避免「嗯…哎好嘞」双垫词。
         filler_budget_ok = (
@@ -571,20 +475,9 @@ class ConsultationAssistant(Agent):
                         continue  # 整段都是叹词，继续等下一段再判断
                     strip_next_filler = False
                     self._audio_filler_fired = False
-                if not prefix_flushed:
-                    prefix_buf += piece
-                    if len(prefix_buf) >= 5 or any(p in prefix_buf for p in ("，", "。", "？", "！", ",")):
-                        cleaned, _ = de_robotize_text(prefix_buf)
-                        prefix_buf = ""
-                        prefix_flushed = True
-                        if cleaned:
-                            yield cleaned
+                    yield piece
                 else:
                     yield chunk
-            if not prefix_flushed and prefix_buf:
-                cleaned, _ = de_robotize_text(prefix_buf)
-                if cleaned:
-                    yield cleaned
         except asyncio.CancelledError:
             cancelled=True
             raise
@@ -592,8 +485,7 @@ class ConsultationAssistant(Agent):
             raw_text = ''.join(generated)[:8000]
             if decoupled and raw_text:
                 self.freq_tracker.record_turn(raw_text)
-            # R7：缓存本轮生成正文（供 turn_played_summary）并记入回声窗口
-            #（生成完成 ≈ 起播时刻；打断型回声多发生在起播后 0.3~2s）。
+            # R7：缓存本轮生成正文（供 turn_played_summary）。
             self._last_generated_text = raw_text
             if raw_text:
                 self.note_ai_played(raw_text)
