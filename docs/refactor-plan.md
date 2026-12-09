@@ -407,10 +407,14 @@ node --test web/tests/*.test.mjs
 
 目标：全量回归不通过就不发布。
 
-- [ ] **8.1 重写门禁脚本**。修改 `scripts/ci-inquiry-v2.sh`：删除所有权检查（第 1 步），不再读取 `docs/spec/OWNERSHIP.json`；第 3 步换成仍然有效的测试，纳入 `tests/` 根目录的有效测试和网页测试。
-- [ ] **8.2 接入发布**。修改 `.github/workflows/deploy.yml`，在构建之前运行门禁脚本。
-- [ ] **8.3 更新接手指南**。修改 `AGENTS.md` 第 3 节的命令表，与新的门禁脚本保持一致。
-- [ ] **8.4 本地验证**。运行门禁脚本，确认末行是 `[OK] All gates passed`。
+- [x] **8.1 重写门禁脚本**。修改 `scripts/ci-inquiry-v2.sh`：删除所有权检查（第 1 步），不再读取 `docs/spec/OWNERSHIP.json`；第 3 步换成仍然有效的测试，纳入 `tests/` 根目录的有效测试和网页测试。
+  - 已提交 525fab5：门禁四步 = compileall（5 个模块目录）+ `discover -s tests` 全量 Python 回归 583 用例（含 tests/inquiry 与根目录 10 个有效套件；本机无 DB 时 phone 系列自动 skip）+ 网页测试 + offline demo 冒烟；参数收敛为无参（未知参数 exit 2）；无 node 时报错不跳过。新增 `requirements-ci.txt`（CI 依赖钉版，取自本地 .venv-agent freeze；计划清单外必要文件）。
+- [x] **8.2 接入发布**。修改 `.github/workflows/deploy.yml`，在构建之前运行门禁脚本。
+  - 已提交 525fab5：删除 5 个散装测试步骤（其中 `test_realtime_control.py` 与 `test-templates.cjs` 引用已删文件，流水线现状已坏），改为「安装门禁依赖 → npm ci → Full regression gate（CONSULTATION_DATABASE_URL 指向流水线 postgres）→ lint → build」；deploy.yml YAML 语法校验通过。
+- [x] **8.3 更新接手指南**。修改 `AGENTS.md` 第 3 节的命令表，与新的门禁脚本保持一致。
+  - 已提交 525fab5：命令表更新（Python 回归 519 / 网页 39 / 门禁无参用法）；第 7 节替换两条过期坑位（所有权检查误报、流水线只跑 4 组旧测试）；顺带修正第 6 节存储行遗留的 `services/inquiry/runtime` 旧路径。
+- [x] **8.4 本地验证**。运行门禁脚本，确认末行是 `[OK] All gates passed`。
+  - 本地实测 `bash scripts/ci-inquiry-v2.sh`：末行 `[OK] All gates passed.`，EXIT=0（583 Python + 39 网页 + 冒烟全绿）；负向检查：未知参数 exit 2。「推送之后流水线日志可见全量回归」待推送后在流水线日志验证——推送即触发发布重启，需先确认没有通话在进行。
 
 **涉及文件**
 
