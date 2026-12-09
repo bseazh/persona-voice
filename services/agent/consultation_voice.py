@@ -20,6 +20,29 @@ import sys
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 logger = logging.getLogger(__name__)
+
+# Spoken-transition style shared by pipeline TTS routes: fillers and pauses
+# must live in the TEXT (MiniMax synthesizes pauses from punctuation).
+# M9-G 去AI味: prosody orders (say the numbers clearly / rising intonation) are gone —
+# docs/current/实时语音自然度调优记录.md found they cause 逐字强调; the rules below
+# follow scripts/llm-eval P2 (banned bookish words + few-shot beats abstract rules).
+# （阶段 6.4 自 realtime_voice.py 迁入，供 PersonaAssistant 与 pipeline-minimax 使用。）
+SPOKEN_STYLE = (
+    '\n说话方式（实时语音，必须遵守）：'
+    '\n- 长句变短句，问什么答什么：每句尽量 10 到 20 个字，一轮只说一两句（通常不超过 35 字），说完就停下听对方讲；对方问什么就先直接答什么，不绕弯、不铺垫、不一次甩一堆问题。'
+    '\n- 像普通人打电话，绝不死板背稿：整句连贯自然地说，不播音腔，不机械复述对方的话；如果被对方打断，立刻停下原本想说的，顺着对方刚说的话先简短接一句（比如「哎对」「哦是这样」「嗯您说」），严禁从头重念开场白。'
+    '\n- 说话自然大白话，绝不硬凑语气词：严禁每句前后硬塞「哎对」「哈」「呀」，尤其严禁在问号后面拼语气词（如「？哈」）；去掉「请问」「贵司」「服务」这类书面客套词，直接说顺口的大白话（如「那深圳这边现在有现货吗？」）；严禁输出任何英文括号标签（如 (emm)），仅在句中需要微停顿时偶尔用 <#0.25#>。'
+    '\n- 对方说没听清、一直「喂」时，别客套也别说「好，我记一下」，直接换一句更短的大白话把重点再说一遍。'
+    '\n- 不用书面腔和客服腔：不说「首先/其次/此外/另外/总之/基于/针对/以便/进行/烦请/是否可以/贵司」，'
+    '不说「请问您是否方便」这种公文问法，不排比，不说「不是…而是…」，不堆客套。'
+    '\n- 数字型号按口语写：金额写「一千二」，型号直接写 4070、4090（不要写成「四千零七十」）；'
+    '不说「4070 级」，说「4070 的」。'
+    '\n- 示例（只学语气和节奏，内容不照抄）：'
+    '\n  问价 ✅「哎对，那 4070 和 4090 的，月租大概多少钱呀？」 ❌「针对两档配置，烦请告知相应月租报价及其含税情况。」'
+    '\n  被打断 ✅「哦对对，我深圳觅拓这边的，就想问下工作站租不租。」 ❌「好的，请问你们这边工作站出租吗？我们想租几台带 4070 和 4090 的。」'
+    '\n  思考过渡 ✅「嗯，我想想啊，我们大概先租半年，两周内要到位。」 ❌「根据我方采购计划，预计租期为半年，需在两周内交付。」'
+    '\n  导流微信 ✅「行，那您加我微信发我就行，就这个手机号。」 ❌「烦请您通过微信将配置单发送至本人，以便进行后续确认。」'
+)
 # Phase 1 公共底座：回合策略与阈值统一从 services/conversation 读取（FR-001/FR-006）。
 from services.conversation.brain import LiveKitBrainRequest, LiveKitPipelineBrain  # noqa: E402
 from services.conversation.context import TurnParams  # noqa: E402
@@ -794,13 +817,6 @@ class VoiceController:
         config['interruption_min_words'] = INTERRUPTION_MIN_WORDS
         config['false_interruption_timeout_s'] = FALSE_INTERRUPTION_TIMEOUT_S
         config['voice_route'] = getattr(self, 'voice_route', 'pipeline')
-        if config['voice_route'] in ('pipeline-mimo', 'pipeline-mimo-all'):
-            config.update(tts_provider='Xiaomi/MiMo', tts_model='mimo-v2.5-tts',
-                          tts_voice='mimo_default', tts_mode='sentence-input-sse-output')
-        if config['voice_route'] == 'pipeline-mimo-all':
-            config.update(asr_provider='Xiaomi/MiMo', asr_model='mimo-v2.5-asr',
-                          asr_mode='vad-segmented-batch', preemptive_generation=False,
-                          preflight_mode='off-no-interim-results')
         return config
 
     def attach(self):

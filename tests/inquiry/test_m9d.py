@@ -18,7 +18,7 @@ from services.inquiry.phone_agent import (
     PhoneSessionCore,
     normalize_asr_text,
 )
-from services.inquiry.phone_agent.prompt_builder import build_agent_b_system_prompt
+from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
 from services.inquiry.phone_agent.tts_normalize import normalize_for_tts
 from services.inquiry.schemas import GoalEvent, GoalEventType
 
@@ -171,12 +171,12 @@ class M9DFarewellHangupTests(unittest.TestCase):
         for phrase in ("感谢您的时间", "后续有进展再联系", "force_close_after_farewell", "farewell_detected", "_assistant_turns"):
             self.assertIn(phrase, source, f"attach 内缺少告别兜底要素：{phrase}")
 
-    def test_v2_wrapup_insurance_wired_in_both_watch_loops(self) -> None:
+    def test_v2_wrapup_insurance_wired_in_watch_loop(self) -> None:
         cv = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        rv = (ROOT / "services/agent/realtime_voice.py").read_text(encoding="utf-8")
         self.assertIn("v2_wrapup_due", cv)
-        self.assertIn("v2_wrapup_due", rv, "RealtimeController.watch 也必须带保险 1")
-        self.assertIn("'v2_goal_wrapup'", rv)
+        # 旧 realtime 路线的 'v2_goal_wrapup' 双保险已随阶段 6.4 删除；
+        # VoiceController 的 wrapup 保险（v2_wrapup_due / wrapup_due）仍必须在。
+        self.assertIn("wrapup_due", cv)
 
     def test_adapter_payload_still_under_20kb_with_all_fixes(self) -> None:
         spec = _dual_spec()
@@ -211,14 +211,14 @@ class M9EOpeningIdentityTests(unittest.TestCase):
 
     def test_opening_verifies_supplier_identity(self) -> None:
         spec = _dual_spec()
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("大白话开场", prompt)
-        self.assertIn("请问你们这边工作站出租吗", prompt)
-        self.assertIn("严禁从头重念开场白", prompt)
-        # 非工作站场景不硬编码「工作站」
+        task = compile_call_tasks(spec)[0]
+        # 阶段 6.5：开场句不再由旧版提示词渲染，来自 prompt_config.opening_template
+        # （agent.py v2_opening 注入真机）；M9-E 先核实身份由 HelloGate/wait_for_hello 负责。
+        self.assertIn("工作站出租吗", task.prompt_config.opening_template)
+        # 非工作站场景零行业硬编码（R8 通用参数化）
         other = parse_requirement_universal("铝合金CNC精密零件加工打样报价", mode="offline")
-        other_prompt = build_agent_b_system_prompt(compile_call_tasks(other.spec)[0])
-        self.assertNotIn("想咨询下企业工作站租赁", other_prompt)
+        other_prompt = build_chat_brain_prompt(compile_call_tasks(other.spec)[0])
+        self.assertNotIn("工作站", other_prompt)
 
     def test_wrong_number_yields_rejected_and_hard_hangup(self) -> None:
         spec = _dual_spec()
@@ -292,28 +292,28 @@ class M9DTtsNormalizeTests(unittest.TestCase):
 class M9DPromptRulesTests(unittest.TestCase):
     def test_wechat_anti_repeat_and_once_only(self) -> None:
         spec = _dual_spec()
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("禁止机械背整句", prompt)
-        self.assertIn("微信口径说超过 1 次", prompt)
-        self.assertIn("把配置单发我就行", prompt)
-        self.assertIn("严禁重复索要已经报过的价格/现货", prompt)
+        # 阶段 6.5：微信口径断言改指 chat brain 提示词（准则 4）
+        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
+        self.assertIn("加微信一律说", prompt)
+        self.assertIn("直接用现在打给您的来电号码搜微信", prompt)
+        self.assertIn("严禁编造手机号或号段", prompt)
 
     def test_off_card_tech_details_hard_redline(self) -> None:
         spec = _dual_spec()
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("技术细节硬红线", prompt)
-        for keyword in ("预装软件", "CUDA", "操作系统", "机房电源", "机架"):
-            self.assertIn(keyword, prompt)
-        self.assertIn("这个我跟技术同事确认后再回您", prompt)
-        self.assertIn("我们有现成镜像", prompt)  # 明确点名禁止此类编造
+        # 卡外技术细节红线改指 chat brain 提示词：未列出的一律技术同事后续对接，
+        # 绝不编造（通用参数化后不再逐项点名预装软件/CUDA 等关键词）。
+        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
+        self.assertIn("技术同事后续对接", prompt)
+        self.assertIn("绝不编造", prompt)
 
     def test_misheard_and_spoken_gpu_tier_style_rules(self) -> None:
         spec = _dual_spec()
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
+        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
         self.assertIn("没听清", prompt)
-        self.assertIn("别说『好，我记一下』", prompt)
-        self.assertIn("4070 的", prompt)
-        self.assertIn("4090 的", prompt)
+        # 型号口语读法（不说「4070 级」）在 SPOKEN_STYLE（阶段 6.4 自 realtime_voice 迁入）
+        voice = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
+        self.assertIn("别说「好，我记一下」", voice)
+        self.assertIn("说「4070 的」", voice)
 
 
 if __name__ == "__main__":

@@ -83,7 +83,6 @@ const STOCK_LABEL: Record<string, string> = {
 
 const PROFILE_BADGE: Record<string, string> = {
   workstation_rental: "工作站租赁",
-  equipment_purchase: "设备采购",
   universal: "通用行业",
 };
 

@@ -3,7 +3,7 @@
 这些测试在改动之前锁定 benchmark_config() 的当前输出：
 - 通话配置记录已有 tts/turn_profile/transcription/preflight 等一组键；
 - env 覆盖（stage / tts_model / tts_voice / VOICE_VAD_SILENCE_MS）的既有语义；
-- route 覆盖（pipeline-mimo-all）的既有语义。
+- route 覆盖（pipeline-mimo-all 已随阶段 6.4 下线删除）。
 
 0.4 只会往这份配置里「新增」模型/温度/提示词版本/判停打断阈值字段，
 不得删除或改变这里锁定的既有键与语义。测试通过公开方法调用验证行为，
@@ -98,13 +98,6 @@ class BenchmarkConfigExistingBehaviorTests(unittest.TestCase):
     def test_voice_route_reflected(self) -> None:
         self.assertEqual(_controller("pipeline").benchmark_config()["voice_route"], "pipeline")
         self.assertEqual(_controller("pipeline-minimax").benchmark_config()["voice_route"], "pipeline-minimax")
-
-    def test_pipeline_mimo_all_route_overrides(self) -> None:
-        cfg = _controller("pipeline-mimo-all").benchmark_config()
-        self.assertEqual(cfg["tts_provider"], "Xiaomi/MiMo")
-        self.assertEqual(cfg["tts_model"], "mimo-v2.5-tts")
-        self.assertEqual(cfg["asr_provider"], "Xiaomi/MiMo")
-        self.assertFalse(cfg["preemptive_generation"])
 
     def test_pipeline_minimax_route_keeps_qwen_provider(self) -> None:
         cfg = _controller("pipeline-minimax").benchmark_config()

@@ -112,11 +112,9 @@ export async function phoneReadiness(route: VoiceRoute = "pipeline-minimax") {
           ? "进程运行、房间服务可访问"
           : "检查 Agent 或 LiveKit 服务",
     },
-    ...(route === "qwen-realtime" ? [{
-      id: "realtime", label: "Qwen 原生实时语音",
-      ok: !!speech.configured,
-      detail: "已保存语音 Key；模型权限与实时可用性在连接时验证，不依赖独立 ASR/TTS 测试",
-    }] : [{
+    // 阶段 6.4：qwen-realtime 等全部 realtime 路线已下线，语音路线只剩
+    // pipeline-minimax——就绪检查只保留千问 ASR + MiniMax TTS 两项。
+    {
       id: "asr", label: "千问 ASR",
       ok: !!(speech.configured && speech.asr_test?.ok),
       detail: "依据当前 Key 的最近录音测试；不保证供应商此刻可用",
@@ -125,7 +123,7 @@ export async function phoneReadiness(route: VoiceRoute = "pipeline-minimax") {
       id: "tts", label: "MiniMax TTS（流式）",
       ok: !!process.env.MINIMAX_API_KEY,
       detail: "服务端 MiniMax 凭据已配置；首块时延在拨号时实测",
-    }]),
+    },
     {
       id: "llm",
       label: "对话模型（" + (process.env.LLM_MODEL || "deepseek-chat") + "）",

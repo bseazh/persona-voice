@@ -97,9 +97,10 @@ MAX_DYNAMIC_FIELDS = 8
 
 KNOWN_PROFILE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # M9-A：低配/高配双档主链条更具体，必须排在泛工作站关键词之前优先命中。
+    # 阶段 6.6：equipment_purchase（跨行业设备采购）关键词与 profile 已删除，
+    # 未知行业仍走下方通用动态编译模板。
     ("workstation_rental_dual", ("低配版", "高配版", "低配高配", "两档配置")),
     ("workstation_rental", ("工作站", "4070", "4090", "5080")),
-    ("equipment_purchase", ("空压机", "螺杆机", "螺杆空压机", "压缩机")),
 )
 
 
@@ -1303,8 +1304,9 @@ def parse_requirement_universal(
 ) -> IntakeResult:
     """Cross-industry intake: tuned profiles win, unknown industries get compiled.
 
-    - Profile hit (`workstation_rental` / `equipment_purchase`) → deterministic M1
-      intake, `matched_profile` set, no LLM call, 0-token.
+    - Profile hit (`workstation_rental` / `workstation_rental_dual`) → deterministic
+      M1 intake, `matched_profile` set, no LLM call, 0-token.（阶段 6.6：
+      equipment_purchase 跨行业 profile 已删除。）
     - Miss + `mode="offline"` → deterministic generic template spec (still
       GoalLedger-runnable) + structured option-card clarifications, `matched_profile=None`.
     - Miss + `mode="live"` → `llm_complete` (required, injectable for 0-token tests)

@@ -7,7 +7,6 @@ from .event_extractor import (
     resolve_llm_endpoint,
 )
 from .guardrails import GuardrailSignal, check_instant_guardrails
-from .prompt_builder import build_agent_b_system_prompt
 from .session_core import PhoneSessionCore
 
 __all__ = [
@@ -17,7 +16,6 @@ __all__ = [
     "HeuristicRuleExtractor",
     "OpenAICompatibleExtractor",
     "PhoneSessionCore",
-    "build_agent_b_system_prompt",
     "check_instant_guardrails",
     "normalize_asr_text",
     "resolve_llm_endpoint",

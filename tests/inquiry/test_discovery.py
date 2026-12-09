@@ -89,10 +89,10 @@ _FIXTURE_HTML_NO_PHONE = """
 <html><body><h1>星辰数码批发</h1><p>我们只做批发，请通过平台聊天联系客服。</p></body></html>
 """
 
-_FIXTURE_HTML_COMPRESSOR = """
-<html><body><h2>东莞市信力机电设备有限公司</h2>
-<p>东莞市信力机电设备有限公司供应 37kW 永磁变频螺杆空压机，含安装调试，整机销售含13%专票。</p>
-<p>销售热线 0769-8234 5678</p></body></html>
+_FIXTURE_HTML_DUAL = """
+<html><body><h2>深圳市速维智能科技有限公司</h2>
+<p>深圳市速维智能科技有限公司供应 RTX 4070 塔式工作站与 4090 塔式工作站设备租赁，月租计费，低配高配两档现货，含13%专票。</p>
+<p>租赁热线 0755-8234 5678</p></body></html>
 """
 
 _FIXTURE_PAGES = {
@@ -103,7 +103,7 @@ _FIXTURE_PAGES = {
     "https://branch.fixture.example.com/": {"status": 200, "html": _FIXTURE_HTML_SAME_PHONE},
     "https://empty.fixture.example.com/": {"status": 200, "html": _FIXTURE_HTML_NO_PHONE},
     "https://dead.fixture.example.com/": {"status": 500, "html": ""},
-    "https://compressor.fixture.example.com/": {"status": 200, "html": _FIXTURE_HTML_COMPRESSOR},
+    "https://dual.fixture.example.com/": {"status": 200, "html": _FIXTURE_HTML_DUAL},
 }
 
 _FIXTURE_SEARCH = {
@@ -123,8 +123,11 @@ _FIXTURE_SEARCH = {
         {"title": "蓝驰科技网销部", "url": "https://shop.fixture.example.com/", "snippet": "线上商城"},
         {"title": "打不开的站点", "url": "https://dead.fixture.example.com/", "snippet": "x"},
     ],
-    "东莞 37kW 永磁变频螺杆空压机 采购": [
-        {"title": "信力机电-空压机供应", "url": "https://compressor.fixture.example.com/", "snippet": "含安装"},
+    "深圳 RTX 4070 塔式工作站 租赁": [
+        {"title": "速维智能-工作站租赁", "url": "https://dual.fixture.example.com/", "snippet": "两档现货"},
+    ],
+    "深圳 RTX 4070 塔式工作站 出租": [
+        {"title": "速维智能-工作站出租", "url": "https://dual.fixture.example.com/", "snippet": "整机月租"},
     ],
 }
 
@@ -159,12 +162,12 @@ class SceneBlindRedLineTests(unittest.TestCase):
 
     def test_keywords_derived_per_profile_without_engine_changes(self) -> None:
         rental = derive_search_keywords(load_profile("workstation_rental"))
-        purchase = derive_search_keywords(load_profile("equipment_purchase"))
+        dual = derive_search_keywords(load_profile("workstation_rental_dual"))
         self.assertEqual(len(rental), 4)
-        self.assertEqual(len(purchase), 2)
+        self.assertGreaterEqual(len(dual), 4)
         self.assertTrue(all("深圳" in q and "租赁" in q or "出租" in q for q in rental))
-        self.assertTrue(all("东莞" in q and "空压机" in q for q in purchase))
-        self.assertFalse(set(rental) & set(purchase))
+        self.assertTrue(all("深圳" in q and ("租赁" in q or "出租" in q) for q in dual))
+        self.assertFalse(set(rental) & set(dual))
 
 
 # --------------------------------------------------------------------------
@@ -416,13 +419,14 @@ class SupplierRefContractTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
-# Cross-scenario: the same pipeline serves the compressor purchase profile.
+# Cross-scenario: the same engine serves the dual-tier workstation profile.
+# （阶段 6.6：equipment_purchase 跨行业 profile 已删除，改用 workstation_rental_dual）
 # --------------------------------------------------------------------------
 
 
-class EquipmentPurchaseScenarioTests(unittest.TestCase):
-    def test_same_engine_runs_purchase_profile(self) -> None:
-        profile = load_profile("equipment_purchase")
+class DualProfileScenarioTests(unittest.TestCase):
+    def test_same_engine_runs_dual_profile(self) -> None:
+        profile = load_profile("workstation_rental_dual")
         pipeline = DiscoveryPipeline(
             profile=profile,
             search_provider=FixtureSearchProvider(_FIXTURE_SEARCH),
@@ -430,16 +434,15 @@ class EquipmentPurchaseScenarioTests(unittest.TestCase):
             now_fn=lambda: FIXTURE_NOW,
         )
         ledger = pipeline.run()
-        self.assertEqual(ledger.profile_id, "equipment_purchase")
-        self.assertEqual(ledger.keywords, ["东莞 37kW 永磁变频螺杆空压机 采购",
-                                           "东莞 37kW 永磁变频螺杆空压机 供应"])
-        self.assertEqual(len(ledger.suppliers), 1)
+        self.assertEqual(ledger.profile_id, "workstation_rental_dual")
+        self.assertEqual(ledger.keywords, derive_search_keywords(profile))
+        self.assertGreaterEqual(len(ledger.suppliers), 1)
         ref = ledger.suppliers[0]
-        self.assertEqual(ref.name, "东莞市信力机电设备有限公司")
-        self.assertEqual(ref.phone, "0769-82345678")
-        self.assertTrue((ref.notes or "").startswith("[仅售机]"))
+        self.assertEqual(ref.name, "深圳市速维智能科技有限公司")
+        self.assertEqual(ref.phone, "0755-82345678")
         tasks = compile_call_tasks(profile, ledger.suppliers)
         self.assertEqual(tasks[0].supplier.supplier_id, ref.supplier_id)
+        self.assertEqual([s.id for s in tasks[0].subjects], ["low_spec", "high_spec"])
 
 
 # --------------------------------------------------------------------------

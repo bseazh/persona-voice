@@ -28,9 +28,7 @@ export const hash = (text: string) =>
 // ===== 会话模板（阶段 6.3 精简）=====
 // 旧工作台下线后，模板只作为「历史会话的兼容层」存在：归档导出（exportMarkdown）、
 // consult-agent open() 与飞书同步摘要仍要读模板的 kind/persona/task/report 列定义。
-// 模板编辑、任务解析、大纲生成等能力已随旧工作台删除。
-export type OutlineQuestion = { id: string; goal: string; ask_variants: string[]; followup: string };
-export type QuestionOutline = { questions: OutlineQuestion[]; wrapup: string };
+// 模板编辑、任务解析、大纲生成等能力已随旧工作台删除（outline 死类型一并清理）。
 export type ReportColumn = { key: string; label: string };
 export type SessionTemplate = {
   id: string;
@@ -40,7 +38,6 @@ export type SessionTemplate = {
   persona?: { name: string; org?: string; buyer?: boolean };
   taskFields?: { key: string }[];
   task?: Record<string, string>;
-  outline?: QuestionOutline;
   scenario?: { categoryFallback?: string };
   report?: {
     callRecord: ReportColumn[];
@@ -363,14 +360,14 @@ export async function routeSpeechSettings(route: VoiceRoute, secret = false) {
   }
   return speech;
 }
-export type VoiceRoute = "pipeline-minimax" | "qwen-realtime";
+export type VoiceRoute = "pipeline-minimax";
 export function voiceRoute(value: unknown): VoiceRoute {
-  // 历史会话的 "pipeline" 即现在的 pipeline-minimax
-  if (value === undefined || value === null || value === "pipeline" || value === "pipeline-minimax") return "pipeline-minimax";
-  if (value === "qwen-realtime") return "qwen-realtime";
-  throw new UserError("未知语音路线");
+  // 阶段 6.4 已下线 qwen-realtime 等全部 realtime 路线；历史会话里的
+  // "pipeline" / "qwen-realtime" 值一律按现行唯一路线 pipeline-minimax 处理。
+  void value;
+  return "pipeline-minimax";
 }
 export function speechReady(speech: Awaited<ReturnType<typeof speechSettings>>, route: VoiceRoute) {
-  if (route === "pipeline-minimax") return !!(process.env.MINIMAX_API_KEY && speech.configured && speech.asr_test?.ok);
-  return !!speech.configured;
+  void route;
+  return !!(process.env.MINIMAX_API_KEY && speech.configured && speech.asr_test?.ok);
 }

@@ -43,7 +43,6 @@ class LiveKitGoalAdapter:
         self.started_at = time.monotonic()
         self.pending: asyncio.Task[None] | None = None
         self.enabled = True
-        self.on_instructions = None  # optional hook for qwen-realtime route
         # Barge-in bookkeeping: how many times the running debounce was
         # cancelled and restarted by a newer utterance.
         self._debounce_restarts = 0

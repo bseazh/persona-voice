@@ -83,8 +83,8 @@ class StructuredOptionCardTests(unittest.TestCase):
             ],
         }
         intake = parse_requirement_llm(
-            "东莞空压机采购",
-            profile_id="equipment_purchase",
+            "深圳工作站租赁",
+            profile_id="workstation_rental",
             llm_complete=lambda _p: json.dumps(payload, ensure_ascii=False),
         )
         _assert_valid_option_cards(self, intake.clarification_questions)
@@ -230,7 +230,8 @@ class EditedFieldsTests(unittest.TestCase):
         self.assertTrue(any(f.id == "noise_level" for f in tasks[0].target_fields))
 
     def test_field_spec_instance_accepted_in_edited_fields(self) -> None:
-        base = load_profile("equipment_purchase")
+        # 阶段 6.6：equipment_purchase 已删除，FieldSpec 实例直传改用 workstation_rental。
+        base = load_profile("workstation_rental")
         custom = FieldSpec(
             id="energy_rating",
             label="国家能效等级",

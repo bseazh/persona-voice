@@ -18,7 +18,7 @@ from services.inquiry.schemas import CallPhase, CallTaskSpec, HangupReason
 from .asr_hotwords import normalize_asr_text
 from .event_extractor import EventExtractor, HeuristicRuleExtractor
 from .guardrails import GuardrailSignal, check_instant_guardrails
-from .prompt_builder import build_agent_b_system_prompt
+from .prompt_builder import build_chat_brain_prompt
 from .quick_screen import is_quick_screen, quick_screen_core_fields
 
 
@@ -33,7 +33,10 @@ class PhoneSessionCore:
         self.call_task = call_task
         self.ledger = GoalLedger.from_call_task(call_task)
         self.extractor: EventExtractor = extractor or HeuristicRuleExtractor()
-        self.system_prompt = build_agent_b_system_prompt(call_task)
+        # 阶段 6.5：旧版单脑提示词 build_agent_b_system_prompt 已删除。这个槽位
+        # 只服务非 decoupled（单脑）上下文拼装分支（context.py 读取），统一改用
+        # chat brain 提示词；decoupled 主链路在 agent.py 里直接调 build_chat_brain_prompt。
+        self.system_prompt = build_chat_brain_prompt(call_task)
         # M9-G quick_screen: non-core goals are skipped on purpose (deferred with
         # a mode marker) so the selector / 3-line note / prompt all agree.
         self.quick_screen_core: set[str] = set()

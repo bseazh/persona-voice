@@ -150,11 +150,11 @@ class M8DualTrackRoutingTests(unittest.TestCase):
         self.resolve = _load_resolve_orchestrator_route()
 
     def test_dict_call_task_spec_enables_v2_goal_adapter(self) -> None:
-        for route in ("pipeline-minimax", "qwen-realtime"):
+        for route in ("pipeline-minimax",):
             self.assertEqual(
                 self.resolve(route, object(), None, {"call_task_spec": {"supplier_id": "s1"}}),
                 "v2_goal_adapter",
-                f"route={route} 含 dict call_task_spec 必须启用 V2",
+                "pipeline-minimax 含 dict call_task_spec 必须启用 V2",
             )
 
     def test_without_call_task_spec_stays_unrouted(self) -> None:

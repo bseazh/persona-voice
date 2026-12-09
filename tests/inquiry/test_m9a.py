@@ -9,14 +9,14 @@ from services.inquiry.compare.rental_compare import compare_rental_results
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
 from services.inquiry.phone_agent import normalize_asr_text
 from services.inquiry.phone_agent.asr_hotwords import ASR_HOTWORDS
-from services.inquiry.phone_agent.prompt_builder import build_agent_b_system_prompt
+from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import GoalEvent, GoalEventType
 from services.inquiry.tools.discovery import derive_search_keywords
 from services.inquiry.verifier import verify_and_build_call_result
 from services.inquiry.goal_manager import GoalLedger, StateReducer
 
 ROOT = Path(__file__).resolve().parents[2]
-REALTIME_VOICE_PY = ROOT / "services/agent/realtime_voice.py"
+CONSULTATION_VOICE_PY = ROOT / "services/agent/consultation_voice.py"
 
 DUAL_REQUEST = (
     "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价："
@@ -58,19 +58,19 @@ class M9AAsrHomophoneTests(unittest.TestCase):
 class M9AHumanizedPromptTests(unittest.TestCase):
     def test_system_prompt_has_no_filler_and_has_wechat_strategy(self) -> None:
         intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
-        prompt = build_agent_b_system_prompt(compile_call_tasks(intake.spec)[0])
-        # 旧版机械「可以自然地说『嗯……让我想一下』」指令已替换为自然语气词/气口词与思考过渡引导
+        task = compile_call_tasks(intake.spec)[0]
+        # 阶段 6.5：旧版单脑提示词已删除，改断言现行唯一提示词 build_chat_brain_prompt；
+        # 「语气词 / 好，我记一下」等口语规则在 SPOKEN_STYLE，由
+        # test_realtime_voice_style_drops_filler 在 consultation_voice 侧覆盖。
+        prompt = build_chat_brain_prompt(task)
         self.assertNotIn("可以自然地说「嗯……让我想一下」", prompt)
-        self.assertIn("语气词", prompt)
-        self.assertIn("好，我记一下", prompt)
         self.assertIn("加微信", prompt)
-        self.assertIn("手机号加微信", prompt)
-        self.assertIn("口头先", prompt)
+        self.assertIn("现在打给您的来电号码搜微信", prompt)
         # 双档三租期必须完整进入约束（含「年租」关键词解析）
-        self.assertIn("rental_terms=[1, 6, 12]", prompt)
+        self.assertEqual(task.constraints.get("rental_terms"), [1, 6, 12])
 
-    def test_realtime_voice_style_drops_filler(self) -> None:
-        source = REALTIME_VOICE_PY.read_text(encoding="utf-8")
+    def test_spoken_style_drops_filler(self) -> None:
+        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
         self.assertNotIn("可以自然地说「嗯……让我想一下」", source)
         self.assertIn("好，我记一下", source)
         self.assertIn("语气词", source)

@@ -13,18 +13,11 @@ from livekit.plugins import openai, silero
 from qwen_stt import QwenSTT
 from qwen_streaming_stt import QwenStreamingSTT
 from qwen_tts import QwenTTS
-from mimo_tts import MiMoTTS
-from mimo_stt import MiMoSTT
 from phone_transcript import attach_phone_transcript
-from consultation_voice import VoiceJournal, VoiceController, ConsultationAssistant, build_turn_latency_payload
+from consultation_voice import VoiceJournal, VoiceController, ConsultationAssistant, SPOKEN_STYLE, build_turn_latency_payload
 from turn_profile import turn_profile
 from preflight import preflight_enabled
-from qwen_realtime import QwenRealtime
-from minimax_realtime import MinimaxRealtime
 from minimax_tts import MinimaxTTS
-from realtime_voice import RealtimeAssistant, RealtimeController, SPOKEN_STYLE
-from doubao_realtime import DoubaoRealtime
-from baidu_realtime import BaiduRealtime
 # Phase 0（FR-010）：真机房间分类收敛到纯函数，改正三处把 sim-ai-* 当非真机的判断。
 from room_kind import (
     channel_mode_for_room,
@@ -104,7 +97,7 @@ def resolve_orchestrator_route(
     阶段 6.3 删除 V1 路线 A（ProcurementOrchestrator / question_outline 编排）后，
     不再回退 V1：无 call_task_spec 的会话（自由对话）不挂编排器。
     """
-    if not journal or route not in ('qwen-realtime', 'pipeline-minimax'):
+    if not journal or route != 'pipeline-minimax':
         return None
     if isinstance(configuration.get('call_task_spec'), dict):
         return 'v2_goal_adapter'
@@ -176,25 +169,16 @@ async def persona_voice(ctx: JobContext) -> None:
             await journal.close()
             raise
     speech_to_text=None
-    if route in ('qwen-realtime','doubao-realtime','baidu-realtime','minimax-realtime'):
-        model=(BaiduRealtime(audit=journal.emit if journal else None) if route=='baidu-realtime' else DoubaoRealtime(key=speech['key'],voice=speech['voice'],audit=journal.emit if journal else None)
-               if route in ('doubao-realtime','baidu-realtime') else MinimaxRealtime(audit=journal.emit if journal else None) if route=='minimax-realtime' else QwenRealtime(key=speech.get('key'),audit=journal.emit if journal else None))
-        session=AgentSession(llm=model)
-        ctx.add_shutdown_callback(model.aclose)
-    elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all', 'pipeline-minimax'):
+    if route in ('pipeline', 'pipeline-minimax'):
         # M8.5: real-phone rooms default to the phone-balanced VAD profile (0.70s
         # silence) unless VOICE_TURN_PROFILE pins one. FR-010: sim-ai-* 是真机房间，
         # 与 consult-* 一样用 phone-balanced profile（不再当作非真机）。
         profile = turn_profile(
             prefer_phone=prefer_phone_for_room(ctx.room.name)
         )
-        synthesis = (MiMoTTS(audit=journal.emit if journal else None) if route in ('pipeline-mimo','pipeline-mimo-all')
-                     else MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key')) if route == 'pipeline-minimax' else QwenTTS(**speech))
+        synthesis = (MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key')) if route == 'pipeline-minimax' else QwenTTS(**speech))
         ctx.add_shutdown_callback(synthesis.aclose)
-        if route == 'pipeline-mimo-all':
-            speech_to_text = MiMoSTT(audit=journal.emit if journal else None)
-            ctx.add_shutdown_callback(speech_to_text.aclose)
-        elif route == 'pipeline-minimax':
+        if route == 'pipeline-minimax':
             # TTS key comes from open (MiniMax); ASR uses the saved Qwen key via stt_key.
             speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None,
                                               key=speech.get('stt_key'), workspace=speech.get('workspace')) if consultation else QwenSTT()
@@ -240,7 +224,7 @@ async def persona_voice(ctx: JobContext) -> None:
                     "resume_false_interruption": True,
                     "discard_audio_if_uninterruptible": True,
                 },
-                preemptive_generation={"enabled": preflight_enabled() and route != 'pipeline-mimo-all', "preemptive_tts": False,
+                preemptive_generation={"enabled": preflight_enabled(), "preemptive_tts": False,
                                        "max_retries": 2, "max_speech_duration": 10.0},
             ),
         )
@@ -297,13 +281,10 @@ async def persona_voice(ctx: JobContext) -> None:
                 speech_to_text.set_user_speaking(event.new_state == 'speaking')
 
     attach_phone_transcript(session, ctx.room.name)
-    controller=(RealtimeController(ctx,session,journal,model) if route in ('qwen-realtime','doubao-realtime','baidu-realtime')
-                else VoiceController(ctx,session,journal)) if journal else None
+    controller=VoiceController(ctx,session,journal) if journal else None
     if controller:
         controller.voice_route = route
         controller._r7_last_tts_discard_ms = None  # R7：捕获最近一次 TTS 丢弃毫秒数。
-        if isinstance(controller,RealtimeController):
-            controller.update_phone_deadline(configuration.get('phone_remaining_seconds'))
         controller.attach()
         # R7 改动 5：tee journal.emit 捕获 tts_interrupted_ms（供 turn_interrupted.discarded_ms）。
         _base_emit = journal.emit
@@ -417,7 +398,7 @@ async def persona_voice(ctx: JobContext) -> None:
                             overlap_with_ai_ms=overlap_ms,
                         )
     knowledge=None
-    if business_instructions and route in ('qwen-realtime','minimax-realtime','pipeline-minimax'):
+    if business_instructions and route == 'pipeline-minimax':
         from procurement_knowledge import ProcurementKnowledge
         knowledge=ProcurementKnowledge(audit=journal.emit)
         ctx.add_shutdown_callback(knowledge.aclose)
@@ -425,7 +406,7 @@ async def persona_voice(ctx: JobContext) -> None:
     if route == 'pipeline-minimax' and business_instructions and not decoupled_chat:
         # 两脑分离（decoupled）时禁拼 SPOKEN_STYLE：极简主脑不能混入带例句的旧规则。
         business_instructions += SPOKEN_STYLE
-    assistant=RealtimeAssistant(business_instructions,knowledge) if route=='qwen-realtime' else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
+    assistant=ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
     # P0-1 Wait-for-Hello：真机（含 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
@@ -439,8 +420,6 @@ async def persona_voice(ctx: JobContext) -> None:
         def _hello_state(event):
             hello_gate.on_user_state(event.new_state)
     await session.start(agent=assistant, room=ctx.room)
-    if route == 'baidu-realtime':
-        return  # Lite starts from real user audio; do not issue unsupported response.create.
     if v2_opening and route == 'pipeline-minimax':
         # R4 改动 2：开场句改「先报自己 + 最后确认对方」的极短句（~18 字，2.2s 说完），
         # 问句放最后：对方抢答「是的」不会切掉关键信息；整体 allow_interruptions=False

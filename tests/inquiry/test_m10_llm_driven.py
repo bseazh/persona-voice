@@ -7,7 +7,7 @@ from pathlib import Path
 
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
 from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
-from services.inquiry.phone_agent.prompt_builder import build_agent_b_system_prompt
+from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import (
     CallTaskSpec,
     PromptConfig,
@@ -48,27 +48,13 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
     def test_prompt_config_overrides_default_opening(self) -> None:
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
         task = compile_call_tasks(spec)[0]
-        prompt = build_agent_b_system_prompt(task)
-        self.assertIn("工作站出租吗", prompt)
-        self.assertIn("优易电脑租赁（深圳）有限公司", prompt, "供应商名必须渲染进系统提示")
+        # 阶段 6.5：旧版提示词已删除，开场模板经 agent.py v2_opening 注入真机；
+        # 断言默认开场与供应商在编译后的任务里原样可用。
+        self.assertIn("工作站出租吗", task.prompt_config.opening_template)
+        self.assertEqual(task.supplier.name, "优易电脑租赁（深圳）有限公司")
+        prompt = build_chat_brain_prompt(task)
+        self.assertIn("优易电脑租赁", prompt, "供应商短名渲染进 chat brain 提示词")
         self.assertNotIn("{supplier_name}", prompt)
-
-    def test_disabled_question_never_rendered_as_ask(self) -> None:
-        spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
-        for q in spec.prompt_config.question_items:
-            if q.id == "after_sales":
-                q.enabled = False
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("用户已关闭，不要问：售后服务", prompt)
-        # 关闭项不应再以「参考问法」形式出现
-        self.assertNotIn("（参考问法：坏件怎么换", prompt)
-
-    def test_legacy_tasks_without_config_keep_default_behaviour(self) -> None:
-        old = parse_requirement_universal("帮我找深圳能租4070和4090工作站的供应商", mode="offline")
-        self.assertIsNone(old.spec.prompt_config)
-        prompt = build_agent_b_system_prompt(compile_call_tasks(old.spec)[0])
-        self.assertNotIn("工作站出租吗", prompt)
-        self.assertIn("【说话方式】", prompt)
 
     def test_call_task_spec_accepts_and_roundtrips_config(self) -> None:
         cfg = PromptConfig(

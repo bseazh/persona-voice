@@ -350,10 +350,12 @@ class GoalManagerTests(unittest.TestCase):
         self.assertTrue(allowed_done)
 
     def test_snapshot_stays_compact_and_cross_scenario_works(self) -> None:
-        ledger = GoalLedger.from_call_task(_load_call_task("equipment_purchase.json"))
+        # 阶段 6.6：equipment_purchase.json（跨行业设备采购）已删除，跨 profile
+        # 场景改用 workstation_rental.json（本文件其余用例用 workstation_rental_dual）。
+        ledger = GoalLedger.from_call_task(_load_call_task("workstation_rental.json"))
         d1 = select_next(ledger, remaining_seconds=590)
         self.assertEqual(d1.tier, 1)
-        self.assertEqual(d1.focus_goal.field_id, "supply_available")
+        self.assertEqual(d1.focus_goal.field_id, "rental_available")
 
         StateReducer.apply(
             ledger,
@@ -361,20 +363,20 @@ class GoalManagerTests(unittest.TestCase):
                 event_type=GoalEventType.FIELD_OBSERVED,
                 turn_id=1,
                 offer_id="supplier",
-                field_id="supply_available",
+                field_id="rental_available",
                 value=True,
-                evidence="37千瓦空压机我们厂家直供",
+                evidence="4090工作站我们实体租赁直供",
             ),
         )
         d2 = select_next(ledger, remaining_seconds=560)
         self.assertEqual(d2.tier, 3)
-        self.assertEqual(d2.focus_goal.field_id, "unit_price_tax_included")
+        self.assertEqual(d2.focus_goal.field_id, "config_capability")
 
         snap = render_context_snapshot(ledger, d2)
         self.assertLessEqual(len(snap), 360)
-        self.assertIn("含税单价", snap)
+        self.assertIn("完整配置配齐能力", snap)
         wrapup = render_wrapup_summary(ledger)
-        self.assertIn("含税单价", wrapup)
+        self.assertIn("完整配置配齐能力", wrapup)
 
     def test_gm11_wrong_number_verdict_not_downgraded_by_generic_rejection(self) -> None:
         """Instant guardrail verdict WRONG_NUMBER must survive a later generic CALL_REJECTED

@@ -208,16 +208,16 @@ class SQLiteCheckpointerTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {DB_PATH_ENV_VAR: env_db}, clear=False):
                 self.assertEqual(resolve_db_path(), env_db)
 
-                spec = load_profile("equipment_purchase")
-                save_task(spec, title="东莞空压机采购")
+                spec = load_profile("workstation_rental")
+                save_task(spec, title="深圳工作站租赁")
                 save_session(
-                    "sess_comp_1",
+                    "sess_ws_1",
                     spec.task_id,
-                    "sup_comp_1",
+                    "sup_ws_1",
                     status="in_progress",
                     state={"turn": 1},
                 )
-                append_revision(spec.task_id, 1, "初始化空压机采购任务")
+                append_revision(spec.task_id, 1, "初始化工作站租赁任务")
 
                 tasks = list_tasks()
                 self.assertEqual(len(tasks), 1)
@@ -226,7 +226,7 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                 loaded = load_task(spec.task_id)
                 self.assertIsNotNone(loaded)
                 assert loaded is not None
-                self.assertEqual(loaded["profile_id"], "equipment_purchase")
+                self.assertEqual(loaded["profile_id"], "workstation_rental")
                 self.assertEqual(len(load_sessions(spec.task_id)), 1)
                 self.assertEqual(len(load_revisions(spec.task_id)), 1)
                 self.assertIsNotNone(restore_checkpoint(spec.task_id))

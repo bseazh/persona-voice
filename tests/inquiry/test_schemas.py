@@ -33,12 +33,14 @@ class SchemaContractTests(unittest.TestCase):
         self.assertEqual(spec.internal_scoring["price_weight"], 60.0)
         self.assertEqual(spec.internal_scoring["delivery_weight"], 40.0)
 
-    def test_equipment_purchase_profile_validates_without_code_change(self) -> None:
-        raw = json.loads((PROFILES_DIR / "equipment_purchase.json").read_text(encoding="utf-8"))
+    def test_workstation_rental_dual_profile_validates_without_code_change(self) -> None:
+        # 阶段 6.6：equipment_purchase（跨行业设备采购）profile 已删除，
+        # 通用校验语义改由第二份工作站 profile 覆盖。
+        raw = json.loads((PROFILES_DIR / "workstation_rental_dual.json").read_text(encoding="utf-8"))
         spec = InquiryTaskSpec.model_validate(raw)
-        self.assertEqual(spec.profile_id, "equipment_purchase")
-        self.assertEqual(spec.transaction_type, TransactionType.PURCHASE)
-        self.assertEqual(spec.subjects[0].id, "compressor_37kw")
+        self.assertEqual(spec.profile_id, "workstation_rental_dual")
+        self.assertEqual(spec.transaction_type, TransactionType.RENTAL)
+        self.assertEqual(spec.subjects[0].id, "low_spec")
 
     def test_goal_event_rejects_empty_or_whitespace_evidence(self) -> None:
         with self.assertRaises(ValidationError):

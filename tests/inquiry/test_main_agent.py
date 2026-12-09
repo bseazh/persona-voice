@@ -170,14 +170,14 @@ class OfflineIntakeTests(unittest.TestCase):
 
 
 class LLMIntakeTests(unittest.TestCase):
-    def test_llm_extracts_free_text_compressor_constraints(self) -> None:
+    def test_llm_extracts_free_text_workstation_constraints(self) -> None:
         payload = {
             "constraints": {
                 "quantity": 2,
-                "delivery_city": "东莞",
-                "working_pressure": "0.8MPa",
+                "delivery_city": "深圳",
+                "rental_terms": [6, 12],
             },
-            "internal_budget": {"unit_price_max": 50000},
+            "internal_budget": {"monthly_rent_max": 1500},
             "clarifications": [
                 {
                     "field": "installation_included",
@@ -188,15 +188,16 @@ class LLMIntakeTests(unittest.TestCase):
             ],
         }
         intake = parse_requirement_llm(
-            "我们要在东莞工厂采购两台37千瓦螺杆空压机，0.8兆帕，预算一台5万以内",
-            profile_id="equipment_purchase",
+            "我们要在深圳租两台4090工作站，半年和一年，最好有现货，预算一台每月1500以内",
+            profile_id="workstation_rental",
             llm_complete=_fake_llm(payload),
         )
         self.assertEqual(intake.parser_source, "llm")
-        self.assertEqual(intake.spec.constraints["quantity"], 2)
-        self.assertEqual(intake.spec.constraints["delivery_city"], "东莞")
+        # tuned profile：城市/租期/现货三键写进 spec，其余 LLM 约束只 capture 不直写
+        self.assertEqual(intake.spec.constraints["delivery_city"], "深圳")
+        self.assertEqual(intake.spec.constraints["rental_terms"], [6, 12])
         self.assertEqual(
-            intake.spec.internal_budget, {"unit_price_max": 50000}
+            intake.spec.internal_budget, {"monthly_rent_max": 1500}
         )
         self.assertEqual(intake.captured_constraints["quantity"], 2)
         self.assertEqual(len(intake.clarification_questions), 1)
@@ -211,12 +212,13 @@ class LLMIntakeTests(unittest.TestCase):
             "clarifications": [],
         }
         intake = parse_requirement_llm(
-            "买3台空压机",
-            profile_id="equipment_purchase",
+            "租3台工作站",
+            profile_id="workstation_rental",
             llm_complete=_fenced_llm(payload),
         )
         self.assertEqual(intake.parser_source, "llm")
-        self.assertEqual(intake.spec.constraints["quantity"], 3)
+        # tuned profile：LLM 约束 quantity 只进 captured（spec.constraints 保持 profile 默认）
+        self.assertEqual(intake.captured_constraints["quantity"], 3)
 
     def test_llm_clarifications_capped_at_three(self) -> None:
         payload = {
@@ -306,19 +308,21 @@ class LLMIntakeTests(unittest.TestCase):
             "clarifications": [],
         }
         intake = parse_requirement_llm(
-            "东莞采购两台空压机",
-            profile_id="equipment_purchase",
+            "东莞租两台4090工作站",
+            profile_id="workstation_rental",
             llm_complete=_fake_llm(payload),
         )
         suppliers = [
-            SupplierRef(supplier_id="sup_comp", name="某空压机厂", phone="0769-0000000")
+            SupplierRef(supplier_id="sup_comp", name="某工作站租赁商", phone="0755-0000000")
         ]
         tasks = compile_call_tasks(intake.spec, suppliers=suppliers)
         self.assertEqual(len(tasks), 1)
         dumped = tasks[0].model_dump()
         self.assertNotIn("internal_budget", dumped)
         self.assertNotIn("internal_scoring", dumped)
-        self.assertEqual(dumped["constraints"]["quantity"], 2)
+        # tuned profile：delivery_city 直写进 spec；quantity 仅 capture（profile 默认 1 台）
+        self.assertEqual(dumped["constraints"]["delivery_city"], "东莞")
+        self.assertEqual(intake.captured_constraints["quantity"], 2)
 
 
 class MultiRoundIntakeTests(unittest.TestCase):
@@ -367,10 +371,14 @@ class MultiRoundIntakeTests(unittest.TestCase):
             second.captured_constraints["delivery_city"], "东莞"
         )
 
-    def test_purchase_profile_multi_round_passthrough(self) -> None:
-        first = parse_requirement("采购37千瓦空压机", profile_id="equipment_purchase")
+    def test_profile_multi_round_passthrough(self) -> None:
+        # 阶段 6.6：equipment_purchase（跨行业设备采购）已删除；预填约束→零澄清、
+        # 答案直通的语义改由 workstation_rental（文本自带城市/租期/现货三键）覆盖。
+        first = parse_requirement(
+            "在深圳租一台4090工作站，半年和一年，最好有现货",
+            profile_id="workstation_rental",
+        )
         self.assertEqual(first.clarification_questions, [])
-        self.assertEqual(first.captured_constraints, {})
 
         second = apply_clarification_answers(
             first, {"quantity": 2, "delivery_city": "东莞"}
@@ -411,10 +419,12 @@ class UniversalIntakeTests(unittest.TestCase):
         self.assertEqual(intake.spec.constraints["delivery_city"], "深圳")
         self.assertEqual(intake.spec.constraints["rental_terms"], [6])
 
-    def test_matched_equipment_profile(self) -> None:
-        intake = parse_requirement_universal("采购两台37千瓦螺杆空压机，东莞交货")
-        self.assertEqual(intake.matched_profile, "equipment_purchase")
-        self.assertEqual(intake.spec.profile_id, "equipment_purchase")
+    def test_matched_workstation_rental_dual_profile(self) -> None:
+        # 阶段 6.6：equipment_purchase 关键词与 profile 已删除，双档关键词命中
+        # workstation_rental_dual；未知行业仍走通用模板（matched_profile=None）。
+        intake = parse_requirement_universal("深圳找工作站租赁供应商，要低配版和高配版两档一起询价")
+        self.assertEqual(intake.matched_profile, "workstation_rental_dual")
+        self.assertEqual(intake.spec.profile_id, "workstation_rental_dual")
         self.assertIsNone(parse_requirement_universal("办公室绿化养护报价").matched_profile)
 
     def test_offline_unknown_industry_uses_generic_template(self) -> None:
@@ -551,8 +561,10 @@ class UniversalIntakeTests(unittest.TestCase):
             validate_dynamic_spec(dup)
 
     def test_match_known_profile_keyword_table(self) -> None:
+        # 阶段 6.6：equipment_purchase 关键词已删除，双档关键词命中 workstation_rental_dual。
         self.assertEqual(match_known_profile("租两台4090工作站"), "workstation_rental")
-        self.assertEqual(match_known_profile("37千瓦螺杆机采购"), "equipment_purchase")
+        self.assertEqual(match_known_profile("低配版高配版两档一起询价"), "workstation_rental_dual")
+        self.assertEqual(match_known_profile("37千瓦螺杆机采购"), None)
         self.assertIsNone(match_known_profile("深圳办公室每日保洁月度报价"))
 
 

@@ -11,7 +11,7 @@ from services.inquiry.main_agent import compile_call_tasks, parse_requirement_un
 from services.inquiry.goal_manager import GoalLedger
 from services.inquiry.goal_manager.selector import select_next
 from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
-from services.inquiry.phone_agent.prompt_builder import build_agent_b_system_prompt
+from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import CallResult, GoalEvent, GoalEventType, HangupReason
 from services.inquiry.verifier import verify_and_build_call_result
 
@@ -47,21 +47,21 @@ class M9BBuyerFactsPromptTests(unittest.TestCase):
         spec = _dual_intake().spec
         self.assertIsNotNone(spec.buyer_facts)
         self.assertEqual(spec.constraints.get("quantity"), 3)
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("【对方反问时可如实回答的信息（底牌卡）】", prompt)
+        # 阶段 6.5：底牌卡断言改指现行唯一提示词 build_chat_brain_prompt
+        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
+        self.assertIn("我方已知背景", prompt)
         self.assertIn("低配 2 台 + 高配 1 台", prompt)
         self.assertIn("机器人仿真与 AI 模型训练", prompt)
         self.assertIn("13% 增值税专票", prompt)
-        self.assertIn("这个我确认后回您", prompt)
-        self.assertIn("严禁编造", prompt)
-        self.assertIn("严禁主动透露预算", prompt)
+        self.assertIn("绝不编造", prompt)
+        self.assertIn("不透露预算底价或其他家报价", prompt)
 
     def test_old_tasks_without_buyer_facts_still_compile(self) -> None:
         old = parse_requirement_universal("帮我找深圳能租4070和4090工作站的供应商", mode="offline")
         self.assertIsNone(old.spec.buyer_facts)
         self.assertEqual(old.spec.ask_mode, "per_offer")
-        prompt = build_agent_b_system_prompt(compile_call_tasks(old.spec)[0])
-        self.assertIn("本单未配置底牌卡", prompt)
+        prompt = build_chat_brain_prompt(compile_call_tasks(old.spec)[0])
+        self.assertIn("具体细节拉群或微信发正式需求单对接", prompt)
 
     def test_buyer_facts_survive_compile_and_strip_still_works(self) -> None:
         spec = _dual_intake().spec
@@ -76,26 +76,21 @@ class M9BBuyerFactsPromptTests(unittest.TestCase):
 class M9BIdentityAndContingencyPromptTests(unittest.TestCase):
     def test_identity_rule_is_honest_and_non_denial(self) -> None:
         spec = _dual_intake().spec
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
+        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
         self.assertEqual(spec.buyer_identity, "深圳觅拓机器人采购这边的")
-        self.assertIn("不主动提自己是 AI", prompt)
-        self.assertIn("我是觅拓的 AI 采购助手，帮同事先收集报价，后续由同事跟您对接", prompt)
-        self.assertIn("严禁否认自己是 AI", prompt)
-        self.assertIn("开场（参考方向", prompt)
-        # M10+/短句灵活开场：不背稿，先简短问业务，被打断灵活接话
-        self.assertIn("请问你们这边工作站出租吗", prompt)
-        self.assertIn("严禁从头重念开场白", prompt)
+        # 阶段 6.5：身份口径断言改指 chat brain 提示词（准则 5）
+        self.assertIn("如实承认", prompt)
+        self.assertIn("不否认", prompt)
+        self.assertIn("AI 助手代为询价", prompt)
 
-    def test_four_contingency_plans_present(self) -> None:
+    def test_contingency_guidance_present_in_chat_brain_prompt(self) -> None:
         spec = _dual_intake().spec
-        prompt = build_agent_b_system_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("【意外与边界应对】", prompt)
-        self.assertIn("前台/客服接听", prompt)
-        self.assertIn("转租赁销售", prompt)
-        self.assertIn("回头打给你", prompt)
-        self.assertIn("大概价格区间", prompt)
-        self.assertIn("只卖不租", prompt)
-        self.assertIn("只肯微信发报价", prompt)
+        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
+        # 四类意外场景在通用准则里保持覆盖（准则 4/7/9）
+        self.assertIn("打错电话", prompt)
+        self.assertIn("套预算", prompt)
+        self.assertIn("日租", prompt)
+        self.assertIn("拒绝", prompt)
 
 
 class M9BTopicGroupedSelectorTests(unittest.TestCase):

@@ -287,13 +287,16 @@ class RentalVerifierGroundedExtractionTests(unittest.TestCase):
         self.assertEqual(len(primary), 2)
 
 
-class CompressorVerifierTests(unittest.TestCase):
-    def test_purchase_scenario_full_extraction(self) -> None:
+class WorkstationRentalVerifierTests(unittest.TestCase):
+    """阶段 6.6：原 CompressorVerifierTests（跨行业设备采购）改用工作站租赁场景，
+    完整抽取语义（含税专票/付款条款/现货数量/发货日/交期/售后）保持覆盖。"""
+
+    def test_rental_scenario_full_extraction(self) -> None:
         ledger = GoalLedger.from_call_task(
             _make_call_task(
-                "equipment_purchase.json",
-                supplier_id="sup_comp",
-                supplier_name="东莞某空压机厂",
+                "workstation_rental.json",
+                supplier_id="sup_ws",
+                supplier_name="深圳某工作站租赁商",
             )
         )
         _apply(
@@ -303,48 +306,56 @@ class CompressorVerifierTests(unittest.TestCase):
                     event_type=GoalEventType.FIELD_OBSERVED,
                     turn_id=1,
                     offer_id="supplier",
-                    field_id="supply_available",
+                    field_id="rental_available",
                     value=True,
-                    evidence="37千瓦的空压机我们厂家直供",
+                    evidence="可以，我们做深圳企业实体工作站租赁",
                 ),
                 GoalEvent(
                     event_type=GoalEventType.FIELD_OBSERVED,
                     turn_id=2,
-                    offer_id="compressor_37kw",
-                    field_id="unit_price_tax_included",
-                    value=58000,
-                    unit="CNY",
-                    evidence="含13%专票一台58000，现货有两台，发货前付清，3月5号发货",
+                    offer_id="low_4070",
+                    field_id="stock_status",
+                    value="2台整机现货",
+                    evidence="4070现在有2台整机现货",
                 ),
                 GoalEvent(
                     event_type=GoalEventType.FIELD_OBSERVED,
                     turn_id=3,
-                    offer_id="compressor_37kw",
-                    field_id="delivery_lead_time",
-                    value="3天送到东莞现场并装好",
-                    evidence="3天送到东莞现场并装好",
+                    offer_id="low_4070",
+                    field_id="rental_price",
+                    dimension_key="term_months=6",
+                    value=1100,
+                    unit="CNY/月",
+                    evidence="4070半年租1100一个月含税，开13个点专票，发货前付清，3月5号发货",
                 ),
                 GoalEvent(
                     event_type=GoalEventType.FIELD_OBSERVED,
                     turn_id=4,
-                    offer_id="compressor_37kw",
-                    field_id="warranty_terms",
+                    offer_id="low_4070",
+                    field_id="delivery_time",
+                    value="3天送到深圳现场并装好",
+                    evidence="3天送到深圳现场并装好",
+                ),
+                GoalEvent(
+                    event_type=GoalEventType.FIELD_OBSERVED,
+                    turn_id=5,
+                    offer_id="low_4070",
+                    field_id="after_sales",
                     value="整机质保两年，主机三年",
                     evidence="整机质保两年，主机三年",
                 ),
             ],
         )
         transcript = _supplier_transcript(
-            "37千瓦的空压机我们厂家直供",
-            "含13%专票一台58000，现货有两台，发货前付清，3月5号发货",
-            "3天送到东莞现场并装好",
+            "可以，我们做深圳企业实体工作站租赁",
+            "4070现在有2台整机现货",
+            "4070半年租1100一个月含税，开13个点专票，发货前付清，3月5号发货",
+            "3天送到深圳现场并装好",
             "整机质保两年，主机三年",
         )
         result = verify_and_build_call_result(ledger, transcript, channel="l1_text")
-        self.assertEqual(len(result.offers), 1)
-        q = result.offers[0]
-        self.assertEqual(q.offer_id, "compressor_37kw")
-        self.assertEqual(q.total_tax_included, 58000)
+        q = next(o for o in result.offers if o.offer_id == "low_4070" and o.term_months == 6)
+        self.assertEqual(q.monthly_rent, 1100)
         self.assertTrue(q.tax_included)
         self.assertEqual(q.invoice_type, "增值税专用发票(13%)")
         self.assertEqual(q.payment_terms, "发货前付清")
@@ -648,12 +659,13 @@ class FeishuWriterTests(unittest.TestCase):
         self.assertEqual(records[0]["品牌及完整型号"], "")
         self.assertIn("本通未获取到有效报价", records[0]["通话摘要"])
 
-    def test_purchase_scenario_feishu_records(self) -> None:
+    def test_rental_scenario_feishu_records(self) -> None:
+        # 阶段 6.6：原 purchase 场景飞书记录用例改用工作站租赁场景。
         ledger = GoalLedger.from_call_task(
             _make_call_task(
-                "equipment_purchase.json",
-                supplier_id="sup_comp",
-                supplier_name="东莞某空压机厂",
+                "workstation_rental.json",
+                supplier_id="sup_ws",
+                supplier_name="深圳某工作站租赁商",
             )
         )
         _apply(
@@ -663,36 +675,47 @@ class FeishuWriterTests(unittest.TestCase):
                     event_type=GoalEventType.FIELD_OBSERVED,
                     turn_id=1,
                     offer_id="supplier",
-                    field_id="supply_available",
+                    field_id="rental_available",
                     value=True,
-                    evidence="37千瓦的空压机我们厂家直供",
+                    evidence="可以，我们做深圳企业实体工作站租赁",
                 ),
                 GoalEvent(
                     event_type=GoalEventType.FIELD_OBSERVED,
                     turn_id=2,
-                    offer_id="compressor_37kw",
-                    field_id="unit_price_tax_included",
-                    value=58000,
-                    unit="CNY",
-                    evidence="含13%专票一台58000，现货有两台，发货前付清，3月5号发货",
+                    offer_id="low_4070",
+                    field_id="stock_status",
+                    value="2台整机现货",
+                    evidence="4070现在有2台整机现货",
+                ),
+                GoalEvent(
+                    event_type=GoalEventType.FIELD_OBSERVED,
+                    turn_id=3,
+                    offer_id="low_4070",
+                    field_id="rental_price",
+                    dimension_key="term_months=6",
+                    value=1100,
+                    unit="CNY/月",
+                    evidence="4070半年租1100一个月含税，开13个点专票，发货前付清，3月5号发货",
                 ),
             ],
         )
         transcript = _supplier_transcript(
-            "37千瓦的空压机我们厂家直供",
-            "含13%专票一台58000，现货有两台，发货前付清，3月5号发货",
+            "可以，我们做深圳企业实体工作站租赁",
+            "4070现在有2台整机现货",
+            "4070半年租1100一个月含税，开13个点专票，发货前付清，3月5号发货",
         )
         result = verify_and_build_call_result(ledger, transcript, channel="l1_text")
         records = build_call_records(result, quantity_text="2 台")
-        self.assertEqual(len(records), 1)
-        row = records[0]
-        self.assertEqual(row["品牌及完整型号"], "37kW 永磁变频螺杆空压机")
+        self.assertEqual(len(records), 2)
+        row = next(r for r in records if "（6 个月）" in r["品牌及完整型号"])
+        self.assertIn("低配 · RTX 4070", row["品牌及完整型号"])
         self.assertEqual(row["税率"], "13%（专用发票）")
         self.assertIn("发货前付清", row["运费及其他费用"])
         self.assertEqual(row["现货或定制"], "现货 2 台")
         self.assertIn("3月5号", row["运费及其他费用"])
-        self.assertEqual(row["合计"], "58000 元")
+        self.assertEqual(row["合计"], "6600 元")
         self.assertEqual(row["数量及单位"], "2 台")
+        self.assertEqual(row["初步单价范围（币种、是否含税）"], "1100 元/月 × 6 个月含税")
 
     def test_csv_and_feishu_records_consistency(self) -> None:
         fast = _rental_verified_result(supplier_name="快达租赁", monthly_6m=800, monthly_12m=700)

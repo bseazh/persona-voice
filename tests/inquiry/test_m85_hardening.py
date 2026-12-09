@@ -25,7 +25,7 @@ from services.inquiry.compare.feishu_writer import (
 from services.inquiry.main_agent.auto_report import publish_call_results_to_feishu
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement
 from services.inquiry.phone_agent import HeuristicRuleExtractor
-from services.inquiry.phone_agent.prompt_builder import build_agent_b_system_prompt
+from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
 from services.agent.turn_profile import turn_profile
 
@@ -195,11 +195,13 @@ class M85VadProfileTests(unittest.TestCase):
 class M85AntiLeadingPromptTests(unittest.TestCase):
     def test_prompt_forbids_leading_questions_with_internal_reference_values(self) -> None:
         intake = parse_requirement("深圳4070和4090工作站租赁，半年和一年")
-        prompt = build_agent_b_system_prompt(compile_call_tasks(intake.spec)[0])
-        self.assertIn("诱导", prompt)
-        self.assertIn("开放", prompt)
+        # 阶段 6.5：防诱导断言改指 chat brain 提示词——价格只复述对方亲口原话，
+        # 内部参考值（参考机型/默认交期）不再渲染进提示词。
+        prompt = build_chat_brain_prompt(compile_call_tasks(intake.spec)[0])
         self.assertIn("亲口", prompt)
-        self.assertIn("内部参考", prompt)
+        self.assertIn("绝不主动报价", prompt)
+        self.assertIn("脑补", prompt)
+        self.assertNotIn("内部参考", prompt)
 
 
 class M85DocxMemoTests(unittest.TestCase):
