@@ -1,13 +1,24 @@
-"""Wait-for-Hello 开场窗口：接通后先给对方 2 秒说「喂」，避免与对方第一声撞车。
+"""Wait-for-Hello 开场窗口：接通后先给对方窗口期说「喂」，避免与对方第一声撞车。
 
 纯逻辑、可单测：agent.py 把 user_state_changed 事件喂给 HelloGate，
 接通后 await gate.callee_spoke_first(timeout) 决定是 AI 先开口还是让框架自然回应对方的「喂」。
+
+Phase 1（FR-006）：窗口阈值统一从规则清单读取（R-13）。历史上本模块兜底默认
+（2.0s）与 agent.py 实际默认（1.2s）漂移，现统一为 WAIT_FOR_HELLO_WINDOW_S=1.2。
 """
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
+import sys
 
-DEFAULT_WINDOW_SECONDS = 2.0
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from services.conversation.rules import WAIT_FOR_HELLO_WINDOW_S  # noqa: E402
+
+DEFAULT_WINDOW_SECONDS = WAIT_FOR_HELLO_WINDOW_S
 
 
 class HelloGate:

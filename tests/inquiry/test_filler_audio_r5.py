@@ -23,7 +23,7 @@ from filler_audio import (  # noqa: E402
 from consultation_voice import strip_leading_filler  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt  # noqa: E402
-from services.inquiry.phone_agent.turn_policy import (  # noqa: E402
+from services.conversation.rules import (  # noqa: E402
     TurnPolicyEngine,
 )
 

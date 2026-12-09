@@ -6,7 +6,6 @@ Zero-token / zero-network: uses HeuristicRuleExtractor and the pure
 """
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
 import unittest
@@ -21,16 +20,24 @@ PAYLOAD_LIMIT = 20 * 1024  # consult-agent audit payload hard cap
 
 
 def _load_resolve_orchestrator_route():
-    """Extract the pure routing function from agent.py without importing livekit."""
-    tree = ast.parse(AGENT_PY.read_text(encoding="utf-8"))
-    fn = next(
-        n for n in tree.body
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and n.name == "resolve_orchestrator_route"
-    )
-    namespace: dict = {}
-    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(AGENT_PY), "exec"), namespace)
-    return namespace["resolve_orchestrator_route"]
+    """Real resolve_orchestrator_route via direct import（Phase 1 计划 1.9：删除切源码执行写法）。
+
+    导入 agent.py 有模块级副作用（load_dotenv 会把 .env 灌进 os.environ），
+    这会污染其它测试（例如 verifier 的「缺表 ID 必须报错」）。导入前后对
+    os.environ 做快照还原，保证导入不改变测试进程的环境。
+    """
+    import os
+    import sys
+
+    before = set(os.environ.keys())
+    agent_dir = AGENT_PY.parent
+    if str(agent_dir) not in sys.path:
+        sys.path.insert(0, str(agent_dir))
+    from services.agent.agent import resolve_orchestrator_route
+
+    for key in set(os.environ.keys()) - before:
+        os.environ.pop(key, None)
+    return resolve_orchestrator_route
 
 
 def _make_adapter(audit) -> LiveKitGoalAdapter:

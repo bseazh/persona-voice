@@ -20,6 +20,20 @@ import sys
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 logger = logging.getLogger(__name__)
+# Phase 1 公共底座：回合策略与阈值统一从 services/conversation 读取（FR-001/FR-006）。
+from services.conversation.brain import LiveKitBrainRequest, LiveKitPipelineBrain  # noqa: E402
+from services.conversation.rules import (  # noqa: E402
+    FAREWELL_FORCE_CLOSE_S,
+    HELLO_HANGUP_FORCE_CLOSE_S,
+    HISTORY_MAX_ITEMS,
+    TEXT_FILLER_MAX_PER_CALL,
+    TEXT_FILLER_MIN_USER_CHARS,
+    TEXT_FILLER_TIMEOUT_S,
+    TRANSCRIPT_MAX_CHARS,
+    TURN_FILLER_MIN_CHARS,
+    WRAPUP_MARGIN_S,
+)
+from services.conversation.turn import plan_turn  # noqa: E402
 INSTRUCTIONS = """你是小禾，一个中文自由对话 AI 助手，现在进行语音交互体验测试。
 开场简短说明你是AI，会保存文字转录并生成对话摘要，不保存原始录音，询问是否方便开始；拒绝时礼貌结束。
 由用户选择话题，直接回答用户的问题，不进行健康、睡眠或其他固定问卷，不主动索取个人健康信息，不把新话题拉回调查。自然口语，通常不超过两句话，不朗读Markdown。需要澄清时再提问，不必每轮追问。
@@ -141,7 +155,10 @@ def chat_brain_facts_message(orchestrator) -> str | None:
     if ledger is None or call_task is None:
         return None
     from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
-    facts = render_chat_brain_facts(ledger, call_task)
+    # FR-007：事实快照并入护栏红线提醒（真机路径有读者，与演练共用同一拼装）。
+    facts = render_chat_brain_facts(
+        ledger, call_task, caution_note=getattr(core, "last_caution_note", None)
+    )
     if not facts:
         return None
     return f"当前已确认事实（只读背景，不要念字段名）：\n{facts}"
@@ -260,8 +277,10 @@ class ConsultationAssistant(Agent):
         super().__init__(instructions=instructions or INSTRUCTIONS, tools=tools)
         self.controller=controller
         self.orchestrator=None  # pipeline 路线的 ReAct 编排器：每轮生成前注入最新进度
-        from services.inquiry.phone_agent.turn_policy import HalloEchoGate, TurnPolicyEngine
+        # Phase 1：主脑调用统一走 ChatBrain 接口（FR-002）；策略逻辑来自 rules（FR-006）。
+        from services.conversation.rules import HalloEchoGate, TurnPolicyEngine
         from services.inquiry.phone_agent.de_robotize import PhraseFrequencyTracker
+        self.chat_brain = LiveKitPipelineBrain(self)
         self.hallo_gate = HalloEchoGate()
         self.turn_policy = TurnPolicyEngine()
         self.freq_tracker = PhraseFrequencyTracker()
@@ -315,8 +334,9 @@ class ConsultationAssistant(Agent):
                 elif existing.text_content != facts_message:
                     chat_ctx.items.remove(existing)
                     chat_ctx.add_message(role='system', content=facts_message)
-                # R4 改动 1：滑动窗口裁剪（保留最近约 8 轮 = 20 条）；truncate 自动保留首条 system 指令。
-                chat_ctx.truncate(max_items=int(os.getenv("VOICE_HISTORY_MAX_ITEMS", "20")))
+                # R4 改动 1：滑动窗口裁剪（保留最近约 8 轮 = HISTORY_MAX_ITEMS 条）；
+                # truncate 自动保留首条 system 指令。
+                chat_ctx.truncate(max_items=int(os.getenv("VOICE_HISTORY_MAX_ITEMS", str(HISTORY_MAX_ITEMS))))
 
         # 统计紧邻本轮之前连续被打断的 assistant 消息数，并记录最后实际播出的半句
         interruption_streak = 0
@@ -349,24 +369,15 @@ class ConsultationAssistant(Agent):
             decoupled
             and self.filler_pool is not None
             and getattr(self.filler_pool, 'enabled', False)
-            and len(latest_text) >= 3
+            and len(latest_text) >= TURN_FILLER_MIN_CHARS
         )
         if latest_text and decoupled:
-            decision = self.turn_policy.evaluate_user_turn(latest_text)
+            # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001），
+            # 与评测场/文字演练共用同一份 skip/canned/directive/llm 归一。
+            plan = plan_turn(self.turn_policy, latest_text)
+            decision = plan.decision
             # R7 改动 5（保留）：本轮回合策略决策日志（skip/canned/directive/llm 全覆盖）。
-            if decision.skip_turn:
-                policy_action, policy_reason = 'skip', 'pure_backchannel_ack'
-            elif decision.canned_reply is not None:
-                policy_action = 'canned'
-                policy_reason = (
-                    f"hello_ladder_{decision.hello_streak}"
-                    + ('_hangup' if decision.should_hangup else ('_boost_volume' if decision.boost_volume else ''))
-                )
-            elif decision.interruption_directive is not None:
-                policy_action = 'directive'
-                policy_reason = 'yield_pass_after_repeated_interruptions'
-            else:
-                policy_action, policy_reason = 'llm', 'normal'
+            policy_action, policy_reason = plan.action, plan.reason
             emit_turn_policy_decision(
                 journal, turn_id=self._turn_id(), action=policy_action,
                 reason=policy_reason, user_text=latest_text,
@@ -391,7 +402,7 @@ class ConsultationAssistant(Agent):
                 yield decision.canned_reply
                 if decision.should_hangup and self.controller is not None:
                     asyncio.create_task(
-                        self.controller.force_close_after_farewell(4.5, 'hello_streak_wechat_hangup')
+                        self.controller.force_close_after_farewell(HELLO_HANGUP_FORCE_CLOSE_S, 'hello_streak_wechat_hangup')
                     )
                 return
             if decision.interruption_directive:
@@ -410,20 +421,23 @@ class ConsultationAssistant(Agent):
         generated=[]
         started=time.monotonic()
         cancelled=False
-        stream = Agent.default.llm_node(self, chat_ctx, tools, model_settings).__aiter__()
+        # Phase 1：主脑调用统一经 ChatBrain 接口（FR-002）——LiveKit pipeline 实现内
+        # 部仍是 Agent.default.llm_node，流式输出/工具调用/打断处理不动。
+        stream = self.chat_brain.stream(LiveKitBrainRequest(chat_ctx, tools, model_settings)).__aiter__()
         # R8 大减法：取消 prefix_buf 攒 5 字阻塞缓冲（token 直通 TTS，压首包延迟），
         # 仅保留句首叹词去重防与 0ms 微垫音叠词。
         # R5：0ms 音频级微垫音由 tts_node 竞态播报（eligibility 见上方 turn_filler_pending），
         # 文字垫音与音频垫音互斥，避免「嗯…哎好嘞」双垫词。
         filler_budget_ok = (
             decoupled
-            and self.filler_count < 2
-            and len(latest_text) >= 4
+            and self.filler_count < TEXT_FILLER_MAX_PER_CALL
+            and len(latest_text) >= TEXT_FILLER_MIN_USER_CHARS
             and os.getenv("VOICE_TIMEOUT_FILLER", "1").strip().lower() not in ("0", "false", "no")
         )
-        # R2 复盘改动 3：垫音阈值从 0.50s 提到 1.0s（可用 VOICE_TIMEOUT_FILLER_S 配置），
-        # 避免撞上 LLM 正常 0.50~0.65s 首字时间，硬拼出「哦对，哎您好」双垫词。
-        filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", "1.0"))
+        # R2 复盘改动 3：垫音阈值从 0.50s 提到 TEXT_FILLER_TIMEOUT_S（默认 1.0s，可用
+        # VOICE_TIMEOUT_FILLER_S 配置），避免撞上 LLM 正常 0.50~0.65s 首字时间，
+        # 硬拼出「哦对，哎您好」双垫词。
+        filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", str(TEXT_FILLER_TIMEOUT_S)))
         strip_next_filler = False
         first_pull = True
         try:
@@ -482,7 +496,7 @@ class ConsultationAssistant(Agent):
             cancelled=True
             raise
         finally:
-            raw_text = ''.join(generated)[:8000]
+            raw_text = ''.join(generated)[:TRANSCRIPT_MAX_CHARS]
             if decoupled and raw_text:
                 self.freq_tracker.record_turn(raw_text)
             # R7：缓存本轮生成正文（供 turn_played_summary）。
@@ -636,7 +650,7 @@ class VoiceController:
         except Exception:
             return None
 
-    async def force_close_after_farewell(self, delay_seconds: float = 2.0, reason: str = 'farewell_detected'):
+    async def force_close_after_farewell(self, delay_seconds: float = FAREWELL_FORCE_CLOSE_S, reason: str = 'farewell_detected'):
         """M9-D insurance 2: the assistant audibly said goodbye → hang up within 2s.
 
         close_room already flushes v2_call_result via before_close BEFORE emitting
@@ -702,7 +716,7 @@ class VoiceController:
         def message(event):
             item=event.item
             if getattr(item,'role',None) in ('user','assistant') and item.text_content:
-                self.journal.emit('message',{'id':item.id,'role':item.role,'text':item.text_content[:8000],
+                self.journal.emit('message',{'id':item.id,'role':item.role,'text':item.text_content[:TRANSCRIPT_MAX_CHARS],
                     'interrupted':bool(getattr(item,'interrupted',False))})
                 # M9-D insurance 2: after >=2 turns, an audible farewell MUST lead to a
                 # real hang-up within 2s — even if the ledger is not yet full.
@@ -754,7 +768,8 @@ class VoiceController:
         self.ctx.add_shutdown_callback(shutdown)
         self.poll_task=asyncio.create_task(self.watch())
 
-    WRAPUP_MARGIN=40
+    # R-19（rules.WRAPUP_MARGIN_S）：电话截止前预留的收尾余量，统一从规则清单读取。
+    WRAPUP_MARGIN = WRAPUP_MARGIN_S
 
     def update_phone_deadline(self, remaining):
         if isinstance(remaining,(int,float)) and not isinstance(remaining,bool) and 0<=remaining<=180:

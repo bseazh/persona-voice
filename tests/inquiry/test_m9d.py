@@ -1,7 +1,6 @@
 """M9-D root-cause fixes: Tier-1 deadlock, anti-nagging, farewell hang-up, TTS spoken forms, prompt rules."""
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
 import unittest
@@ -130,27 +129,13 @@ class M9DFarewellHangupTests(unittest.TestCase):
     """实测复盘：AI 说了两次「感谢您的时间」电话仍不断。"""
 
     def _load_methods(self):
-        tree = ast.parse(CONSULTATION_VOICE_PY.read_text(encoding="utf-8"))
-        found: dict[str, Any] = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef) and node.name == "VoiceController":
-                for item in node.body:
-                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name in (
-                        "close_room", "run_before_close", "force_close_after_farewell", "v2_wrapup_due",
-                    ):
-                        found[item.name] = item
-        missing = {"close_room", "run_before_close", "force_close_after_farewell", "v2_wrapup_due"} - set(found)
-        assert not missing, f"missing methods: {missing}"
-        namespace = {
-            "asyncio": asyncio,
-            "logger": __import__("logging").getLogger("stub"),
-            "api": SimpleNamespace(DeleteRoomRequest=lambda **kw: SimpleNamespace(**kw)),
-        }
-        exec(compile(ast.Module(body=list(found.values()), type_ignores=[]), str(CONSULTATION_VOICE_PY), "exec"), namespace)
-        return namespace
+        """Real VoiceController via direct import（Phase 1 计划 1.9：删除 ast/exec）。"""
+        from services.agent.consultation_voice import VoiceController
+
+        return VoiceController
 
     def test_force_close_after_farewell_closes_with_result_first(self) -> None:
-        ns = self._load_methods()
+        VoiceController = self._load_methods()
         order: list[str] = []
 
         class StubJournal:
@@ -160,26 +145,20 @@ class M9DFarewellHangupTests(unittest.TestCase):
             async def flush(self):
                 order.append("flush")
 
-        ctrl = SimpleNamespace(
-            finishing=False,
-            closed=False,
-            ending_requested=False,
-            before_close=None,
-            journal=StubJournal(),
-            session=SimpleNamespace(shutdown=lambda **kw: None),
-            ctx=SimpleNamespace(api=SimpleNamespace(room=SimpleNamespace(delete_room=lambda req: None))),
+        ctrl = VoiceController(
+            SimpleNamespace(
+                api=SimpleNamespace(room=SimpleNamespace(delete_room=lambda req: None)),
+                room=None,
+            ),
+            SimpleNamespace(shutdown=lambda **kw: None),
+            StubJournal(),
         )
-        import types as _t
-
-        ctrl.run_before_close = _t.MethodType(ns["run_before_close"], ctrl)
-        ctrl.close_room = _t.MethodType(ns["close_room"], ctrl)
-        force_close = _t.MethodType(ns["force_close_after_farewell"], ctrl)
 
         async def hook():
             order.append("before_close")  # adapter.aclose → v2_call_result
 
         ctrl.before_close = hook
-        asyncio.run(force_close(delay_seconds=0.0))
+        asyncio.run(ctrl.force_close_after_farewell(delay_seconds=0.0))
         self.assertIn("emit:closed", order)
         self.assertLess(
             order.index("before_close"), order.index("emit:closed"),

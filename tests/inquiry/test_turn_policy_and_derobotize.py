@@ -14,7 +14,7 @@ from services.inquiry.phone_agent.de_robotize import (
     de_robotize_text,
 )
 from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
-from services.inquiry.phone_agent.turn_policy import (
+from services.conversation.rules import (
     HELLO_STEP3_WECHAT_HANGUP,
     INTERRUPTED_TAG,
     TurnPolicyEngine,

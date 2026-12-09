@@ -7,7 +7,7 @@ from services.inquiry.goal_manager.ledger import GoalLedger
 from services.inquiry.goal_manager.reducer import StateReducer
 from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.phone_agent.turn_policy import (
+from services.conversation.rules import (
     HELLO_ECHO_REPLY,
     HalloEchoGate,
     is_pure_backchannel,
@@ -102,10 +102,12 @@ class PureFactsSnapshotTests(unittest.TestCase):
             self.assertNotIn(banned, out, f"只读快照严禁指令词：{banned}")
 
     def test_facts_snapshot_signature_takes_no_directive(self) -> None:
-        # 签名级防回归：只吃 (ledger, call_task)，没有 directive/焦点参数位。
+        # 签名级防回归：只吃 (ledger, call_task, caution_note)，没有 directive/焦点参数位。
+        # FR-007（Phase 1 计划 1.3）：caution_note 是护栏红线提醒的唯一位参，缺省不改变旧输出。
         import inspect
         sig = inspect.signature(render_chat_brain_facts)
-        self.assertEqual(list(sig.parameters), ["ledger", "call_task"])
+        self.assertEqual(list(sig.parameters), ["ledger", "call_task", "caution_note"])
+        self.assertIsNone(sig.parameters["caution_note"].default)
 
     def test_backchannel_classifier(self) -> None:
         self.assertTrue(is_pure_backchannel("喂喂喂"))

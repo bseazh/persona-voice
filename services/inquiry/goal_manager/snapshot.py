@@ -161,12 +161,15 @@ def render_llm_driven_note(
     return text if len(text) <= max_chars else text[:max_chars]
 
 
-def render_chat_brain_facts(ledger: GoalLedger, call_task) -> str:
+def render_chat_brain_facts(ledger: GoalLedger, call_task, caution_note: str | None = None) -> str:
     """方案3·两脑分离：给聊天主脑的「纯事实」只读快照（全量具体背景，取消截断）。
 
     只输出客观事实：线索状态、我方对接人、完整采购底牌、已确认的报价/现货、
     还缺哪些信息、对方是否说待确认。严禁包含「建议焦点 / 必须问 / 两档一起问 /
     下一句」等任何指令——主脑怎么说话完全由它的人设和代码回合状态机决定。
+
+    ``caution_note``（FR-007）：护栏（预算打探 / 下单施压等）产生的红线提醒，
+    存在时并入快照末尾，真机与演练共用同一读者路径；缺省 None 不改变旧输出。
     """
     # R9：零跨行业硬编码——我方对接人 100% 从 buyer_identity 动态渲染。
     identity = (getattr(call_task, "buyer_identity", None) or "采购专员").strip()
@@ -220,6 +223,8 @@ def render_chat_brain_facts(ledger: GoalLedger, call_task) -> str:
         lines.append("还没问到：" + "；".join(missing[:8]))
     if followup:
         lines.append("对方说后续确认（勿追问）：" + "；".join(followup[:4]))
+    if caution_note:
+        lines.append(f"红线提醒：{caution_note}")
     if ledger.hangup_reason and ledger.hangup_reason.value != "none":
         lines.append(f"通话状态：{ledger.hangup_reason.value}")
     return "\n".join(lines)

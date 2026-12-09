@@ -1,7 +1,6 @@
 """M10 tests: PromptConfig declarative talk-track, llm_driven 3-line note, end_call tool."""
 from __future__ import annotations
 
-import ast
 import asyncio
 import unittest
 from pathlib import Path
@@ -128,19 +127,45 @@ class M10LlmDrivenNoteTests(unittest.TestCase):
 
 class M10EndCallToolTests(unittest.TestCase):
     def test_end_call_tool_registered_with_force_close_chain(self) -> None:
-        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        names = {
-            node.name
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
-        self.assertIn("end_call", names, "ConsultationAssistant 必须注册 end_call 工具")
+        """行为断言（Phase 1 计划 1.9：删除切源码执行写法）：
+        end_call / finish_consultation 必须注册在真实工具表里，
+        且 force_close_after_farewell → close_room → before_close 先落库再 closed。"""
+        from types import SimpleNamespace
+
+        from services.agent.consultation_voice import ConsultationAssistant, VoiceController
+
+        assistant = ConsultationAssistant(SimpleNamespace(finishing=False, closed=False, journal=None, session=None))
+        tool_names = {t.info.name for t in assistant.tools}
+        self.assertIn("end_call", tool_names, "ConsultationAssistant 必须注册 end_call 工具")
+        self.assertIn("finish_consultation", tool_names, "ConsultationAssistant 必须注册 finish_consultation 工具")
         # end_call → force_close_after_farewell → close_room → before_close（先落库）
-        end_call_src = source[source.index("async def end_call") : source.index("async def end_call") + 1400]
-        self.assertIn("force_close_after_farewell", end_call_src)
-        close_src = source[source.index("async def close_room") :]
-        self.assertIn("run_before_close", close_src[: close_src.index("self.session.shutdown")])
+        order: list[str] = []
+
+        class StubJournal:
+            def emit(self, action, payload=None):
+                order.append(f"emit:{action}")
+
+            async def flush(self):
+                order.append("flush")
+
+        ctrl = VoiceController(
+            SimpleNamespace(
+                api=SimpleNamespace(room=SimpleNamespace(delete_room=lambda req: None)),
+                room=None,
+            ),
+            SimpleNamespace(shutdown=lambda **kw: None),
+            StubJournal(),
+        )
+
+        async def hook():
+            order.append("before_close")
+
+        ctrl.before_close = hook
+        asyncio.run(ctrl.force_close_after_farewell(delay_seconds=0.0))
+        self.assertLess(
+            order.index("before_close"), order.index("emit:closed"),
+            "挂断链路必须先跑 before_close（写 v2_call_result）再发 closed",
+        )
 
     def test_livekit_adapter_uses_core_injection_path(self) -> None:
         source = ADAPTER_PY.read_text(encoding="utf-8")

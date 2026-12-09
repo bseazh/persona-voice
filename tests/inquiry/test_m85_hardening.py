@@ -4,7 +4,6 @@ Zero-token / zero-network: controller stubs and injectable HTTP transports only.
 """
 from __future__ import annotations
 
-import ast
 import asyncio
 import logging
 import tempfile
@@ -35,28 +34,14 @@ CONSULTATION_VOICE_PY = ROOT / "services/agent/consultation_voice.py"
 
 
 def _load_controller_methods():
-    """Extract real VoiceController close_room + run_before_close bodies (no livekit import)."""
-    tree = ast.parse(CONSULTATION_VOICE_PY.read_text(encoding="utf-8"))
-    found: dict[str, Any] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef) and node.name == "VoiceController":
-            for item in node.body:
-                if (
-                    isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
-                    and item.name in ("close_room", "run_before_close")
-                ):
-                    found[item.name] = item
-    missing = {"close_room", "run_before_close"} - set(found)
-    if missing:
-        raise AssertionError(f"missing methods in consultation_voice.py: {missing}")
-    namespace = {
-        "asyncio": asyncio,
-        "logger": logging.getLogger("stub-close-room"),
-        "api": SimpleNamespace(DeleteRoomRequest=lambda **kw: SimpleNamespace(**kw)),
-    }
-    module_ast = ast.Module(body=list(found.values()), type_ignores=[])
-    exec(compile(module_ast, str(CONSULTATION_VOICE_PY), "exec"), namespace)
-    return namespace["close_room"], namespace["run_before_close"]
+    """Real VoiceController.close_room / run_before_close via direct import.
+
+    Phase 1（计划 1.9）：删除切源码执行写法——本地 venv 可直接导入
+    consultation_voice（livekit 已装），改为通过真实接口测行为。
+    """
+    from services.agent.consultation_voice import VoiceController
+
+    return VoiceController
 
 
 def _make_result(transcript_turns: int = 2) -> CallResult:
@@ -91,19 +76,18 @@ class M85CloseOrderingTests(unittest.TestCase):
     """v2_call_result 必须先于 voice.closed 落库（首通真机丢结单复盘）。"""
 
     def _make_controller(self, journal: Any, before_close):
-        """Minimal stub exposing the attrs close_room touches, bound with real methods."""
-        close_room, run_before_close = _load_controller_methods()
-        ctrl = SimpleNamespace(
-            closed=False,
-            before_close=before_close,
-            journal=journal,
-            session=SimpleNamespace(shutdown=lambda **kw: None),
-            ctx=SimpleNamespace(
-                api=SimpleNamespace(room=SimpleNamespace(delete_room=lambda req: None))
+        """Real VoiceController over minimal ctx/session/journal stubs."""
+        VoiceController = _load_controller_methods()
+        ctrl = VoiceController(
+            SimpleNamespace(
+                api=SimpleNamespace(room=SimpleNamespace(delete_room=lambda req: None)),
+                room=None,
             ),
+            SimpleNamespace(shutdown=lambda **kw: None),
+            journal,
         )
-        ctrl.run_before_close = Types.MethodType(run_before_close, ctrl)
-        return ctrl, close_room
+        ctrl.before_close = before_close
+        return ctrl
 
     def test_close_room_runs_before_close_hook_ahead_of_closed_event(self) -> None:
         order: list[str] = []
@@ -118,8 +102,8 @@ class M85CloseOrderingTests(unittest.TestCase):
         async def hook():
             order.append("before_close")  # adapter.aclose 会 emit v2_call_result
 
-        ctrl, close_room = self._make_controller(StubJournal(), hook)
-        asyncio.run(close_room(ctrl, "normal_completion"))
+        ctrl = self._make_controller(StubJournal(), hook)
+        asyncio.run(ctrl.close_room("normal_completion"))
 
         self.assertIn("before_close", order)
         self.assertIn("emit:closed", order)
@@ -147,8 +131,8 @@ class M85CloseOrderingTests(unittest.TestCase):
             raise RuntimeError("boom")
 
         journal = StubJournal()
-        ctrl, close_room = self._make_controller(journal, broken_hook)
-        asyncio.run(close_room(ctrl, "normal_completion"))
+        ctrl = self._make_controller(journal, broken_hook)
+        asyncio.run(ctrl.close_room("normal_completion"))
         self.assertIn("emit:closed", journal.actions)
 
     def test_adapter_aclose_emits_result_exactly_once(self) -> None:

@@ -21,7 +21,7 @@ from consultation_voice import (  # noqa: E402
     emit_turn_played_summary,
     emit_turn_policy_decision,
 )
-from services.inquiry.phone_agent.turn_policy import (  # noqa: E402
+from services.conversation.rules import (  # noqa: E402
     HELLO_STEP3_WECHAT_HANGUP,
     TurnPolicyEngine,
 )

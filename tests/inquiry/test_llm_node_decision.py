@@ -25,7 +25,7 @@ if str(AGENT_DIR) not in sys.path:
     sys.path.insert(0, str(AGENT_DIR))
 
 from consultation_voice import ConsultationAssistant  # noqa: E402
-from services.inquiry.phone_agent.turn_policy import (  # noqa: E402
+from services.conversation.rules import (  # noqa: E402
     HELLO_ECHO_REPLY,
     HELLO_STEP1_REPLY,
     HELLO_STEP2_REPLY,
@@ -409,7 +409,7 @@ class InterruptionHistoryTagTests(unittest.TestCase):
     """format_turn_text_with_interruption：截半句历史必须显式带打断标记。"""
 
     def test_interrupted_text_gets_tag_once(self) -> None:
-        from services.inquiry.phone_agent.turn_policy import (
+        from services.conversation.rules import (
             INTERRUPTED_TAG,
             format_turn_text_with_interruption,
         )
@@ -420,7 +420,7 @@ class InterruptionHistoryTagTests(unittest.TestCase):
         self.assertEqual(tagged, again, "重复标记不得叠加")
 
     def test_clean_text_untouched(self) -> None:
-        from services.inquiry.phone_agent.turn_policy import format_turn_text_with_interruption
+        from services.conversation.rules import format_turn_text_with_interruption
 
         self.assertEqual(format_turn_text_with_interruption("低配一千一", interrupted=False), "低配一千一")
         self.assertEqual(format_turn_text_with_interruption("", interrupted=True), "")

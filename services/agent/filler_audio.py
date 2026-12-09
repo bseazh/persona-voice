@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -38,6 +39,18 @@ from opening_audio import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+# Phase 1（FR-006）：垫音阈值统一从规则清单读取（R-11/R-12）。
+from services.conversation.rules import (  # noqa: E402
+    AUDIO_FILLER_DELAY_S,
+    AUDIO_FILLER_LONG_MIN_CHARS,
+    AUDIO_FILLER_MAX_MS,
+)
+
+DEFAULT_FILLER_CACHE_DIR = ROOT / "data" / "filler-cache"
+
 DEFAULT_FILLER_CACHE_DIR = ROOT / "data" / "filler-cache"
 
 # 纯中文极短自然过渡词（0.25–0.40s）；严禁英文 emmm 或冗长「我看看啊」。
@@ -56,9 +69,9 @@ def filler_enabled() -> bool:
 
 def filler_delay_seconds() -> float:
     try:
-        val = float(os.getenv("VOICE_AUDIO_FILLER_DELAY_S", "0.18"))
+        val = float(os.getenv("VOICE_AUDIO_FILLER_DELAY_S", str(AUDIO_FILLER_DELAY_S)))
     except ValueError:
-        return 0.18
+        return AUDIO_FILLER_DELAY_S
     return max(0.05, min(2.0, val))
 
 
@@ -102,7 +115,7 @@ def trim_trailing_silence(pcm: bytes, sample_rate: int, *, tail_ratio: float = 0
 
 def cap_duration(pcm: bytes, sample_rate: int, *, max_ms: int | None = None, fade_ms: int = 20) -> bytes:
     """硬上限截断（鼻音长尾裁不动时兜底）+ 尾部 20ms 线性淡出防爆音。"""
-    max_ms = max_ms if max_ms is not None else int(os.getenv("FILLER_AUDIO_MAX_MS", "420"))
+    max_ms = max_ms if max_ms is not None else int(os.getenv("FILLER_AUDIO_MAX_MS", str(AUDIO_FILLER_MAX_MS)))
     width = 2
     max_samples = int(sample_rate * max_ms / 1000)
     total = len(pcm) // width
@@ -123,7 +136,7 @@ def classify_filler_category(user_text: str) -> str:
     clean = (user_text or "").strip()
     if _PRICE_HINT_RE.search(clean):
         return "price"
-    if len(clean) >= 10:
+    if len(clean) >= AUDIO_FILLER_LONG_MIN_CHARS:
         return "long"
     return "general"
 

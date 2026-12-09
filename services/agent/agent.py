@@ -28,6 +28,17 @@ from baidu_realtime import BaiduRealtime
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
+import sys
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+# Phase 1 公共底座（FR-003/FR-006）：回合规则阈值与主脑参数统一从清单/配置对象读取。
+from services.conversation.context import TurnParams
+from services.conversation.rules import (
+    FALSE_INTERRUPTION_TIMEOUT_S,
+    INTERRUPTION_MIN_WORDS,
+    WAIT_FOR_HELLO_WINDOW_S,
+)
 
 logger = logging.getLogger("persona-voice-agent")
 
@@ -194,8 +205,8 @@ async def persona_voice(ctx: JobContext) -> None:
                 model=os.getenv("LLM_MODEL", "qwen-plus"),
                 api_key=required("DEEPSEEK_API_KEY"),
                 base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
-                temperature=float(os.getenv("LLM_TEMPERATURE", "0.7")),
-                max_completion_tokens=int(os.getenv("LLM_MAX_TOKENS", "100")),
+                temperature=float(os.getenv("LLM_TEMPERATURE", str(TurnParams().temperature))),
+                max_completion_tokens=int(os.getenv("LLM_MAX_TOKENS", str(TurnParams().max_tokens))),
                 extra_body={"enable_thinking": False},
             ),
             tts=synthesis,
@@ -217,8 +228,8 @@ async def persona_voice(ctx: JobContext) -> None:
                     # R8：LiveKit 1.8.10 中文按单汉字计词（split_character=True）——
                     # min_words=2 使单字口癖（「嗯/喂/啊」）不掐断 AI，静默后由
                     # resume_false_interruption 自动断点续播；≥2 字真实说话正常打断。
-                    "min_words": int(os.getenv("VOICE_INTERRUPTION_MIN_WORDS", "2")),
-                    "false_interruption_timeout": float(os.getenv("VOICE_FALSE_INTERRUPTION_S", "1.2")),
+                    "min_words": int(os.getenv("VOICE_INTERRUPTION_MIN_WORDS", str(INTERRUPTION_MIN_WORDS))),
+                    "false_interruption_timeout": float(os.getenv("VOICE_FALSE_INTERRUPTION_S", str(FALSE_INTERRUPTION_TIMEOUT_S))),
                     "resume_false_interruption": True,
                     "discard_audio_if_uninterruptible": True,
                 },
@@ -485,7 +496,7 @@ async def persona_voice(ctx: JobContext) -> None:
             filler_pool = FillerAudioPool(session.tts, audit=journal.emit if journal else None)
             assistant.filler_pool = filler_pool
             filler_pool.start()
-        if hello_gate is not None and await hello_gate.callee_spoke_first(float(os.getenv('HELLO_WINDOW_SECONDS', '1.2'))):
+        if hello_gate is not None and await hello_gate.callee_spoke_first(float(os.getenv('HELLO_WINDOW_SECONDS', str(WAIT_FOR_HELLO_WINDOW_S)))):
             # 对方先喊了「喂」：不在 agent.py 抢播，交给 llm_node → TurnPolicyEngine
             #（opening_delivered=False → 立刻 0ms 吐出 opening_text 主动完成开场）。
             journal.emit('hello_gate', {'callee_first': True}) if journal else None
