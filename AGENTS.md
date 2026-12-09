@@ -54,8 +54,11 @@
 
 | 目录 | 职责 |
 |---|---|
+| `services/conversation/` | 通话循环与通话档案：统一回合函数（`turn`/`rules`/`context`/`brain`）、提示词与回复处理（`prompt_builder`/`de_robotize`/`tts_normalize`）、回合循环入口（`live_session`/`text_sim`/`livekit_adapter`/`web_voice_bridge`）、档案（`archive`）、打分与供应商记忆只留接口（`scoring`/`supplier_memory`） |
+| `services/ledger/` | 记账脑：`phone_agent/`（听与提取、护栏、session_core、quick_screen），`goal_manager/`（目标账本） |
+| `services/task/` | 询价任务：`schemas/` 契约、`profiles/` 场景档案、`main_agent/` 需求接入与名单编译、`tools/` 检索、`runtime/` SQLite 队列 |
+| `services/delivery/` | 核验与交付：`verifier/` 防幻觉终检，`compare/` 比价 |
 | `services/agent/` | LiveKit 实时语音 Agent：语音识别、判停、打断、合成，以及真机回合函数 `llm_node`（在 `consultation_voice.py`） |
-| `services/inquiry/` | 两脑分离的核心：`phone_agent/` 回合策略与提示词，`goal_manager/` 账本，`channels/` 评测场与文字演练的回合循环，`main_agent/` 需求接入与名单编译，`verifier/`、`compare/` 核验与比价 |
 | `services/phone-console/` | 拨号控制台（Asterisk 管理接口、网关调度） |
 | `web/` | 工作台页面、接口路由、TS 与 Python 之间的桥（`lib/inquiry-v2/python_bridge/driver.py`） |
 | `scripts/` | 体检、自测拨号、评测脚本 |

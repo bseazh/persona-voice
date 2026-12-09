@@ -377,11 +377,16 @@ cd web && npm run build && cp -r .next/static .next/standalone/.next/static
 | 工作台 | `web/app/consult-v2/`、`web/app/api/`、`web/lib/`。位置不变 |
 | 评测与发布 | `tests/`、`scripts/`、`.github/workflows/`。位置不变 |
 
-- [ ] **7.1 迁入通话循环**。用 `git mv` 移动文件，一次改完所有导入路径，单独提交。
-- [ ] **7.2 迁出记账脑**。同上，单独提交。
-- [ ] **7.3 迁出询价任务**。同上，单独提交。
-- [ ] **7.4 迁出核验与交付**。同上，单独提交。完成后 `services/inquiry/` 应为空并删除。
-- [ ] **7.5 清点**。确认仓库中没有只为转发导入而存在的文件。
+- [x] **7.1 迁入通话循环**。用 `git mv` 移动文件，一次改完所有导入路径，单独提交。
+  - 已提交 8affb0d：channels 四个回合循环文件（live_session/text_sim/livekit_adapter/web_voice_bridge）与 prompt_builder/de_robotize/tts_normalize 并入 `services/conversation/`，channels 包解散（聚合导出改由调用方直连具体模块，不留转发）。
+- [x] **7.2 迁出记账脑**。同上，单独提交。
+  - 已提交 9a85c50：phone_agent 余量（asr_hotwords/event_extractor/guardrails/quick_screen/session_core）与 goal_manager 整体迁入 `services/ledger/`，保留子包名以最小化改动。
+- [x] **7.3 迁出询价任务**。同上，单独提交。
+  - 已提交 82509bb：schemas/profiles/main_agent/tools/runtime 迁入 `services/task/`；桥的 `_find_repo_root` 定位标记同步改为 `services/task/schemas`。
+- [x] **7.4 迁出核验与交付**。同上，单独提交。完成后 `services/inquiry/` 应为空并删除。
+  - 已提交 b5d1b1c：verifier/compare 迁入 `services/delivery/`；`services/inquiry/` 已删除；门禁脚本 compileall 路径同步更新（门禁重写仍在阶段 8）。
+- [x] **7.5 清点**。确认仓库中没有只为转发导入而存在的文件。
+  - 全仓库 `services.inquiry`/`services/inquiry` 引用清零（仅 4 处"原样迁入自"历史注记保留）；转发文件扫描无命中；历史架构图脚本（docs/architecture/figures/figs.py）保持基线原样未触碰。
 
 **涉及文件**：上表列出的目录，以及 `tests/`、`scripts/`、`web/lib/inquiry-v2/python_bridge/driver.py` 中引用这些路径的地方。
 
