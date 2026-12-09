@@ -36,7 +36,7 @@ from services.conversation.rules import (  # noqa: E402
     TURN_FILLER_MIN_CHARS,
     WRAPUP_MARGIN_S,
 )
-from services.conversation.turn import plan_turn  # noqa: E402
+from services.conversation.turn import REPEAT_JACCARD_THRESHOLD, plan_turn  # noqa: E402
 INSTRUCTIONS = """你是小禾，一个中文自由对话 AI 助手，现在进行语音交互体验测试。
 开场简短说明你是AI，会保存文字转录并生成对话摘要，不保存原始录音，询问是否方便开始；拒绝时礼貌结束。
 由用户选择话题，直接回答用户的问题，不进行健康、睡眠或其他固定问卷，不主动索取个人健康信息，不把新话题拉回调查。自然口语，通常不超过两句话，不朗读Markdown。需要澄清时再提问，不必每轮追问。
@@ -296,6 +296,9 @@ class ConsultationAssistant(Agent):
         self._recent_ai_utterances: list[tuple[float, str]] = []
         self._last_filler_text = ""
         self._last_generated_text = ""
+        # FR-011：三种回复处理的真机侧状态（去机器腔 / 复读重生成 / 打断标记）。
+        self._robotic_hits: list[str] = []
+        self._repeat_guard: str | None = None
 
     def note_ai_played(self, text: str) -> None:
         """R7：由 agent.py 的 conversation_item_added 钩子回填「AI 刚播出的文本」。"""
@@ -363,6 +366,21 @@ class ConsultationAssistant(Agent):
         self._audio_filler_fired = False
         self._last_filler_text = ""
         journal = getattr(self.controller, 'journal', None) if self.controller else None
+        # FR-011 处理一：上一轮被判为逐字复读 → 本轮先注入「严禁重复」反例（流式无法回滚，
+        # 因此改为下一轮强制换措辞，事件里记录触发，便于复盘）。
+        if self._repeat_guard:
+            chat_ctx.add_message(role='system', content=self._repeat_guard)
+            if journal is not None:
+                journal.emit('postprocess_repeat_guard', {'turn_id': self._turn_id()})
+            self._repeat_guard = None
+        # FR-011 处理三：本轮之前 AI 被打断 → 历史半句带标记＋事件可见（真机与评测同口径）。
+        if interruption_streak >= 1 and last_interrupted_played and journal is not None:
+            journal.emit('postprocess_interrupt_mark', {
+                'turn_id': self._turn_id(),
+                'streak': interruption_streak,
+                'played_chars': len(last_interrupted_played),
+            })
+        self._robotic_hits = []
         # R8 大减法：删除 is_likely_echo 回声字符串猜测与防复读正则注入——
         # 话轮语义 100% 交给高智商主脑（qwen-plus）。
         # R5 审查修复：eligibility 不再提前置位——等 LLM 真正产出首个非空文本 piece
@@ -443,6 +461,9 @@ class ConsultationAssistant(Agent):
         filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", str(TEXT_FILLER_TIMEOUT_S)))
         strip_next_filler = False
         first_pull = True
+        # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换。
+        from services.inquiry.phone_agent.de_robotize import de_robotize_text, holdback_length
+        pending_text = ""
         try:
             while True:
                 if first_pull and filler_budget_ok:
@@ -492,9 +513,31 @@ class ConsultationAssistant(Agent):
                         continue  # 整段都是叹词，继续等下一段再判断
                     strip_next_filler = False
                     self._audio_filler_fired = False
-                    yield piece
-                else:
+                    if not decoupled:
+                        yield piece
+                        continue
+                elif not decoupled:
+                    # 旧单脑分支（Phase 6 删除）保持原样：逐片直通，不做流式替换。
                     yield chunk
+                    continue
+                # FR-011 处理二：尾部若是半条机器人腔规则就暂扣到下一片，其余立即放出。
+                pending_text += piece
+                hold = holdback_length(pending_text)
+                if len(pending_text) > hold:
+                    flush_text = pending_text[: len(pending_text) - hold]
+                    pending_text = pending_text[len(pending_text) - hold:]
+                    cleaned, hits = de_robotize_text(flush_text)
+                    if hits:
+                        self._robotic_hits.extend(hits)
+                    if cleaned:
+                        yield cleaned
+            # 流正常结束：冲掉暂扣的尾巴。
+            if pending_text:
+                cleaned, hits = de_robotize_text(pending_text)
+                if hits:
+                    self._robotic_hits.extend(hits)
+                if cleaned:
+                    yield cleaned
         except asyncio.CancelledError:
             cancelled=True
             raise
@@ -502,6 +545,29 @@ class ConsultationAssistant(Agent):
             raw_text = ''.join(generated)[:TRANSCRIPT_MAX_CHARS]
             if decoupled and raw_text:
                 self.freq_tracker.record_turn(raw_text)
+            # FR-011 处理二：机器腔替换命中记录（真机事件可见，便于复盘话术）。
+            if self._robotic_hits and journal is not None:
+                journal.emit('postprocess_de_robotize', {
+                    'turn_id': self._turn_id(),
+                    'hits': sorted(set(self._robotic_hits)),
+                })
+            # FR-011 处理一：逐字复读检测。流式输出无法回滚重生成，改为给下一轮注入反例，
+            # 事件记录本轮触发（与统一回合函数的重生成语义对齐：不让同一句再出现）。
+            if decoupled and raw_text and self._recent_ai_utterances:
+                from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard
+                for _at, prev in reversed(self._recent_ai_utterances[-2:]):
+                    if prev and char_bigram_jaccard(prev, raw_text) > REPEAT_JACCARD_THRESHOLD:
+                        quoted = prev[:60]
+                        self._repeat_guard = (
+                            f"【严禁重复】你刚才说过「{quoted}」，这句已作废，绝不能再重复它或它的变体。"
+                            "用一句与之前任何一句都不同的全新措辞回应对方；对方已回答过的问题直接推进下一件事。"
+                        )
+                        if journal is not None:
+                            journal.emit('postprocess_repeat_detected', {
+                                'turn_id': self._turn_id(),
+                                'similarity': char_bigram_jaccard(prev, raw_text),
+                            })
+                        break
             # R7：缓存本轮生成正文（供 turn_played_summary）。
             self._last_generated_text = raw_text
             if raw_text:
@@ -810,12 +876,16 @@ class VoiceController:
                 v2_action=self.v2_wrapup_due()
                 if v2_action and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
-                    self.journal.emit('wrapup_due',{'reason':'v2_goal_'+str(v2_action)})
-                    self.end_deadline=time.monotonic()+45
-                    # M9-E: hard reject (wrong number) → apology-only, no business talk.
-                    v2_instructions=('对方表示打错了或明确不匹配：只说一句「不好意思打扰您了，祝您工作顺利，再见」，语气礼貌，不追问任何业务。'
-                                     if v2_action=='hard_hangup' else self.wrapup_instructions())
-                    self.session.generate_reply(instructions=v2_instructions,allow_interruptions=False)
+                    if v2_action=='hard_hangup':
+                        # FR-012 兜底保留：打错号/明确拒绝 → 只说一句致歉再挂断。
+                        self.journal.emit('wrapup_due',{'reason':'v2_goal_hard_hangup','forced_close':True})
+                        self.end_deadline=time.monotonic()+45
+                        self.session.generate_reply(instructions='对方表示打错了或明确不匹配：只说一句「不好意思打扰您了，祝您工作顺利，再见」，语气礼貌，不追问任何业务。',allow_interruptions=False)
+                    else:
+                        # FR-012：账本判定问齐只向主脑发一条收尾提醒，由模型决定是否结束；
+                        # 不再设置 45 秒强制关房（超时/告别/拒绝三类兜底仍保留在下方与 finish）。
+                        self.journal.emit('wrapup_due',{'reason':'v2_goal_wrapup_close','forced_close':False})
+                        self.session.generate_reply(instructions=self.wrapup_instructions(),allow_interruptions=False)
                 if (status['ending'] or wrapup_due or time.monotonic()-self.started>900) and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
                     self.journal.emit('wrapup_due',{'reason':'phone_duration_limit' if wrapup_due and not status['ending'] else 'operator_end',

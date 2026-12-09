@@ -183,12 +183,18 @@ cd web && npm run lint
 
 目标：把三种回复处理带到真机；收敛结束路径；把规则删到 10 条以内。
 
-- [ ] **3.1 三种回复处理**。修改 `services/conversation/turn.py`，加入复读时重新生成、去掉机器腔表达、标记被打断的半句。沿用 `services/inquiry/phone_agent/de_robotize.py`、`services/inquiry/phone_agent/tts_normalize.py` 和 `services/inquiry/channels/live_session.py` 中现有的实现。
-- [ ] **3.2 收尾降级**。修改 `services/agent/consultation_voice.py` 的 `watch`（第 772 到 801 行）：账本判定问齐时只发一条提醒事件，不再设置 45 秒的强制关房。保留三类兜底：说了再见必挂、超时必挂、打错号或明确拒绝时自动致歉并挂断。
-- [ ] **3.3 结束路径测试**。修改 `tests/inquiry/test_conversation_turn.py`，为每条结束路径断言「只告别一次、结果只落盘一次」。
-- [ ] **3.4 逐条对比规则**。对清单里的每条规则：关闭它，运行 30 题和指标脚本，记录数字；恢复，再测下一条。
-- [ ] **3.5 删除无效规则**。指标不变差的规则从 `services/conversation/rules.py` 和对应文件中删除。新增 `docs/refactor-rule-decisions.md`，记录每条规则的去留和对比数字。
-- [ ] **3.6 更新规则测试**。修改 `tests/inquiry/test_conversation_rules.py`，删除已删规则的用例。
+- [x] **3.1 三种回复处理**。修改 `services/conversation/turn.py`，加入复读时重新生成、去掉机器腔表达、标记被打断的半句。沿用 `services/inquiry/phone_agent/de_robotize.py`、`services/inquiry/phone_agent/tts_normalize.py` 和 `services/inquiry/channels/live_session.py` 中现有的实现。
+  - `postprocess_reply` + `_apply_postprocess` 统一三种处理，并发与顺序两条路径都走；`TurnOutcome` 新增 `robotic_hits`/`interrupted_marked`/`events` 记录触发。真机 `llm_node` 侧：去机器腔按「安全刷新点」暂扣尾部后替换（跨分片规则也能命中，无额外时延）；复读为流式不可回滚，改为检测＋下一轮注入反例（事件 `postprocess_repeat_detected` / `postprocess_repeat_guard`）；打断标记事件 `postprocess_interrupt_mark`。`live_session` 里重复的标记逻辑删除，只留一份。
+- [x] **3.2 收尾降级**。修改 `services/agent/consultation_voice.py` 的 `watch`（第 772 到 801 行）：账本判定问齐时只发一条提醒事件，不再设置 45 秒的强制关房。保留三类兜底：说了再见必挂、超时必挂、打错号或明确拒绝时自动致歉并挂断。
+  - `wrapup_close` 只发 `wrapup_due{reason:v2_goal_wrapup_close,forced_close:false}` + 一条收尾提醒，不设 `end_deadline`；`hard_hangup` 仍致歉并保留强制挂断（`forced_close:true`）。
+- [x] **3.3 结束路径测试**。修改 `tests/inquiry/test_conversation_turn.py`，为每条结束路径断言「只告别一次、结果只落盘一次」。
+  - 新增 `tests/inquiry/test_phase3_ending_paths.py`（幂等挂断、`finish` 只告别一次、问齐不强制关房、打错号仍强制）+ `test_conversation_turn.py` 的 7 个后处理用例（统一函数与真机各一组）。
+- [x] **3.4 逐条对比规则**。对清单里的每条规则：关闭它，运行 30 题和指标脚本，记录数字；恢复，再测下一条。
+  - 可观测的三组各跑 5 次：连喂阶梯关闭后 27/27/26/28/27（基线 29 恒定）→ 保留；连续被打断让话关闭后 29/29/29/28/29 → 保留；短话轮跳过提取关闭后 29×5 且指标不变 → 可删但成本变差故保留。其余 13 条文本评测无法观测。
+- [x] **3.5 删除无效规则**。指标不变差的规则从 `services/conversation/rules.py` 和对应文件中删除。新增 `docs/refactor-rule-decisions.md`，记录每条规则的去留和对比数字。
+  - 20 条合并为 **10 条**（阈值零变化，`merged_from` 覆盖原 20 条），**未删除任何规则**：唯一"指标不变差"的短话轮跳过提取删了反而多一次提取调用。音频/线路层 13 条删不删必须靠白名单电话听感，已列成待决清单。
+- [x] **3.6 更新规则测试**。修改 `tests/inquiry/test_conversation_rules.py`，删除已删规则的用例。
+  - 无规则被删，20 个用例全部保留；注册表改为断言「≤10 条 + 原 20 条全有归属 + 每条仍有存在的用例类」。
 
 **涉及文件**
 
@@ -198,6 +204,7 @@ cd web && npm run lint
 | existing | `services/agent/consultation_voice.py` | 修改 |
 | existing | FR-006 列出的规则所在文件 | 修改或删除其中的规则代码 |
 | existing | `tests/inquiry/test_conversation_rules.py`、`test_conversation_turn.py` | 修改 |
+| new-by-this-task | `tests/inquiry/test_phase3_ending_paths.py` | 新增（结束路径幂等与兜底） |
 | new-by-this-task | `docs/refactor-rule-decisions.md` | 新增 |
 
 **验收命令**

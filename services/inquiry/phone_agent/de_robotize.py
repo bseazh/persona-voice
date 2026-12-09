@@ -63,6 +63,36 @@ def de_robotize_text(text: str) -> tuple[str, list[str]]:
     return out, hits
 
 
+# 流式替换用的触发词：这些字符串是机器人腔规则的开头，跨 chunk 截断时需暂扣尾巴。
+_STREAM_TRIGGERS: tuple[str, ...] = (
+    "您好，请问这边是",
+    "请问这边是",
+    "请问你们这边是",
+    "我这边是",
+    "请问还有什么可以帮您",
+    "好我记一下",
+    "烦请",
+    "针对",
+    "以便",
+    "智能询价助手",
+)
+
+
+def holdback_length(text: str) -> int:
+    """流式安全刷新点：返回需要暂扣的尾部长度（最长触发词前缀）。
+
+    只在尾部可能被截断成半条机器人腔规则时暂扣，其余情况返回 0——不引入额外时延。
+    只暂扣长度 ≥4 的前缀：像「您好」这种过短前缀几乎不可能是被截断的规则，
+    扣住反而会把「您好，」和后面的句子黏成一片，改变流式分片。
+    """
+    best = 0
+    for trigger in _STREAM_TRIGGERS:
+        for k in range(4, len(trigger)):
+            if text.endswith(trigger[:k]):
+                best = max(best, k)
+    return best
+
+
 def detect_robotic_hits(text: str) -> list[str]:
     """只检测不修改（用于评估原始 LLM 输出的机器人腔命中数）。"""
     if not text:

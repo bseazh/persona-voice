@@ -1,10 +1,12 @@
-"""Phase 1 FR-006：20 条回合规则清单——每条规则至少一个用例（验收标准）。
+"""Phase 3 FR-013：规则清单 20 条合并为 10 条——每条仍有测试（验收标准）。
 
 清单本体：``services/conversation/rules.RULES``。这里既断言清单完整性
-（20 条、编号连续、阈值字段齐全），也断言每条规则的关键阈值/行为。
+（10 条、编号连续、字段齐全、原 20 条一条不丢），也断言每条规则的关键行为。
 """
 from __future__ import annotations
 
+import importlib
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -29,12 +31,29 @@ from services.conversation.rules import (  # noqa: E402
 
 
 class RuleRegistryTests(unittest.TestCase):
-    def test_registry_has_exactly_20_sequential_rules(self) -> None:
-        self.assertEqual(len(RULES), 20)
-        self.assertEqual([r["id"] for r in RULES], [f"R-{i:02d}" for i in range(1, 21)])
+    def test_registry_has_at_most_10_rules(self) -> None:
+        self.assertLessEqual(len(RULES), 10)
+        self.assertEqual([r["id"] for r in RULES], [f"R-{i:02d}" for i in range(1, len(RULES) + 1)])
         for entry in RULES:
-            for field in ("name", "desc", "threshold", "source", "test"):
+            for field in ("name", "desc", "threshold", "source", "test", "merged_from"):
                 self.assertTrue(entry.get(field), f"{entry['id']} 缺少 {field}")
+
+    def test_merge_keeps_every_original_rule(self) -> None:
+        """合并只减编号不丢行为：原 R-01~R-20 必须全部有归属。"""
+        merged = sorted(m for entry in RULES for m in entry["merged_from"])
+        self.assertEqual(merged, [f"R-{i:02d}" for i in range(1, 21)])
+
+    def test_every_rule_still_has_a_test(self) -> None:
+        """每条规则（含合并后的每个来源）都必须指向仍然存在的用例类。"""
+        module = importlib.import_module("tests.inquiry.test_conversation_rules")
+        for entry in RULES:
+            refs = re.findall(r"R\d\d", entry["test"])
+            self.assertTrue(refs, f"{entry['id']} 没有指向任何用例")
+            for ref in refs:
+                self.assertTrue(
+                    any(name.startswith(ref) and name != ref for name in dir(module)),
+                    f"{entry['id']} 指向的用例类 {ref}_* 已不存在",
+                )
 
 
 def _opened_engine() -> TurnPolicyEngine:
@@ -111,7 +130,10 @@ class R07_SkipExtractionTests(unittest.TestCase):
 class R08_TextFillerTimeoutTests(unittest.TestCase):
     def test_text_filler_window_constant(self) -> None:
         self.assertEqual(rules.TEXT_FILLER_TIMEOUT_S, 1.0)
-        self.assertTrue(any(r["id"] == "R-08" and "1.0s" in r["threshold"] for r in RULES))
+        self.assertTrue(
+            any("R-08" in r["merged_from"] and "TEXT_FILLER_TIMEOUT_S=1.0" in r["threshold"] for r in RULES),
+            "文字垫音窗口必须仍登记在清单里（现并入 R-06）",
+        )
 
 
 class R09_TextFillerBudgetTests(unittest.TestCase):

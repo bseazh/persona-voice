@@ -18,7 +18,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from services.conversation.rules import TurnDecision, TurnPolicyEngine
+from services.conversation.rules import (
+    TurnDecision,
+    TurnPolicyEngine,
+    format_turn_text_with_interruption,
+)
 
 
 @dataclass
@@ -62,6 +66,10 @@ class TurnOutcome:
     first_token_ms: float | None = None
     extract_ms: float | None = None
     regenerated: bool = False
+    # FR-011：三种回复处理的触发记录（供调用方写事件，真机与评测口径一致）
+    robotic_hits: list[str] = field(default_factory=list)
+    interrupted_marked: bool = False
+    events: list[dict] = field(default_factory=list)
     plan: TurnPlan | None = field(default=None, repr=False)
 
 
@@ -89,8 +97,62 @@ def strip_interrupt_tag(text: str) -> str:
     return text.replace("（被打断，后半句对方没听到）", "").strip()
 
 
-async def _maybe_regenerate_repeat(core, brain, directive, snapshot, reply: str) -> tuple[str, bool]:
-    """逐字复读兜底：新回复与最近两条 AI 消息高度重合时，带显式反例重生成一次。"""
+def mark_interrupted_history(core, interruption_streak: int) -> bool:
+    """FR-011 处理三：给最近一条 AI 轨迹打上「后半句对方没听到」标记。
+
+    只标记本轮之前的那条 assistant 轮；已带标记则跳过（幂等），
+    避免真机与评测各自再实现一份。返回本次是否新打了标记。
+    """
+    if interruption_streak < 1:
+        return False
+    for idx in range(len(core.turns) - 1, -1, -1):
+        role, text = core.turns[idx]
+        if role != "agent":
+            continue
+        marked = format_turn_text_with_interruption(text, interrupted=True)
+        if marked == text:
+            return False
+        core.turns[idx] = ("agent", marked)
+        return True
+    return False
+
+
+def _de_robotize(reply: str) -> tuple[str, list[str]]:
+    """FR-011 处理二：0ms 确定性去掉机器腔表达（不二次调用模型）。"""
+    from services.inquiry.phone_agent.de_robotize import de_robotize_text
+
+    return de_robotize_text(reply)
+
+
+def postprocess_reply(
+    core, reply: str, *, interruption_streak: int = 0, mark_history: bool = True
+) -> tuple[str, dict]:
+    """FR-011 处理二、三的确定性部分：打断标记 + 被打断软截断 + 去机器腔。
+
+    复读重生成需要调用主脑，见 ``_maybe_regenerate_repeat``（异步）。
+    ``mark_history=False`` 时只做文本处理（标记已在回合开始前打过，
+    避免把本轮自己刚写进轨迹的回复误标成「被打断」）。
+    返回 (处理后文本, 触发记录)。
+    """
+    record: dict = {"interrupted_tagged": False, "robotic_hits": [], "soft_cut": False}
+    if mark_history:
+        record["interrupted_tagged"] = mark_interrupted_history(core, interruption_streak)
+    if not reply:
+        return reply, record
+    cut = _soft_cut_after_interrupt(reply, interruption_streak)
+    record["soft_cut"] = cut != reply
+    cleaned, hits = _de_robotize(cut)
+    record["robotic_hits"] = hits
+    return cleaned, record
+
+
+async def _maybe_regenerate_repeat(
+    core, brain, directive, snapshot, reply: str
+) -> tuple[str, Any, bool]:
+    """逐字复读兜底：新回复与最近两条 AI 消息高度重合时，带显式反例重生成一次。
+
+    返回 (回复, 挂断信号, 是否触发了重生成)。
+    """
     from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard
 
     prev_agents = [strip_interrupt_tag(t) for r, t in reversed(core.turns[:-1]) if r == "agent"][:2]
@@ -100,7 +162,7 @@ async def _maybe_regenerate_repeat(core, brain, directive, snapshot, reply: str)
         if prev
     )
     if not (reply and is_repeat):
-        return reply, None
+        return reply, None, False
     quoted = prev_agents[0][:60] if prev_agents else reply[:60]
     core.interruption_directive = (
         f"【严禁重复】你刚才说过「{quoted}」，这句已作废，绝不能再重复它或它的变体。"
@@ -113,7 +175,34 @@ async def _maybe_regenerate_repeat(core, brain, directive, snapshot, reply: str)
         core.interruption_directive = None
     core.turns.pop()  # 撤销复读轮，只保留新回复
     core.note_agent_turn(new_reply)
-    return new_reply, hangup
+    return new_reply, hangup, True
+
+
+async def _apply_postprocess(
+    core, brain, directive, snapshot, reply: str, *, interruption_streak: int, outcome: "TurnOutcome"
+) -> tuple[str, Any]:
+    """FR-011：三种回复处理（打断标记 / 去机器腔 / 复读重生成）统一入口。"""
+    original = reply
+    reply, record = postprocess_reply(
+        core, reply, interruption_streak=interruption_streak, mark_history=False
+    )
+    outcome.interrupted_marked = bool(record["interrupted_tagged"]) or outcome.interrupted_marked
+    if record["interrupted_tagged"]:
+        outcome.events.append({"step": "interrupted_tag"})
+    if record["soft_cut"]:
+        outcome.events.append(
+            {"step": "soft_cut_after_interrupt", "before": len(original), "after": len(reply)}
+        )
+    if record["robotic_hits"]:
+        outcome.robotic_hits = list(record["robotic_hits"])
+        outcome.events.append({"step": "de_robotize", "hits": list(record["robotic_hits"])})
+    reply, hangup, regenerated = await _maybe_regenerate_repeat(
+        core, brain, directive, snapshot, reply
+    )
+    if regenerated:
+        outcome.events.append({"step": "repeat_regenerated"})
+    outcome.regenerated = reply != original
+    return reply, hangup
 
 
 async def run_turn(
@@ -153,6 +242,12 @@ async def run_turn(
             return outcome
         core.interruption_directive = plan.decision.interruption_directive
 
+    # ── FR-011 处理三：上一句被打断 → 先打「只播到一半」标记，主脑本轮就能看到 ──
+    if interruption_streak >= 1:
+        outcome.interrupted_marked = mark_interrupted_history(core, interruption_streak)
+        if outcome.interrupted_marked:
+            outcome.events.append({"step": "interrupted_tag"})
+
     # ── 2. 记账与主脑调用 ──
     if mode == "concurrent":
         directive = directive if directive is not None else core.next_directive(remaining_seconds=remaining_seconds)
@@ -167,16 +262,14 @@ async def run_turn(
         await extract_task
         outcome.extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
         core.note_agent_turn(reply)
-        # ── 3. 回复后处理（被打断短句 + 逐字复读重生成）──
+        # ── 3. 回复后处理（FR-011：打断标记 / 去机器腔 / 被打断短句 / 复读重生成）──
         if postprocess:
-            original_reply = reply
-            reply = _soft_cut_after_interrupt(reply, interruption_streak)
-            reply, hangup_regenerated = await _maybe_regenerate_repeat(
-                core, brain, directive, None, reply
+            reply, hangup_after = await _apply_postprocess(
+                core, brain, directive, None, reply,
+                interruption_streak=interruption_streak, outcome=outcome,
             )
-            if hangup_regenerated is not None:
-                hangup = hangup_regenerated
-            outcome.regenerated = reply != original_reply
+            if hangup_after is not None:
+                hangup = hangup_after
         outcome.reply, outcome.hangup = reply, hangup
         return outcome
 
@@ -194,5 +287,13 @@ async def run_turn(
     first = getattr(brain, "last_first_token_seconds", None)
     outcome.first_token_ms = round(first * 1000, 1) if first is not None else None
     core.note_agent_turn(reply)
+    # ── FR-011：非并发路径同样走后处理（文字演练/桥/离线评测与真机口径一致）──
+    if postprocess:
+        reply, hangup_after = await _apply_postprocess(
+            core, brain, directive, snapshot, reply,
+            interruption_streak=interruption_streak, outcome=outcome,
+        )
+        if hangup_after is not None:
+            hangup = hangup_after
     outcome.reply, outcome.hangup = reply, hangup
     return outcome

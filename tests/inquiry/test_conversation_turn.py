@@ -222,5 +222,141 @@ class RunTurnBehaviorTests(unittest.TestCase):
         self.assertIsNone(core.interruption_directive, "反例指令用完必须清空")
 
 
+class RunTurnPostprocessTests(unittest.TestCase):
+    """FR-011：三种回复处理在统一回合函数上生效，并留下触发记录。"""
+
+    def test_de_robotize_rewrites_and_records_hits(self) -> None:
+        core = _make_core()
+        brain = FakeBrain(reply="好的，我记一下。请问你们这边是优易吗？")
+        policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
+        policy.mark_opening_delivered()
+        outcome = asyncio.run(run_turn(
+            core, brain, policy=policy, user_text="月租多少", mode="concurrent",
+        ))
+        self.assertNotIn("请问你们这边是", outcome.reply, "机器腔必须被替换")
+        self.assertTrue(outcome.robotic_hits, "命中必须可记录（真机事件同口径）")
+        self.assertIn("de_robotize", [e["step"] for e in outcome.events])
+
+    def test_interrupted_history_marked_before_brain_call(self) -> None:
+        """处理三：被打断的上一句必须在调用主脑之前就带标记，主脑才看得到半句。"""
+        core = _make_core()
+        core.note_agent_turn("低配一千一一个月")
+        seen: list[str] = []
+
+        class SpyBrain(FakeBrain):
+            async def reply(self, core, directive, snapshot):  # noqa: ANN001
+                seen.append(core.turns[-1][1])
+                return "高配两千一。", None
+
+        policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
+        policy.mark_opening_delivered()
+        outcome = asyncio.run(run_turn(
+            core, SpyBrain(), policy=policy, user_text="等一下",
+            mode="concurrent", interruption_streak=1,
+        ))
+        self.assertTrue(outcome.interrupted_marked)
+        self.assertIn("（被打断", seen[0], "主脑调用时历史已带打断标记")
+        self.assertIn("（被打断", core.turns[-2][1], "轨迹里保留标记")
+
+    def test_sequential_path_also_postprocesses(self) -> None:
+        """非并发路径（文字演练/桥/离线）同样获得去机器腔与复读处理。"""
+        core = _make_core()
+        brain = FakeBrain(reply="贵司要几台？")
+        policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
+        policy.mark_opening_delivered()
+        outcome = asyncio.run(run_turn(
+            core, brain, policy=policy, user_text="月租多少", mode="sequential",
+        ))
+        self.assertEqual(outcome.reply, "你们这边要几台？")
+        self.assertIn("de_robotize", [e["step"] for e in outcome.events])
+
+
+class RealDevicePostprocessTests(unittest.TestCase):
+    """FR-011：三种处理在真机 llm_node 上生效，事件记录里能看到触发。"""
+
+    def _drive(self, pieces: list[str], *, prior_items=(), prior_utterances=()):
+        from livekit.agents import Agent
+
+        async def fake_llm_node(agent, chat_ctx, tools, model_settings):  # noqa: ANN001
+            for piece in pieces:
+                yield piece
+
+        journal = RecordingJournal()
+        controller = SimpleNamespace(finishing=False, closed=False, journal=journal)
+        assistant = ConsultationAssistant(controller)
+        for text in prior_utterances:
+            assistant.note_ai_played(text)
+        ctx = FakeChatCtx(list(prior_items))
+        original_default = Agent.default
+        Agent.default = SimpleNamespace(llm_node=fake_llm_node)
+        try:
+            with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1"}):
+                chunks = asyncio.run(_collect(assistant, ctx))
+        finally:
+            Agent.default = original_default
+        return chunks, journal, assistant
+
+    def test_robotize_across_split_pieces_and_event(self) -> None:
+        """跨分片的半条机器腔规则也要被替换，并记一条事件。"""
+        chunks, journal, _ = self._drive(
+            ["关于这个，请问这边", "是优易吗？"],
+            prior_items=[FakeChatItem("user", "月租多少")],
+        )
+        joined = "".join(chunks)
+        self.assertNotIn("请问这边是", joined)
+        self.assertIn("是优易吗", joined)
+        events = [a for a, _ in journal.records]
+        self.assertIn("postprocess_de_robotize", events)
+
+    def test_repeat_detected_then_next_turn_gets_counter_example(self) -> None:
+        """逐字复读 → 记事件，并在下一轮注入「严禁重复」反例。"""
+        reply = "低配一千一一个月含税"
+        chunks, journal, assistant = self._drive(
+            [reply], prior_items=[FakeChatItem("user", "月租多少")],
+            prior_utterances=[reply],
+        )
+        self.assertEqual("".join(chunks), reply, "音频内容不变（流式无法回滚重生成）")
+        self.assertIn("postprocess_repeat_detected", [a for a, _ in journal.records])
+        self.assertTrue(assistant._repeat_guard, "下一轮必须带反例指令")
+
+        ctx = FakeChatCtx([FakeChatItem("user", "那现货呢")])
+        chunks2, journal2, _ = _collect_with(assistant, ctx)
+        self.assertIn("postprocess_repeat_guard", [a for a, _ in journal2.records])
+        self.assertTrue(any("严禁重复" in m for m in ctx.system_messages), "反例必须进上下文")
+        self.assertFalse(assistant._repeat_guard, "反例用一次即清空")
+
+    def test_interrupted_turn_emits_mark_event(self) -> None:
+        prior = FakeChatItem("assistant", "低配一千一", interrupted=True)
+        _, journal, _ = self._drive(
+            ["高配两千一。"],
+            prior_items=[prior, FakeChatItem("user", "等一下")],
+        )
+        payloads = [p for a, p in journal.records if a == "postprocess_interrupt_mark"]
+        self.assertTrue(payloads, "被打断轮必须留下事件")
+        self.assertEqual(payloads[0].get("streak"), 1)
+
+
+async def _collect(assistant, ctx) -> list[str]:
+    return [chunk async for chunk in assistant.llm_node(ctx, [], {})]
+
+
+def _collect_with(assistant, ctx) -> tuple[list[str], RecordingJournal, object]:
+    from livekit.agents import Agent
+
+    async def fake_llm_node(agent, chat_ctx, tools, model_settings):  # noqa: ANN001
+        yield "现货有二十台。"
+
+    journal = RecordingJournal()
+    assistant.controller = SimpleNamespace(finishing=False, closed=False, journal=journal)
+    original_default = Agent.default
+    Agent.default = SimpleNamespace(llm_node=fake_llm_node)
+    try:
+        with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1"}):
+            chunks = asyncio.run(_collect(assistant, ctx))
+    finally:
+        Agent.default = original_default
+    return chunks, journal, assistant
+
+
 if __name__ == "__main__":
     unittest.main()

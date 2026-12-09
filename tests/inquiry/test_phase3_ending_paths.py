@@ -161,6 +161,22 @@ class WatchEndingPathTests(unittest.TestCase):
         self.assertEqual(journal.count("wrapup_due"), 1, "账本问齐只提醒一次")
         self.assertEqual(len(instructions), 1, "不得反复催主脑收尾")
 
+    def test_wrapup_close_no_longer_forces_close(self) -> None:
+        """FR-012：账本问齐只发提醒事件，不再设 45 秒强制关房，由模型决定何时结束。"""
+        ctrl, journal, _, _ = _make_controller(action="wrapup_close")
+        _drive_watch(ctrl, iterations=2)
+
+        self.assertIsNone(ctrl.end_deadline, "不得设置强制关房截止")
+        self.assertFalse(journal.payload("wrapup_due").get("forced_close"), "必须标明非强制")
+
+    def test_hard_hangup_marks_forced_close(self) -> None:
+        """FR-012 兜底：打错号/明确拒绝仍是强制挂断（与问齐提醒区分开）。"""
+        ctrl, journal, _, _ = _make_controller(action="hard_hangup")
+        _drive_watch(ctrl, iterations=1)
+
+        self.assertTrue(journal.payload("wrapup_due").get("forced_close"))
+        self.assertIsNotNone(ctrl.end_deadline)
+
 
 if __name__ == "__main__":
     unittest.main()

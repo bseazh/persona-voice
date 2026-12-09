@@ -209,7 +209,6 @@ async def drive_turn(
     # Phase 1：策略逻辑统一从 services/conversation.rules 导入（FR-001/FR-006）。
     from services.conversation.rules import (
         TurnPolicyEngine,
-        format_turn_text_with_interruption,
         should_skip_extraction,
     )
     from services.conversation.turn import plan_turn, run_turn
@@ -232,18 +231,11 @@ async def drive_turn(
         # 则对方再「喂」应走三级连喂阶梯，而不是重新播 opening_line。
         if any(r == "agent" for r, _ in core.turns[:-1]):
             policy.mark_opening_delivered()
-        # 若调用方把上一轮 AI 消息标了打断（或以省略号/破折号硬截断），计入打断连击
+        # 若调用方把上一轮 AI 消息标了打断（或以省略号/破折号硬截断），计入打断连击；
+        # 历史打标记统一由 run_turn（FR-011 处理三）负责，这里不再重复实现。
         last_agent = next((t for r, t in reversed(core.turns[:-1]) if r == "agent"), "")
         if "（被打断" in last_agent:
             policy.interruption_streak = state.interruption_streak + 1
-            # 确保历史文本显式带上打断标记供主脑识别截断位置
-            for idx in range(len(core.turns) - 2, -1, -1):
-                if core.turns[idx][0] == "agent":
-                    core.turns[idx] = (
-                        "agent",
-                        format_turn_text_with_interruption(core.turns[idx][1], interrupted=True),
-                    )
-                    break
         else:
             policy.interruption_streak = 0
 
@@ -341,6 +333,8 @@ async def drive_turn(
                 mode="sequential",
                 extract=not skip_extract,
                 force_snapshot=False,
+                postprocess=True,
+                interruption_streak=state.interruption_streak,
             )
         agent_reply = outcome.reply
         hangup = outcome.hangup
