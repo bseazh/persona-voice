@@ -1,29 +1,86 @@
 # AGENTS.md — Persona Voice 项目 Agent 接手指南
 
-> 本文件是给所有接入本仓库的 AI Agent（Claude Code / Zcode / Codex / Cursor / Antigravity）使用的统一入口。
+> 本文件是给所有接入本仓库的 AI Agent 使用的统一入口，也是仓库里唯一的约定来源。只写第一天必须知道的内容。
 
 ## 1. 项目一句话定位
-自建 **LiveKit + Asterisk + Android SIM 网关** 的中文企业级 AI 外呼询价系统（面向供应商真人通话，核心链路：`网页/API → phone-console → Asterisk SIP → Android 网关手机 → 运营商电话网`，音频实时进出 `persona-voice-agent`）。
 
-## 2. 想跑通「接通打电话」？先读这一份专属手册
-👉 **必读**：[`docs/current/AGENT_PHONE_RUNBOOK.md`](docs/current/AGENT_PHONE_RUNBOOK.md)  
-（内含：五层放行检查、ADB/Asterisk 体检命令、V2 拨号脚本、拉取 `.wav` 录音、常见故障速查与部署门禁）
+自建 **LiveKit + Asterisk + Android SIM 网关** 的中文企业级 AI 外呼询价系统。核心链路：`网页/API → phone-console → Asterisk SIP → Android 网关手机 → 运营商电话网`，音频实时进出 `persona-voice-agent`。当前目标：先交付工作站租赁首单。
 
-## 3. 核心目录速览（只看这 5 处，不要在 `archive/` 迷路）
+## 2. 想跑通「接通打电话」
 
-| 目录 | 职责 | 关键入口文件 |
+必读 [`docs/current/AGENT_PHONE_RUNBOOK.md`](docs/current/AGENT_PHONE_RUNBOOK.md)（五层放行检查、ADB/Asterisk 体检、V2 拨号脚本、拉取录音、故障速查）。
+
+## 3. Commands
+
+在仓库根目录执行。
+
+| 用途 | 命令 | 通过时的输出 |
 |---|---|---|
-| `services/agent/` | LiveKit 实时语音 Agent（VAD、打断、TTS、两脑连接） | `agent.py`, `consultation_voice.py`, `minimax_tts.py`, `turn_profile.py`, `wait_for_hello.py` |
-| `services/inquiry/` | **方案 3 两脑分离核心**（小陈聊天主脑 + 静默记账脑 + 回合状态机） | `phone_agent/turn_policy.py`, `phone_agent/de_robotize.py`, `phone_agent/prompt_builder.py`, `goal_manager/snapshot.py`, `channels/live_session.py` |
-| `services/phone-console/` | 拨号控制台服务（Asterisk AMI / 网关调度） | `server.py`, `managed_calls.py` |
-| `web/` | Next.js 15（`standalone` 模式）工作台与 API | `app/api/inquiry-v2/phone/dial/route.ts`, `app/consult-v2/voice/page.tsx`, `lib/inquiry-v2/python_bridge/tts_daemon.py` |
-| `scripts/` | 运维体检、自测拨号与 30 题难场景回归评测 | `gateway-check.py`, `dial-v2-selftest.py`, `eval_hard_scenarios.py`（`archive/` 为历史脚本，忽略） |
+| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 365 tests` / `OK (skipped=5)` |
+| 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# pass 25` / `# fail 0` |
+| Lint | `cd web && npm run lint` | 0 errors（现存 1 条 warning 在 `real-phone-panel.tsx`） |
+| 构建 | `cd web && npm run build && cp -r .next/static .next/standalone/.next/static` | 构建成功且静态资源已同步 |
+| 30 题难场景回归（改回合逻辑后必跑，需要模型 API Key） | `.venv-agent/bin/python scripts/eval_hard_scenarios.py` | 脚本正常输出通过率 |
+| 全量门禁 | `bash scripts/ci-inquiry-v2.sh --domain <domain> --skip-diff` | 末行 `[OK] All gates passed` |
+| 本地开发 | `cd web && npm run dev` | 开发服务器启动 |
 
-## 4. 铁律与绝对红线（所有 Agent 必须遵守）
-1. **未经用户明确确认，严禁向任何新的外部陌生号码拨打电话**；自测统一使用白名单测试号 `19221659824` 或 `--readiness-only`。
-2. **不要把提示词改回 1,200+ 字问卷长稿**：当前线上运行「两脑分离（`INQUIRY_DECOUPLED_CHAT=1`）+ 代码级回合状态机（`TurnPolicyEngine`）」。
-3. **不要开启 `BackgroundAudioPlayer`（办公室底噪/键盘声）**：用户已明确否定。
-4. **改了 `web/` 必须同步 `standalone` 静态资源**：线上 `persona-voice-web` 跑 `.next/standalone/server.js`，`npm run build` 后必须执行 `cp -r .next/static .next/standalone/.next/static` 再重启。
-5. **每次改动必须跑过回归测试**：
-   - `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q`
-   - `.venv-agent/bin/python scripts/eval_hard_scenarios.py`（在服务器或有 API Key 环境跑 30 题回归）
+## 4. 铁律与绝对红线
+
+1. **未经用户明确确认，严禁向任何新的外部陌生号码拨打电话。** 自测只用白名单测试号 `19221659824` 或 `--readiness-only`。
+2. **不要把提示词改回 1,200 字以上的问卷长稿。** 线上运行的是两脑分离（`INQUIRY_DECOUPLED_CHAT=1`）加代码级回合状态机（`TurnPolicyEngine`）。
+3. **不要开启 `BackgroundAudioPlayer`（办公室底噪、键盘声）。**
+4. **改了 `web/` 必须同步 standalone 静态资源。** 线上 `persona-voice-web` 运行 `.next/standalone/server.js`，构建后必须执行上面表格里的 `cp -r` 再重启。
+5. **每次改动必须跑回归。** Python 改动跑 Python 回归，网页改动跑网页测试和 lint，回合逻辑改动加跑 30 题。
+6. **发布会重启 Web 和 Agent，重启会掐断正在进行的通话。**
+
+## 5. 重构约定（2026-12-09 确定，违反会返工）
+
+重构的规格和计划在 `docs/refactor-spec.md` 与 `docs/refactor-plan.md`。
+
+- **回合逻辑只写一份。** 新的回合逻辑写进统一的回合函数，不要在 `llm_node`、`step_live_session`、`TextSimRunner` 里各加一份。统一回合函数落地之前，改动回合行为必须三处同步，并在提交说明里写明。
+- **新增一条回合规则，必须合并或删除一条旧规则**，并登记到规则清单。目标是把规则降到 10 条以内。
+- **不新增切源码式的测试。** 不用 `ast.parse` 加 `exec` 执行方法源码，不读源码后断言某行文字存在。测试一律通过接口验证行为。
+- **不新开存储位置。** 通话相关的记录要带通话编号；新增字段加在现有的表里。大块内容存文件，数据库只存引用。
+- **重构期间不加新功能**，只修影响真机通话的问题。名单导入、录音进工作台、自动打分等排在重构之后。
+- **搬目录的提交不混入逻辑修改。** 移动文件和改行为分开提交。
+- **以下代码已确定删除，不要在其上继续开发**：旧六步工作台（`web/app/consult/`）、已下线的语音路线（含 `qwen-realtime`）、旧版提示词 `build_agent_b_system_prompt` 与单脑分支、跨行业能力。
+- **记忆、日志、自评三个系统只留接口。** 本轮只打通通话编号贯穿和上下文统一拼装。
+
+## 6. 架构地图
+
+**5 个进程**：浏览器页面、Web 服务（Next.js 15 standalone）、按请求拉起的 Python 桥、LiveKit Agent（每个房间一个）、拨号控制台。LiveKit、SIP、Asterisk 和安卓网关手机是服务器上的基础设施，配置在 `ops/`，程序不在仓库里。
+
+**现在的目录**：
+
+| 目录 | 职责 |
+|---|---|
+| `services/agent/` | LiveKit 实时语音 Agent：语音识别、判停、打断、合成，以及真机回合函数 `llm_node`（在 `consultation_voice.py`） |
+| `services/inquiry/` | 两脑分离的核心：`phone_agent/` 回合策略与提示词，`goal_manager/` 账本，`channels/` 评测场与文字演练的回合循环，`main_agent/` 需求接入与名单编译，`verifier/`、`compare/` 核验与比价 |
+| `services/phone-console/` | 拨号控制台（Asterisk 管理接口、网关调度） |
+| `web/` | 工作台页面、接口路由、TS 与 Python 之间的桥（`lib/inquiry-v2/python_bridge/driver.py`） |
+| `scripts/` | 体检、自测拨号、评测脚本 |
+| `tests/`、`web/tests/` | 测试 |
+
+**重构后的目标**是 8 个模块：通话循环、记账脑、语音与线路、询价任务、核验与交付、工作台、通话档案与记忆、评测与发布。
+
+**存储**：PostgreSQL 存电话会话、事件和逐字稿（`web/lib/consultation.ts` 建表）；SQLite 存询价任务和演练会话（`services/inquiry/runtime/checkpointer.py` 建表）；录音在服务器的 Asterisk 录音目录。
+
+## 7. Agents 容易踩的坑
+
+- **评测分数不代表真机表现。** `scripts/eval_*.py` 驱动的是评测场的 `step_live_session`；真机用的是 `llm_node`。两边参数和行为不一致，改真机逻辑不能只看评测分数。
+- **真机房间的名字以 `sim-ai-` 开头。** `services/agent/agent.py` 里有三处把它当成非真机，改动那里时不要沿用这个判断。
+- **单条事件超过 20KB 会被整条拒收，单条逐字稿超过 8,000 字也会被拒**（`web/app/api/consult-agent/route.ts`）。大内容先拆分或存文件。
+- **`tts_node` 收到的 `text` 是异步生成器**，对它做 `.strip()` 之类的字符串操作会让合成任务崩溃、AI 全程无声。
+- **全量门禁脚本的所有权检查已经过期。** `docs/spec/OWNERSHIP.json` 以旧分支 `feat/inquiry-agent-v2` 为基准，不带 `--skip-diff` 会误报。
+- **`tests/` 根目录的测试不在 Python 回归命令里。** 它们由门禁脚本和发布流水线单独运行。
+- **发布流水线不运行全量回归**，只运行 4 组旧测试。
+- **事件先写本地待发件目录再回传**（`data/voice-outbox/`）。不要绕过这条管道直接写数据库。
+
+## 8. 交付前自查
+
+- [ ] 跑了第 3 节里与改动对应的命令，并且通过
+- [ ] 改了回合逻辑的话，跑过 30 题回归
+- [ ] 改了 `web/` 的话，已同步 standalone 静态资源
+- [ ] 没有新增切源码式的测试
+- [ ] 没有向陌生号码拨号，没有开启背景音
+- [ ] 新增的回合规则已登记，并合并或删除了一条旧规则
