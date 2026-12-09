@@ -659,8 +659,8 @@ export default function PhoneTestPage() {
       {unauth && (
         <div className="cv2-error" data-testid="phone-page-unauth">
           🔒 真机拨号需先登录管理员（API 返回 401）。请在新标签页打开{" "}
-          <Link href="/consult" target="_blank" rel="noreferrer" style={{ color: "#93c5fd", textDecoration: "underline" }}>
-            /consult 登录 ↗
+          <Link href="/consult-v2/login" target="_blank" rel="noreferrer" style={{ color: "#93c5fd", textDecoration: "underline" }}>
+            /consult-v2/login 登录 ↗
           </Link>
           ，登录后回来点「↻ 刷新线路状态」。
         </div>

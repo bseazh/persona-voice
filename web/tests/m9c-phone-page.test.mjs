@@ -41,7 +41,7 @@ test("专页关键 UI 锚点齐全（三栏 / 底牌卡 / 剧本 tab / 交付按
   ]) {
     assert.ok(pageSource.includes(`data-testid="${anchor}"`) || pageSource.includes(`data-testid={\``) , `缺少锚点 ${anchor}`);
   }
-  assert.ok(pageSource.includes("/consult 登录"), "401 必须有 /consult 登录引导");
+  assert.ok(pageSource.includes("/consult-v2/login"), "401 必须引导到新工作台登录页（FR-015，不再依赖旧工作台）");
   assert.ok(pageSource.includes("19221659824") || pageSource.includes("REHEARSAL_PHONE"), "白名单默认号码");
 });
 

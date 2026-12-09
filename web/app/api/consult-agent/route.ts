@@ -5,7 +5,6 @@ import {
   initDB,
   sessionTemplate,
   routeSpeechSettings,
-  generateReport,
   speechReady,
   voiceRoute,
 } from "@/lib/consultation";
@@ -201,7 +200,8 @@ export async function POST(req: NextRequest) {
     } finally {
       client.release();
     }
-    if (b.action === "closed") await generateReport(s.id).catch(() => {});
+    // FR-016：新工作台的通话不再运行旧工作台的报告生成（旧报告属旧六步工作台，
+    // 阶段 6.2 停用；通话结果归档走下方 v2_call_result 分支写 SQLite）。
     // FR-014：真机通话结束，服务端自动把通话结果写进 SQLite 供应商会话表，
     // 页面不再负责转存。归档失败不影响事件管道（事件本身已落 PostgreSQL，可事后重放）。
     if (b.action === "v2_call_result") {
