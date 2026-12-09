@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
-from services.inquiry.compare.feishu_writer import (
+from services.delivery.compare.feishu_writer import (
     DEFAULT_CATEGORY,
     DryRunFeishuClient,
     FEISHU_BASE_APP_TOKEN,
@@ -30,7 +30,7 @@ from services.inquiry.compare.feishu_writer import (
     make_default_docx_client,
     save_memo_local,
 )
-from services.inquiry.compare.rental_compare import compare_rental_results
+from services.delivery.compare.rental_compare import compare_rental_results
 from services.task.schemas import CallResult, InquiryTaskSpec
 
 
@@ -408,7 +408,7 @@ def _demo_call_result() -> CallResult:
         {"speaker": "supplier", "text": "下单后3个工作日到深圳，明天就能发货"},
         {"speaker": "supplier", "text": "4090调货多久得问库房，下午给你答复"},
     ]
-    from services.inquiry.verifier import verify_and_build_call_result
+    from services.delivery.verifier import verify_and_build_call_result
 
     return verify_and_build_call_result(
         ledger, transcript, channel="l1_text", duration_seconds=128.4

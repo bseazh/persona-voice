@@ -14,7 +14,7 @@ from pathlib import Path
 import unittest
 from unittest import mock
 
-from services.inquiry.compare import (
+from services.delivery.compare import (
     CALL_RESULT_OPTIONS,
     CALL_CHANNEL_OPTIONS,
     FEISHU_CALL_FIELD_NAMES,
@@ -43,7 +43,7 @@ from services.task.schemas import (
     InquiryTaskSpec,
     SupplierRef,
 )
-from services.inquiry.verifier import verify_and_build_call_result
+from services.delivery.verifier import verify_and_build_call_result
 
 PROFILES_DIR = Path(__file__).resolve().parents[2] / "services/task/profiles"
 
@@ -812,7 +812,7 @@ class FeishuClientTests(unittest.TestCase):
         )
         # 军团韧性：429 必须 ≥60s 退避，且只重试一次。
         self.assertGreaterEqual(client.RATE_LIMIT_WAIT_SECONDS, 60)
-        with mock.patch("services.inquiry.compare.feishu_writer.time.sleep") as slept:
+        with mock.patch("services.delivery.compare.feishu_writer.time.sleep") as slept:
             client.batch_create_records("calls", [{"公司": "甲"}])
         self.assertEqual(len(attempts), 2)
         slept.assert_called_once_with(client.RATE_LIMIT_WAIT_SECONDS)

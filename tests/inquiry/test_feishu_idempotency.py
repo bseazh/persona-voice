@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import unittest
 
-from services.inquiry.compare import DryRunFeishuClient, LarkCliFeishuClient, PENDING_CONFIRM_TEXT
-from services.inquiry.compare.rental_compare import compare_rental_results
+from services.delivery.compare import DryRunFeishuClient, LarkCliFeishuClient, PENDING_CONFIRM_TEXT
+from services.delivery.compare.rental_compare import compare_rental_results
 from services.task.main_agent import publish_call_results_to_feishu
 from services.task.schemas import CallResult, HangupReason, OfferQuote
 

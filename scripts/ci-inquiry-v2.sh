@@ -82,7 +82,7 @@ else
 fi
 
 echo "=== [2/4] Compile & V2 Inquiry Test Suite ==="
-"$PYTHON" -m compileall -q services/inquiry services/agent
+"$PYTHON" -m compileall -q services/conversation services/ledger services/task services/delivery services/agent
 "$PYTHON" -m unittest discover -s tests/inquiry -v
 
 echo "=== [3/4] Baseline Zero-Regression Guard ==="

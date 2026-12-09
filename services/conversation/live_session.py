@@ -25,7 +25,7 @@ from services.ledger.phone_agent import (
     PhoneSessionCore,
 )
 from services.task.schemas import CallResult, CallTaskSpec, GoalEvent, HangupReason
-from services.inquiry.verifier import verify_and_build_call_result
+from services.delivery.verifier import verify_and_build_call_result
 
 from .text_sim import DeterministicDemoResponder, OpenAICompatibleResponder
 

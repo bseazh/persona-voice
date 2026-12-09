@@ -22,7 +22,7 @@ from services.conversation.text_sim import (
     OpenAICompatibleResponder,
     TextSimRunner,
 )
-from services.inquiry.compare import (
+from services.delivery.compare import (
     compare_rental_results,
     export_comparison_csv,
     render_comparison_markdown,

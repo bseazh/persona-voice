@@ -6,14 +6,14 @@ import json
 import unittest
 
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
-from services.inquiry.compare.rental_compare import compare_rental_results
+from services.delivery.compare.rental_compare import compare_rental_results
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.goal_manager import GoalLedger
 from services.ledger.goal_manager.selector import select_next
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.task.schemas import CallResult, GoalEvent, GoalEventType, HangupReason
-from services.inquiry.verifier import verify_and_build_call_result
+from services.delivery.verifier import verify_and_build_call_result
 
 DUAL_REQUEST = (
     "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价："

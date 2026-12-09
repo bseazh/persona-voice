@@ -15,7 +15,7 @@ from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.ledger.phone_agent.quick_screen import quick_screen_core_fields
 from services.conversation.tts_normalize import normalize_for_tts
 from services.task.schemas import GoalEvent, GoalEventType, GoalStatus
-from services.inquiry.verifier import verify_and_build_call_result
+from services.delivery.verifier import verify_and_build_call_result
 
 ROOT = Path(__file__).resolve().parents[2]
 CONSULTATION_VOICE_PY = ROOT / "services/agent/consultation_voice.py"

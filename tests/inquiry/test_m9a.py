@@ -5,14 +5,14 @@ import asyncio
 import unittest
 from pathlib import Path
 
-from services.inquiry.compare.rental_compare import compare_rental_results
+from services.delivery.compare.rental_compare import compare_rental_results
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.phone_agent import normalize_asr_text
 from services.ledger.phone_agent.asr_hotwords import ASR_HOTWORDS
 from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.task.schemas import GoalEvent, GoalEventType
 from services.task.tools.discovery import derive_search_keywords
-from services.inquiry.verifier import verify_and_build_call_result
+from services.delivery.verifier import verify_and_build_call_result
 from services.ledger.goal_manager import GoalLedger, StateReducer
 
 ROOT = Path(__file__).resolve().parents[2]

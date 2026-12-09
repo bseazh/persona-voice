@@ -9,7 +9,7 @@ import unittest
 
 from services.conversation.live_session import LiveSessionState
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
-from services.inquiry.compare import (
+from services.delivery.compare import (
     compare_rental_results,
     export_comparison_csv,
     render_comparison_markdown,

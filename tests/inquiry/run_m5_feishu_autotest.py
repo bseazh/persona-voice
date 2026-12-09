@@ -24,7 +24,7 @@ from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
-from services.inquiry.compare.feishu_writer import LarkCliFeishuClient  # noqa: E402
+from services.delivery.compare.feishu_writer import LarkCliFeishuClient  # noqa: E402
 
 AUTOTEST_MARKER = "[AUTOTEST]"
 TASK_ID = "[AUTOTEST]-task-m5-t54"
@@ -115,7 +115,7 @@ def main() -> int:
             record_id = items[0].get("record_id")
         fields = (items[0].get("fields") or {}) if items else {}
         # bitable text 单元格读回是 [{text: ...}] 数组，统一归一后逐字比对。
-        from services.inquiry.compare.feishu_writer import _cell_to_text
+        from services.delivery.compare.feishu_writer import _cell_to_text
 
         flat_fields = {k: _cell_to_text(v) for k, v in fields.items()}
         checks = {

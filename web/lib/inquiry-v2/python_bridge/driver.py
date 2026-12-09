@@ -57,7 +57,7 @@ from services.conversation.text_sim import (  # noqa: E402
     TextSimRunner,
 )
 from services.ledger.phone_agent import HeuristicRuleExtractor  # noqa: E402
-from services.inquiry.compare import (  # noqa: E402
+from services.delivery.compare import (  # noqa: E402
     compare_rental_results,
     render_comparison_markdown,
 )
@@ -870,7 +870,7 @@ def _cmd_compare(payload: dict[str, Any]) -> dict[str, Any]:
 def _cmd_publish_feishu(payload: dict[str, Any]) -> dict[str, Any]:
     """One-click write-through to the Feishu bitable; degrades to dry-run without keys."""
     from services.task.main_agent.auto_report import publish_call_results_to_feishu
-    from services.inquiry.compare.rental_compare import RankedQuoteRow
+    from services.delivery.compare.rental_compare import RankedQuoteRow
 
     spec = _resolve_spec(payload)
     raw_results = payload.get("results")

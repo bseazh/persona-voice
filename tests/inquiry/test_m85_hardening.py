@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
-from services.inquiry.compare.feishu_writer import (
+from services.delivery.compare.feishu_writer import (
     DryRunFeishuClient,
     HttpDocxClient,
     build_memo_markdown,
