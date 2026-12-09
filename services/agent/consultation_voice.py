@@ -22,10 +22,13 @@ if str(ROOT) not in sys.path:
 logger = logging.getLogger(__name__)
 # Phase 1 公共底座：回合策略与阈值统一从 services/conversation 读取（FR-001/FR-006）。
 from services.conversation.brain import LiveKitBrainRequest, LiveKitPipelineBrain  # noqa: E402
+from services.conversation.context import TurnParams  # noqa: E402
 from services.conversation.rules import (  # noqa: E402
+    FALSE_INTERRUPTION_TIMEOUT_S,
     FAREWELL_FORCE_CLOSE_S,
     HELLO_HANGUP_FORCE_CLOSE_S,
     HISTORY_MAX_ITEMS,
+    INTERRUPTION_MIN_WORDS,
     TEXT_FILLER_MAX_PER_CALL,
     TEXT_FILLER_MIN_USER_CHARS,
     TEXT_FILLER_TIMEOUT_S,
@@ -688,6 +691,16 @@ class VoiceController:
             'preflight_mode': 'vad-gated-v2',
             'preflight_stability_ms': 150, 'preflight_min_chars': 6,
             'preflight_max_candidates': 1, 'preemptive_max_speech_duration': 10.0}
+        # Phase 0（FR-010）：通话开始时记录模型 / 温度 / 提示词版本 / 判停打断阈值。
+        # 值与真机建模参数同源（TurnParams / rules），保证记录与实际行为一致。
+        config['llm_model'] = os.getenv('LLM_MODEL', 'qwen-plus')
+        config['llm_temperature'] = float(
+            os.getenv('LLM_TEMPERATURE', str(TurnParams().temperature))
+        )
+        config['prompt_version'] = os.getenv('PROMPT_VERSION', 'decoupled-chat-v1')
+        config['vad_silence'] = config['turn_profile']['vad_silence']
+        config['interruption_min_words'] = INTERRUPTION_MIN_WORDS
+        config['false_interruption_timeout_s'] = FALSE_INTERRUPTION_TIMEOUT_S
         config['voice_route'] = getattr(self, 'voice_route', 'pipeline')
         if config['voice_route'] in ('pipeline-mimo', 'pipeline-mimo-all'):
             config.update(tts_provider='Xiaomi/MiMo', tts_model='mimo-v2.5-tts',

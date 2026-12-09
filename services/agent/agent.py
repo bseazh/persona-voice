@@ -25,6 +25,13 @@ from minimax_tts import MinimaxTTS
 from realtime_voice import RealtimeAssistant, RealtimeController, SPOKEN_STYLE
 from doubao_realtime import DoubaoRealtime
 from baidu_realtime import BaiduRealtime
+# Phase 0（FR-010）：真机房间分类收敛到纯函数，改正三处把 sim-ai-* 当非真机的判断。
+from room_kind import (
+    channel_mode_for_room,
+    is_real_device_room,
+    prefer_phone_for_room,
+    should_wait_for_hello,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
@@ -150,7 +157,7 @@ server = AgentServer(
 async def persona_voice(ctx: JobContext) -> None:
     await ctx.connect()
     ctx.log_context_fields = {"room": ctx.room.name}
-    consultation=ctx.room.name.startswith(('consult-','sim-ai-'))
+    consultation=is_real_device_room(ctx.room.name)
     journal=VoiceJournal(ctx.room.name) if consultation else None
     speech={}
     route='pipeline'
@@ -177,9 +184,10 @@ async def persona_voice(ctx: JobContext) -> None:
         ctx.add_shutdown_callback(model.aclose)
     elif route in ('pipeline', 'pipeline-mimo', 'pipeline-mimo-all', 'pipeline-minimax'):
         # M8.5: real-phone rooms default to the phone-balanced VAD profile (0.70s
-        # silence) unless VOICE_TURN_PROFILE pins one; sim-ai-* keeps baseline.
+        # silence) unless VOICE_TURN_PROFILE pins one. FR-010: sim-ai-* 是真机房间，
+        # 与 consult-* 一样用 phone-balanced profile（不再当作非真机）。
         profile = turn_profile(
-            prefer_phone=consultation and not ctx.room.name.startswith('sim-ai-')
+            prefer_phone=prefer_phone_for_room(ctx.room.name)
         )
         synthesis = (MiMoTTS(audit=journal.emit if journal else None) if route in ('pipeline-mimo','pipeline-mimo-all')
                      else MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key')) if route == 'pipeline-minimax' else QwenTTS(**speech))
@@ -327,7 +335,7 @@ async def persona_voice(ctx: JobContext) -> None:
                 .replace('{buyer_identity}', v2_task.buyer_identity)
                 .strip()
             )
-        channel_mode = 'l2_web_voice' if ctx.room.name.startswith('sim-ai-') else 'l3_sip_phone'
+        channel_mode = channel_mode_for_room(ctx.room.name)  # FR-010: sim-ai-* 真机记为 l3_sip_phone
         orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
         orch_ref['core'] = orchestrator.core  # R7：供 turn_latency 回填 turn_id。
         decoupled_chat = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
@@ -446,9 +454,10 @@ async def persona_voice(ctx: JobContext) -> None:
     assistant=RealtimeAssistant(business_instructions,knowledge) if route=='qwen-realtime' else ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
-    # P0-1 Wait-for-Hello：真机（非 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
+    # P0-1 Wait-for-Hello：真机（含 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
+    # FR-010: sim-ai-* 是真机，接通后等对方先开口在真机上生效。
     hello_gate = None
-    if v2_opening and route == 'pipeline-minimax' and not ctx.room.name.startswith('sim-ai-'):
+    if should_wait_for_hello(route, v2_opening):
         from wait_for_hello import HelloGate
         hello_gate = HelloGate()
 

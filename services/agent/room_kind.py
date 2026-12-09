@@ -1,0 +1,36 @@
+"""真机房间分类（Phase 0 / FR-010）。
+
+真机电话房间的名字以 ``sim-ai-``（网关手机通话）或 ``consult-``（会话房间）
+开头；其余（web 演练、文字演练）不是真机。agent.py 里三处曾把 ``sim-ai-*``
+额外当成非真机：VAD profile、渠道标签、接通后等对方先开口（HelloGate）。
+这里把判断收敛成纯函数，供 agent.py 调用，也便于通过接口测试行为。
+"""
+from __future__ import annotations
+
+REAL_DEVICE_PREFIXES = ("consult-", "sim-ai-")
+
+
+def is_real_device_room(room_name: str) -> bool:
+    """True = 真机电话房间（sim-ai-* 与 consult-* 都是真机）。"""
+    return str(room_name).startswith(REAL_DEVICE_PREFIXES)
+
+
+def channel_mode_for_room(room_name: str) -> str:
+    """真机渠道标签记为电话 l3_sip_phone，否则为网页语音 l2_web_voice。"""
+    return "l3_sip_phone" if is_real_device_room(room_name) else "l2_web_voice"
+
+
+def prefer_phone_for_room(room_name: str) -> bool:
+    """真机房间启用 phone-balanced VAD profile。"""
+    return is_real_device_room(room_name)
+
+
+def should_wait_for_hello(route: str, v2_opening: bool) -> bool:
+    """pipeline-minimax + v2 开场时启用接通后等对方先开口。
+
+    FR-010 只改正「sim-ai-* 被排除」这一处：原条件为
+    ``v2_opening and route == 'pipeline-minimax' and not startswith('sim-ai-')``，
+    因此 sim-ai-* 之外的房间（含 web 演练）本来就启用。这里去掉 sim-ai 排除，
+    只保留 route / v2_opening 两项，既让真机生效，又不改变其它房间的既有行为。
+    """
+    return bool(v2_opening) and route == "pipeline-minimax"
