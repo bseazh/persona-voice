@@ -32,7 +32,7 @@ def _spoken(text: str) -> str:
         root = Path(__file__).resolve().parents[2]
         if str(root) not in sys.path:
             sys.path.insert(0, str(root))
-        from services.inquiry.phone_agent.tts_normalize import normalize_for_tts
+        from services.conversation.tts_normalize import normalize_for_tts
 
         return normalize_for_tts(text)
     except Exception:

@@ -86,7 +86,7 @@ def run_text_session(driver, env_overrides: dict[str, str], call_mode: str = "fu
     try:
         # Phase 2（FR-005）：逐轮驱动统一回合入口，不再走网页桥的旧循环。
         # 开场仍复用桥的 session-start；驱动对象在 env_overrides 生效后才导入。
-        from services.inquiry.channels.live_session import LiveSessionState, drive_turn
+        from services.conversation.live_session import LiveSessionState, drive_turn
 
         started = time.time()
         out = driver._cmd_session_start({"task": build_task(call_mode), "mode": "live"})
@@ -301,7 +301,7 @@ def run_supplier_sim_session(call_mode: str) -> dict:
     """
     import asyncio
 
-    from services.inquiry.channels.text_sim import OpenAICompatibleResponder, TextSimRunner
+    from services.conversation.text_sim import OpenAICompatibleResponder, TextSimRunner
     from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
     from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
 
@@ -319,7 +319,7 @@ def run_supplier_sim_session(call_mode: str) -> dict:
 def _run_supplier_sim_session_inner(call_mode: str) -> dict:
     import asyncio
 
-    from services.inquiry.channels.text_sim import OpenAICompatibleResponder, TextSimRunner
+    from services.conversation.text_sim import OpenAICompatibleResponder, TextSimRunner
     from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
     from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
 

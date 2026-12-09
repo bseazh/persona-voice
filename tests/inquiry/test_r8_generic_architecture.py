@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
-from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt  # noqa: E402
+from services.conversation.prompt_builder import build_chat_brain_prompt  # noqa: E402
 from services.conversation.rules import TurnPolicyEngine  # noqa: E402
 
 

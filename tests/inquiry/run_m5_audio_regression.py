@@ -67,13 +67,13 @@ def _audio_header_ok(audio_bytes: bytes, mime: str) -> bool:
 
 
 async def _tts(text: str) -> dict:
-    from services.inquiry.channels.web_voice_bridge import synthesize_web_audio
+    from services.conversation.web_voice_bridge import synthesize_web_audio
 
     return await synthesize_web_audio(text)
 
 
 async def _asr(audio_bytes: bytes, mime: str) -> dict:
-    from services.inquiry.channels.web_voice_bridge import transcribe_web_audio
+    from services.conversation.web_voice_bridge import transcribe_web_audio
 
     return await transcribe_web_audio(audio_bytes, mime)
 
@@ -87,7 +87,7 @@ async def main() -> int:
         print("no DASHSCOPE_API_KEY; cannot run audio regression")
         return 2
 
-    from services.inquiry.channels import (
+    from services.conversation.live_session import (
         LiveSessionState,
         start_live_session,
         step_live_session,
@@ -143,7 +143,7 @@ async def main() -> int:
             if not any(v in asr["text"] for v in tok.split("|"))
         ]
 
-        from services.inquiry.channels import LiveSessionState as _S
+        from services.conversation.live_session import LiveSessionState as _S
 
         state = _S.model_validate_json(state_raw)
         step = await step_live_session(state, asr["text"])

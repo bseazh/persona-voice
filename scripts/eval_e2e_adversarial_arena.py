@@ -40,11 +40,11 @@ os.environ.setdefault("INQUIRY_CHAT_MODEL", os.getenv("LLM_MODEL", "qwen-plus"))
 
 import aiohttp  # noqa: E402
 
-from services.inquiry.channels.live_session import LiveSessionState, drive_turn  # noqa: E402
+from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.inquiry.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
-from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
-from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt  # noqa: E402
+from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
+from services.conversation.prompt_builder import build_chat_brain_prompt  # noqa: E402
 sys.path.insert(0, str(ROOT / "services" / "agent"))
 from consultation_voice import strip_leading_filler  as strip_leading_filler_compat  # noqa: E402
 
@@ -343,7 +343,7 @@ def rule_scores(res: dict) -> tuple[float, dict]:
 # ── LLM Judge（60 分，温度 0.0）────────────────────────────────────────────
 
 def _endpoint() -> tuple[str, str, str]:
-    from services.inquiry.channels.text_sim import resolve_llm_endpoint  # type: ignore
+    from services.conversation.text_sim import resolve_llm_endpoint  # type: ignore
 
     return resolve_llm_endpoint(
         base_url=os.getenv("AGENT_B_BASE_URL") or None,
@@ -727,7 +727,7 @@ async def run_match(session: aiohttp.ClientSession, match: dict, sem: asyncio.Se
         first = await drive_turn(state, "喂。")
         opening = (first.get("agent_reply") or "").strip()
         if opening:
-            state = __import__("services.inquiry.channels.live_session", fromlist=["LiveSessionState"]).LiveSessionState.model_validate(state.model_dump())
+            state = __import__("services.conversation.live_session", fromlist=["LiveSessionState"]).LiveSessionState.model_validate(state.model_dump())
         transcript.append(f"AI：{opening}")
         meta.append({"turn": 0, "role": "ai", "text": opening})
         cuts = match["cut_rounds"]

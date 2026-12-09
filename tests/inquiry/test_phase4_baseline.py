@@ -24,7 +24,7 @@ for extra in (ROOT / "services" / "agent", ROOT):
         sys.path.insert(0, str(extra))
 
 from services.agent import consultation_voice as cv  # noqa: E402
-from services.inquiry.channels.livekit_adapter import LiveKitGoalAdapter  # noqa: E402
+from services.conversation.livekit_adapter import LiveKitGoalAdapter  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks  # noqa: E402
 from services.inquiry.main_agent.intake import parse_requirement  # noqa: E402
 

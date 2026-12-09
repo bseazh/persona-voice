@@ -71,7 +71,7 @@ def build_turn_context(
     if not decoupled:
         params.presence_penalty = 0.0
     if decoupled:
-        from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+        from services.conversation.prompt_builder import build_chat_brain_prompt
 
         sys_prompt = build_chat_brain_prompt(core.call_task)
     else:

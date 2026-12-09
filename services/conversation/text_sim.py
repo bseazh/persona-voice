@@ -106,7 +106,7 @@ class OpenAICompatibleResponder(OpenAICompatibleChatBrain):
             raise RuntimeError("agent_b_llm_failed_after_retry: empty completion")
         decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
         if decoupled:
-            from services.inquiry.phone_agent.de_robotize import PhraseFrequencyTracker, de_robotize_text
+            from services.conversation.de_robotize import PhraseFrequencyTracker, de_robotize_text
 
             cleaned, hits = de_robotize_text(text)
             PhraseFrequencyTracker().record_turn(text, hits=hits)

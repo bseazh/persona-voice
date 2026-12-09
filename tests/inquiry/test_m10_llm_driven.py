@@ -7,7 +7,7 @@ from pathlib import Path
 
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
 from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
-from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import (
     CallTaskSpec,
     PromptConfig,
@@ -16,7 +16,7 @@ from services.inquiry.schemas import (
 
 ROOT = Path(__file__).resolve().parents[2]
 CONSULTATION_VOICE_PY = ROOT / "services/agent/consultation_voice.py"
-ADAPTER_PY = ROOT / "services/inquiry/channels/livekit_adapter.py"
+ADAPTER_PY = ROOT / "services/conversation/livekit_adapter.py"
 
 DUAL_REQUEST = (
     "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价："

@@ -327,7 +327,7 @@ class ConsultationAssistant(Agent):
         self.orchestrator=None  # pipeline 路线的 ReAct 编排器：每轮生成前注入最新进度
         # Phase 1：主脑调用统一走 ChatBrain 接口（FR-002）；策略逻辑来自 rules（FR-006）。
         from services.conversation.rules import HalloEchoGate, TurnPolicyEngine
-        from services.inquiry.phone_agent.de_robotize import PhraseFrequencyTracker
+        from services.conversation.de_robotize import PhraseFrequencyTracker
         self.chat_brain = LiveKitPipelineBrain(self)
         self.hallo_gate = HalloEchoGate()
         self.turn_policy = TurnPolicyEngine()
@@ -511,7 +511,7 @@ class ConsultationAssistant(Agent):
         strip_next_filler = False
         first_pull = True
         # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换。
-        from services.inquiry.phone_agent.de_robotize import de_robotize_text, holdback_length
+        from services.conversation.de_robotize import de_robotize_text, holdback_length
         pending_text = ""
         try:
             while True:
@@ -603,7 +603,7 @@ class ConsultationAssistant(Agent):
             # FR-011 处理一：逐字复读检测。流式输出无法回滚重生成，改为给下一轮注入反例，
             # 事件记录本轮触发（与统一回合函数的重生成语义对齐：不让同一句再出现）。
             if decoupled and raw_text and self._recent_ai_utterances:
-                from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard
+                from services.conversation.de_robotize import char_bigram_jaccard
                 for _at, prev in reversed(self._recent_ai_utterances[-2:]):
                     if prev and char_bigram_jaccard(prev, raw_text) > REPEAT_JACCARD_THRESHOLD:
                         quoted = prev[:60]

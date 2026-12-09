@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from services.inquiry.channels.web_voice_bridge import (
+from services.conversation.web_voice_bridge import (
     MINIMAX_TTS_SPEED_DEFAULT,
     resolve_minimax_tts_speed,
     resolve_minimax_voice_id,

@@ -18,7 +18,7 @@ from services.inquiry.schemas import CallPhase, CallTaskSpec, HangupReason
 from .asr_hotwords import normalize_asr_text
 from .event_extractor import EventExtractor, HeuristicRuleExtractor
 from .guardrails import GuardrailSignal, check_instant_guardrails
-from .prompt_builder import build_chat_brain_prompt
+from services.conversation.prompt_builder import build_chat_brain_prompt
 from .quick_screen import is_quick_screen, quick_screen_core_fields
 
 

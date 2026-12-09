@@ -137,7 +137,7 @@ class ArenaTests(unittest.TestCase):
         cls.arena = _import_eval("eval_e2e_adversarial_arena")
 
     def test_cut_marks_last_agent_turn_and_increments_streak(self) -> None:
-        from services.inquiry.channels.live_session import LiveSessionState
+        from services.conversation.live_session import LiveSessionState
 
         state = LiveSessionState(
             call_task=self.arena.workstation_task(),

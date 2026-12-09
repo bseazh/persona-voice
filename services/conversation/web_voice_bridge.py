@@ -20,7 +20,7 @@ from services.inquiry.phone_agent.asr_hotwords import (
     _NORMALIZATION_RULES,
     normalize_asr_text,
 )
-from services.inquiry.channels.live_session import (
+from services.conversation.live_session import (
     LiveSessionState,
     step_live_session,
 )

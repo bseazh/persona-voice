@@ -220,7 +220,7 @@ async def drive_turn(
     # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001）。
     if decoupled:
         # R9：开场句与真机链路对齐——供应商短名从 CallTaskSpec 动态提取（零硬编码）。
-        from services.inquiry.phone_agent.prompt_builder import _brief_supplier
+        from services.conversation.prompt_builder import _brief_supplier
         _supplier_short = _brief_supplier(core.call_task.supplier.name)
         policy = TurnPolicyEngine(
             supplier_short=_supplier_short,

@@ -52,7 +52,7 @@ ROOT = _find_repo_root()
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from services.inquiry.channels import (  # noqa: E402
+from services.conversation.text_sim import (  # noqa: E402
     DeterministicDemoResponder,
     TextSimRunner,
 )
@@ -153,7 +153,7 @@ def _resolve_spec(payload: dict[str, Any]) -> InquiryTaskSpec:
 
 def _resolve_live_state(payload: dict[str, Any]) -> Any:
     """Re-validate the JSON session state passed back by the client (stateless bridge)."""
-    from services.inquiry.channels.live_session import LiveSessionState
+    from services.conversation.live_session import LiveSessionState
 
     raw = payload.get("state")
     if not isinstance(raw, dict):
@@ -508,7 +508,7 @@ def _persist_session_if_requested(
 
 
 def _cmd_session_start(payload: dict[str, Any]) -> dict[str, Any]:
-    from services.inquiry.channels.live_session import start_live_session
+    from services.conversation.live_session import start_live_session
 
     mode = str(payload.get("mode") or "live")
     if mode not in ("live", "offline"):
@@ -525,7 +525,7 @@ def _cmd_session_start(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _cmd_session_turn(payload: dict[str, Any]) -> dict[str, Any]:
-    from services.inquiry.channels.live_session import step_live_session
+    from services.conversation.live_session import step_live_session
 
     state = _resolve_live_state(payload)
     supplier_text = str(payload.get("supplier_text") or "").strip()
@@ -545,7 +545,7 @@ def _cmd_session_turn(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _cmd_session_voice_turn(payload: dict[str, Any]) -> dict[str, Any]:
-    from services.inquiry.channels.web_voice_bridge import voice_turn
+    from services.conversation.web_voice_bridge import voice_turn
 
     state = _resolve_live_state(payload)
     audio_b64 = payload.get("audio_base64")
@@ -567,7 +567,7 @@ def _cmd_session_voice_turn(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _cmd_session_finish(payload: dict[str, Any]) -> dict[str, Any]:
-    from services.inquiry.channels.live_session import finish_live_session
+    from services.conversation.live_session import finish_live_session
 
     state = _resolve_live_state(payload)
     out = asyncio.run(finish_live_session(state))

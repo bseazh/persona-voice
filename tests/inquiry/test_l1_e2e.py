@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from services.inquiry.channels import (
+from services.conversation.text_sim import (
     DeterministicDemoResponder,
     OpenAICompatibleResponder,
     TextSimRunner,
@@ -810,7 +810,7 @@ class L2VoicePathLiveTests(unittest.TestCase):
             call_task_id="call_l2_voice_sim",
         )
 
-        from services.inquiry.channels import LiveKitGoalAdapter
+        from services.conversation.livekit_adapter import LiveKitGoalAdapter
 
         audits: list[tuple[str, dict]] = []
         live_model = os.getenv("INQUIRY_L1_LIVE_MODEL", "qwen-flash")
@@ -1288,7 +1288,7 @@ class M4LiveSessionVoiceTests(unittest.TestCase):
 
     def test_m4_live_session_three_turn_state_roundtrip(self) -> None:
         """start -> 3 free-form supplier turns (full JSON state roundtrip each) -> finish."""
-        from services.inquiry.channels import (
+        from services.conversation.live_session import (
             LiveSessionState,
             finish_live_session,
             start_live_session,
@@ -1341,7 +1341,7 @@ class M4LiveSessionVoiceTests(unittest.TestCase):
 
     def test_m4_voice_bridge_tts_asr_audio_roundtrip(self) -> None:
         """synthesize_web_audio -> real audio -> transcribe_web_audio semantic loop."""
-        from services.inquiry.channels.web_voice_bridge import (
+        from services.conversation.web_voice_bridge import (
             synthesize_web_audio,
             transcribe_web_audio,
         )

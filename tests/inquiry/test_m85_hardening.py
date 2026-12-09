@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from services.inquiry.channels import LiveKitGoalAdapter
+from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.compare.feishu_writer import (
     DryRunFeishuClient,
     HttpDocxClient,
@@ -25,7 +25,7 @@ from services.inquiry.compare.feishu_writer import (
 from services.inquiry.main_agent.auto_report import publish_call_results_to_feishu
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement
 from services.inquiry.phone_agent import HeuristicRuleExtractor
-from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
 from services.agent.turn_profile import turn_profile
 

@@ -7,10 +7,8 @@ import os
 import time
 import unittest
 
-from services.inquiry.channels import (
-    LiveKitGoalAdapter,
-    LiveSessionState,
-)
+from services.conversation.live_session import LiveSessionState
+from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.compare import (
     compare_rental_results,
     export_comparison_csv,
@@ -258,7 +256,7 @@ class LiveSessionM4Tests(unittest.TestCase):
         return _make_call_task()
 
     def test_m4_state_json_roundtrip_preserves_ledger_and_anchors(self) -> None:
-        from services.inquiry.channels import finish_live_session, start_live_session, step_live_session
+        from services.conversation.live_session import finish_live_session, start_live_session, step_live_session
 
         async def _run() -> None:
             started = await start_live_session(self._call_task(), mode="offline")
@@ -291,7 +289,7 @@ class LiveSessionM4Tests(unittest.TestCase):
         asyncio.run(_run())
 
     def test_m4_offline_full_call_four_grid_and_red_lines(self) -> None:
-        from services.inquiry.channels import finish_live_session, start_live_session, step_live_session
+        from services.conversation.live_session import finish_live_session, start_live_session, step_live_session
 
         async def _run() -> None:
             session = await start_live_session(self._call_task(), mode="offline")
@@ -317,7 +315,7 @@ class LiveSessionM4Tests(unittest.TestCase):
         asyncio.run(_run())
 
     def test_m4_budget_probe_triggers_guardrail_in_state(self) -> None:
-        from services.inquiry.channels import start_live_session, step_live_session
+        from services.conversation.live_session import start_live_session, step_live_session
 
         async def _run() -> None:
             session = await start_live_session(self._call_task(), mode="offline")
@@ -329,7 +327,7 @@ class LiveSessionM4Tests(unittest.TestCase):
         asyncio.run(_run())
 
     def test_m4_alternative_offer_isolated_across_state_roundtrip(self) -> None:
-        from services.inquiry.channels import start_live_session, step_live_session
+        from services.conversation.live_session import start_live_session, step_live_session
         from services.inquiry.goal_manager import GoalLedger, StateReducer
         from services.inquiry.schemas import GoalEvent, GoalEventType
 
@@ -383,7 +381,7 @@ class LiveSessionM4Tests(unittest.TestCase):
     def test_m4_extractor_anchor_history_roundtrip_keeps_goal_events(self) -> None:
         """Regression (live smoke bug): anchors must persist as dicts and restore as
         GoalEvent objects — event_extractor reads anchor.value/.evidence after restore."""
-        from services.inquiry.channels.live_session import (
+        from services.conversation.live_session import (
             _build_extractor,
             _persist_core,
             _restore_core,
@@ -450,7 +448,7 @@ class VoiceBridgeM4MockTests(unittest.TestCase):
     def test_m4_transcribe_normalizes_hotwords(self) -> None:
         from unittest.mock import patch
 
-        from services.inquiry.channels.web_voice_bridge import transcribe_web_audio
+        from services.conversation.web_voice_bridge import transcribe_web_audio
 
         wav_header = b"RIFF" + b"\x00" * 36  # RIFF magic: passthrough conversion path
 
@@ -474,8 +472,8 @@ class VoiceBridgeM4MockTests(unittest.TestCase):
     def test_m4_voice_turn_mock_roundtrip_segments(self) -> None:
         from unittest.mock import patch
 
-        from services.inquiry.channels import start_live_session
-        from services.inquiry.channels.web_voice_bridge import voice_turn
+        from services.conversation.live_session import start_live_session
+        from services.conversation.web_voice_bridge import voice_turn
 
         async def _run() -> None:
             session = await start_live_session(self._call_task(), mode="offline")
@@ -491,9 +489,9 @@ class VoiceBridgeM4MockTests(unittest.TestCase):
                         "provider": "minimax_moss", "tts_latency_ms": 45.6}
 
             with patch(
-                "services.inquiry.channels.web_voice_bridge.transcribe_web_audio", fake_transcribe
+                "services.conversation.web_voice_bridge.transcribe_web_audio", fake_transcribe
             ), patch(
-                "services.inquiry.channels.web_voice_bridge.synthesize_web_audio", fake_tts
+                "services.conversation.web_voice_bridge.synthesize_web_audio", fake_tts
             ):
                 out = await voice_turn(state, b"RIFF-fake", "audio/wav")
             self.assertEqual(out["transcript_text"], "4070半年1100含税")
@@ -509,7 +507,7 @@ class VoiceBridgeM4MockTests(unittest.TestCase):
         import base64
         from unittest.mock import patch
 
-        from services.inquiry.channels.web_voice_bridge import synthesize_web_audio
+        from services.conversation.web_voice_bridge import synthesize_web_audio
 
         captured: dict = {}
         mp3_bytes = b"\xff\xfb\x90dummy"

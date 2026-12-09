@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from services.inquiry.channels import LiveKitGoalAdapter
+from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement
 from services.inquiry.phone_agent import HeuristicRuleExtractor
 

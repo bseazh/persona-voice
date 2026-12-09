@@ -119,7 +119,7 @@ def mark_interrupted_history(core, interruption_streak: int) -> bool:
 
 def _de_robotize(reply: str) -> tuple[str, list[str]]:
     """FR-011 处理二：0ms 确定性去掉机器腔表达（不二次调用模型）。"""
-    from services.inquiry.phone_agent.de_robotize import de_robotize_text
+    from services.conversation.de_robotize import de_robotize_text
 
     return de_robotize_text(reply)
 
@@ -153,7 +153,7 @@ async def _maybe_regenerate_repeat(
 
     返回 (回复, 挂断信号, 是否触发了重生成)。
     """
-    from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard
+    from services.conversation.de_robotize import char_bigram_jaccard
 
     prev_agents = [strip_interrupt_tag(t) for r, t in reversed(core.turns[:-1]) if r == "agent"][:2]
     is_repeat = any(

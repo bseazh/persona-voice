@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from services.inquiry.channels import LiveKitGoalAdapter
+from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
 from services.inquiry.goal_manager import GoalLedger
 from services.inquiry.goal_manager.reducer import StateReducer
@@ -18,8 +18,8 @@ from services.inquiry.phone_agent import (
     PhoneSessionCore,
     normalize_asr_text,
 )
-from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
-from services.inquiry.phone_agent.tts_normalize import normalize_for_tts
+from services.conversation.prompt_builder import build_chat_brain_prompt
+from services.conversation.tts_normalize import normalize_for_tts
 from services.inquiry.schemas import GoalEvent, GoalEventType
 
 ROOT = Path(__file__).resolve().parents[2]

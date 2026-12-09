@@ -62,7 +62,7 @@ class HalloEchoGateTests(unittest.TestCase):
     def test_chat_brain_prompt_has_no_line_diagnosis_bait(self) -> None:
         """prompt 层不得再含「线路确认/信号」诱导词（防小模型条件反射复读）。"""
         from services.inquiry.main_agent import parse_requirement_universal
-        from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+        from services.conversation.prompt_builder import build_chat_brain_prompt
 
         intake = parse_requirement_universal(
             "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价，问现货和月租。",
@@ -78,7 +78,7 @@ class OpeningSkipTests(unittest.TestCase):
 
     def test_prompt_has_dynamic_skip_and_no_ai_ad(self) -> None:
         from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-        from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+        from services.conversation.prompt_builder import build_chat_brain_prompt
 
         intake = parse_requirement_universal(
             "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价，问现货和月租。",

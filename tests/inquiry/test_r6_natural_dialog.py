@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+from services.conversation.prompt_builder import build_chat_brain_prompt
 
 
 def _prompt() -> str:

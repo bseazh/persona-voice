@@ -307,7 +307,7 @@ async def persona_voice(ctx: JobContext) -> None:
         import sys
         if str(ROOT) not in sys.path:
             sys.path.insert(0, str(ROOT))
-        from services.inquiry.channels import LiveKitGoalAdapter
+        from services.conversation.livekit_adapter import LiveKitGoalAdapter
         from services.inquiry.schemas import CallTaskSpec
         v2_task = CallTaskSpec.model_validate(configuration['call_task_spec'])
         if v2_task.prompt_config and v2_task.prompt_config.opening_template.strip():
@@ -322,7 +322,7 @@ async def persona_voice(ctx: JobContext) -> None:
         orch_ref['core'] = orchestrator.core  # R7：供 turn_latency 回填 turn_id。
         decoupled_chat = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
         if decoupled_chat:
-            from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+            from services.conversation.prompt_builder import build_chat_brain_prompt
             business_instructions = build_chat_brain_prompt(v2_task)
         else:
             business_instructions = orchestrator.core.system_prompt
@@ -424,7 +424,7 @@ async def persona_voice(ctx: JobContext) -> None:
         # R4 改动 2：开场句改「先报自己 + 最后确认对方」的极短句（~18 字，2.2s 说完），
         # 问句放最后：对方抢答「是的」不会切掉关键信息；整体 allow_interruptions=False
         # 防接通瞬间杂音/误识别截断开场（仅开场这一句，后续轮次保持可打断）。
-        from services.inquiry.phone_agent.prompt_builder import _brief_supplier
+        from services.conversation.prompt_builder import _brief_supplier
         supplier_short = _brief_supplier(v2_task.supplier.name) if v2_task else "你们"
         # R8 Step 5：开场白参数化——优先用 CallTaskSpec.prompt_config.opening_template
         #（支持 {supplier_name}/{supplier_short}/{buyer_identity} 模板变量）；

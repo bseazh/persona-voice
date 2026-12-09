@@ -8,12 +8,12 @@ import unittest
 from services.inquiry.goal_manager.ledger import GoalLedger
 from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.phone_agent.de_robotize import (
+from services.conversation.de_robotize import (
     PhraseFrequencyTracker,
     char_bigram_jaccard,
     de_robotize_text,
 )
-from services.inquiry.phone_agent.prompt_builder import build_chat_brain_prompt
+from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.conversation.rules import (
     HELLO_STEP3_WECHAT_HANGUP,
     INTERRUPTED_TAG,
