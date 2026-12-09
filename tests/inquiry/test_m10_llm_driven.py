@@ -5,10 +5,10 @@ import asyncio
 import unittest
 from pathlib import Path
 
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallTaskSpec,
     PromptConfig,
     PromptQuestionItem,

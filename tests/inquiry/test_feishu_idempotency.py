@@ -11,12 +11,12 @@ import unittest
 
 from services.inquiry.compare import DryRunFeishuClient, LarkCliFeishuClient, PENDING_CONFIRM_TEXT
 from services.inquiry.compare.rental_compare import compare_rental_results
-from services.inquiry.main_agent import publish_call_results_to_feishu
-from services.inquiry.schemas import CallResult, HangupReason, OfferQuote
+from services.task.main_agent import publish_call_results_to_feishu
+from services.task.schemas import CallResult, HangupReason, OfferQuote
 
 
 def _spec(task_id: str = "workstation_rental_sz_001"):
-    from services.inquiry.main_agent import parse_requirement
+    from services.task.main_agent import parse_requirement
 
     return parse_requirement("深圳4070和4090工作站租赁半年").spec
 

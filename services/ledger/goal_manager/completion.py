@@ -1,7 +1,7 @@
 """Deterministic call completion and hangup permission checker (M1)."""
 from __future__ import annotations
 
-from services.inquiry.schemas import CallPhase, HangupReason
+from services.task.schemas import CallPhase, HangupReason
 
 from .ledger import GoalLedger
 from .selector import select_next

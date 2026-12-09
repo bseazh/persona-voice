@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.goal_manager import GoalLedger
 from services.ledger.goal_manager.reducer import StateReducer
 from services.ledger.goal_manager.selector import select_next
@@ -20,7 +20,7 @@ from services.ledger.phone_agent import (
 )
 from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.conversation.tts_normalize import normalize_for_tts
-from services.inquiry.schemas import GoalEvent, GoalEventType
+from services.task.schemas import GoalEvent, GoalEventType
 
 ROOT = Path(__file__).resolve().parents[2]
 CONSULTATION_VOICE_PY = ROOT / "services/agent/consultation_voice.py"

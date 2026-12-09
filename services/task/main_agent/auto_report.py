@@ -4,8 +4,8 @@
 → 60/40 比价 → feishu_writer 记录构建 → client 写入（凭证缺失自动降级 dry-run）。
 
 Usage:
-    python -m services.inquiry.main_agent.auto_report --input call_result.json
-    python -m services.inquiry.main_agent.auto_report --demo --dry-run
+    python -m services.task.main_agent.auto_report --input call_result.json
+    python -m services.task.main_agent.auto_report --demo --dry-run
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from services.inquiry.compare.feishu_writer import (
     save_memo_local,
 )
 from services.inquiry.compare.rental_compare import compare_rental_results
-from services.inquiry.schemas import CallResult, InquiryTaskSpec
+from services.task.schemas import CallResult, InquiryTaskSpec
 
 
 @dataclass
@@ -324,7 +324,7 @@ def publish_call_results_to_feishu(
 def _demo_call_result() -> CallResult:
     """Deterministic sample CallResult for the credential-less smoke command."""
     from services.ledger.goal_manager import GoalLedger, StateReducer
-    from services.inquiry.schemas import (
+    from services.task.schemas import (
         CallTaskSpec,
         GoalEvent,
         GoalEventType,

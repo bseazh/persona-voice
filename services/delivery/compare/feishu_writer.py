@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from services.inquiry.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
+from services.task.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
 
 # ---------------------------------------------------------------------------
 # Field contract mirrored from web/lib/feishu-schema.ts (READ-ONLY reference).

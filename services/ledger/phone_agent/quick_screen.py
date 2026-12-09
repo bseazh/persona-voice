@@ -11,7 +11,7 @@ left for the WeChat follow-up. Pure helpers — profile-agnostic by design:
 from __future__ import annotations
 
 from services.ledger.goal_manager.ledger import QUICK_SCREEN_MAX_SECONDS, QUICK_SCREEN_SKIP_NOTE
-from services.inquiry.schemas import CallTaskSpec
+from services.task.schemas import CallTaskSpec
 
 __all__ = [
     "QUICK_SCREEN_MAX_SECONDS",
@@ -30,7 +30,7 @@ def is_quick_screen(call_task: CallTaskSpec) -> bool:
 
 def quick_screen_core_fields(call_task: CallTaskSpec) -> set[str]:
     """Field ids that stay in scope for a quick-screen call (see module docstring)."""
-    from services.inquiry.schemas import FieldPriority, FieldScope
+    from services.task.schemas import FieldPriority, FieldScope
 
     core: set[str] = set()
     fields = sorted(call_task.target_fields, key=lambda f: (f.order, f.id))

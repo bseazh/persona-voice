@@ -20,7 +20,7 @@ from services.conversation.context import (
     chat_context_signature,
     render_facts_message,
 )
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 
 REQUEST = (

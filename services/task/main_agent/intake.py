@@ -20,10 +20,10 @@ from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from services.inquiry.schemas import InquiryTaskSpec
-from services.inquiry.schemas.enums import FieldPriority, FieldScope, TransactionType
-from services.inquiry.schemas.field_spec import FieldSpec
-from services.inquiry.schemas.inquiry_task import SubjectSpec
+from services.task.schemas import InquiryTaskSpec
+from services.task.schemas.enums import FieldPriority, FieldScope, TransactionType
+from services.task.schemas.field_spec import FieldSpec
+from services.task.schemas.inquiry_task import SubjectSpec
 
 PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
 

@@ -24,7 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from services.inquiry.schemas import CallResult, InquiryTaskSpec
+from services.task.schemas import CallResult, InquiryTaskSpec
 
 DEFAULT_DB_PATH = "data/inquiry-v2.db"
 DB_PATH_ENV_VAR = "INQUIRY_DB_PATH"

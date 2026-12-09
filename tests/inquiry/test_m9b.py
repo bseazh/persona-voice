@@ -7,12 +7,12 @@ import unittest
 
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.compare.rental_compare import compare_rental_results
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.goal_manager import GoalLedger
 from services.ledger.goal_manager.selector import select_next
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
-from services.inquiry.schemas import CallResult, GoalEvent, GoalEventType, HangupReason
+from services.task.schemas import CallResult, GoalEvent, GoalEventType, HangupReason
 from services.inquiry.verifier import verify_and_build_call_result
 
 DUAL_REQUEST = (

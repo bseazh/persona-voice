@@ -6,7 +6,7 @@ import io
 from collections import defaultdict
 from dataclasses import dataclass
 
-from services.inquiry.schemas import CallResult, OfferQuote
+from services.task.schemas import CallResult, OfferQuote
 
 
 @dataclass

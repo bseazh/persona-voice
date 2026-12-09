@@ -1,7 +1,7 @@
 """Compact Chinese context snapshot renderer for Agent B llm_node injection (M1)."""
 from __future__ import annotations
 
-from services.inquiry.schemas import GoalStatus
+from services.task.schemas import GoalStatus
 
 from .ledger import GoalLedger
 from .selector import NextDirective

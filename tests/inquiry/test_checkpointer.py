@@ -12,13 +12,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from services.inquiry.main_agent import (
+from services.task.main_agent import (
     analyze_call_feedback,
     apply_feedback_suggestions,
     load_profile,
     parse_requirement_universal,
 )
-from services.inquiry.runtime import (
+from services.task.runtime import (
     DB_PATH_ENV_VAR,
     DEFAULT_DB_PATH,
     SQLiteCheckpointer,
@@ -32,7 +32,7 @@ from services.inquiry.runtime import (
     save_session,
     save_task,
 )
-from services.inquiry.schemas import CallResult, HangupReason, OfferQuote
+from services.task.schemas import CallResult, HangupReason, OfferQuote
 
 
 class SQLiteCheckpointerTests(unittest.TestCase):

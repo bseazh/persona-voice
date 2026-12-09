@@ -1,7 +1,7 @@
 """Agent A CallTaskSpec compiler & first-round supplier seed list (M4)."""
 from __future__ import annotations
 
-from services.inquiry.schemas import CallTaskSpec, InquiryTaskSpec, SupplierRef
+from services.task.schemas import CallTaskSpec, InquiryTaskSpec, SupplierRef
 
 FIRST_ROUND_RENTAL_SUPPLIERS: list[SupplierRef] = [
     SupplierRef(

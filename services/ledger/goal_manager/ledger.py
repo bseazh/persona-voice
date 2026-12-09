@@ -7,7 +7,7 @@ from typing import Iterable, Literal
 
 from pydantic import BaseModel, Field
 
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallTaskSpec,
     EvidenceEntry,
     FieldPriority,

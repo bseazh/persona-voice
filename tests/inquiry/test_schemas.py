@@ -7,7 +7,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallTaskSpec,
     FieldPriority,
     FieldScope,
@@ -20,7 +20,7 @@ from services.inquiry.schemas import (
     TransactionType,
 )
 
-PROFILES_DIR = Path(__file__).resolve().parents[2] / "services/inquiry/profiles"
+PROFILES_DIR = Path(__file__).resolve().parents[2] / "services/task/profiles"
 
 
 class SchemaContractTests(unittest.TestCase):

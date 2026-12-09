@@ -1,6 +1,6 @@
 /**
  * Shared view types between the consult-v2 workbench UI and the python_bridge driver.
- * These mirror (a subset of) services/inquiry/schemas — the M0 contract stays read-only
+ * These mirror (a subset of) services/task/schemas — the M0 contract stays read-only
  * for the workbench domain; every payload is re-validated inside driver.py.
  */
 

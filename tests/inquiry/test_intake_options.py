@@ -5,7 +5,7 @@ import json
 import unittest
 
 from services.ledger.goal_manager import GoalLedger
-from services.inquiry.main_agent import (
+from services.task.main_agent import (
     ClarificationQuestion,
     apply_clarification_answers,
     apply_edited_fields,
@@ -15,7 +15,7 @@ from services.inquiry.main_agent import (
     parse_requirement_llm,
     parse_requirement_universal,
 )
-from services.inquiry.schemas import CallTaskSpec, FieldPriority, FieldScope, FieldSpec, SupplierRef
+from services.task.schemas import CallTaskSpec, FieldPriority, FieldScope, FieldSpec, SupplierRef
 
 
 def _assert_valid_option_cards(tc: unittest.TestCase, questions: list[ClarificationQuestion]) -> None:

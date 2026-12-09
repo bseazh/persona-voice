@@ -308,7 +308,7 @@ async def persona_voice(ctx: JobContext) -> None:
         if str(ROOT) not in sys.path:
             sys.path.insert(0, str(ROOT))
         from services.conversation.livekit_adapter import LiveKitGoalAdapter
-        from services.inquiry.schemas import CallTaskSpec
+        from services.task.schemas import CallTaskSpec
         v2_task = CallTaskSpec.model_validate(configuration['call_task_spec'])
         if v2_task.prompt_config and v2_task.prompt_config.opening_template.strip():
             v2_opening = (

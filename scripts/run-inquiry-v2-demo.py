@@ -27,9 +27,9 @@ from services.inquiry.compare import (
     export_comparison_csv,
     render_comparison_markdown,
 )
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+from services.task.main_agent import compile_call_tasks, parse_requirement
 from services.ledger.phone_agent import HeuristicRuleExtractor, OpenAICompatibleExtractor
-from services.inquiry.schemas import CallResult
+from services.task.schemas import CallResult
 
 # Realistic scripted responses for the 4 first-round suppliers from the client docx
 DEMO_SUPPLIER_SCRIPTS: dict[str, list[str]] = {

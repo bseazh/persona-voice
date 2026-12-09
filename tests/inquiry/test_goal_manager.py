@@ -14,7 +14,7 @@ from services.ledger.goal_manager import (
     render_wrapup_summary,
     select_next,
 )
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallPhase,
     CallTaskSpec,
     FieldPriority,
@@ -26,7 +26,7 @@ from services.inquiry.schemas import (
     SupplierRef,
 )
 
-PROFILES_DIR = Path(__file__).resolve().parents[2] / "services/inquiry/profiles"
+PROFILES_DIR = Path(__file__).resolve().parents[2] / "services/task/profiles"
 
 
 def _load_call_task(profile_filename: str = "workstation_rental.json") -> CallTaskSpec:

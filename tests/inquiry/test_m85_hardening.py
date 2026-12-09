@@ -22,11 +22,11 @@ from services.inquiry.compare.feishu_writer import (
     make_default_docx_client,
     save_memo_local,
 )
-from services.inquiry.main_agent.auto_report import publish_call_results_to_feishu
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+from services.task.main_agent.auto_report import publish_call_results_to_feishu
+from services.task.main_agent import compile_call_tasks, parse_requirement
 from services.ledger.phone_agent import HeuristicRuleExtractor
 from services.conversation.prompt_builder import build_chat_brain_prompt
-from services.inquiry.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
+from services.task.schemas import CallResult, GoalStatus, HangupReason, OfferQuote
 from services.agent.turn_profile import turn_profile
 
 ROOT = Path(__file__).resolve().parents[2]

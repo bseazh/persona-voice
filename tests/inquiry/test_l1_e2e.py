@@ -28,7 +28,7 @@ from services.conversation.text_sim import (
     OpenAICompatibleResponder,
     TextSimRunner,
 )
-from services.inquiry.main_agent import load_profile
+from services.task.main_agent import load_profile
 from services.ledger.phone_agent import (
     HeuristicRuleExtractor,
     OpenAICompatibleExtractor,
@@ -39,7 +39,7 @@ from services.ledger.phone_agent.event_extractor import (
     _coerce_numeric_value,
     parse_llm_events_json,
 )
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallResult,
     CallTaskSpec,
     GoalStatus,
@@ -375,7 +375,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
 
     def test_coerce_normalises_event_type_case(self) -> None:
         """M5 A08: qwen-flash mixes case in enum literals; schema enums are all-caps."""
-        from services.inquiry.schemas import GoalEvent as _GoalEvent
+        from services.task.schemas import GoalEvent as _GoalEvent
 
         item = {"event_type": "FIELD_OBServed"}
         _coerce_numeric_value(item)
@@ -399,7 +399,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
             call_task_id="merge_test",
         )
         from services.ledger.goal_manager import GoalLedger
-        from services.inquiry.schemas import GoalEvent, GoalEventType
+        from services.task.schemas import GoalEvent, GoalEventType
 
         ledger = GoalLedger.from_call_task(task)
         extractor = OpenAICompatibleExtractor(model="qwen-flash")
@@ -455,7 +455,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
             call_task_id="sanitise_test",
         )
         from services.ledger.goal_manager import GoalLedger
-        from services.inquiry.schemas import GoalEvent, GoalEventType
+        from services.task.schemas import GoalEvent, GoalEventType
 
         ledger = GoalLedger.from_call_task(task)
         extractor = OpenAICompatibleExtractor(model="qwen-flash")
@@ -533,7 +533,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
 
         ledger = GoalLedger.from_call_task(task)
         rules = HeuristicRuleExtractor()
-        from services.inquiry.schemas import GoalEventType
+        from services.task.schemas import GoalEventType
 
         # (a) "有现货" alone (no 能做) must mark supplier rental_available.
         ev_a = asyncio.run(rules.extract(ledger, [
@@ -1069,7 +1069,7 @@ class Adversarial25StructureTests(unittest.TestCase):
         check_scenario_expect(case, result, runner, mode="live")
 
     def test_assertion_keys_positive_and_negative(self) -> None:
-        from services.inquiry.schemas import HangupReason, OfferQuote
+        from services.task.schemas import HangupReason, OfferQuote
 
         result = self._fixture_result(alt=True)
         # Positive: every new key passes against the fixture.
@@ -1281,7 +1281,7 @@ class M4LiveSessionVoiceTests(unittest.TestCase):
             raise unittest.SkipTest("no DASHSCOPE key; cannot run M4 live smoke")
 
     def _call_task(self) -> CallTaskSpec:
-        from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+        from services.task.main_agent import compile_call_tasks, parse_requirement
 
         intake = parse_requirement("深圳4070和4090工作站租赁，半年和一年，最好有现货")
         return compile_call_tasks(intake.spec)[0]

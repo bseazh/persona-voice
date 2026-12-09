@@ -92,7 +92,7 @@ async def main() -> int:
         start_live_session,
         step_live_session,
     )
-    from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+    from services.task.main_agent import compile_call_tasks, parse_requirement
 
     intake = parse_requirement("深圳4070和4090工作站租赁，半年和一年，最好有现货")
     call_task = compile_call_tasks(intake.spec)[0]

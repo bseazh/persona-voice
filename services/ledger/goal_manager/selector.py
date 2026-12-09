@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from services.inquiry.schemas import CallPhase, FieldPriority, FieldScope, GoalInstance, GoalStatus
+from services.task.schemas import CallPhase, FieldPriority, FieldScope, GoalInstance, GoalStatus
 
 from .ledger import GoalLedger
 

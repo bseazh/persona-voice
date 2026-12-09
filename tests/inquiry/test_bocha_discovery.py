@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from services.inquiry.tools.discovery import (
+from services.task.tools.discovery import (
     BochaSearchProvider,
     SearchCredentialError,
 )

@@ -9,17 +9,17 @@ from services.ledger.goal_manager import GoalLedger
 from services.ledger.goal_manager.reducer import StateReducer
 from services.ledger.goal_manager.selector import select_next
 from services.ledger.goal_manager.snapshot import render_llm_driven_note
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.ledger.phone_agent.quick_screen import quick_screen_core_fields
 from services.conversation.tts_normalize import normalize_for_tts
-from services.inquiry.schemas import GoalEvent, GoalEventType, GoalStatus
+from services.task.schemas import GoalEvent, GoalEventType, GoalStatus
 from services.inquiry.verifier import verify_and_build_call_result
 
 ROOT = Path(__file__).resolve().parents[2]
 CONSULTATION_VOICE_PY = ROOT / "services/agent/consultation_voice.py"
-PROFILE = ROOT / "services/inquiry/profiles/workstation_rental_dual.json"
+PROFILE = ROOT / "services/task/profiles/workstation_rental_dual.json"
 
 DUAL_REQUEST = (
     "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价："

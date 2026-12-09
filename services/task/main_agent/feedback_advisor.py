@@ -25,8 +25,8 @@ from typing import Any, Iterable, Literal, Sequence
 
 from pydantic import BaseModel, Field
 
-from services.inquiry.main_agent.compiler import compile_call_tasks
-from services.inquiry.schemas import (
+from services.task.main_agent.compiler import compile_call_tasks
+from services.task.schemas import (
     CallResult,
     CallTaskSpec,
     FieldPriority,

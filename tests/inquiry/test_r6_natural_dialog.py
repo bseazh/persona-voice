@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unittest
 
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.conversation.prompt_builder import build_chat_brain_prompt
 
 

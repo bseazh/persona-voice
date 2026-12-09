@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from typing import Any, Callable, Iterable, Protocol
 
-from services.inquiry.schemas import InquiryTaskSpec, SupplierRef
+from services.task.schemas import InquiryTaskSpec, SupplierRef
 
 # --------------------------------------------------------------------------
 # Closed category contract (task card: exactly these four, nothing else).
@@ -986,7 +986,7 @@ def run_fixture_dry_run(profile: InquiryTaskSpec, fixture_path: str) -> Discover
 
 
 def main(argv: Iterable[str] | None = None) -> int:
-    from services.inquiry.main_agent import load_profile
+    from services.task.main_agent import load_profile
 
     parser = argparse.ArgumentParser(description="M5 supplier discovery dry-run (fixture-driven)")
     parser.add_argument("--profile-id", required=True, help="e.g. workstation_rental")

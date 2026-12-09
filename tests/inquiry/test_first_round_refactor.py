@@ -6,7 +6,7 @@ import unittest
 from services.ledger.goal_manager.ledger import GoalLedger
 from services.ledger.goal_manager.reducer import StateReducer
 from services.ledger.goal_manager.snapshot import render_chat_brain_facts
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.conversation.rules import (
     HELLO_ECHO_REPLY,
     HalloEchoGate,
@@ -24,9 +24,9 @@ def _ledger_with_quoted_rent():
     task = compile_call_tasks(intake.spec)[0]
     ledger = GoalLedger.from_call_task(task)
     StateReducer.apply_batch(ledger, [
-        __import__("services.inquiry.schemas", fromlist=["GoalEvent"]).GoalEvent(
+        __import__("services.task.schemas", fromlist=["GoalEvent"]).GoalEvent(
             offer_id="low_spec", field_id="monthly_rent",
-            event_type=__import__("services.inquiry.schemas", fromlist=["GoalEventType"]).GoalEventType.FIELD_OBSERVED,
+            event_type=__import__("services.task.schemas", fromlist=["GoalEventType"]).GoalEventType.FIELD_OBSERVED,
             value=1000, evidence="4070月租1000含税", turn_id=1,
         ),
     ])
@@ -61,7 +61,7 @@ class HalloEchoGateTests(unittest.TestCase):
 
     def test_chat_brain_prompt_has_no_line_diagnosis_bait(self) -> None:
         """prompt 层不得再含「线路确认/信号」诱导词（防小模型条件反射复读）。"""
-        from services.inquiry.main_agent import parse_requirement_universal
+        from services.task.main_agent import parse_requirement_universal
         from services.conversation.prompt_builder import build_chat_brain_prompt
 
         intake = parse_requirement_universal(
@@ -77,7 +77,7 @@ class OpeningSkipTests(unittest.TestCase):
     """R8：chat brain 模板 100% 由 CallTaskSpec 驱动（目标/供应商/身份动态渲染）。"""
 
     def test_prompt_has_dynamic_skip_and_no_ai_ad(self) -> None:
-        from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+        from services.task.main_agent import compile_call_tasks, parse_requirement_universal
         from services.conversation.prompt_builder import build_chat_brain_prompt
 
         intake = parse_requirement_universal(

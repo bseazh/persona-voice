@@ -7,7 +7,7 @@ import unittest
 
 from services.ledger.goal_manager.ledger import GoalLedger
 from services.ledger.goal_manager.snapshot import render_chat_brain_facts
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.conversation.de_robotize import (
     PhraseFrequencyTracker,
     char_bigram_jaccard,

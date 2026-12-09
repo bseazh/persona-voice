@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from services.inquiry.schemas import CallTaskSpec
+from services.task.schemas import CallTaskSpec
 
 
 def _opening_business(objective: str) -> str:

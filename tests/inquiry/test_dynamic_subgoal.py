@@ -29,7 +29,7 @@ from services.ledger.goal_manager import (
     select_next,
 )
 from services.ledger.phone_agent.event_extractor import HeuristicRuleExtractor
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallTaskSpec,
     FieldPriority,
     FieldScope,
@@ -40,7 +40,7 @@ from services.inquiry.schemas import (
     SupplierRef,
 )
 
-PROFILES_DIR = REPO_ROOT / "services/inquiry/profiles"
+PROFILES_DIR = REPO_ROOT / "services/task/profiles"
 
 
 def _load_call_task(profile_filename: str = "workstation_rental.json") -> CallTaskSpec:

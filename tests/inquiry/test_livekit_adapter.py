@@ -15,9 +15,9 @@ from services.inquiry.compare import (
     render_comparison_markdown,
 )
 from services.ledger.goal_manager import GoalLedger
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+from services.task.main_agent import compile_call_tasks, parse_requirement
 from services.ledger.phone_agent import HeuristicRuleExtractor, normalize_asr_text
-from services.inquiry.schemas import CallResult, GoalEvent, HangupReason, OfferQuote
+from services.task.schemas import CallResult, GoalEvent, HangupReason, OfferQuote
 
 
 class LiveKitAdapterAndCompareTests(unittest.TestCase):
@@ -329,7 +329,7 @@ class LiveSessionM4Tests(unittest.TestCase):
     def test_m4_alternative_offer_isolated_across_state_roundtrip(self) -> None:
         from services.conversation.live_session import start_live_session, step_live_session
         from services.ledger.goal_manager import GoalLedger, StateReducer
-        from services.inquiry.schemas import GoalEvent, GoalEventType
+        from services.task.schemas import GoalEvent, GoalEventType
 
         async def _run() -> None:
             session = await start_live_session(self._call_task(), mode="offline")
@@ -388,7 +388,7 @@ class LiveSessionM4Tests(unittest.TestCase):
         )
         from services.ledger.goal_manager import GoalLedger
         from services.ledger.phone_agent import OpenAICompatibleExtractor
-        from services.inquiry.schemas import GoalEventType
+        from services.task.schemas import GoalEventType
 
         async def _run() -> None:
             # Handcraft a "live" state (no real responder call in 0-token tests).

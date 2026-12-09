@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from services.inquiry.schemas import CallGuardrails, GoalEvent, GoalEventType
+from services.task.schemas import CallGuardrails, GoalEvent, GoalEventType
 
 _WRONG_NUMBER_RE = re.compile(
     r"(打错了|拨错了|不是.*公司|没有.*业务|找错人了|空号)"

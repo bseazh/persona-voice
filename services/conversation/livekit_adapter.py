@@ -12,7 +12,7 @@ from services.ledger.phone_agent import (
     OpenAICompatibleExtractor,
     PhoneSessionCore,
 )
-from services.inquiry.schemas import CallResult, CallTaskSpec
+from services.task.schemas import CallResult, CallTaskSpec
 from services.inquiry.verifier import verify_and_build_call_result
 
 logger = logging.getLogger("inquiry-livekit-adapter")

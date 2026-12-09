@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement
+from services.task.main_agent import compile_call_tasks, parse_requirement
 from services.ledger.phone_agent import HeuristicRuleExtractor
 
 AGENT_PY = Path(__file__).resolve().parents[2] / "services/agent/agent.py"

@@ -5,7 +5,7 @@ import re
 from typing import Any, Literal
 
 from services.ledger.goal_manager import GoalLedger
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallResult,
     EvidenceLevel,
     GoalInstance,

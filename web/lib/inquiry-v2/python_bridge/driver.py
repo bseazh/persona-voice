@@ -43,9 +43,9 @@ from typing import Any
 # Repo root discovery must not assume a fixed worktree directory name.
 def _find_repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "services" / "inquiry" / "schemas").is_dir():
+        if (parent / "services" / "task" / "schemas").is_dir():
             return parent
-    raise RuntimeError("inquiry-v2 repo root not found (services/inquiry/schemas missing)")
+    raise RuntimeError("inquiry-v2 repo root not found (services/task/schemas missing)")
 
 
 ROOT = _find_repo_root()
@@ -61,20 +61,20 @@ from services.inquiry.compare import (  # noqa: E402
     compare_rental_results,
     render_comparison_markdown,
 )
-from services.inquiry.main_agent import (  # noqa: E402
+from services.task.main_agent import (  # noqa: E402
     apply_clarification_answers,
     compile_call_tasks,
     parse_requirement,
     parse_requirement_universal,
 )
-from services.inquiry.main_agent.compiler import FIRST_ROUND_RENTAL_SUPPLIERS  # noqa: E402
-from services.inquiry.main_agent.feedback_advisor import (  # noqa: E402
+from services.task.main_agent.compiler import FIRST_ROUND_RENTAL_SUPPLIERS  # noqa: E402
+from services.task.main_agent.feedback_advisor import (  # noqa: E402
     FeedbackSuggestion,
     analyze_call_feedback,
     apply_feedback_suggestions,
     recompile_remaining_call_tasks,
 )
-from services.inquiry.runtime.checkpointer import (  # noqa: E402
+from services.task.runtime.checkpointer import (  # noqa: E402
     list_tasks as cp_list_tasks,
     load_sessions as cp_load_sessions,
     load_task as cp_load_task,
@@ -84,7 +84,7 @@ from services.inquiry.runtime.checkpointer import (  # noqa: E402
     save_task as cp_save_task,
     task_queue_next as cp_task_queue_next,
 )
-from services.inquiry.schemas import (  # noqa: E402
+from services.task.schemas import (  # noqa: E402
     CallResult,
     CallTaskSpec,
     InquiryTaskSpec,
@@ -251,7 +251,7 @@ def _cmd_clarify(payload: dict[str, Any]) -> dict[str, Any]:
     answers = payload.get("answers") or {}
     if not isinstance(answers, dict):
         raise ValueError("`answers` must be an object of field -> value")
-    from services.inquiry.main_agent import IntakeResult
+    from services.task.main_agent import IntakeResult
 
     prior = IntakeResult.model_validate(raw_result)
     merged = apply_clarification_answers(
@@ -365,7 +365,7 @@ def _cmd_run(payload: dict[str, Any]) -> dict[str, Any]:
 
 def _cmd_discover(payload: dict[str, Any]) -> dict[str, Any]:
     """M5 discovery bridge: real SerpApi search when keyed, else seed-list fallback."""
-    from services.inquiry.tools.discovery import derive_search_keywords
+    from services.task.tools.discovery import derive_search_keywords
 
     spec = _resolve_spec(payload)
     keywords = derive_search_keywords(spec)
@@ -377,7 +377,7 @@ def _cmd_discover(payload: dict[str, Any]) -> dict[str, Any]:
     }
     if os.environ.get("BOCHA_API_KEY", "") or os.environ.get("SERPAPI_API_KEY", ""):
         try:
-            from services.inquiry.tools.discovery import (
+            from services.task.tools.discovery import (
                 BochaSearchProvider,
                 DiscoveryPipeline,
                 HttpFetcher,
@@ -869,7 +869,7 @@ def _cmd_compare(payload: dict[str, Any]) -> dict[str, Any]:
 
 def _cmd_publish_feishu(payload: dict[str, Any]) -> dict[str, Any]:
     """One-click write-through to the Feishu bitable; degrades to dry-run without keys."""
-    from services.inquiry.main_agent.auto_report import publish_call_results_to_feishu
+    from services.task.main_agent.auto_report import publish_call_results_to_feishu
     from services.inquiry.compare.rental_compare import RankedQuoteRow
 
     spec = _resolve_spec(payload)

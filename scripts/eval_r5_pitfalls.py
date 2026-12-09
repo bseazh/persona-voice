@@ -37,7 +37,7 @@ os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
 
 from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.ledger.goal_manager import GoalLedger  # noqa: E402
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 
 OPENING = "喂您好，深圳觅拓小陈，是优易电脑租赁这边吧？"
 TURN2 = "哎好，我们想租两台4070、一台4090的塔式机，先问下有现货吗？"  # R5 原句（仅作历史铺垫）

@@ -30,7 +30,7 @@ os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
 
 from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.ledger.goal_manager import GoalLedger  # noqa: E402
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
 
 

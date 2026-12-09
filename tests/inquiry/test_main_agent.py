@@ -11,7 +11,7 @@ import json
 import unittest
 
 from services.ledger.goal_manager import GoalLedger
-from services.inquiry.main_agent import (
+from services.task.main_agent import (
     IntakeResult,
     LLMIntakeError,
     SpecValidationError,
@@ -26,7 +26,7 @@ from services.inquiry.main_agent import (
     parse_requirement_universal,
     validate_dynamic_spec,
 )
-from services.inquiry.schemas import CallTaskSpec, InquiryTaskSpec, SupplierRef
+from services.task.schemas import CallTaskSpec, InquiryTaskSpec, SupplierRef
 
 
 def _fake_llm(payload: dict):

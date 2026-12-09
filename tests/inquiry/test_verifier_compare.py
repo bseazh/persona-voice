@@ -32,9 +32,9 @@ from services.inquiry.compare import (
     render_comparison_markdown,
 )
 from services.ledger.goal_manager import GoalLedger, StateReducer
-from services.inquiry.main_agent import publish_call_result, publish_call_results_to_feishu
-from services.inquiry.main_agent import auto_report
-from services.inquiry.schemas import (
+from services.task.main_agent import publish_call_result, publish_call_results_to_feishu
+from services.task.main_agent import auto_report
+from services.task.schemas import (
     CallResult,
     CallTaskSpec,
     GoalEvent,
@@ -45,7 +45,7 @@ from services.inquiry.schemas import (
 )
 from services.inquiry.verifier import verify_and_build_call_result
 
-PROFILES_DIR = Path(__file__).resolve().parents[2] / "services/inquiry/profiles"
+PROFILES_DIR = Path(__file__).resolve().parents[2] / "services/task/profiles"
 
 
 def _make_call_task(

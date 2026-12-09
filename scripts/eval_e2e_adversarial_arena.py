@@ -42,7 +42,7 @@ import aiohttp  # noqa: E402
 
 from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.ledger.goal_manager import GoalLedger  # noqa: E402
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
 from services.conversation.prompt_builder import build_chat_brain_prompt  # noqa: E402
 sys.path.insert(0, str(ROOT / "services" / "agent"))
@@ -137,7 +137,7 @@ async def run_scenario(scen: dict, sem: asyncio.Semaphore, session: aiohttp.Clie
     async with sem:
         task_dict = scen.get("task") or workstation_task()
         ledger = GoalLedger.from_call_task(
-            __import__("services.inquiry.schemas", fromlist=["CallTaskSpec"]).CallTaskSpec.model_validate(task_dict)
+            __import__("services.task.schemas", fromlist=["CallTaskSpec"]).CallTaskSpec.model_validate(task_dict)
         )
         history: list[tuple[str, str]] = []
         turns_meta: list[dict] = []
@@ -715,7 +715,7 @@ async def run_match(session: aiohttp.ClientSession, match: dict, sem: asyncio.Se
                      else scissor_lift_task() if match["industry"] == "scissor"
                      else workstation_task())
         ledger = GoalLedger.from_call_task(
-            __import__("services.inquiry.schemas", fromlist=["CallTaskSpec"]).CallTaskSpec.model_validate(task_dict)
+            __import__("services.task.schemas", fromlist=["CallTaskSpec"]).CallTaskSpec.model_validate(task_dict)
         )
         state = LiveSessionState(
             call_task=task_dict, ledger=ledger.model_dump(), turns=[], transcript=[],

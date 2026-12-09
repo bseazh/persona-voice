@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 
 from services.ledger.goal_manager import GoalLedger
-from services.inquiry.main_agent import (
+from services.task.main_agent import (
     FeedbackSuggestion,
     analyze_call_feedback,
     apply_feedback_suggestions,
@@ -12,7 +12,7 @@ from services.inquiry.main_agent import (
     load_profile,
     recompile_remaining_call_tasks,
 )
-from services.inquiry.schemas import (
+from services.task.schemas import (
     CallResult,
     FieldPriority,
     FieldScope,

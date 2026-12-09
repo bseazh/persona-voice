@@ -33,12 +33,12 @@ os.environ["INQUIRY_L1_LIVE_MODEL"] = os.getenv("R8_PROBE_MODEL", "qwen-plus")
 
 from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.ledger.goal_manager import GoalLedger  # noqa: E402
-from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
+from services.task.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 
 
 def _state(history: list[tuple[str, str]], task_override: dict | None = None) -> LiveSessionState:
     if task_override is not None:
-        from services.inquiry.schemas import CallTaskSpec
+        from services.task.schemas import CallTaskSpec
         task = CallTaskSpec.model_validate(task_override)
     else:
         intake = parse_requirement_universal(

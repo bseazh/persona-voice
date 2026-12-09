@@ -17,10 +17,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import services.inquiry.tools.discovery as discovery_module
-from services.inquiry.main_agent import compile_call_tasks, load_profile
-from services.inquiry.schemas import CallTaskSpec, SupplierRef
-from services.inquiry.tools.discovery import (
+import services.task.tools.discovery as discovery_module
+from services.task.main_agent import compile_call_tasks, load_profile
+from services.task.schemas import CallTaskSpec, SupplierRef
+from services.task.tools.discovery import (
     CANDIDATE_CATEGORIES,
     DEFAULT_CATEGORY_SIGNALS,
     PolitenessPolicy,

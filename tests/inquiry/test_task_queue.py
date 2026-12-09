@@ -24,13 +24,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from services.inquiry.main_agent import load_profile
-from services.inquiry.runtime import (
+from services.task.main_agent import load_profile
+from services.task.runtime import (
     SQLiteCheckpointer,
     normalize_status,
     task_queue_next,
 )
-from services.inquiry.schemas import CallResult, HangupReason, OfferQuote
+from services.task.schemas import CallResult, HangupReason, OfferQuote
 
 DRIVER_PATH = (
     Path(__file__).resolve().parents[2]

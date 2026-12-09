@@ -123,7 +123,7 @@ async def _run(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--text", action="append", default=[], help="opening text to render (repeatable)")
-    parser.add_argument("--profile", default=str(ROOT / "services/inquiry/profiles/workstation_rental_dual.json"))
+    parser.add_argument("--profile", default=str(ROOT / "services/task/profiles/workstation_rental_dual.json"))
     parser.add_argument("--supplier", help="substitute {supplier_name} for per-supplier openings")
     parser.add_argument("--asr", action="store_true", help="transcribe the result with Qwen ASR")
     parser.add_argument("--list", action="store_true", help="only list cache entries")

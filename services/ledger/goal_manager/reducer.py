@@ -5,7 +5,7 @@ import re
 
 from typing import Iterable
 
-from services.inquiry.schemas import (
+from services.task.schemas import (
     EvidenceEntry,
     FieldScope,
     GoalEvent,

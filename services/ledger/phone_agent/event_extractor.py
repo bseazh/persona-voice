@@ -12,7 +12,7 @@ import aiohttp
 from pydantic import ValidationError
 
 from services.ledger.goal_manager import GoalLedger
-from services.inquiry.schemas import GoalEvent, GoalEventType, GoalStatus
+from services.task.schemas import GoalEvent, GoalEventType, GoalStatus
 
 DASHSCOPE_COMPAT_MODE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEEPSEEK_DEFAULT_BASE_URL = "https://api.deepseek.com/v1"

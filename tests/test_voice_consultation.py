@@ -83,7 +83,7 @@ class ChatBrainFactsMessageTests(unittest.TestCase):
 
     def test_facts_message_injected_from_orchestrator_ledger(self) -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-        from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+        from services.task.main_agent import compile_call_tasks, parse_requirement_universal
         from services.ledger.goal_manager.ledger import GoalLedger
         from services.ledger.goal_manager.reducer import StateReducer
         from services.ledger.phone_agent.session_core import PhoneSessionCore
@@ -96,9 +96,9 @@ class ChatBrainFactsMessageTests(unittest.TestCase):
         task = compile_call_tasks(intake.spec)[0]
         core = PhoneSessionCore(task)
         StateReducer.apply_batch(core.ledger, [
-            __import__("services.inquiry.schemas", fromlist=["GoalEvent"]).GoalEvent(
+            __import__("services.task.schemas", fromlist=["GoalEvent"]).GoalEvent(
                 offer_id="low_spec", field_id="monthly_rent",
-                event_type=__import__("services.inquiry.schemas", fromlist=["GoalEventType"]).GoalEventType.FIELD_OBSERVED,
+                event_type=__import__("services.task.schemas", fromlist=["GoalEventType"]).GoalEventType.FIELD_OBSERVED,
                 value=1000, evidence="4070月租1000含税", turn_id=1,
             ),
         ])

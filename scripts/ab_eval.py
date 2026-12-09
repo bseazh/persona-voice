@@ -71,7 +71,7 @@ def load_dotenv_min() -> None:
 
 
 def build_task(call_mode: str) -> dict:
-    from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+    from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 
     intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
     task = compile_call_tasks(intake.spec)[0]
@@ -302,7 +302,7 @@ def run_supplier_sim_session(call_mode: str) -> dict:
     import asyncio
 
     from services.conversation.text_sim import OpenAICompatibleResponder, TextSimRunner
-    from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+    from services.task.main_agent import compile_call_tasks, parse_requirement_universal
     from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
 
     saved_env = os.environ.get("INQUIRY_DECOUPLED_CHAT")
@@ -320,7 +320,7 @@ def _run_supplier_sim_session_inner(call_mode: str) -> dict:
     import asyncio
 
     from services.conversation.text_sim import OpenAICompatibleResponder, TextSimRunner
-    from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
+    from services.task.main_agent import compile_call_tasks, parse_requirement_universal
     from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
 
     intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")

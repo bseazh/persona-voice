@@ -13,7 +13,7 @@ from services.ledger.goal_manager import (
     render_wrapup_summary,
     select_next,
 )
-from services.inquiry.schemas import CallPhase, CallTaskSpec, HangupReason
+from services.task.schemas import CallPhase, CallTaskSpec, HangupReason
 
 from .asr_hotwords import normalize_asr_text
 from .event_extractor import EventExtractor, HeuristicRuleExtractor
