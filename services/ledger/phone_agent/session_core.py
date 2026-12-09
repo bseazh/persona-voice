@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from services.inquiry.goal_manager import (
+from services.ledger.goal_manager import (
     GoalLedger,
     NextDirective,
     StateReducer,
@@ -117,7 +117,7 @@ class PhoneSessionCore:
         # M10: llm_driven mode → 3-line note only, no per-field commands.
         cfg = getattr(self.call_task, "prompt_config", None)
         if cfg is not None and getattr(cfg, "decision_mode", "strict_selector") == "llm_driven":
-            from services.inquiry.goal_manager.snapshot import render_llm_driven_note
+            from services.ledger.goal_manager.snapshot import render_llm_driven_note
 
             note = render_llm_driven_note(
                 self.ledger, cfg,

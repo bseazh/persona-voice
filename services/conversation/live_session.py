@@ -18,8 +18,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from services.inquiry.goal_manager import GoalLedger, NextDirective, can_end_call, select_next
-from services.inquiry.phone_agent import (
+from services.ledger.goal_manager import GoalLedger, NextDirective, can_end_call, select_next
+from services.ledger.phone_agent import (
     HeuristicRuleExtractor,
     OpenAICompatibleExtractor,
     PhoneSessionCore,

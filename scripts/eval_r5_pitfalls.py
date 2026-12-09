@@ -36,7 +36,7 @@ load_dotenv(ROOT / ".env")
 os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
 
 from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
-from services.inquiry.goal_manager import GoalLedger  # noqa: E402
+from services.ledger.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 
 OPENING = "喂您好，深圳觅拓小陈，是优易电脑租赁这边吧？"

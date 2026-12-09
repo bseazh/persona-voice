@@ -56,7 +56,7 @@ from services.conversation.text_sim import (  # noqa: E402
     DeterministicDemoResponder,
     TextSimRunner,
 )
-from services.inquiry.phone_agent import HeuristicRuleExtractor  # noqa: E402
+from services.ledger.phone_agent import HeuristicRuleExtractor  # noqa: E402
 from services.inquiry.compare import (  # noqa: E402
     compare_rental_results,
     render_comparison_markdown,
@@ -167,7 +167,7 @@ def _make_llm_complete():
     resolve_llm_endpoint matches the provider key to the endpoint (qwen -> dashscope,
     deepseek -> deepseek) so live intake behaves like the live session channel.
     """
-    from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
 
     base_url, api_key, model = resolve_llm_endpoint()
     if not api_key:

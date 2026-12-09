@@ -8,9 +8,9 @@ import unittest
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.compare.rental_compare import compare_rental_results
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.goal_manager import GoalLedger
-from services.inquiry.goal_manager.selector import select_next
-from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
+from services.ledger.goal_manager import GoalLedger
+from services.ledger.goal_manager.selector import select_next
+from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import CallResult, GoalEvent, GoalEventType, HangupReason
 from services.inquiry.verifier import verify_and_build_call_result
@@ -238,7 +238,7 @@ class M9BCallOutcomeTests(unittest.TestCase):
     def test_callback_promised_maps_to_pending_callback(self) -> None:
         led = self._ledger()
         StateReducer_apply = __import__(
-            "services.inquiry.goal_manager.reducer", fromlist=["StateReducer"]
+            "services.ledger.goal_manager.reducer", fromlist=["StateReducer"]
         ).StateReducer
         StateReducer_apply.apply_batch(
             led,
@@ -265,7 +265,7 @@ class M9BCallOutcomeTests(unittest.TestCase):
     def test_wechat_written_quote_maps_to_pending_written_quote(self) -> None:
         led = self._ledger()
         StateReducer_apply = __import__(
-            "services.inquiry.goal_manager.reducer", fromlist=["StateReducer"]
+            "services.ledger.goal_manager.reducer", fromlist=["StateReducer"]
         ).StateReducer
         StateReducer_apply.apply_batch(
             led,
@@ -291,7 +291,7 @@ class M9BCallOutcomeTests(unittest.TestCase):
     def test_referral_contact_only(self) -> None:
         led = self._ledger()
         StateReducer_apply = __import__(
-            "services.inquiry.goal_manager.reducer", fromlist=["StateReducer"]
+            "services.ledger.goal_manager.reducer", fromlist=["StateReducer"]
         ).StateReducer
         StateReducer_apply.apply_batch(
             led,
@@ -316,7 +316,7 @@ class M9BCallOutcomeTests(unittest.TestCase):
     def test_completed_default_with_prices(self) -> None:
         led = self._ledger()
         StateReducer_apply = __import__(
-            "services.inquiry.goal_manager.reducer", fromlist=["StateReducer"]
+            "services.ledger.goal_manager.reducer", fromlist=["StateReducer"]
         ).StateReducer
         StateReducer_apply.apply_batch(
             led,

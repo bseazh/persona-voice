@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from services.inquiry.goal_manager import GoalLedger
+from services.ledger.goal_manager import GoalLedger
 from services.inquiry.main_agent import (
     IntakeResult,
     LLMIntakeError,

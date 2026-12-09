@@ -44,7 +44,7 @@ class BrainRequest:
 
 def render_facts_message(ledger, call_task, caution_note: str | None = None) -> str | None:
     """「当前已确认事实」system 消息（真机 chat_brain_facts_message 与演练共用）。"""
-    from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
+    from services.ledger.goal_manager.snapshot import render_chat_brain_facts
 
     facts = render_chat_brain_facts(ledger, call_task, caution_note=caution_note)
     if not facts:

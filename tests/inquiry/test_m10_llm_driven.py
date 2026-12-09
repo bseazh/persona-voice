@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
+from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.inquiry.schemas import (
     CallTaskSpec,

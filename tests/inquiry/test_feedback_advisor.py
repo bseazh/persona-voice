@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from services.inquiry.goal_manager import GoalLedger
+from services.ledger.goal_manager import GoalLedger
 from services.inquiry.main_agent import (
     FeedbackSuggestion,
     analyze_call_feedback,

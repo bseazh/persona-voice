@@ -323,7 +323,7 @@ def publish_call_results_to_feishu(
 
 def _demo_call_result() -> CallResult:
     """Deterministic sample CallResult for the credential-less smoke command."""
-    from services.inquiry.goal_manager import GoalLedger, StateReducer
+    from services.ledger.goal_manager import GoalLedger, StateReducer
     from services.inquiry.schemas import (
         CallTaskSpec,
         GoalEvent,

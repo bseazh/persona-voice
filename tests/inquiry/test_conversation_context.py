@@ -21,7 +21,7 @@ from services.conversation.context import (
     render_facts_message,
 )
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
+from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 
 REQUEST = (
     "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价："

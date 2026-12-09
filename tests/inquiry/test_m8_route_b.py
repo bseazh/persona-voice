@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement
-from services.inquiry.phone_agent import HeuristicRuleExtractor
+from services.ledger.phone_agent import HeuristicRuleExtractor
 
 AGENT_PY = Path(__file__).resolve().parents[2] / "services/agent/agent.py"
 PAYLOAD_LIMIT = 20 * 1024  # consult-agent audit payload hard cap

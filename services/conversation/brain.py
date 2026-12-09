@@ -86,7 +86,7 @@ class OpenAICompatibleChatBrain:
     ) -> None:
         # endpoint_resolver 注入可测（默认 resolve_llm_endpoint）。
         if endpoint_resolver is None:
-            from services.inquiry.phone_agent import resolve_llm_endpoint as endpoint_resolver
+            from services.ledger.phone_agent import resolve_llm_endpoint as endpoint_resolver
         self.base_url, self.api_key, self.model = endpoint_resolver(
             base_url=base_url, api_key=api_key, model=model
         )

@@ -31,7 +31,7 @@ from services.inquiry.compare import (
     make_default_client,
     render_comparison_markdown,
 )
-from services.inquiry.goal_manager import GoalLedger, StateReducer
+from services.ledger.goal_manager import GoalLedger, StateReducer
 from services.inquiry.main_agent import publish_call_result, publish_call_results_to_feishu
 from services.inquiry.main_agent import auto_report
 from services.inquiry.schemas import (

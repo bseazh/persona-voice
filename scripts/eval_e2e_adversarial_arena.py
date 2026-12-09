@@ -41,7 +41,7 @@ os.environ.setdefault("INQUIRY_CHAT_MODEL", os.getenv("LLM_MODEL", "qwen-plus"))
 import aiohttp  # noqa: E402
 
 from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
-from services.inquiry.goal_manager import GoalLedger  # noqa: E402
+from services.ledger.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
 from services.conversation.prompt_builder import build_chat_brain_prompt  # noqa: E402

@@ -29,13 +29,13 @@ from services.conversation.text_sim import (
     TextSimRunner,
 )
 from services.inquiry.main_agent import load_profile
-from services.inquiry.phone_agent import (
+from services.ledger.phone_agent import (
     HeuristicRuleExtractor,
     OpenAICompatibleExtractor,
     normalize_asr_text,
     resolve_llm_endpoint,
 )
-from services.inquiry.phone_agent.event_extractor import (
+from services.ledger.phone_agent.event_extractor import (
     _coerce_numeric_value,
     parse_llm_events_json,
 )
@@ -398,7 +398,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
             SupplierRef(supplier_id="s", name="科信租赁", phone="x"),
             call_task_id="merge_test",
         )
-        from services.inquiry.goal_manager import GoalLedger
+        from services.ledger.goal_manager import GoalLedger
         from services.inquiry.schemas import GoalEvent, GoalEventType
 
         ledger = GoalLedger.from_call_task(task)
@@ -454,7 +454,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
             SupplierRef(supplier_id="s", name="科信租赁", phone="x"),
             call_task_id="sanitise_test",
         )
-        from services.inquiry.goal_manager import GoalLedger
+        from services.ledger.goal_manager import GoalLedger
         from services.inquiry.schemas import GoalEvent, GoalEventType
 
         ledger = GoalLedger.from_call_task(task)
@@ -529,7 +529,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
             SupplierRef(supplier_id="s", name="科信租赁", phone="x"),
             call_task_id="heuristic_m5_test",
         )
-        from services.inquiry.goal_manager import GoalLedger
+        from services.ledger.goal_manager import GoalLedger
 
         ledger = GoalLedger.from_call_task(task)
         rules = HeuristicRuleExtractor()
@@ -576,7 +576,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
     def test_loose_rent_price_and_colloquial_amounts(self) -> None:
         """M5 A19: "租金一千一每个月" normalises to 1100 and the rule extractor routes
         it to the first open rental_price term when no 半年/一年 marker is spoken."""
-        from services.inquiry.phone_agent.asr_hotwords import normalize_asr_text
+        from services.ledger.phone_agent.asr_hotwords import normalize_asr_text
 
         self.assertEqual(
             normalize_asr_text("租金一千一每个月，含税价，押金1000。"),
@@ -596,7 +596,7 @@ class ExtractorJsonToleranceTests(unittest.TestCase):
             SupplierRef(supplier_id="s", name="科信租赁", phone="x"),
             call_task_id="loose_price_test",
         )
-        from services.inquiry.goal_manager import GoalLedger
+        from services.ledger.goal_manager import GoalLedger
 
         ledger = GoalLedger.from_call_task(task)
         rules = HeuristicRuleExtractor()
@@ -924,7 +924,7 @@ class L2AsrHotwordLiveTests(unittest.TestCase):
             raise unittest.SkipTest("dashscope SDK unavailable")
 
     def test_asr_roundtrip_hotword_hits(self) -> None:
-        from services.inquiry.phone_agent.asr_hotwords import normalize_asr_text
+        from services.ledger.phone_agent.asr_hotwords import normalize_asr_text
 
         colloquial = "四零七零有货，压金一个月，开转票，容量七点六八t，内存ddr五 五六零零"
         wav_path = self._tts_to_wav(colloquial)
@@ -1373,7 +1373,7 @@ class M4LiveSessionVoiceTests(unittest.TestCase):
 
     def test_m4_o4_first_token_p95_gate(self) -> None:
         """O4: tightened prompt + 8-turn window + thinking off -> first-token P95 <= 2.0s."""
-        from services.inquiry.phone_agent import PhoneSessionCore
+        from services.ledger.phone_agent import PhoneSessionCore
 
         async def _run() -> dict:
             core = PhoneSessionCore(self._call_task())

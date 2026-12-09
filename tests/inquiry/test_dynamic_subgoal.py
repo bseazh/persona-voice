@@ -21,14 +21,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from services.inquiry.goal_manager import (
+from services.ledger.goal_manager import (
     GoalLedger,
     StateReducer,
     make_goal_key,
     render_wrapup_summary,
     select_next,
 )
-from services.inquiry.phone_agent.event_extractor import HeuristicRuleExtractor
+from services.ledger.phone_agent.event_extractor import HeuristicRuleExtractor
 from services.inquiry.schemas import (
     CallTaskSpec,
     FieldPriority,

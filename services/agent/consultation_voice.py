@@ -202,7 +202,7 @@ def chat_brain_facts_message(orchestrator) -> str | None:
     call_task = getattr(core, "call_task", None)
     if ledger is None or call_task is None:
         return None
-    from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
+    from services.ledger.goal_manager.snapshot import render_chat_brain_facts
     # FR-007：事实快照并入护栏红线提醒（真机路径有读者，与演练共用同一拼装）。
     facts = render_chat_brain_facts(
         ledger, call_task, caution_note=getattr(core, "last_caution_note", None)

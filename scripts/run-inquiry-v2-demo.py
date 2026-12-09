@@ -28,7 +28,7 @@ from services.inquiry.compare import (
     render_comparison_markdown,
 )
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement
-from services.inquiry.phone_agent import HeuristicRuleExtractor, OpenAICompatibleExtractor
+from services.ledger.phone_agent import HeuristicRuleExtractor, OpenAICompatibleExtractor
 from services.inquiry.schemas import CallResult
 
 # Realistic scripted responses for the 4 first-round suppliers from the client docx

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import unittest
 
-from services.inquiry.goal_manager import (
+from services.ledger.goal_manager import (
     GoalLedger,
     StateReducer,
     can_end_call,

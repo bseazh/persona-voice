@@ -26,7 +26,7 @@ from consultation_voice import ConsultationAssistant  # noqa: E402
 from services.conversation.rules import TurnPolicyEngine  # noqa: E402
 from services.conversation.turn import plan_turn, run_turn  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
-from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore  # noqa: E402
+from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore  # noqa: E402
 
 SCRIPT = ["喂。", "喂。", "喂。", "嗯。", "月租多少钱？"]
 EXPECTED_ACTIONS = ["canned", "canned", "canned", "skip", "llm"]

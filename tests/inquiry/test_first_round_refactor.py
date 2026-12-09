@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import unittest
 
-from services.inquiry.goal_manager.ledger import GoalLedger
-from services.inquiry.goal_manager.reducer import StateReducer
-from services.inquiry.goal_manager.snapshot import render_chat_brain_facts
+from services.ledger.goal_manager.ledger import GoalLedger
+from services.ledger.goal_manager.reducer import StateReducer
+from services.ledger.goal_manager.snapshot import render_chat_brain_facts
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
 from services.conversation.rules import (
     HELLO_ECHO_REPLY,

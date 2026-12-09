@@ -14,9 +14,9 @@ from services.inquiry.compare import (
     export_comparison_csv,
     render_comparison_markdown,
 )
-from services.inquiry.goal_manager import GoalLedger
+from services.ledger.goal_manager import GoalLedger
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement
-from services.inquiry.phone_agent import HeuristicRuleExtractor, normalize_asr_text
+from services.ledger.phone_agent import HeuristicRuleExtractor, normalize_asr_text
 from services.inquiry.schemas import CallResult, GoalEvent, HangupReason, OfferQuote
 
 
@@ -328,7 +328,7 @@ class LiveSessionM4Tests(unittest.TestCase):
 
     def test_m4_alternative_offer_isolated_across_state_roundtrip(self) -> None:
         from services.conversation.live_session import start_live_session, step_live_session
-        from services.inquiry.goal_manager import GoalLedger, StateReducer
+        from services.ledger.goal_manager import GoalLedger, StateReducer
         from services.inquiry.schemas import GoalEvent, GoalEventType
 
         async def _run() -> None:
@@ -386,8 +386,8 @@ class LiveSessionM4Tests(unittest.TestCase):
             _persist_core,
             _restore_core,
         )
-        from services.inquiry.goal_manager import GoalLedger
-        from services.inquiry.phone_agent import OpenAICompatibleExtractor
+        from services.ledger.goal_manager import GoalLedger
+        from services.ledger.phone_agent import OpenAICompatibleExtractor
         from services.inquiry.schemas import GoalEventType
 
         async def _run() -> None:

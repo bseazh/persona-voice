@@ -84,9 +84,9 @@ class ChatBrainFactsMessageTests(unittest.TestCase):
     def test_facts_message_injected_from_orchestrator_ledger(self) -> None:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-        from services.inquiry.goal_manager.ledger import GoalLedger
-        from services.inquiry.goal_manager.reducer import StateReducer
-        from services.inquiry.phone_agent.session_core import PhoneSessionCore
+        from services.ledger.goal_manager.ledger import GoalLedger
+        from services.ledger.goal_manager.reducer import StateReducer
+        from services.ledger.phone_agent.session_core import PhoneSessionCore
         from consultation_voice import chat_brain_facts_message
 
         intake = parse_requirement_universal(

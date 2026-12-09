@@ -8,8 +8,8 @@ from typing import Awaitable, Callable, Protocol
 from services.conversation.brain import OpenAICompatibleChatBrain
 from services.conversation.context import build_turn_context
 from services.conversation.turn import run_turn
-from services.inquiry.goal_manager import NextDirective
-from services.inquiry.phone_agent import (
+from services.ledger.goal_manager import NextDirective
+from services.ledger.phone_agent import (
     EventExtractor,
     HeuristicRuleExtractor,
     PhoneSessionCore,

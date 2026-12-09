@@ -10,7 +10,7 @@ left for the WeChat follow-up. Pure helpers — profile-agnostic by design:
 """
 from __future__ import annotations
 
-from services.inquiry.goal_manager.ledger import QUICK_SCREEN_MAX_SECONDS, QUICK_SCREEN_SKIP_NOTE
+from services.ledger.goal_manager.ledger import QUICK_SCREEN_MAX_SECONDS, QUICK_SCREEN_SKIP_NOTE
 from services.inquiry.schemas import CallTaskSpec
 
 __all__ = [

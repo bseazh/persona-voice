@@ -300,7 +300,7 @@ class LlmNodeDecoupledDecisionTests(unittest.TestCase):
     def test_history_window_truncated_to_20_items(self) -> None:
         """decoupled + 有账本时：注入事实快照并把历史裁剪到最近 20 条（VOICE_HISTORY_MAX_ITEMS 默认）。"""
         from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-        from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
+        from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 
         intake = parse_requirement_universal(
             "帮我在深圳找企业塔式工作站租赁供应商，问月租、现货和供货时间。", mode="offline"

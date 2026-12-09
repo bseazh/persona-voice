@@ -303,7 +303,7 @@ def run_supplier_sim_session(call_mode: str) -> dict:
 
     from services.conversation.text_sim import OpenAICompatibleResponder, TextSimRunner
     from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-    from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
 
     saved_env = os.environ.get("INQUIRY_DECOUPLED_CHAT")
     os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
@@ -321,7 +321,7 @@ def _run_supplier_sim_session_inner(call_mode: str) -> dict:
 
     from services.conversation.text_sim import OpenAICompatibleResponder, TextSimRunner
     from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-    from services.inquiry.phone_agent.event_extractor import resolve_llm_endpoint
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
 
     intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
     task = compile_call_tasks(intake.spec)[0]
@@ -348,7 +348,7 @@ def _run_supplier_sim_session_inner(call_mode: str) -> dict:
 
     remaining_fn = (lambda step: max(0.0, 45 - 8 * (step - 1))) if call_mode == "quick_screen" else None
     # 记账脑提取器与线上 live 模式一致（LLM 语义抽取），不用规则兜底默认值。
-    from services.inquiry.phone_agent.event_extractor import OpenAICompatibleExtractor
+    from services.ledger.phone_agent.event_extractor import OpenAICompatibleExtractor
     extractor = OpenAICompatibleExtractor(model=os.getenv("INQUIRY_L1_LIVE_MODEL", "deepseek-v4.1-flash-1017"))
     runner = TextSimRunner(task, responder=responder, extractor=extractor, max_turns=14,
                            simulated_remaining_seconds_fn=remaining_fn)

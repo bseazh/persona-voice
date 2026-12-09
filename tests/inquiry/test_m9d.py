@@ -10,10 +10,10 @@ from typing import Any
 
 from services.conversation.livekit_adapter import LiveKitGoalAdapter
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.goal_manager import GoalLedger
-from services.inquiry.goal_manager.reducer import StateReducer
-from services.inquiry.goal_manager.selector import select_next
-from services.inquiry.phone_agent import (
+from services.ledger.goal_manager import GoalLedger
+from services.ledger.goal_manager.reducer import StateReducer
+from services.ledger.goal_manager.selector import select_next
+from services.ledger.phone_agent import (
     HeuristicRuleExtractor,
     PhoneSessionCore,
     normalize_asr_text,

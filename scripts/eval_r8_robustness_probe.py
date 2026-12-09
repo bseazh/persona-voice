@@ -32,7 +32,7 @@ os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
 os.environ["INQUIRY_L1_LIVE_MODEL"] = os.getenv("R8_PROBE_MODEL", "qwen-plus")
 
 from services.conversation.live_session import LiveSessionState, drive_turn  # noqa: E402
-from services.inquiry.goal_manager import GoalLedger  # noqa: E402
+from services.ledger.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 
 

@@ -5,14 +5,14 @@ import json
 import unittest
 from pathlib import Path
 
-from services.inquiry.goal_manager import GoalLedger
-from services.inquiry.goal_manager.reducer import StateReducer
-from services.inquiry.goal_manager.selector import select_next
-from services.inquiry.goal_manager.snapshot import render_llm_driven_note
+from services.ledger.goal_manager import GoalLedger
+from services.ledger.goal_manager.reducer import StateReducer
+from services.ledger.goal_manager.selector import select_next
+from services.ledger.goal_manager.snapshot import render_llm_driven_note
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal
-from services.inquiry.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
+from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
-from services.inquiry.phone_agent.quick_screen import quick_screen_core_fields
+from services.ledger.phone_agent.quick_screen import quick_screen_core_fields
 from services.conversation.tts_normalize import normalize_for_tts
 from services.inquiry.schemas import GoalEvent, GoalEventType, GoalStatus
 from services.inquiry.verifier import verify_and_build_call_result

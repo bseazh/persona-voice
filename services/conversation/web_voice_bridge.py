@@ -16,7 +16,7 @@ from typing import Any
 
 import aiohttp
 
-from services.inquiry.phone_agent.asr_hotwords import (
+from services.ledger.phone_agent.asr_hotwords import (
     _NORMALIZATION_RULES,
     normalize_asr_text,
 )
