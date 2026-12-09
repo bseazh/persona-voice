@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """R9 端到端多轮对抗与极端打断评测场 + 100 分制双轨打分引擎。
 
-- 直连真实两脑生产链路：step_live_session + INQUIRY_DECOUPLED_CHAT=1
+- 直连真实两脑生产链路：统一回合驱动 drive_turn → run_turn + INQUIRY_DECOUPLED_CHAT=1
   + 主脑（INQUIRY_CHAT_MODEL→LLM_MODEL→qwen-plus）+ GoalLedger 记账脑
   + TurnPolicyEngine + skip_turn 对齐 + strip_leading_filler 叠词校验。
 - 句中强行腰斩模拟器：把 AI 上一轮回复硬截断至前 N 字并写回历史（带打断标记）。
@@ -40,7 +40,7 @@ os.environ.setdefault("INQUIRY_CHAT_MODEL", os.getenv("LLM_MODEL", "qwen-plus"))
 
 import aiohttp  # noqa: E402
 
-from services.inquiry.channels.live_session import LiveSessionState, step_live_session  # noqa: E402
+from services.inquiry.channels.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.inquiry.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
@@ -167,7 +167,7 @@ async def run_scenario(scen: dict, sem: asyncio.Semaphore, session: aiohttp.Clie
             # kind == "user"
             user_text = step[1]
             t0 = time.monotonic()
-            out = await step_live_session(state, user_text)
+            out = await drive_turn(state, user_text)
             # R9 根因修复：必须回灌返回的 state（历史/连喂计数/streak），
             # 否则每轮都是失忆首回——机械复读与重复自报的全部来源。
             state = LiveSessionState.model_validate(out["state"])
@@ -724,7 +724,7 @@ async def run_match(session: aiohttp.ClientSession, match: dict, sem: asyncio.Se
         transcript: list[str] = []
         meta: list[dict] = []
         # 开场由 AI 先说（主动外呼）
-        first = await step_live_session(state, "喂。")
+        first = await drive_turn(state, "喂。")
         opening = (first.get("agent_reply") or "").strip()
         if opening:
             state = __import__("services.inquiry.channels.live_session", fromlist=["LiveSessionState"]).LiveSessionState.model_validate(state.model_dump())
@@ -734,7 +734,7 @@ async def run_match(session: aiohttp.ClientSession, match: dict, sem: asyncio.Se
         for rnd in range(1, 7):
             opp = await opponent_line(session, match["persona"], transcript)
             transcript.append(f"对方：{opp}")
-            out = await step_live_session(state, opp)
+            out = await drive_turn(state, opp)
             state = LiveSessionState.model_validate(out["state"])
             reply = (out.get("agent_reply") or "").strip()
             reply = re.sub(r"\*\*|__|##+|`+", "", reply)  # R9：剥离 Markdown 标记（TTS 会拼读）

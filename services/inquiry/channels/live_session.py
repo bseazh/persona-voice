@@ -5,6 +5,9 @@ dialogue brain (``PhoneSessionCore`` + ledger + hybrid extractor anchors), advan
 supplier turn, and returns the new ``state`` alongside the agent reply and goal state.
 ``mode="live"`` runs the real qwen responder + extractor (thinking disabled); ``mode=
 "offline"`` runs the deterministic 0-token pair for CI/selftest.
+
+Phase 2：单轮执行入口是 ``drive_turn``（直接调用统一 ``run_turn``）；
+``step_live_session`` 只保留旧签名做兼容包装（FR-004）。
 """
 from __future__ import annotations
 
@@ -178,12 +181,17 @@ async def start_live_session(
     }
 
 
-async def step_live_session(
+async def drive_turn(
     state: LiveSessionState,
     supplier_text: str,
     remaining_seconds: float | None = None,
 ) -> dict[str, Any]:
-    """Advance one supplier turn: instant guardrails -> (live) extraction -> reply."""
+    """Advance one supplier turn by driving ``services.conversation.turn.run_turn``.
+
+    Phase 2（FR-005）评测入口：评测脚本与网页桥的 ``step_live_session`` 包装
+    共用这一份单轮顺序，内部直接调用统一 ``run_turn``，避免评测再漂移出另一份循环。
+    文字演练 ``TextSimRunner`` 有自己的多轮入口，但同样调用 ``run_turn`` 执行每一轮。
+    """
     if state.started_at <= 0:
         raise ValueError("live session not started; call start_live_session first")
     core = _restore_core(state)
@@ -369,6 +377,15 @@ async def step_live_session(
         "llm_first_token_ms": llm_first_token_ms,
         "usage": usage,
     }
+
+
+async def step_live_session(
+    state: LiveSessionState,
+    supplier_text: str,
+    remaining_seconds: float | None = None,
+) -> dict[str, Any]:
+    """FR-004：旧入口签名与返回格式不变，内部统一委托给 drive_turn。"""
+    return await drive_turn(state, supplier_text, remaining_seconds=remaining_seconds)
 
 
 def _can_finish(core: PhoneSessionCore) -> tuple[bool, str]:

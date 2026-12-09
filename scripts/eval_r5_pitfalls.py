@@ -3,7 +3,7 @@
 
 复现 R5 真机复测（data/call-replays/2026-12-08-鉴别包/R5复测-19221659824-完整记录.md）
 中暴露的 4 类病灶原句，走与 eval_hard_scenarios 相同的线上对话链路
-（step_live_session + INQUIRY_DECOUPLED_CHAT=1），逐句判定：
+（统一回合驱动 drive_turn → run_turn + INQUIRY_DECOUPLED_CHAT=1），逐句判定：
 
 - P1 第 2 拍（对方「嗯，说。」）：须有轻寒暄/项目由头，严禁「透个底」式干甩。
 - P2 第 3 拍（对方「有你说。」）：先接住对方话再软问行情，严禁「透个底」。
@@ -35,7 +35,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(ROOT / ".env")
 os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
 
-from services.inquiry.channels.live_session import LiveSessionState, step_live_session  # noqa: E402
+from services.inquiry.channels.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.inquiry.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 
@@ -133,7 +133,7 @@ PROBES: list[tuple[str, str, list[tuple[str, str]], str, Any]] = [
 
 async def run_one(pid: str, name: str, hist: list[tuple[str, str]], user_in: str, check) -> dict[str, Any]:
     st = _state(hist)
-    out = await step_live_session(st, user_in)
+    out = await drive_turn(st, user_in)
     reply = (out.get("agent_reply") or "").strip()
     ok, note = check(reply)
     return {"id": pid, "name": name, "input": user_in, "reply": reply, "ok": ok, "note": note,

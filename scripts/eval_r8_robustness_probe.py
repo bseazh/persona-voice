@@ -31,7 +31,7 @@ os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
 # 规范要求探针直连线上主脑 qwen-plus（文本链路默认读 INQUIRY_L1_LIVE_MODEL）
 os.environ["INQUIRY_L1_LIVE_MODEL"] = os.getenv("R8_PROBE_MODEL", "qwen-plus")
 
-from services.inquiry.channels.live_session import LiveSessionState, step_live_session  # noqa: E402
+from services.inquiry.channels.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.inquiry.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 
@@ -162,7 +162,7 @@ PROBES: list[tuple[str, str, list[tuple[str, str]], str, Callable, dict | None]]
 
 async def run_one(pid: str, name: str, hist, user_in: str, check, task_override) -> dict[str, Any]:
     st = _state(hist, task_override)
-    out = await step_live_session(st, user_in)
+    out = await drive_turn(st, user_in)
     reply = (out.get("agent_reply") or "").strip()
     ok, note = check(reply)
     return {"id": pid, "input": user_in, "reply": reply, "ok": ok, "note": note,

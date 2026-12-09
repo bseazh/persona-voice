@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """30 个真实外呼难场景回归评测集（打断 / 连喂 / 已联系 / 催微信 / 红线 / 拒绝）。
 
-直接跑真实线上对话链路（step_live_session + INQUIRY_DECOUPLED_CHAT=1），输出硬指标：
+直接跑真实线上对话链路（统一回合驱动 drive_turn → run_turn + INQUIRY_DECOUPLED_CHAT=1），输出硬指标：
 - 首字时延 TTFT P50 / P95
 - 平均每轮字数
 - 相邻轮自我重复度（Bigram Jaccard）
@@ -28,7 +28,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv(ROOT / ".env")
 os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
 
-from services.inquiry.channels.live_session import LiveSessionState, step_live_session  # noqa: E402
+from services.inquiry.channels.live_session import LiveSessionState, drive_turn  # noqa: E402
 from services.inquiry.goal_manager import GoalLedger  # noqa: E402
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
@@ -112,7 +112,7 @@ async def run_one(sem: asyncio.Semaphore, item) -> dict[str, Any]:
     async with sem:
         st = _make_state(hist, hello_streak=h_streak, interruption_streak=i_streak)
         t0 = time.monotonic()
-        out = await step_live_session(st, user_in)
+        out = await drive_turn(st, user_in)
         wall_ms = round((time.monotonic() - t0) * 1000, 1)
         reply = (out.get("agent_reply") or "").strip()
         passed = bool(check(out))

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """P2: 四组 A/B 对比评测（批次 3），输出 Markdown 对比表。
 
-组1  LLM   qwen-plus vs qwen-flash   （INQUIRY_L1_LIVE_MODEL，本地 driver 直跑）
+组1  LLM   qwen-plus vs qwen-flash   （INQUIRY_L1_LIVE_MODEL，本地统一回合驱动直跑）
 组2  TTS   speech-2.8-hd vs -turbo   （MINIMAX_TTS_MODEL，SSH 到服务器跑 bidi 首包探针）
 组3  开场  接通立刻说 vs Wait-for-Hello（PG turn_latency + hello_gate 队列统计）
-组4  话术  完整 8 问 vs quick_screen  （task.call_mode，本地 driver 直跑）
+组4  话术  完整 8 问 vs quick_screen  （task.call_mode，本地统一回合驱动直跑）
 
 统一指标：首包时延 P50（目标 ≤1.3s）、复读次数（目标 0）、抢话次数（目标 0）、
 是否拿到价格/微信。6 轮话术固定；纯文本 session API，不拨打任何外部号码。
@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import difflib
 import importlib.util
 import json
@@ -83,6 +84,10 @@ def run_text_session(driver, env_overrides: dict[str, str], call_mode: str = "fu
     saved = {k: os.environ.get(k) for k in env_overrides}
     os.environ.update(env_overrides)
     try:
+        # Phase 2（FR-005）：逐轮驱动统一回合入口，不再走网页桥的旧循环。
+        # 开场仍复用桥的 session-start；驱动对象在 env_overrides 生效后才导入。
+        from services.inquiry.channels.live_session import LiveSessionState, drive_turn
+
         started = time.time()
         out = driver._cmd_session_start({"task": build_task(call_mode), "mode": "live"})
         state = out["state"]
@@ -94,10 +99,10 @@ def run_text_session(driver, env_overrides: dict[str, str], call_mode: str = "fu
         for line in SCRIPT_LINES:
             if hangup_reason:
                 break
-            turn = driver._cmd_session_turn({
-                "state": state, "supplier_text": line,
-                "remaining_seconds": 45 if call_mode == "quick_screen" else None,
-            })
+            turn = asyncio.run(drive_turn(
+                LiveSessionState.model_validate(state), line,
+                remaining_seconds=45 if call_mode == "quick_screen" else None,
+            ))
             state = turn["state"]
             replies.append(str(turn.get("agent_reply", "")))
             hangup_reason = turn.get("hangup_reason")

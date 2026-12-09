@@ -10,10 +10,11 @@
 两条路径：
 1. 纯函数 ``compute_metrics(records)``：输入与 eval_hard_scenarios 同构的轨迹
    记录列表，输出指标 dict。零网络、可单测，是脚本与 Phase 2 评测共用的聚合器。
-2. CLI：默认驱动现有 30 题评测场（复用 eval_hard_scenarios 的场景与 run_one），
-   把每题结果映射成轨迹记录后聚合，打印 EVAL_METRICS_DONE 并写基线报告片段。
+2. CLI：默认驱动 30 题评测场（复用 eval_hard_scenarios 的场景与 run_one；
+   Phase 2 起该入口经 drive_turn 直接调用统一 run_turn），
+   把每题结果映射成轨迹记录后聚合，打印 EVAL_METRICS_DONE。
 
-只是参考数字（阶段 0），真正的基线在阶段 2 改为驱动统一回合函数后测出。
+阶段 0 的记录是参考数字；阶段 2 起脚本产出的是统一回合函数的基线。
 """
 from __future__ import annotations
 
