@@ -54,7 +54,7 @@ sudo systemctl restart persona-voice-web.service
 
 healthy=false
 for _ in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:5050/consult >/dev/null; then
+  if curl --fail --silent http://127.0.0.1:5050/consult-v2 >/dev/null; then
     healthy=true
     break
   fi
