@@ -1,0 +1,13 @@
+# Pinned Python dependencies for the full regression gate (scripts/ci-inquiry-v2.sh).
+# Versions mirror the local .venv-agent interpreter (pip freeze, 2026-12-10) so CI
+# runs the same code paths as local regression. psycopg2-binary has no local pin:
+# only the phone-console tests import it, and they run only in CI where
+# CONSULTATION_DATABASE_URL points at the workflow's postgres service.
+aiohttp==3.14.5
+dashscope==2.0.3
+livekit==1.1.21
+psycopg2-binary
+pydantic==2.14.2
+python-dotenv==1.2.1
+requests==2.34.2
+websockets==15.0.1

@@ -16,12 +16,12 @@
 
 | 用途 | 命令 | 通过时的输出 |
 |---|---|---|
-| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 365 tests` / `OK (skipped=5)` |
-| 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# pass 25` / `# fail 0` |
+| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 519 tests` / `OK (skipped=5)` |
+| 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# tests 39` / `# pass 39` / `# fail 0` |
 | Lint | `cd web && npm run lint` | 0 errors（现存 1 条 warning 在 `real-phone-panel.tsx`） |
 | 构建 | `cd web && npm run build && cp -r .next/static .next/standalone/.next/static` | 构建成功且静态资源已同步 |
 | 30 题难场景回归（改回合逻辑后必跑，需要模型 API Key） | `.venv-agent/bin/python scripts/eval_hard_scenarios.py` | 脚本正常输出通过率 |
-| 全量门禁 | `bash scripts/ci-inquiry-v2.sh --domain <domain> --skip-diff` | 末行 `[OK] All gates passed` |
+| 全量门禁 | `bash scripts/ci-inquiry-v2.sh` | 末行 `[OK] All gates passed` |
 | 本地开发 | `cd web && npm run dev` | 开发服务器启动 |
 
 ## 4. 铁律与绝对红线
@@ -66,7 +66,7 @@
 
 **重构后的目标**是 8 个模块：通话循环、记账脑、语音与线路、询价任务、核验与交付、工作台、通话档案与记忆、评测与发布。
 
-**存储**：PostgreSQL 存电话会话、事件和逐字稿（`web/lib/consultation.ts` 建表）；SQLite 存询价任务和演练会话（`services/inquiry/runtime/checkpointer.py` 建表）；录音在服务器的 Asterisk 录音目录。
+**存储**：PostgreSQL 存电话会话、事件和逐字稿（`web/lib/consultation.ts` 建表）；SQLite 存询价任务和演练会话（`services/task/runtime/checkpointer.py` 建表）；录音在服务器的 Asterisk 录音目录。
 
 ## 7. Agents 容易踩的坑
 
@@ -74,9 +74,8 @@
 - **真机房间的名字以 `sim-ai-` 开头。** `services/agent/agent.py` 里有三处把它当成非真机，改动那里时不要沿用这个判断。
 - **单条事件超过 20KB 会被整条拒收，单条逐字稿超过 8,000 字也会被拒**（`web/app/api/consult-agent/route.ts`）。大内容先拆分或存文件。
 - **`tts_node` 收到的 `text` 是异步生成器**，对它做 `.strip()` 之类的字符串操作会让合成任务崩溃、AI 全程无声。
-- **全量门禁脚本的所有权检查已经过期。** `docs/spec/OWNERSHIP.json` 以旧分支 `feat/inquiry-agent-v2` 为基准，不带 `--skip-diff` 会误报。
-- **`tests/` 根目录的测试不在 Python 回归命令里。** 它们由门禁脚本和发布流水线单独运行。
-- **发布流水线不运行全量回归**，只运行 4 组旧测试。
+- **`tests/` 根目录的测试不在日常 Python 回归命令里。** 门禁脚本用 `discover -s tests` 一次跑全量（含 `tests/inquiry`）；本机没有数据库时 phone 系列测试自动 skip，CI 里由 `CONSULTATION_DATABASE_URL` 指向流水线的 postgres 服务跑全。
+- **发布流水线在构建之前运行全量门禁。** `.github/workflows/deploy.yml` 构建前执行 `bash scripts/ci-inquiry-v2.sh`（编译 + 全量 Python 回归 + 网页测试 + offline demo 冒烟），回归不通过就不发布。门禁脚本在本机没有 `.venv-agent` 时回落 `python3`（CI 同款），依赖钉版在 `requirements-ci.txt`。
 - **事件先写本地待发件目录再回传**（`data/voice-outbox/`）。不要绕过这条管道直接写数据库。
 
 ## 8. 交付前自查
