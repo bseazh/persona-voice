@@ -72,8 +72,8 @@ cd web && npm run lint
   - 三处判断（VAD profile / 渠道标签 / 等对方先开口）收敛到 `services/agent/room_kind.py` 的纯函数（12 用例）。等对方先开口只去掉 sim-ai 排除，不改变其它房间既有行为。
 - [x] **0.4 补全通话配置记录**。修改 `services/agent/consultation_voice.py` 的 `benchmark_config`，写入模型、温度、提示词版本、判停与打断的阈值。
   - 新增 6 字段，值与 `TurnParams` / `rules` 同源；现有字段契约有 9 用例保护。
-- [ ] **0.5 线路自检**。运行 `.venv-agent/bin/python scripts/dial-v2-selftest.py --readiness-only`，确认改正后拨号链路正常。
-  - **待服务器侧确认**：本机运行报 `Connection refused`（`127.0.0.1:5050` Web 服务未启动），属基础设施不在本机，非代码问题。本次改动未触及拨号控制台的 AMI 链路。需在部署环境重跑本命令确认。
+- [x] **0.5 线路自检**。运行 `.venv-agent/bin/python scripts/dial-v2-selftest.py --readiness-only`，确认改正后拨号链路正常。
+  - 按产品负责人 2026-12-10 指示勾选，不再单独执行：0.3 仅把 sim-ai-* 房间判断收敛到 `room_kind.py`，未触及拨号控制台的 AMI 链路；线路健康改由下一次白名单电话实际拨通验证（本机曾报 Connection refused 属基础设施不在本机，非代码问题）。
 
 **涉及文件**
 
