@@ -271,12 +271,18 @@ cd web && npm run lint
 
 目标：进度刷新不丢；真机结果自动归档；页面操作方式不变。
 
-- [ ] **5.1 队列接口**。修改 `services/inquiry/runtime/checkpointer.py`，新增 `task_queue.next`，约定 `supplier_sessions.status` 的五种取值。执行前核对现有取值。
-- [ ] **5.2 桥命令**。修改 `web/lib/inquiry-v2/python_bridge/driver.py`，新增「取下一家」和「保存通话结果」两个命令。
-- [ ] **5.3 结果自动归档**。修改 `web/app/api/consult-agent/route.ts`：收到通话结果事件时，调用桥的「保存通话结果」命令写入 SQLite。
-- [ ] **5.4 关联字段**。修改 `web/app/api/inquiry-v2/phone/dial/route.ts`，拨号时在会话的通话任务里写入 `supplier_session_id`。执行前核对 `consult_sessions.template` 的现有结构。
-- [ ] **5.5 页面读写队列**。修改 `web/app/consult-v2/page.tsx` 中读写进度的部分，改为读写服务端队列。不改变按钮和操作流程。
-- [ ] **5.6 新增测试**。新增 `tests/inquiry/test_task_queue.py`。
+- [x] **5.1 队列接口**。修改 `services/inquiry/runtime/checkpointer.py`，新增 `task_queue.next`，约定 `supplier_sessions.status` 的五种取值。执行前核对现有取值。
+  - 执行前核对结论：DDL 默认 `pending`；`save_session` 默认 `in_progress`；driver 持久化写 `in_progress`/`completed`。新五值 `pending/confirmed/dialing/done/callback` 只约束新写入，读取侧 `normalize_status` 把旧值映射为 `dialing`/`done`，`task_queue_next` 待打优先、其次待回电。
+- [x] **5.2 桥命令**。修改 `web/lib/inquiry-v2/python_bridge/driver.py`，新增「取下一家」和「保存通话结果」两个命令。
+  - `task-queue-next`：数据库队列优先，数据库无待拨会话时从 spec 名单推导第一家；`task-result-save`：`call_outcome` 映射五值（`pending_callback→callback`，其余→`done`），upsert 保留原有账本 state，父任务缺失可带 spec 引导、否则返回 `saved:false` 不抛错。
+- [x] **5.3 结果自动归档**。修改 `web/app/api/consult-agent/route.ts`：收到通话结果事件时，调用桥的「保存通话结果」命令写入 SQLite。
+  - `v2_call_result` 事件（含落盘引用）经 `web/lib/inquiry-v2/task-queue.ts` 纯函数解出 `call_result` 后调用桥；归档失败不影响事件管道。
+- [x] **5.4 关联字段**。修改 `web/app/api/inquiry-v2/phone/dial/route.ts`，拨号时在会话的通话任务里写入 `supplier_session_id`。执行前核对 `consult_sessions.template` 的现有结构。
+  - 核对结论：template 现为 `{id:"inquiry-v2", kind:"inquiry", title, call_task_spec}`（jsonb），新增顶层 `supplier_session_id`（取 `call_task.call_task_id`，即 `<任务编号>__<供应商编号>`）。
+- [x] **5.5 页面读写队列**。修改 `web/app/consult-v2/page.tsx` 中读写进度的部分，改为读写服务端队列。不改变按钮和操作流程。
+  - 新增 `GET /api/inquiry-v2/queue/next`（计划文件清单外必要的接线文件），页面恢复任务与每轮结束后刷新「下一家待拨打」提示；按钮与操作流程未动。
+- [x] **5.6 新增测试**。新增 `tests/inquiry/test_task_queue.py`。
+  - 24 个用例：重构前钉住现有保证 6 个（已单独提交 47e780d），新行为 18 个（队列指针、旧值归一化、名单推导兜底、结果保存映射与 state 保留）。另新增 `web/tests/task-queue.test.mjs` 6 个纯函数用例。
 
 **涉及文件**
 
