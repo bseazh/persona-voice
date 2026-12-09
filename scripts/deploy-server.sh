@@ -39,7 +39,11 @@ if [[ ! -x .venv-agent/bin/python || "$requirements_hash" != "$installed_hash" ]
   printf '%s\n' "$requirements_hash" > .venv-agent/.requirements.sha256
 fi
 
-.venv-agent/bin/python -m livekit.agents download-files
+# 模型缓存（turn-detector 等）：服务器直连 huggingface.co 不通，默认走 hf-mirror；
+# 网络异常时限时 5 分钟并继续（沿用已有缓存），不让发布在此挂死。
+export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+timeout 300 .venv-agent/bin/python -m livekit.agents download-files \
+  || echo "[deploy] download-files 超时或失败，沿用服务器已有模型缓存继续"
 
 sudo install -m 0644 ops/persona-voice-web.service /etc/systemd/system/persona-voice-web.service
 sudo install -m 0644 ops/persona-voice-agent.service /etc/systemd/system/persona-voice-agent.service
