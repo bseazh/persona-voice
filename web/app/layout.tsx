@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import '@livekit/components-styles';
 import './globals.css';
-import { plexMono, plexSans } from './consult/fonts';
+import { plexMono, plexSans } from './fonts';
 
 export const metadata: Metadata = {
   title: '询价工作台 · Persona',

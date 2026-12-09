@@ -144,7 +144,7 @@ class M8GoalPayloadSizeGuardTests(unittest.TestCase):
 
 
 class M8DualTrackRoutingTests(unittest.TestCase):
-    """agent.py 双轨路由：dict call_task_spec → V2；否则保持路线 A（V1 outline）。"""
+    """agent.py 路由：dict call_task_spec → V2；阶段 6.3 删除 V1 路线 A 后无回退。"""
 
     def setUp(self) -> None:
         self.resolve = _load_resolve_orchestrator_route()
@@ -157,23 +157,22 @@ class M8DualTrackRoutingTests(unittest.TestCase):
                 f"route={route} 含 dict call_task_spec 必须启用 V2",
             )
 
-    def test_without_call_task_spec_keeps_v1_route_a_outline(self) -> None:
-        self.assertEqual(
+    def test_without_call_task_spec_stays_unrouted(self) -> None:
+        """V1 路线 A（question_outline 编排）已随阶段 6.3 删除：只剩自由对话，不挂编排器。"""
+        self.assertIsNone(
             self.resolve(
                 "pipeline-minimax", object(), "采购话术", {"question_outline": ["q1", "q2"]}
             ),
-            "v1_outline",
-            "无 call_task_spec 时必须保持 V1 路线 A 行为",
+            "无 call_task_spec 时不再回退 V1 路线 A",
         )
 
-    def test_non_dict_call_task_spec_falls_back_to_v1(self) -> None:
-        self.assertEqual(
+    def test_non_dict_call_task_spec_falls_back_to_none(self) -> None:
+        self.assertIsNone(
             self.resolve(
                 "pipeline-minimax", object(), "采购话术",
                 {"call_task_spec": "corrupt", "question_outline": ["q1"]},
             ),
-            "v1_outline",
-            "非 dict 的 call_task_spec 视为无效，回退 V1",
+            "非 dict 的 call_task_spec 视为无效，不挂任何编排器",
         )
 
     def test_plain_pipeline_route_and_no_journal_stay_unrouted(self) -> None:

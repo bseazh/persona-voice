@@ -61,7 +61,7 @@ class Client:
             return error.code, payload, []
 
     def login(self, password: str) -> None:
-        status, _, cookies = self.call("POST", "/api/consult/login", {"password": password})
+        status, _, cookies = self.call("POST", "/api/inquiry-v2/login", {"password": password})
         if status != 200:
             raise SystemExit(f"login failed: HTTP {status}")
         for cookie in cookies:

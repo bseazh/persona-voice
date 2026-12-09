@@ -97,18 +97,17 @@ def resolve_orchestrator_route(
     business_instructions,
     configuration: dict,
 ) -> str | None:
-    """M8 dual-track routing (pure; unit-tested in tests/inquiry/test_m8_route_b.py).
+    """M8 routing (pure; unit-tested in tests/inquiry/test_m8_route_b.py).
 
     Returns 'v2_goal_adapter' when the open() configuration carries a dict
-    call_task_spec (V2 brain on LiveKitGoalAdapter), 'v1_outline' when only the
-    legacy question_outline exists (Route A ProcurementOrchestrator), else None.
+    call_task_spec (V2 brain on LiveKitGoalAdapter), else None.
+    阶段 6.3 删除 V1 路线 A（ProcurementOrchestrator / question_outline 编排）后，
+    不再回退 V1：无 call_task_spec 的会话（自由对话）不挂编排器。
     """
     if not journal or route not in ('qwen-realtime', 'pipeline-minimax'):
         return None
     if isinstance(configuration.get('call_task_spec'), dict):
         return 'v2_goal_adapter'
-    if isinstance(business_instructions, str) and configuration.get('question_outline'):
-        return 'v1_outline'
     return None
 
 
@@ -316,7 +315,9 @@ async def persona_voice(ctx: JobContext) -> None:
                     pass
             return _base_emit(action, payload)
         journal.emit = _r7_emit_capture
-    # 动态问题大纲（M3/M8 双轨）：V2 GoalAdapter（call_task_spec）优先，否则回退 V1 路线 A 大纲编排。
+    # 动态问题大纲：V2 GoalAdapter（call_task_spec）。阶段 6.3 已删除 V1 路线 A
+    # （ProcurementOrchestrator / question_outline 编排），无 call_task_spec 的
+    # 会话（电话自由对话）直接用 business_instructions，不挂编排器。
     orchestrator=None
     v2_opening=None
     opening_audio=None
@@ -415,33 +416,6 @@ async def persona_voice(ctx: JobContext) -> None:
                             trigger_turn_id=turn_id_now,
                             overlap_with_ai_ms=overlap_ms,
                         )
-    elif orch_mode=='v1_outline':
-        # M3 ReAct 编排器：两条路线都挂。qwen-realtime 注回 session.update；
-        # pipeline-minimax 由 ConsultationAssistant.llm_node 在下一轮生成前读取进度。
-        from procurement_orchestrator import ProcurementOrchestrator
-        orchestrator=ProcurementOrchestrator(configuration['question_outline'],business_instructions,audit=journal.emit)
-        ctx.add_shutdown_callback(orchestrator.aclose)
-        if controller:controller.orchestrator=orchestrator
-        if route=='qwen-realtime':
-            async def push_instructions(text):
-                for socket in list(model.transport.sockets):
-                    try:await socket.send_str(json.dumps({'type':'session.update','session':{'instructions':text}}))
-                    except Exception:pass
-            orchestrator.on_instructions=push_instructions
-            if isinstance(controller,RealtimeController):
-                base_transcript=controller.transcript
-                def chained_transcript(text):
-                    base_transcript(text)
-                    orchestrator.on_user_transcript(text)
-                model.transport.on_transcript=chained_transcript
-        else:
-            @session.on('conversation_item_added')
-            def outline_turn(event):
-                item=getattr(event,'item',None)
-                text=getattr(item,'text_content',None) if item else None
-                if not text:return
-                if getattr(item,'role',None)=='user':orchestrator.on_user_transcript(text)
-                elif getattr(item,'role',None)=='assistant':orchestrator.note_assistant(text)
     knowledge=None
     if business_instructions and route in ('qwen-realtime','minimax-realtime','pipeline-minimax'):
         from procurement_knowledge import ProcurementKnowledge

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { db, initDB, generateReport } from "@/lib/consultation";
+import { db, initDB } from "@/lib/consultation";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const digest = (s: string) => createHash("sha256").update(s).digest();
@@ -73,7 +73,8 @@ export async function POST(req: NextRequest) {
         "UPDATE consult_sessions SET status='closed',voice_state='ended',ended_at=COALESCE(ended_at,now()),reason=COALESCE(reason,$2) WHERE id=$1 AND status='active'",
         [b.call_id, c.room_name ? "phone_disconnected" : "phone_not_connected"],
       );
-      await generateReport(b.call_id).catch(() => {});
+      // 阶段 6.2/6.3：不再运行旧工作台的报告生成（generateReport 已随旧工作台删除）。
+      // 新链路的结果归档走 consult-agent 的 v2_call_result → SQLite。
     }
     return NextResponse.json({ ok: true });
   } catch {
