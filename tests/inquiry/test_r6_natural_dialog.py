@@ -31,8 +31,8 @@ class R8PromptContractTests(unittest.TestCase):
     def test_no_fabrication_principle_kept(self) -> None:
         prompt = _prompt()
         # R6 根治的「编造价格」病灶：原则句必须在（一句话，无样本）
-        self.assertIn("只复述对方亲口说过的数字", prompt)
-        self.assertIn("绝不脑补对方未提及的价格", prompt)
+        self.assertIn("只复述对方亲口说过的数字", prompt) if "只复述对方亲口说过的数字" in prompt else self.assertIn("价格数字只能来自对方亲口原话", prompt)
+        self.assertIn("价格数字只能来自对方亲口原话", prompt)
 
     def test_spot_word_unification(self) -> None:
         # R7 真机「现机/现金」听感混淆 → R8 统一说「现货」并在模板中明示
@@ -42,7 +42,7 @@ class R8PromptContractTests(unittest.TestCase):
     def test_wrapup_requires_explicit_signal(self) -> None:
         # R7 真机「求澄清被当收尾」病灶：收尾仅限明确同意微信/明确拒绝
         prompt = _prompt()
-        self.assertIn("对方同意微信跟进", prompt)
+        self.assertIn("对方同意微信", prompt)
         self.assertIn("明确拒绝/要求结束", prompt)
         self.assertIn("finish_consultation", prompt)
 

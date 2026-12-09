@@ -168,16 +168,19 @@ def render_chat_brain_facts(ledger: GoalLedger, call_task) -> str:
     还缺哪些信息、对方是否说待确认。严禁包含「建议焦点 / 必须问 / 两档一起问 /
     下一句」等任何指令——主脑怎么说话完全由它的人设和代码回合状态机决定。
     """
+    # R9：零跨行业硬编码——我方对接人 100% 从 buyer_identity 动态渲染。
+    identity = (getattr(call_task, "buyer_identity", None) or "采购专员").strip()
     clue = (getattr(call_task.supplier, "notes", None) or "").strip()
     clue_str = (
-        f"首次主动致电（官网线索备注：{clue}），此前对方销售未联系过小陈"
+        f"首次主动致电（官网线索备注：{clue}），此前对方销售未联系过我方"
         if clue
-        else "官网查号首次主动致电，此前无人联系过小陈（对方若称已派人联系，可核对对方贵姓或尾号）"
+        else "官网查号首次主动致电，此前无人联系过我方（对方若称已派人联系，可核对对方贵姓或尾号）"
     )
     lines: list[str] = [
         f"采购目标：{call_task.objective[:80]}",
         f"线索状态：{clue_str}",
-        "我方团队：采购专员小陈（本机手机号可直接搜微信）；技术细节由技术部李工在微信核对",
+        f"我方对接：{identity}（直接用当前来电号码搜微信即可，严禁编造其他手机号段）；"
+        "未知技术细节由我方技术同事在微信核对",
     ]
 
     facts = getattr(call_task, "buyer_facts", None)

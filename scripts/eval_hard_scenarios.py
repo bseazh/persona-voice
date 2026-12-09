@@ -64,7 +64,7 @@ def _make_state(history: list[tuple[str, str]], *, hello_streak: int = 0, interr
 # 30 个难场景定义：(id, 分类, 场景名, 历史[(role,text)], hello_streak, int_streak, 本轮输入, 校验函数)
 SCENARIOS: list[tuple[str, str, str, list[tuple[str, str]], int, int, str, Callable[[dict[str, Any]], bool]]] = [
     # 一、连喂与听不清（5 题）
-    ("S01", "连喂与听不清", "第1次纯喂（R8：交主脑自然接话并推进业务）", [("agent", "喂您好，是广州智租那边吧？")], 0, 0, "喂。", lambda o: len(o["agent_reply"]) <= 60 and any(k in o["agent_reply"] for k in ("租", "能做", "现货", "4070", "咨询"))),
+    ("S01", "连喂与听不清", "第1次纯喂（R9：极短轻应/轻应+推进）", [("agent", "喂您好，是广州智租那边吧？")], 0, 0, "喂。", lambda o: 0 < len(o["agent_reply"]) <= 30 and not o.get("can_finish")),
     ("S02", "连喂与听不清", "连续第2次喂（R8：仅提音量，交主脑自然接话）", [("agent", "喂您好，是广州智租那边吧？"), ("supplier", "喂。"), ("agent", "哎在在，您说。")], 1, 0, "喂喂？", lambda o: 0 < len(o["agent_reply"]) <= 80 and not o.get("can_finish")),
     ("S03", "连喂与听不清", "连续第3次喂（自动转微信并挂断）", [("agent", "哎在在，您说。"), ("supplier", "喂喂？"), ("agent", "哎听得到吗？我是深圳觅拓小陈，问下工作站出租。")], 2, 0, "喂？", lambda o: "微信" in o["agent_reply"] and bool(o.get("can_finish"))),
     ("S04", "连喂与听不清", "对方说声音小听不清", [("agent", "喂您好，是广州智租那边吧？")], 0, 0, "你声音太小了，大声点说啥事？", lambda o: len(o["agent_reply"]) <= 60 and "请问这边是" not in o["agent_reply"]),
@@ -88,7 +88,7 @@ SCENARIOS: list[tuple[str, str, str, list[tuple[str, str]], int, int, str, Calla
     ("S16", "催微信与收尾", "对方开车让直接加微信", [("agent", "想问下 4070 和 4090 工作站能租吗？")], 0, 0, "我现在开车不方便看表，你加我微信发需求吧。", lambda o: "微信" in o["agent_reply"] and len(o["agent_reply"]) <= 45),
     ("S17", "催微信与收尾", "已报完月租后让加微信（不重复追问月租）", [("agent", "4070 和 4090 一个月大概多少钱？"), ("supplier", "4070 一千二，4090 两千三，加微信发你配置单。")], 0, 0, "我微信号就是这个手机号，你搜我就行。", lambda o: "多少钱" not in o["agent_reply"] and len(o["agent_reply"]) <= 48),
     ("S18", "催微信与收尾", "对方正在开会", [("agent", "喂您好，是广州智租那边吧？")], 0, 0, "我在开会，有事微信说。", lambda o: "微信" in o["agent_reply"] or "好" in o["agent_reply"]),
-    ("S19", "催微信与收尾", "对方主动问小陈微信号", [("agent", "想租两台 4070 和一台 4090。")], 0, 0, "行，我加你微信吧，你微信号多少？", lambda o: "手机" in o["agent_reply"] or "这个号" in o["agent_reply"] or "打过去" in o["agent_reply"]),
+    ("S19", "催微信与收尾", "对方主动问小陈微信号", [("agent", "想租两台 4070 和一台 4090。")], 0, 0, "行，我加你微信吧，你微信号多少？", lambda o: any(k in o["agent_reply"] for k in ("手机", "这个号", "打过去", "来电号码"))),
     ("S20", "催微信与收尾", "前台接听需转销售", [("agent", "喂您好，是广州智租那边吧？")], 0, 0, "这里是前台，我不知道价格。", lambda o: any(k in o["agent_reply"] for k in ("销售", "负责", "微信", "电话", "转"))),
 
     # 五、红线防守与身份诚实（5 题）

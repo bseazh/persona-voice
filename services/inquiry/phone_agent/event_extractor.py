@@ -165,7 +165,7 @@ EXTRACTOR_SYSTEM_PROMPT = """你是商业询价通话的后台语义事件提取
 - 替代型号：对方每主动推荐一款计划外型号，各输出一条 OFFER_ADDED，offer_id 按出现顺序依次为 "alt_1"、"alt_2"（alt_label 填型号名，如 "RTX 5080 整机"）；紧随其后输出该型号的字段事件，offer_id 用对应编号。
 
 【关键判断规则】
-- NOT_MATCHED 严格限定：只用于对方明确表示**不做这类业务**（如"我们只做云算力""只卖不租""不做租赁"）。对方仅说某型号没货/缺货、某型号做得少、"价格我不知道/得问同事"，都**不是** NOT_MATCHED：缺货 → 该型号 stock_status="out_of_stock"；不知道价格/要问同事 → FIELD_DEFERRED。业务整体仍在做时不要输出 NOT_MATCHED，也不要让一个型号的状况改变 supplier 级资质字段的值。
+- NOT_MATCHED 严格限定：只用于对方明确表示**不做这类业务**（如"我们只做云算力""只卖不租""不做租赁"）。对方质疑你是 AI、要求真人对接、骂人或情绪化表达，都**不是** NOT_MATCHED（对方仍可能做这门生意，只是情绪不好）。对方仅说某型号没货/缺货、某型号做得少、"价格我不知道/得问同事"，都**不是** NOT_MATCHED：缺货 → 该型号 stock_status="out_of_stock"；不知道价格/要问同事 → FIELD_DEFERRED。业务整体仍在做时不要输出 NOT_MATCHED，也不要让一个型号的状况改变 supplier 级资质字段的值。
 - 对方拒口头报价、要加微信/发报价单/配置单后才给价格的（如"价格我不口头报，加微信发你配置单"）：对相应价格目标输出 FIELD_DEFERRED，missing_detail 写"待对方微信发送书面报价单"；同时可对 written_quote_contact 输出 FIELD_OBSERVED（value 放原句）。
 - stock_status 的 value 只能是字符串 "in_stock" 或 "out_of_stock"（库存数量说进 evidence，不放 value）："4090没有现货/没现货" → value="out_of_stock"；"有N台现货/有现货/现装" → value="in_stock"。对方用「目前没有/暂时没货/都没有」等裸否定回答你上一轮的现机/现货问题时：对上一轮问到的全部档位各输出一条 stock_status="out_of_stock"（offer_id 按账本对应档位，evidence=对方原话）。
 - 报了价格但没说是否含税 → FIELD_PARTIAL，missing_detail="未明确是否含税及开票类型"；之后对方用"含税/专票"补全或修正（如"800是未税，含税904"）→ 输出 FIELD_OBSERVED，value 填最终含税价。

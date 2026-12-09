@@ -53,33 +53,27 @@ class TurnPolicyEngineTests(unittest.TestCase):
         self.assertTrue(eng.opening_delivered)
 
     def test_post_opening_hello_ladder(self) -> None:
-        """R8 大减法：第 1/2 次「喂」不拦截交主脑；第 3 次线路故障挂断。"""
+        """R9 迭代：第 1/2 次「喂」极短物理轻应；第 3 次线路故障挂断。"""
         eng = TurnPolicyEngine(supplier_short="广州智租")
-        eng.evaluate_user_turn("喂")  # 未开场首声 → 主动开场
+        eng.evaluate_user_turn("喂")  # 未开场首声 → 主动开场（streak=1）
         d1 = eng.evaluate_user_turn("喂")
-        self.assertIsNone(d1.canned_reply)
-        self.assertIsNone(d1.interruption_directive, "R8 第 1 次「喂」不发任何死板指令")
-        self.assertFalse(d1.boost_volume)
+        # streak=1 → 2：轻应二 + 提音量
+        self.assertEqual(d1.canned_reply, "哎，听得到，您说。")
+        self.assertTrue(d1.boost_volume)
         self.assertFalse(d1.should_hangup)
-        self.assertEqual(d1.hello_streak, 1)
+        self.assertEqual(d1.hello_streak, 2)
 
         d2 = eng.evaluate_user_turn("喂喂？能听到吗？")
-        self.assertIsNone(d2.canned_reply, "R8 第 2 次「喂」也交给主脑")
-        self.assertTrue(d2.boost_volume, "仅提音量")
-        self.assertFalse(d2.should_hangup)
-
-        d3 = eng.evaluate_user_turn("喂？")
-        self.assertEqual(d3.canned_reply, HELLO_STEP3_WECHAT_HANGUP)
-        self.assertTrue(d3.should_hangup)
+        self.assertEqual(d2.canned_reply, HELLO_STEP3_WECHAT_HANGUP)
+        self.assertTrue(d2.should_hangup)
 
     def test_mark_opening_delivered_skips_canned_opening(self) -> None:
         """callee 未先开口时 agent.py 预缓存直播开场，需手动标记防二次播报。"""
         eng = TurnPolicyEngine()
         eng.mark_opening_delivered()
         d = eng.evaluate_user_turn("喂")
-        # R8：已开场后第 1 次「喂」完全交给主脑。
-        self.assertIsNone(d.canned_reply)
-        self.assertIsNone(d.interruption_directive)
+        # R9：已开场后第 1 次「喂」极短物理轻应。
+        self.assertEqual(d.canned_reply, "哎，在的。")
         self.assertEqual(d.hello_streak, 1)
 
     def test_substantive_turn_resets_hello_and_applies_interrupt_rules(self) -> None:
@@ -146,7 +140,9 @@ class DeRobotizeAndFactsTests(unittest.TestCase):
         ledger = GoalLedger.from_call_task(task)
         facts = render_chat_brain_facts(ledger, task)
         self.assertIn("线索状态", facts)
-        self.assertIn("李工", facts)
+        self.assertIn("技术同事", facts, "R9：我方对接人 100% 动态渲染，零跨行业硬编码")
+        self.assertNotIn("小陈", facts)
+        self.assertNotIn("李工", facts)
         self.assertIn("深圳南山", facts)
 
 

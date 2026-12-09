@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from typing import Any, Literal
 
@@ -25,6 +26,7 @@ from services.inquiry.phone_agent import (
 from services.inquiry.schemas import CallResult, CallTaskSpec, GoalEvent, HangupReason
 from services.inquiry.verifier import verify_and_build_call_result
 
+from services.inquiry.phone_agent.de_robotize import char_bigram_jaccard
 from .text_sim import DeterministicDemoResponder, OpenAICompatibleResponder
 
 DEFAULT_LIVE_MODEL = "deepseek-v4.1-flash-1017"
@@ -61,6 +63,20 @@ def _default_live_model() -> str:
     return os.getenv("INQUIRY_L1_LIVE_MODEL", DEFAULT_LIVE_MODEL)
 
 
+def interruption_streak_text(streak: int) -> bool:
+    """R9：被打断 ≥1 次即需要恢复提示（qwen-plus 实测需要显式引导）。"""
+    return streak >= 1
+
+
+def _default_chat_model() -> str:
+    """R9：聊天主脑模型与真机链路（agent.py LLM_MODEL）对齐。
+
+    后台记账提取器仍走快模型（_default_live_model），主脑优先
+    INQUIRY_CHAT_MODEL → LLM_MODEL → qwen-plus。
+    """
+    return os.getenv("INQUIRY_CHAT_MODEL") or os.getenv("LLM_MODEL") or "qwen-plus"
+
+
 def _build_extractor(state: LiveSessionState):
     if state.mode == "live":
         extractor = OpenAICompatibleExtractor(model=_default_live_model())
@@ -76,7 +92,8 @@ def _build_extractor(state: LiveSessionState):
 
 def _build_responder(state: LiveSessionState):
     if state.mode == "live":
-        return OpenAICompatibleResponder(model=_default_live_model())
+        # R9：主脑与真机链路同模型（qwen-plus）；记账提取器保持快模型。
+        return OpenAICompatibleResponder(model=_default_chat_model())
     return DeterministicDemoResponder()
 
 
@@ -194,7 +211,13 @@ async def step_live_session(
 
     # 代码级回合控制器：三级连喂阶梯 + 打断 1 补 2 让（不靠 Prompt 赌模型自觉）
     if decoupled:
-        policy = TurnPolicyEngine()
+        # R9：开场句与真机链路对齐——供应商短名从 CallTaskSpec 动态提取（零硬编码）。
+        from services.inquiry.phone_agent.prompt_builder import _brief_supplier
+        _supplier_short = _brief_supplier(core.call_task.supplier.name)
+        policy = TurnPolicyEngine(
+            supplier_short=_supplier_short,
+            opening_line=f"喂您好，是{_supplier_short}那边吧？" if _supplier_short else "",
+        )
         policy.hello_streak = state.hello_streak
         # 已开场判定：本轮之前 transcript 里已有 agent 轮（开场白/上一轮回复），
         # 则对方再「喂」应走三级连喂阶梯，而不是重新播 opening_line。
@@ -218,6 +241,33 @@ async def step_live_session(
         decision = policy.evaluate_user_turn(supplier_text)
         state.hello_streak = decision.hello_streak
         state.interruption_streak = policy.interruption_streak
+        if decision.skip_turn:
+            # R9：与 consultation_voice.py 100% 对齐——已开场后纯「嗯/啊/呃」思考口癖
+            # 静默跳过本轮（0ms LLM、空回复），等待对方继续说完。
+            state = _persist_core(state, core)
+            directive = core.next_directive(remaining_seconds=remaining)
+            allowed_done, _ = _can_finish(core)
+            return {
+                "state": state.model_dump(),
+                "agent_reply": "",
+                "skipped_turn": True,
+                "directive": {"action": directive.action, "tier": directive.tier},
+                "goal_state": _goal_state(core, directive),
+                "hangup_reason": hangup_reason,
+                "can_finish": allowed_done,
+                "guardrails_triggered": guardrails_triggered,
+                "extract_latency_ms": 0.0,
+                "llm_latency_ms": 0.0,
+                "llm_first_token_ms": 0.0,
+                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
+            }
+        if interruption_streak_text(policy.interruption_streak):
+            # R9：上轮被打断、对方让继续 → 恢复指令（换更简短措辞补完或推进），
+            # 防止主脑换措辞重复同一问题（R9 基线 judge 最大扣分项）。
+            core.interruption_directive = (
+                "（你上一句被打断，对方让你继续——用更简短的不同措辞把后半句补完，或推进下一件事；"
+                "绝不能换个说法重复你刚才已经问过的问题）"
+            )
         if decision.canned_reply is not None:
             core.note_agent_turn(decision.canned_reply)
             if decision.should_hangup:
@@ -243,6 +293,27 @@ async def step_live_session(
     snap: str | None = None
     directive = core.next_directive(remaining_seconds=remaining)
     agent_reply, hangup = None, None
+    # R9：hard_hangup/wrapup_close 轮不再静默——返回通用礼貌告别语
+    #（对齐真机 controller 的 wrapup 告别行为；通用礼貌语，非业务台词样本）。
+    if state.mode != "offline" and directive.action in ("hard_hangup", "wrapup_close"):
+        core.note_agent_turn("不好意思打扰您了，祝您工作顺利，再见。")
+        if core.ledger.hangup_reason is None:
+            core.ledger.hangup_reason = HangupReason.SUPPLIER_REJECTED
+        state = _persist_core(state, core)
+        allowed_done, _ = _can_finish(core)
+        return {
+            "state": state.model_dump(),
+            "agent_reply": "不好意思打扰您了，祝您工作顺利，再见。",
+            "directive": {"action": directive.action, "tier": directive.tier},
+            "goal_state": _goal_state(core, directive),
+            "hangup_reason": core.ledger.hangup_reason.value,
+            "can_finish": allowed_done,
+            "guardrails_triggered": guardrails_triggered,
+            "extract_latency_ms": 0.0,
+            "llm_latency_ms": 0.0,
+            "llm_first_token_ms": 0.0,
+            "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
+        }
     llm_ms: float | None = None
     llm_first_token_ms: float | None = None
     responder = None
@@ -262,6 +333,36 @@ async def step_live_session(
         await extract_task
         extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
         core.note_agent_turn(agent_reply)
+        # R9：刚被打断后的一轮必须短——真机里对方刚抢过话，长句必然再次
+        # 被掐（听感灾难）。软截断到第一处句末停顿，超 24 字硬截补标点。
+        if state.interruption_streak >= 1 and agent_reply:
+            _stop = re.search(r"[，。！？；,]", agent_reply)
+            _cut = _stop.end() if _stop and _stop.end() <= 26 else 24
+            if len(agent_reply) > _cut:
+                _t = agent_reply[:_cut].rstrip("， 、—-")
+                agent_reply = _t + ("？" if _t.endswith(("吗", "呢", "吧")) else "。")
+        # R9：逐字复读兜底——新回复与之前 AI 消息（剥打断标记，最多看两条）
+        # 高度重合（>0.80）时，带显式反例重生成一次（qwen-plus 换措辞执行力
+        # 实测不足，代码级兜底；被腰斩的残句也要参与比较）。
+        prev_agents = [
+            t.replace("（被打断，后半句对方没听到）", "").strip()
+            for r, t in reversed(core.turns[:-1]) if r == "agent"
+        ][:2]
+        is_repeat = any(
+            char_bigram_jaccard(prev, agent_reply) > 0.80
+            for prev in prev_agents if prev
+        )
+        if agent_reply and is_repeat:
+            quoted = prev_agents[0][:60] if prev_agents else agent_reply[:60]
+            core.interruption_directive = (
+                f"【严禁重复】你刚才说过「{quoted}」，这句已作废，绝不能再重复它或它的变体。"
+                "用一句与之前任何一句都不同的全新措辞回应对方最新这句话；"
+                "对方已回答过的问题直接推进下一件事。"
+            )
+            agent_reply, hangup = await responder.reply(core, directive, snap)
+            core.interruption_directive = None
+            core.turns.pop()  # 撤销复读轮，只保留新回复
+            core.note_agent_turn(agent_reply)
     else:
         # Both modes extract: live uses the qwen extractor, offline the deterministic
         # 0-token verbatim-rule extractor (same pipeline as the L1 offline suite).

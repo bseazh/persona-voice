@@ -49,17 +49,15 @@ class HelloLadderR8Tests(unittest.TestCase):
         eng.mark_opening_delivered()
         return eng
 
-    def test_first_and_second_hello_free(self) -> None:
+    def test_first_and_second_hello_short_ack(self) -> None:
         eng = self._engine()
         d1 = eng.evaluate_user_turn("喂。")
-        self.assertIsNone(d1.canned_reply)
-        self.assertIsNone(d1.interruption_directive)
+        self.assertEqual(d1.canned_reply, "哎，在的。")
         self.assertFalse(d1.boost_volume)
         self.assertFalse(d1.should_hangup)
         self.assertEqual(d1.hello_streak, 1)
         d2 = eng.evaluate_user_turn("喂。")
-        self.assertIsNone(d2.canned_reply)
-        self.assertIsNone(d2.interruption_directive)
+        self.assertEqual(d2.canned_reply, "哎，听得到，您说。")
         self.assertTrue(d2.boost_volume)
         self.assertFalse(d2.should_hangup)
         self.assertEqual(d2.hello_streak, 2)

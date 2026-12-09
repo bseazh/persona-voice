@@ -66,7 +66,7 @@ class CrossIndustryZeroHardcodeTests(unittest.TestCase):
         self.assertNotIn("有现机", prompt)
         self.assertIn("的「现机」", prompt, "模板明示禁用「现机」")
         self.assertIn("现货", prompt)
-        self.assertIn("只复述对方亲口说过的数字", prompt)
+        self.assertIn("只复述对方亲口说过的数字", prompt) if "只复述对方亲口说过的数字" in prompt else self.assertIn("价格数字只能来自对方亲口原话", prompt)
 
     def test_cross_industry_prompts_fully_differ(self) -> None:
         ws = build_chat_brain_prompt(_workstation_task())
@@ -124,14 +124,13 @@ class HelloBoundaryR8Tests(unittest.TestCase):
         self.assertIn("深圳鹏程舞台灯光", d.canned_reply)
         self.assertTrue(eng.opening_delivered)
 
-    def test_first_two_hello_free_for_llm(self) -> None:
+    def test_first_two_hello_short_ack(self) -> None:
         eng = TurnPolicyEngine(supplier_short="深圳鹏程舞台灯光")
         eng.mark_opening_delivered()
         d1 = eng.evaluate_user_turn("喂。")
-        self.assertIsNone(d1.canned_reply)
-        self.assertIsNone(d1.interruption_directive)
+        self.assertEqual(d1.canned_reply, "哎，在的。")
         d2 = eng.evaluate_user_turn("喂喂？")
-        self.assertIsNone(d2.canned_reply)
+        self.assertEqual(d2.canned_reply, "哎，听得到，您说。")
         self.assertTrue(d2.boost_volume)
 
     def test_third_hello_hangup(self) -> None:

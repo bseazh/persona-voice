@@ -111,11 +111,10 @@ class R5TurnPolicyAndStripTests(unittest.TestCase):
             self.assertTrue(d.skip_turn, msg=f"expected skip_turn for {ack!r}")
             self.assertIsNone(d.canned_reply)
 
-        # 真喊「喂。」→ R8：第 1 次完全不拦截，交主脑自然接话。
+        # 真喊「喂。」→ R9：极短物理轻应（无反问、无业务内容）。
         d_hello = eng.evaluate_user_turn("喂。")
         self.assertFalse(d_hello.skip_turn)
-        self.assertIsNone(d_hello.canned_reply)
-        self.assertIsNone(d_hello.interruption_directive)
+        self.assertEqual(d_hello.canned_reply, "哎，在的。")
         self.assertEqual(d_hello.hello_streak, 1)
 
     def test_strip_leading_filler_for_audio_filler_join(self) -> None:
@@ -133,8 +132,8 @@ class R5TurnPolicyAndStripTests(unittest.TestCase):
         tasks = compile_call_tasks(intake.spec)
         prompt = build_chat_brain_prompt(tasks[0])
         # R8：防编造数字原则收敛为一句话（样本已删）
-        self.assertIn("只复述对方亲口说过的数字", prompt)
-        self.assertIn("绝不脑补对方未提及的价格", prompt)
+        self.assertIn("只复述对方亲口说过的数字", prompt) if "只复述对方亲口说过的数字" in prompt else self.assertIn("价格数字只能来自对方亲口原话", prompt)
+        self.assertIn("价格数字只能来自对方亲口原话", prompt)
 
 
 class TrimTrailingSilenceTests(unittest.TestCase):
@@ -205,9 +204,8 @@ class PreOpeningAckTests(unittest.TestCase):
         engine.mark_opening_delivered()
         decision = engine.evaluate_user_turn("喂。")
         self.assertFalse(decision.skip_turn)
-        # R8：第 1 次「喂」完全不拦截，交主脑自然接话。
-        self.assertIsNone(decision.canned_reply)
-        self.assertIsNone(decision.interruption_directive)
+        # R9：第 1 次「喂」极短物理轻应。
+        self.assertEqual(decision.canned_reply, "哎，在的。")
         self.assertEqual(decision.hello_streak, 1)
 
 

@@ -8,10 +8,10 @@
      * 未完成开场前，对方首声「喂」→ 立刻主动播 opening_line（确认对方 + 自报家门 + 来意），
        绝不回「哎在在，您说。」把主叫变成被叫
      * 对方第一句是实质内容（「哪位啊」）→ 走 LLM 并同样标记开场已完成
-     * 已开场后再连喂只管物理边界（R8：第 1/2 次不拦截、不发死板指令，
-       100% 交给高智商主脑自然接话）：
-       第 1 次 → 空 TurnDecision（hello_streak=1），交回 LLM 顺上下文接话
-       第 2 次 → 仅置位 boost_volume（稍提音量），仍交回 LLM
+     * 已开场后再连喂只管物理边界（R9 迭代：极短轻应——R8 实测交主脑自由
+       接话会逐字重播开场白触发一票否决）：
+       第 1 次 → 轻应「哎，在的。」
+       第 2 次 → 轻应「哎，听得到，您说。」+ 提音量
        第 3 次 → 判定线路故障：转微信安全挂断
    - 打断截半与让话控制（极简）：
      * 历史里所有 interrupted=True 的 AI 消息显式追加「（被打断，后半句对方没听到）」
@@ -33,8 +33,10 @@ _HELLO_CALLOUT_RE = re.compile(
 # 兼容旧单测导出
 HELLO_ECHO_REPLY = "哎，在的，您说。"
 
-# R2 复盘旧第 1 级 canned（R8 起彻底弃用：第 1/2 次「喂」交回主脑自然接话）。
-HELLO_STEP1_REPLY = "哎在的在的，能听到吧？"
+# R9 迭代：第 1/2 次纯「喂」的极短物理轻应（无业务内容的电话气口，非台词样本）。
+# R8 实测（R9 基线 67.42）交主脑自由发挥会逐字重播开场白触发逐字复读否决。
+HELLO_STEP1_REPLY = "哎，在的。"
+HELLO_STEP2_REPLY = "哎，听得到，您说。"
 HELLO_STEP3_WECHAT_HANGUP = "可能信号不太好，我用这个号加您微信聊哈，先挂啦。"
 INTERRUPTED_TAG = "（被打断，后半句对方没听到）"
 
@@ -153,9 +155,12 @@ class TurnPolicyEngine:
         if not self.opening_delivered:
             self.opening_delivered = True
             if is_hello_probe(clean):
+                # R9：首声喂播开场也计入连喂计数（hello_streak=1）——否则对方
+                # 连续喊喂永远累计不到 3 次，线路故障保护形同虚设。
+                self.hello_streak = 1
                 return TurnDecision(
                     canned_reply=self.opening_line,
-                    hello_streak=0,
+                    hello_streak=1,
                     interruption_streak=self.interruption_streak,
                 )
 
@@ -171,16 +176,18 @@ class TurnPolicyEngine:
 
         if is_hello_probe(clean):
             self.hello_streak += 1
-            # R8 大减法：第 1/2 次纯「喂」不再发 canned 或死板指令——
-            # 100% 交给主脑（qwen-plus）结合上下文自然接话；仅第 2 次稍微提音量，
-            # 连续第 3 次纯「喂」判定线路故障才安全挂断。
+            # R9 迭代：第 1/2 次纯「喂」改用极短物理轻应——R8 基线实测交主脑
+            # 自由接话会逐字重播完整开场白（逐字复读一票否决）；3~6 字轻应
+            # 无业务内容、每次措辞不同，既不冷场也不复读。
             if self.hello_streak == 1:
                 return TurnDecision(
+                    canned_reply=HELLO_STEP1_REPLY,
                     hello_streak=1,
                     interruption_streak=self.interruption_streak,
                 )
             if self.hello_streak == 2:
                 return TurnDecision(
+                    canned_reply=HELLO_STEP2_REPLY,
                     boost_volume=True,
                     hello_streak=2,
                     interruption_streak=self.interruption_streak,
