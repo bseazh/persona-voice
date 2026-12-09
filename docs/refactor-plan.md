@@ -313,13 +313,20 @@ cd web && npm run lint
 
 目标：删掉主线以外的四类代码。先迁移登录，再下线旧工作台。
 
-- [ ] **6.1 登录入口**。新增 `web/app/consult-v2/login/page.tsx`。沿用 `web/lib/consultation.ts` 中的鉴权函数和 `consult_auth` 表。
-- [ ] **6.2 停用旧报告生成**。修改 `web/app/api/consult-agent/route.ts` 第 183 行，新工作台的通话不再运行旧工作台的报告生成。
-- [ ] **6.3 下线旧工作台**。删除 `web/app/consult/`。登录接口迁到 `web/app/api/inquiry-v2/` 下。删除 `web/lib/templates.ts`、`web/lib/outline.ts`、`web/lib/rental-compare.ts`、`scripts/test-templates.cjs`、`services/agent/procurement_orchestrator.py`、`tests/test_procurement_orchestrator.py`。
-- [ ] **6.4 删除已下线的语音路线**。删除 `services/agent/` 下的 `doubao_realtime.py`、`baidu_realtime.py`、`minimax_realtime.py`、`mimo_stt.py`、`mimo_tts.py`、`qwen_realtime.py`、`realtime_voice.py`。修改 `services/agent/agent.py` 的顶层导入。删除 `tests/` 根目录对应的测试文件（已核实 5 个，`test_qwen_duplex.py` 执行前核对）。
-- [ ] **6.5 删除旧提示词与单脑分支**。修改 `services/inquiry/phone_agent/prompt_builder.py`（删除 `build_agent_b_system_prompt`）、`services/inquiry/phone_agent/turn_policy.py`（删除 `HalloEchoGate`）、`services/inquiry/phone_agent/session_core.py`（删除旧提示词的编译）。修改引用它们的 7 个测试文件：`test_m9a.py`、`test_m9b.py`、`test_m9d.py`、`test_m85_hardening.py`、`test_m10_llm_driven.py`、`test_m9g_naturalness.py`、`test_first_round_refactor.py`。
-- [ ] **6.6 删除跨行业能力**。先把 11 个引用设备采购场景的测试文件改用工作站租赁的场景数据，再修改 `services/inquiry/main_agent/intake.py`、删除 `services/inquiry/profiles/equipment_purchase.json`、删除 `tests/inquiry/test_cross_industry.py` 和 `tests/inquiry/run_m5_cross_industry.py`。
-- [ ] **6.7 网页测试**。修改 `web/tests/m8-phone-guardrails.test.mjs`，把读源码断言文字的写法改成行为测试。核对 `web/scripts/` 下 4 个端到端脚本中与旧工作台相关的部分。
+- [x] **6.1 登录入口**。新增 `web/app/consult-v2/login/page.tsx`。沿用 `web/lib/consultation.ts` 中的鉴权函数和 `consult_auth` 表。
+  - 已提交 b1eea73：登录页 + `/api/inquiry-v2/login` 接口迁入，`/consult-v2` 顶栏挂登录入口。
+- [x] **6.2 停用旧报告生成**。修改 `web/app/api/consult-agent/route.ts` 第 183 行，新工作台的通话不再运行旧工作台的报告生成。
+  - 已提交 b1eea73：consult-agent 不再调用旧报告管线。
+- [x] **6.3 下线旧工作台**。删除 `web/app/consult/`。登录接口迁到 `web/app/api/inquiry-v2/` 下。删除 `web/lib/templates.ts`、`web/lib/outline.ts`、`web/lib/rental-compare.ts`、`scripts/test-templates.cjs`、`services/agent/procurement_orchestrator.py`、`tests/test_procurement_orchestrator.py`。
+  - 已提交 38487ca；本次补删残留：`scripts/verify-outline-open.py` 与 `consultation.ts` 里 outline 死类型/死字段。
+- [x] **6.4 删除已下线的语音路线**。删除 `services/agent/` 下的 `doubao_realtime.py`、`baidu_realtime.py`、`minimax_realtime.py`、`mimo_stt.py`、`mimo_tts.py`、`qwen_realtime.py`、`realtime_voice.py`。修改 `services/agent/agent.py` 的顶层导入。删除 `tests/` 根目录对应的测试文件（已核实 5 个，`test_qwen_duplex.py` 执行前核对）。
+  - 实删 8 个（多删 `realtime_control.py` 及其 2 个测试）；`test_qwen_duplex.py` 核对结论：测的是现行 pipeline 路线的 `qwen_tts.py`，**保留**。`SPOKEN_STYLE` 自 `realtime_voice.py` 迁入 `consultation_voice.py`；`VoiceRoute` 收敛为 `pipeline-minimax`（历史值归一处理）；`web/lib/phone.ts` 就绪检查去掉 qwen-realtime 分支。
+- [x] **6.5 删除旧提示词与单脑分支**。修改 `services/inquiry/phone_agent/prompt_builder.py`（删除 `build_agent_b_system_prompt`）、`services/inquiry/phone_agent/turn_policy.py`（删除 `HalloEchoGate`）、`services/inquiry/phone_agent/session_core.py`（删除旧提示词的编译）。修改引用它们的 7 个测试文件：`test_m9a.py`、`test_m9b.py`、`test_m9d.py`、`test_m85_hardening.py`、`test_m10_llm_driven.py`、`test_m9g_naturalness.py`、`test_first_round_refactor.py`。
+  - 连同其独占的 M10 PromptConfig 渲染分支、`QUICK_SCREEN_BLOCK` 一起删除。`turn_policy.py` 已在阶段 1 随迁移整体删除（现活体 `HalloEchoGate` 在 `services/conversation/rules.py`，真机在用，保留）；`turn_policy` 子项已随阶段 1 完成。`session_core.system_prompt` 槽位改用 `build_chat_brain_prompt`（非 decoupled 分支被 `test_single_brain_context_uses_snapshot` 钉住，保留 env 分支 mechanics）。6 个测试重指向 chat brain 提示词/SPOKEN_STYLE；`test_first_round_refactor.py` 核对后无需改（引用的是 rules.py 新家）。
+- [x] **6.6 删除跨行业能力**。先把 11 个引用设备采购场景的测试文件改用工作站租赁的场景数据，再修改 `services/inquiry/main_agent/intake.py`、删除 `services/inquiry/profiles/equipment_purchase.json`、删除 `tests/inquiry/test_cross_industry.py` 和 `tests/inquiry/run_m5_cross_industry.py`。
+  - 执行前核对：实际引用面为 8 个文件（7 改 1 删，比计划口径少——部分计划按数据文件计数）；另把 S12 场景（`workstation_rental_cases.json`）改为工作站双档直报场景。intake 删 equipment_purchase 关键词与文档引用；另删专属数据 `l1_scenarios/cross_industry_4.json`；未知行业通用模板保留（`matched_profile=None`）。
+- [x] **6.7 网页测试**。修改 `web/tests/m8-phone-guardrails.test.mjs`，把读源码断言文字的写法改成行为测试。核对 `web/scripts/` 下 4 个端到端脚本中与旧工作台相关的部分。
+  - 两个读源码用例改为真实调用路由处理器（`web/tests/helpers/` 别名钩子 + next/server transport 桩 + consultation/phone 桩），覆盖未登录 401、白名单 403、缺勾选 400、拨号 201 主流程与 readiness 白名单口径，共 9 用例。4 个 e2e 脚本核对结论：全部只打 `/consult-v2`，无旧工作台引用，未改动。
 
 **涉及文件**
 
