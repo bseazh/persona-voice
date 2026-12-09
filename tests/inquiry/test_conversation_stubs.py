@@ -1,0 +1,50 @@
+"""Phase 4 / FR-018：自评与供应商记忆的空接口。
+
+本轮只定义签名与数据结构；调用时必须明确回「尚未实现」，
+不能返回空分数或空事实让调用方误以为拿到了真实结果。
+"""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from services.conversation import scoring, supplier_memory  # noqa: E402
+
+
+class ScoreCallStubTests(unittest.TestCase):
+    def test_score_call_returns_not_implemented(self) -> None:
+        result = scoring.score_call("66666666-6666-6666-6666-666666666666")
+
+        self.assertEqual(result.call_id, "66666666-6666-6666-6666-666666666666")
+        self.assertEqual(result.status, scoring.STATUS_NOT_IMPLEMENTED)
+        self.assertEqual(result.reason, "尚未实现")
+        self.assertEqual(result.dimensions, {}, "未实现时不得给出任何分数")
+        self.assertTrue(result.notes)
+
+    def test_score_call_rejects_nothing_silently(self) -> None:
+        result = scoring.score_call("66666666-6666-6666-6666-666666666666", transcript=[], result={})
+        self.assertEqual(result.status, "not_implemented")
+
+
+class SupplierMemoryStubTests(unittest.TestCase):
+    def test_get_returns_not_implemented(self) -> None:
+        memory = supplier_memory.get("13660199577")
+
+        self.assertEqual(memory.phone, "13660199577")
+        self.assertEqual(memory.status, supplier_memory.STATUS_NOT_IMPLEMENTED)
+        self.assertEqual(memory.reason, "尚未实现")
+        self.assertEqual(memory.facts, {})
+        self.assertEqual(memory.calls, [])
+
+    def test_get_can_carry_the_task_id_it_was_asked_about(self) -> None:
+        memory = supplier_memory.get("13660199577", task_id="task_1")
+        self.assertEqual(memory.facts, {"task_id": "task_1"})
+
+
+if __name__ == "__main__":
+    unittest.main()

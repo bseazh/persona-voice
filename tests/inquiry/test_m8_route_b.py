@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from services.inquiry.channels import LiveKitGoalAdapter
 from services.inquiry.main_agent import compile_call_tasks, parse_requirement
@@ -91,34 +94,52 @@ class M8GoalPayloadSizeGuardTests(unittest.TestCase):
         self.assertLess(size, 8192, "goal_manager_updated 必须远小于 20KB（精简版 goals）")
         self.assertLess(size, PAYLOAD_LIMIT, "goal_manager_updated 硬上限 20KB")
 
-    def test_aclose_v2_call_result_strips_transcript_and_stays_under_20kb(self) -> None:
-        audits: list[tuple[str, dict]] = []
+    def test_aclose_v2_call_result_keeps_transcript_and_spills_over_20kb(self) -> None:
+        """FR-009：逐字稿不再清空；整条事件超 20KB 时由事件账簿落文件、只回传引用。"""
+        from services.agent import consultation_voice as cv
+
         long_filler = "这个配置的话我们是企业实体机，发票合同维保都可以，" * 25  # ~600+ chars/turn
 
-        async def _run() -> None:
-            adapter = _make_adapter(lambda name, payload: audits.append((name, payload)))
-            adapter.note_assistant("您好，想了解工作站租赁。")
-            for i in range(45):
-                adapter.on_user_transcript(
-                    f"{long_filler}低配4070半年租1000含税，第{i}轮补充说明。"
-                )
-                await asyncio.sleep(0.0)
-            await asyncio.sleep(0.05)
-            raw = adapter.export_call_result()
-            self.assertTrue(raw.transcript, "导出的原始 CallResult 本应包含逐字稿（证明剔除是有意为之）")
-            await adapter.aclose()
+        async def _run() -> tuple[dict, dict, int]:
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, {"INQUIRY_EVENT_SPILL_DIR": str(Path(tmp) / "spill")}
+            ), patch.object(cv, "ROOT", Path(tmp)):
+                journal = cv.VoiceJournal("room-m8")
+                try:
+                    adapter = _make_adapter(journal.emit)
+                    adapter.note_assistant("您好，想了解工作站租赁。")
+                    for i in range(45):
+                        adapter.on_user_transcript(
+                            f"{long_filler}低配4070半年租1000含税，第{i}轮补充说明。"
+                        )
+                        await asyncio.sleep(0.0)
+                    await asyncio.sleep(0.05)
+                    raw = adapter.export_call_result()
+                    self.assertTrue(raw.transcript, "导出的 CallResult 必须带逐字稿")
+                    await adapter.aclose()
+                    records = [
+                        json.loads(p.read_text("utf-8")) for p in journal.directory.glob("*.json")
+                    ]
+                    record = next(r for r in records if r["action"] == "v2_call_result")
+                    stored = json.loads(
+                        (Path(tmp) / "spill" / record["payload"]["ref"]).read_text("utf-8")
+                    )
+                    return record, stored, len(raw.transcript)
+                finally:
+                    await journal.http.close()
 
-        asyncio.run(_run())
+        record, stored, transcript_turns = asyncio.run(_run())
 
-        results = [p for name, p in audits if name == "v2_call_result"]
-        self.assertTrue(results, "aclose 必须上报 v2_call_result")
-        payload = results[-1]["call_result"]
-        self.assertEqual(payload["transcript"], [], "v2_call_result 必须剔除 transcript")
-        serialized = json.dumps(results[-1], ensure_ascii=False)
+        self.assertTrue(record["payload"]["spilled"], "超过 20KB 的 payload 必须落文件")
+        self.assertEqual(
+            len(stored["call_result"]["transcript"]),
+            transcript_turns,
+            "落文件的逐字稿必须完整，不能再被清空",
+        )
         self.assertLess(
-            len(serialized.encode("utf-8")),
+            len(json.dumps(record["payload"], ensure_ascii=False)),
             PAYLOAD_LIMIT,
-            "v2_call_result 体积必须严格 < 20KB，避免触发 consult-agent 上报上限",
+            "回传的事件本体必须严格 < 20KB，避免触发 consult-agent 上限",
         )
 
 

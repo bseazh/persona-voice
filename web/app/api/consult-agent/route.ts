@@ -12,6 +12,7 @@ import {
 import { phoneRequest } from "@/lib/phone";
 import { freeChatInstructions, instructions, type CallTemplate } from "@/lib/templates";
 import { outlineInstructions } from "@/lib/outline";
+import { readMessageText } from "@/lib/inquiry-v2/call-archive";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let initialized: Promise<void> | undefined;
@@ -125,22 +126,38 @@ export async function POST(req: NextRequest) {
       await client.query("BEGIN");
       const payload =
         b.payload && typeof b.payload === "object" ? b.payload : {};
-      if (JSON.stringify(payload).length > 20000) throw Error("payload");
+      // FR-009：超过 20KB 的 payload 由 Agent 落文件，只回传引用；不再整条拒收。
+      const spilled =
+        payload.spilled === true &&
+        typeof payload.ref === "string" &&
+        /^[0-9a-f-]{36}\.json$/.test(payload.ref);
+      if (!spilled && JSON.stringify(payload).length > 20000) throw Error("payload");
+      // FR-008：事件顶层带轮次编号，索引列同步写入。
+      const turnId = Number.isInteger(b.turn_id) ? b.turn_id : null;
       const accepted = await client.query(
-        "INSERT INTO consult_events(session_id,kind,payload,event_id) VALUES($1,$2,$3,$4) ON CONFLICT(event_id) WHERE event_id IS NOT NULL DO NOTHING RETURNING seq",
+        "INSERT INTO consult_events(session_id,kind,payload,event_id,turn_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id) WHERE event_id IS NOT NULL DO NOTHING RETURNING seq",
         [
           s.id,
           "voice." + String(b.action).slice(0, 60),
           JSON.stringify(payload),
           b.event_id,
+          turnId,
         ],
       );
       if (accepted.rowCount) {
         if (b.action === "message") {
+          // FR-009：超长正文落文件后只带 text_ref，这里读回原文再入库。
+          const textRef =
+            typeof payload.text_ref === "string" &&
+            /^[0-9a-f-]{36}-text\.txt$/.test(payload.text_ref)
+              ? payload.text_ref
+              : null;
+          const text = textRef ? await readMessageText(payload) : payload.text;
           if (
             !["user", "assistant"].includes(payload.role) ||
-            typeof payload.text !== "string" ||
-            payload.text.length > 8000
+            typeof text !== "string" ||
+            !text ||
+            (text.length > 8000 && !textRef)
           )
             throw Error("message");
           const hash = createHash("sha256")
@@ -156,7 +173,7 @@ export async function POST(req: NextRequest) {
           ].join("-");
           await client.query(
             "INSERT INTO consult_messages(id,session_id,role,text,interrupted) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET text=$4,interrupted=$5",
-            [id, s.id, payload.role, payload.text, !!payload.interrupted],
+            [id, s.id, payload.role, text, !!payload.interrupted],
           );
         }
         if (b.action === "ending")

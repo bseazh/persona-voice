@@ -37,6 +37,7 @@ from services.conversation.rules import (  # noqa: E402
     WRAPUP_MARGIN_S,
 )
 from services.conversation.turn import REPEAT_JACCARD_THRESHOLD, plan_turn  # noqa: E402
+from services.conversation import archive as call_archive  # noqa: E402
 INSTRUCTIONS = """你是小禾，一个中文自由对话 AI 助手，现在进行语音交互体验测试。
 开场简短说明你是AI，会保存文字转录并生成对话摘要，不保存原始录音，询问是否方便开始；拒绝时礼貌结束。
 由用户选择话题，直接回答用户的问题，不进行健康、睡眠或其他固定问卷，不主动索取个人健康信息，不把新话题拉回调查。自然口语，通常不超过两句话，不朗读Markdown。需要澄清时再提问，不必每轮追问。
@@ -76,6 +77,15 @@ class VoiceJournal:
         self.queue = asyncio.Queue()
         self.http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=70))
         self.worker = None
+        # FR-008：通话编号（= consult_sessions.id，拨号时由 CONSULTATION_ID 传入）
+        # 与当前轮次编号；事件顶层带上它们，一个编号就能查全六类记录。
+        self.consultation_id = None
+        self.turn_id = None
+
+    def note_turn(self, turn_id):
+        """记录当前轮次编号，后续事件在顶层带上它（只认非负整数）。"""
+        if isinstance(turn_id, int) and not isinstance(turn_id, bool):
+            self.turn_id = turn_id
 
     async def request(self, action, **kwargs):
         async with self.http.post('http://127.0.0.1:5050/api/consult-agent',
@@ -86,6 +96,7 @@ class VoiceJournal:
             return await r.json()
 
     async def start(self, consultation_id=None):
+        self.consultation_id = consultation_id
         result = await self.request('open', consultation_id=consultation_id)
         pending=[]
         for path in self.directory.glob('*.json'):
@@ -96,7 +107,18 @@ class VoiceJournal:
         return result
 
     def emit(self, action, payload=None):
-        record={'room':self.room,'action':action,'payload':payload or {},'event_id':str(uuid.uuid4())}
+        payload = payload or {}
+        event_id = str(uuid.uuid4())
+        # FR-009：单条逐字稿超长时正文落文件，事件里只留引用（表里不存大块内容）。
+        if action == 'message' and len(payload.get('text') or '') > call_archive.TEXT_LIMIT:
+            payload = {**payload, 'text_ref': call_archive.spill_text(event_id, payload['text'])}
+            payload['text'] = payload['text'][:call_archive.TEXT_LIMIT]
+        # FR-009：整条 payload 超限时落文件，事件不再被整条拒收。
+        if call_archive.oversized(payload):
+            payload = call_archive.spill_payload(event_id, payload)
+        record={'room':self.room,'action':action,'payload':payload,'event_id':event_id}
+        if self.turn_id is not None:
+            record['turn_id'] = self.turn_id
         # R7：4 类话轮因果日志同步透传 journald（ops 可 journalctl -u persona-voice-agent
         # | grep voice_turn_trace 直读，不必查 PG；事件本体仍走持久 outbox → consult_events）。
         if action in ('turn_policy_decision', 'turn_interrupted', 'turn_played_summary', 'turn_latency'):
@@ -366,6 +388,10 @@ class ConsultationAssistant(Agent):
         self._audio_filler_fired = False
         self._last_filler_text = ""
         journal = getattr(self.controller, 'journal', None) if self.controller else None
+        if journal is not None:
+            note_turn = getattr(journal, 'note_turn', None)
+            if callable(note_turn):
+                note_turn(self._turn_id())
         # FR-011 处理一：上一轮被判为逐字复读 → 本轮先注入「严禁重复」反例（流式无法回滚，
         # 因此改为下一轮强制换措辞，事件里记录触发，便于复盘）。
         if self._repeat_guard:
@@ -795,6 +821,9 @@ class VoiceController:
         def message(event):
             item=event.item
             if getattr(item,'role',None) in ('user','assistant') and item.text_content:
+                note_turn = getattr(self.journal, 'note_turn', None)
+                if callable(note_turn):
+                    note_turn(self._turn_id())
                 self.journal.emit('message',{'id':item.id,'role':item.role,'text':item.text_content[:TRANSCRIPT_MAX_CHARS],
                     'interrupted':bool(getattr(item,'interrupted',False))})
                 # M9-D insurance 2: after >=2 turns, an audible farewell MUST lead to a
@@ -836,12 +865,18 @@ class VoiceController:
         def closed(event):
             if not self.closed and not self.finishing:
                 self.closed=True
+                call_archive.finalize(
+                    self.journal, reason='participant_disconnected',
+                    duration_seconds=time.monotonic()-self.started)
                 self.journal.emit('closed',{'reason':'participant_disconnected'})
 
         async def shutdown():
             if self.poll_task:self.poll_task.cancel()
             if not self.closed:
                 self.closed=True
+                call_archive.finalize(
+                    self.journal, reason='agent_shutdown',
+                    duration_seconds=time.monotonic()-self.started)
                 self.journal.emit('closed',{'reason':'agent_shutdown'})
             await self.journal.close()
         self.ctx.add_shutdown_callback(shutdown)
@@ -922,6 +957,10 @@ class VoiceController:
         if self.closed:return
         self.closed=True
         await self.run_before_close()
+        # FR-009：挂断时写一条归档事件（带录音位置），与 closed 一并回传。
+        call_archive.finalize(
+            self.journal, reason=reason, duration_seconds=time.monotonic() - self.started
+        )
         self.journal.emit('closed',{'reason':reason})
         try:await self.journal.flush()
         finally:

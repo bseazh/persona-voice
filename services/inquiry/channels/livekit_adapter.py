@@ -208,8 +208,8 @@ class LiveKitGoalAdapter:
         if self.audit:
             try:
                 res_dict = self.export_call_result().model_dump(mode="json")
-                # Keep payload well under consult-agent's 20KB limit (messages live in consult_messages).
-                res_dict["transcript"] = []
+                # FR-009：逐字稿不再清空。整条事件超过 20KB 时由 VoiceJournal.emit
+                # 统一把正文落文件、事件里只留引用，所以这里保留完整内容。
                 self.audit("v2_call_result", {"call_result": res_dict})
             except Exception as err:
                 logger.warning("v2_call_result_emit_failed: %s", err)

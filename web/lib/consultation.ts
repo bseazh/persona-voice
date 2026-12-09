@@ -115,17 +115,20 @@ export async function initDB() {
   CREATE UNIQUE INDEX IF NOT EXISTS consult_session_room ON consult_sessions(room_name) WHERE room_name IS NOT NULL;
   ALTER TABLE consult_messages ADD COLUMN IF NOT EXISTS interrupted boolean NOT NULL DEFAULT false;
   ALTER TABLE consult_events ADD COLUMN IF NOT EXISTS event_id uuid;
+  ALTER TABLE consult_events ADD COLUMN IF NOT EXISTS turn_id integer;
   CREATE UNIQUE INDEX IF NOT EXISTS consult_event_id ON consult_events(event_id) WHERE event_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS consult_events_turn ON consult_events(session_id,turn_id) WHERE turn_id IS NOT NULL;
   `);
 }
 export async function event(
   id: string | null,
   kind: string,
   payload: object = {},
+  turnId: number | null = null,
 ) {
   await db.query(
-    "INSERT INTO consult_events(session_id,kind,payload) VALUES($1,$2,$3)",
-    [id, kind, JSON.stringify(payload)],
+    "INSERT INTO consult_events(session_id,kind,payload,turn_id) VALUES($1,$2,$3,$4)",
+    [id, kind, JSON.stringify(payload), Number.isInteger(turnId) ? turnId : null],
   );
 }
 export function checkOrigin(req: NextRequest) {

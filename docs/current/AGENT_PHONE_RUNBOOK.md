@@ -61,7 +61,12 @@
 1. **Web 白名单**：服务器 `.env` 中的 `INQUIRY_V2_PHONE_WHITELIST`（逗号分隔）
 2. **Console 白名单**：`/etc/persona-phone-console.env` 中的 `PHONE_ALLOWED_NUMBERS`
 3. **PG 拨号限流**：数据库 `consult_rate` 限制 `phone-dial` 为 `10 次/小时`
-4. **Asterisk 拨号计划**：`/etc/asterisk/persona-livekit-extensions.conf`（`[console-outbound]` 与 `[sim-ai-outbound]`），确保该号码匹配正则并挂载 `MixMonitor(/var/spool/asterisk/monitor/${UNIQUEID}-${EXTEN}.wav)`，改完执行 `sudo asterisk -rx "dialplan reload"`
+4. **Asterisk 拨号计划**：`/etc/asterisk/persona-livekit-extensions.conf`（`[console-outbound]` 与 `[sim-ai-outbound]`）由白名单生成，不要手写逐号码段落：
+   ```bash
+   PHONE_ALLOWED_NUMBERS=19221659824,13660199577 .venv-agent/bin/python scripts/render-asterisk-allowlist.py
+   .venv-agent/bin/python scripts/render-asterisk-allowlist.py --check   # 确认已是最新
+   ```
+   生成结果里每个号码都挂 `MixMonitor(/var/spool/asterisk/monitor/${CALL_RECORD}.wav)`，录音名是 `<通话编号>.wav`（`CONSULTATION_ID` 为空时退回 `UNIQUEID-EXTEN`）。改完执行 `sudo asterisk -rx "dialplan reload"`
 5. **网关手机 App 放行名单**：通过 ADB 广播下发 `allowed_prefixes`（或全放行配置）：
    ```bash
    adb -s 6324136e shell am broadcast \
@@ -107,7 +112,9 @@ headers = {
      ls -lht /var/spool/asterisk/monitor/*.wav | head -n 10
    '
    ```
+   录音文件名是**通话编号**（`<consult_sessions.id>.wav`），可直接与该通电话的档案对上；`CONSULTATION_ID` 为空（手工拨测）时才退回 `<UNIQUEID>-<EXTEN>.wav`。
    确认文件体积不是 `44` 字节空头（正常 30s 通话约 400–600KB），可 `scp` 回本地用 Whisper/Qwen ASR 或人工复听。
+   按通话编号取全量档案：`GET /api/inquiry-v2/calls/<通话编号>`（需登录 cookie），一次返回头信息、配置快照、逐轮记录、逐字稿、录音位置、结果。
 
 2. **检查 Agent 运行日志与指标**：
    ```bash

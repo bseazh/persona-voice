@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { authenticate, db, initDB, UserError } from "@/lib/consultation";
+import { resolveEventPayload } from "@/lib/inquiry-v2/call-archive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,8 +60,11 @@ export async function GET(req: NextRequest) {
       interrupted: Boolean(m.interrupted),
     }));
 
-    const callResult = resultEv?.payload?.call_result
-      ? { ...resultEv.payload.call_result, transcript }
+    const callResultPayload = resultEv?.payload
+      ? await resolveEventPayload<{ call_result?: Record<string, unknown> }>(resultEv.payload)
+      : null;
+    const callResult = callResultPayload?.call_result
+      ? { ...callResultPayload.call_result, transcript }
       : null;
 
     return NextResponse.json(

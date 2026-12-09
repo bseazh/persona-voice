@@ -226,13 +226,13 @@ cd web && npm run lint
 
 目标：一个通话编号查全六类记录。
 
-- [ ] **4.1 事件表加轮次编号列**。修改 `web/lib/consultation.ts` 的建表语句，给 `consult_events` 加 `turn_id` 列。修改 `web/app/api/consult-agent/route.ts`，写入事件时填入该列。修改 `services/agent/consultation_voice.py` 的 `VoiceJournal.emit`，在事件记录的顶层带上轮次编号。
-- [ ] **4.2 录音改用通话编号命名**。新增 `scripts/render-asterisk-allowlist.py`：读取白名单，生成拨号计划，每个号码的录音文件名是 `<会话编号>.wav`。用它更新 `ops/asterisk-livekit-extensions.conf`。沿用 `services/phone-console/managed_calls.py` 第 101 行已传入的 `CONSULTATION_ID` 变量。
-- [ ] **4.3 逐字稿不再清空**。修改 `services/inquiry/channels/livekit_adapter.py` 第 211 到 212 行。超过大小限制的内容写入文件，修改 `web/app/api/consult-agent/route.ts` 第 128、143 行的限制逻辑，改为存文件路径。
-- [ ] **4.4 挂断时归档**。新增 `services/conversation/archive.py`：`finalize` 在挂断时写入一条归档事件，带录音位置。
-- [ ] **4.5 档案读取接口**。新增 `web/app/api/inquiry-v2/calls/[callId]/route.ts`，一次返回头信息、配置快照、逐轮记录、逐字稿、录音位置、结果。
-- [ ] **4.6 留空接口**。新增 `services/conversation/scoring.py` 和 `services/conversation/supplier_memory.py`，只有签名，调用时返回「尚未实现」。
-- [ ] **4.7 新增测试**。新增 `web/tests/call-archive.test.mjs`、`tests/inquiry/test_conversation_stubs.py`。
+- [x] **4.1 事件表加轮次编号列**。修改 `web/lib/consultation.ts` 的建表语句，给 `consult_events` 加 `turn_id` 列。修改 `web/app/api/consult-agent/route.ts`，写入事件时填入该列。修改 `services/agent/consultation_voice.py` 的 `VoiceJournal.emit`，在事件记录的顶层带上轮次编号。
+- [x] **4.2 录音改用通话编号命名**。新增 `scripts/render-asterisk-allowlist.py`：读取白名单，生成拨号计划，每个号码的录音文件名是 `<会话编号>.wav`。用它更新 `ops/asterisk-livekit-extensions.conf`。沿用 `services/phone-console/managed_calls.py` 第 101 行已传入的 `CONSULTATION_ID` 变量。
+- [x] **4.3 逐字稿不再清空**。修改 `services/inquiry/channels/livekit_adapter.py` 第 211 到 212 行。超过大小限制的内容写入文件，修改 `web/app/api/consult-agent/route.ts` 第 128、143 行的限制逻辑，改为存文件路径。
+- [x] **4.4 挂断时归档**。新增 `services/conversation/archive.py`：`finalize` 在挂断时写入一条归档事件，带录音位置。
+- [x] **4.5 档案读取接口**。新增 `web/app/api/inquiry-v2/calls/[callId]/route.ts`，一次返回头信息、配置快照、逐轮记录、逐字稿、录音位置、结果。
+- [x] **4.6 留空接口**。新增 `services/conversation/scoring.py` 和 `services/conversation/supplier_memory.py`，只有签名，调用时返回「尚未实现」。
+- [x] **4.7 新增测试**。新增 `web/tests/call-archive.test.mjs`、`tests/inquiry/test_conversation_stubs.py`。
 
 **涉及文件**
 
@@ -242,11 +242,15 @@ cd web && npm run lint
 | new-by-this-task | `services/conversation/archive.py`、`scoring.py`、`supplier_memory.py` | 新增 |
 | new-by-this-task | `web/app/api/inquiry-v2/calls/[callId]/route.ts` | 新增 |
 | new-by-this-task | `web/tests/call-archive.test.mjs`、`tests/inquiry/test_conversation_stubs.py` | 新增 |
+| new-by-this-task | `tests/inquiry/test_phase4_baseline.py`、`test_call_archive.py` | 新增（现有保证 + 新行为） |
 | existing | `web/lib/consultation.ts` | 修改 |
 | existing | `web/app/api/consult-agent/route.ts` | 修改 |
+| new-by-this-task | `web/lib/inquiry-v2/call-archive.ts` | 新增（六类记录拼装，纯函数） |
+| existing | `web/app/api/inquiry-v2/phone/status/route.ts` | 修改（读回落盘的 payload） |
 | existing | `services/agent/consultation_voice.py` | 修改 |
 | existing | `services/inquiry/channels/livekit_adapter.py` | 修改 |
-| existing | `ops/asterisk-livekit-extensions.conf` | 修改 |
+| existing | `tests/inquiry/test_m8_route_b.py` | 修改（逐字稿不清空的验收口径） |
+| existing | `ops/asterisk-livekit-extensions.conf`、`docs/current/AGENT_PHONE_RUNBOOK.md` | 修改（脚本生成 + 录音命名） |
 
 **验收命令**
 
