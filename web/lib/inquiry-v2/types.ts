@@ -449,6 +449,22 @@ export type TasksListOut = DriverOk<{
   tasks: TaskSummaryView[];
 }>;
 
+/** FR-014 · 服务端任务队列：下一家待拨打的供应商（task-queue-next 桥命令输出）。 */
+export type QueueNextItemView = {
+  session_id: string;
+  task_id: string;
+  supplier_id: string;
+  supplier_name?: string;
+  status: string;
+  updated_at?: string;
+};
+export type QueueNextOut = DriverOk<{
+  found: boolean;
+  source?: "db" | "roster";
+  reason?: string;
+  queue_item?: QueueNextItemView | null;
+}>;
+
 export type TaskSaveOut = DriverOk<{
   task?: Omit<TaskDetailView, "revisions">;
   session?: SupplierSessionRecordView;

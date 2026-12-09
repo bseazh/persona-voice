@@ -43,6 +43,8 @@ export type DriverCommand =
   | "tasks-list"
   | "tasks-save"
   | "tasks-load"
+  | "task-queue-next"
+  | "task-result-save"
   | "feedback-analyze"
   | "feedback-apply";
 
@@ -207,6 +209,47 @@ export const tasksSave = (body: {
 }) => runDriver<TaskSaveOut>("tasks-save", body);
 export const tasksLoad = (body: { task_id: string }) =>
   runDriver<TaskDetailOut>("tasks-load", body);
+
+// FR-014 · Phase 5 server-side task queue wrappers.
+export const taskQueueNext = (body: { task_id: string }) =>
+  runDriver<{
+    ok: boolean;
+    found: boolean;
+    source: "db" | "roster";
+    reason?: string;
+    queue_item?: {
+      session_id: string;
+      task_id: string;
+      supplier_id: string;
+      supplier_name?: string;
+      status: string;
+      state?: unknown;
+      result?: unknown;
+      updated_at?: string;
+    } | null;
+  }>("task-queue-next", body);
+export const taskResultSave = (body: {
+  call_result: unknown;
+  call_id?: string;
+  session_id?: string;
+  spec?: unknown;
+}) =>
+  runDriver<{
+    ok: boolean;
+    saved: boolean;
+    status?: string;
+    reason?: string;
+    session?: {
+      session_id: string;
+      task_id: string;
+      supplier_id: string;
+      status: string;
+      state: unknown;
+      result: unknown;
+      updated_at: string;
+    } | null;
+  }>("task-result-save", body);
+
 export const feedbackAnalyze = (body: {
   spec: unknown;
   results: unknown[];

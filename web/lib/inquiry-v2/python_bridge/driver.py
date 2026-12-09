@@ -20,6 +20,10 @@ Live-session commands (M4-T4.2 bridge, stateless — the client passes `state` b
   session-finish     {state}                         -> {call_result, goal_state}
   publish-feishu     {spec, results, ranked_rows?}   -> auto_report dry-run / real write
 
+Task-queue commands (FR-014 · Phase 5, server-side queue in SQLite):
+  task-queue-next    {task_id}                       -> {found, queue_item, source}
+  task-result-save   {call_result, call_id?, spec?}  -> {saved, status, session}
+
 mode="live" runs the real qwen responder/extractor (needs provider credentials in env);
 when credentials are absent live intake degrades to the deterministic offline template
 (`mode_effective="offline"` + `degraded_reason`) instead of failing the workbench.
@@ -72,10 +76,13 @@ from services.inquiry.main_agent.feedback_advisor import (  # noqa: E402
 )
 from services.inquiry.runtime.checkpointer import (  # noqa: E402
     list_tasks as cp_list_tasks,
+    load_sessions as cp_load_sessions,
     load_task as cp_load_task,
+    normalize_status,
     restore_checkpoint as cp_restore_checkpoint,
     save_session as cp_save_session,
     save_task as cp_save_task,
+    task_queue_next as cp_task_queue_next,
 )
 from services.inquiry.schemas import (  # noqa: E402
     CallResult,
@@ -670,6 +677,114 @@ def _cmd_tasks_load(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _cmd_task_queue_next(payload: dict[str, Any]) -> dict[str, Any]:
+    """FR-014 · 「取下一家」：给定任务编号，返回下一家待拨打的供应商。
+
+    优先数据库队列指针（pending -> callback，updated_at 升序）；数据库里没有
+    待拨会话时，从任务 spec 的通话名单推导第一家还没有会话记录的供应商。
+    """
+    task_id = str(payload.get("task_id") or "").strip()
+    if not task_id:
+        raise ValueError("payload requires non-empty `task_id`")
+
+    queued = cp_task_queue_next(task_id)
+    if queued is not None:
+        return {"ok": True, "found": True, "source": "db", "queue_item": queued}
+
+    task = cp_load_task(task_id)
+    if task is None:
+        return {"ok": True, "found": False, "source": "db", "reason": "task_not_found"}
+
+    spec: InquiryTaskSpec = task["spec"]
+    sessions = cp_load_sessions(task_id)
+    covered = {
+        s["supplier_id"]
+        for s in sessions
+        if normalize_status(s["status"]) not in ("pending",)
+    }
+    call_tasks = compile_call_tasks(spec)
+    for call_task in call_tasks:
+        if call_task.supplier.supplier_id in covered:
+            continue
+        return {
+            "ok": True,
+            "found": True,
+            "source": "roster",
+            "queue_item": {
+                "session_id": call_task.call_task_id,
+                "task_id": task_id,
+                "supplier_id": call_task.supplier.supplier_id,
+                "supplier_name": call_task.supplier.name,
+                "status": "pending",
+                "state": None,
+                "result": None,
+            },
+        }
+    return {"ok": True, "found": False, "source": "roster", "reason": "roster_exhausted"}
+
+
+# FR-014 · call_outcome -> 五值状态：待回电映射 callback，其余通话已结束映射 done。
+CALL_OUTCOME_STATUS_MAP = {
+    "pending_callback": "callback",
+    "completed": "done",
+    "pending_written_quote": "done",
+    "not_matched": "done",
+    "contact_only": "done",
+}
+
+
+def _cmd_task_result_save(payload: dict[str, Any]) -> dict[str, Any]:
+    """FR-014 · 「保存通话结果」：把一通电话的 CallResult 写进供应商会话表。
+
+    服务端自动归档入口（consult-agent 收到 v2_call_result 事件后调用）。
+    不经过页面操作。父任务不存在且没有带 spec 时返回 saved=false，不抛错。
+    """
+    raw_result = payload.get("call_result")
+    if not isinstance(raw_result, dict):
+        raise ValueError("payload requires `call_result` object")
+    result = CallResult.model_validate(raw_result)
+    call_id = str(payload.get("call_id") or "").strip() or None
+
+    task_id = result.parent_task_id
+    supplier_id = result.supplier_id
+    session_id = str(payload.get("session_id") or result.call_task_id).strip()
+    if not task_id or not supplier_id or not session_id:
+        raise ValueError("call_result requires parent_task_id, supplier_id and call_task_id")
+
+    # Ensure parent task exists in SQLite before inserting child session (FK constraint).
+    if cp_load_task(task_id) is None:
+        raw_spec = payload.get("spec")
+        if isinstance(raw_spec, dict):
+            cp_save_task(InquiryTaskSpec.model_validate(raw_spec))
+        else:
+            return {"ok": True, "saved": False, "reason": "parent_task_missing"}
+
+    # Preserve any prior session state (ledger snapshot); never clobber with {}.
+    prior_state: Any = None
+    for existing in cp_load_sessions(task_id, supplier_id=supplier_id):
+        if existing["session_id"] == session_id:
+            prior_state = existing["state"]
+            break
+    if prior_state is None:
+        prior_state = {"source": "v2_call_result", **({"call_id": call_id} if call_id else {})}
+
+    status = CALL_OUTCOME_STATUS_MAP.get(result.call_outcome, "done")
+    saved = cp_save_session(
+        session_id,
+        task_id,
+        supplier_id,
+        status=status,
+        state=prior_state,
+        result=result,
+    )
+    return {
+        "ok": True,
+        "saved": True,
+        "status": saved["status"],
+        "session": _serialize_session_record(saved),
+    }
+
+
 def _cmd_feedback_analyze(payload: dict[str, Any]) -> dict[str, Any]:
     spec = _resolve_spec(payload)
     raw_results = payload.get("results") or []
@@ -798,6 +913,8 @@ COMMANDS = {
     "tasks-list": _cmd_tasks_list,
     "tasks-save": _cmd_tasks_save,
     "tasks-load": _cmd_tasks_load,
+    "task-queue-next": _cmd_task_queue_next,
+    "task-result-save": _cmd_task_result_save,
     "feedback-analyze": _cmd_feedback_analyze,
     "feedback-apply": _cmd_feedback_apply,
 }

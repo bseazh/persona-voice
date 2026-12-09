@@ -8,6 +8,7 @@ import {
   parseV2Whitelist,
   validateV2DialConsent,
 } from "@/lib/inquiry-v2/phone-guardrails";
+import { supplierSessionIdFromCallTask } from "@/lib/inquiry-v2/task-queue";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -92,6 +93,9 @@ export async function POST(req: NextRequest) {
       kind: "inquiry",
       title,
       call_task_spec: body.call_task,
+      // FR-014：把这通电话关联回询价任务里的那一家（供应商会话编号），
+      // 挂断后服务端自动归档用它定位 supplier_sessions 里的会话。
+      supplier_session_id: supplierSessionIdFromCallTask(body.call_task),
     };
 
     try {

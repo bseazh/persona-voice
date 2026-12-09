@@ -45,6 +45,8 @@ import type {
   LiveGoalStateView,
   LiveSessionStateJson,
   PublishResultView,
+  QueueNextItemView,
+  QueueNextOut,
   RankedRowView,
   RunOut,
   SessionStartOut,
@@ -286,6 +288,8 @@ export default function ConsultV2Page() {
   const [summaryCopied, setSummaryCopied] = useState(false);
   const [revisions, setRevisions] = useState<TaskRevisionView[]>([]);
   const [checkpointNotice, setCheckpointNotice] = useState<string | null>(null);
+  // FR-014 · 服务端任务队列：这一单「下一家待拨打」由服务端返回，刷新不丢。
+  const [queueNext, setQueueNext] = useState<QueueNextItemView | null>(null);
 
   // —— M7 跨通话市场反馈建议卡 ——
   const [feedbackSuggestions, setFeedbackSuggestions] = useState<FeedbackSuggestionView[]>([]);
@@ -350,6 +354,23 @@ export default function ConsultV2Page() {
       return out.tasks;
     } catch {
       return [];
+    }
+  }, []);
+
+  // FR-014 · 读写服务端队列：恢复任务和每轮结束后刷新「下一家待拨打」，
+  // 进度以服务端 SQLite 为准，页面刷新不丢。非阻塞，失败时静默清空。
+  const refreshQueueNext = useCallback(async (taskId: string | null) => {
+    if (!taskId) {
+      setQueueNext(null);
+      return;
+    }
+    try {
+      const out = await getJson<QueueNextOut>(
+        `/api/inquiry-v2/queue/next?task_id=${encodeURIComponent(taskId)}`,
+      );
+      setQueueNext(out.found && out.queue_item ? out.queue_item : null);
+    } catch {
+      setQueueNext(null);
     }
   }, []);
 
@@ -504,13 +525,15 @@ export default function ConsultV2Page() {
         setCheckpointNotice(
           `已从 SQLite 恢复任务「${task.title.slice(0, 24)}」· v${task.revision}（${sessions.length} 条会话）`,
         );
+        // FR-014：恢复后从服务端队列取「下一家待拨打」。
+        void refreshQueueNext(task.task_id);
       } catch (err) {
         setError(String(err));
       } finally {
         setBusy(null);
       }
     },
-    [runFeedbackAnalyze, syncActiveTaskPointer],
+    [refreshQueueNext, runFeedbackAnalyze, syncActiveTaskPointer],
   );
 
   const handleNewTask = useCallback(() => {
@@ -535,6 +558,7 @@ export default function ConsultV2Page() {
     setSelectedSuggestionIds(new Set());
     setFeedbackBanner(null);
     setCheckpointNotice(null);
+    setQueueNext(null);
     setError(null);
     setStage("intake");
   }, [syncActiveTaskPointer]);
@@ -996,10 +1020,12 @@ export default function ConsultV2Page() {
         }
         await runFeedbackAnalyze(intake.spec, nextResults, dynamicGoals);
         void refreshTaskList();
+        // FR-014：这家的结果已由 session-finish 写进服务端队列，刷新「下一家待拨打」。
+        void refreshQueueNext(intake.spec.task_id);
       }
       return fin;
     },
-    [intake, refreshTaskList, runFeedbackAnalyze, sessionResults],
+    [intake, refreshQueueNext, refreshTaskList, runFeedbackAnalyze, sessionResults],
   );
 
   const handleApplyFeedback = useCallback(async () => {
@@ -1714,6 +1740,14 @@ export default function ConsultV2Page() {
       {checkpointNotice && (
         <div className="cv2-notice" data-testid="checkpoint-notice">
           💾 {checkpointNotice}
+        </div>
+      )}
+
+      {queueNext && (
+        <div className="cv2-notice" data-testid="queue-next-notice">
+          ⏭ 下一家待拨打：{queueNext.supplier_name || queueNext.supplier_id}
+          （{queueNext.status === "callback" ? "待回电" : queueNext.status === "pending" ? "待打" : queueNext.status}）
+          <span className="cv2-muted">· 进度存在服务端，刷新不丢</span>
         </div>
       )}
 

@@ -12,7 +12,9 @@ import {
 import { phoneRequest } from "@/lib/phone";
 import { freeChatInstructions, instructions, type CallTemplate } from "@/lib/templates";
 import { outlineInstructions } from "@/lib/outline";
-import { readMessageText } from "@/lib/inquiry-v2/call-archive";
+import { readMessageText, resolveEventPayload } from "@/lib/inquiry-v2/call-archive";
+import { taskResultSave } from "@/lib/inquiry-v2/driver-client";
+import { extractCallResultPayload } from "@/lib/inquiry-v2/task-queue";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 let initialized: Promise<void> | undefined;
@@ -122,10 +124,12 @@ export async function POST(req: NextRequest) {
       });
     if (!/^[0-9a-f-]{36}$/.test(b.event_id)) throw Error("event_id");
     const client = await db.connect();
+    let eventPayload: Record<string, unknown> = {};
     try {
       await client.query("BEGIN");
       const payload =
         b.payload && typeof b.payload === "object" ? b.payload : {};
+      eventPayload = payload;
       // FR-009：超过 20KB 的 payload 由 Agent 落文件，只回传引用；不再整条拒收。
       const spilled =
         payload.spilled === true &&
@@ -198,6 +202,21 @@ export async function POST(req: NextRequest) {
       client.release();
     }
     if (b.action === "closed") await generateReport(s.id).catch(() => {});
+    // FR-014：真机通话结束，服务端自动把通话结果写进 SQLite 供应商会话表，
+    // 页面不再负责转存。归档失败不影响事件管道（事件本身已落 PostgreSQL，可事后重放）。
+    if (b.action === "v2_call_result") {
+      try {
+        const callResult = await extractCallResultPayload(
+          eventPayload,
+          async (ref) => await resolveEventPayload({ spilled: true, ref }),
+        );
+        if (callResult) {
+          await taskResultSave({ call_result: callResult, call_id: s.id });
+        }
+      } catch {
+        // 结果自动归档是尽力而为；失败不阻塞事件回执。
+      }
+    }
     return NextResponse.json({ ok: true, id: s.id });
   } catch {
     return NextResponse.json(

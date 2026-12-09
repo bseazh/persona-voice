@@ -29,6 +29,28 @@ from services.inquiry.schemas import CallResult, InquiryTaskSpec
 DEFAULT_DB_PATH = "data/inquiry-v2.db"
 DB_PATH_ENV_VAR = "INQUIRY_DB_PATH"
 
+# ---------------------------------------------------------------------------
+# FR-014 · 任务队列状态五值约定（2026-12-09 重构阶段 5）。
+#
+# 执行前核对结论（现有取值）：DDL 默认 'pending'；save_session 默认 'in_progress'；
+# driver 持久化写入 'in_progress'（start/turn）与 'completed'（finish）。
+# 因此新代码只写五值，读取侧通过 STATUS_ALIASES 把旧值归一化：
+#   in_progress -> dialing（拨打中）、completed -> done（已结束）。
+# ---------------------------------------------------------------------------
+TASK_QUEUE_STATUSES = ("pending", "confirmed", "dialing", "done", "callback")
+STATUS_ALIASES = {"in_progress": "dialing", "completed": "done"}
+# 队列里「待处理」的状态：待打优先，其次待回电。
+QUEUE_OPEN_STATUSES = ("pending", "callback")
+# 已有结论、不需要再拨的状态。
+QUEUE_CLOSED_STATUSES = ("confirmed", "done")
+
+
+def normalize_status(status: str | None) -> str:
+    """把 supplier_sessions.status 归一化到五值约定（未知值原样返回）。"""
+    if status is None:
+        return "pending"
+    return STATUS_ALIASES.get(status, status)
+
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS inquiry_tasks (
     task_id TEXT PRIMARY KEY,
@@ -341,6 +363,38 @@ class SQLiteCheckpointer:
         ]
 
     # ------------------------------------------------------------------
+    # Task Queue (FR-014 · 阶段 5)
+    # ------------------------------------------------------------------
+
+    def task_queue_next(self, task_id: str) -> dict[str, Any] | None:
+        """返回这一单「下一家待拨打」的供应商会话（数据库层队列指针）。
+
+        - 待打（pending）优先，其次待回电（callback）；同级按 updated_at 升序。
+        - 状态按五值约定归一化（旧值 in_progress/completed 分别映射 dialing/done）。
+        - 名单里还没排进 SQLite 的供应商由桥命令层（driver）从 spec 名单推导，
+          本方法只回答数据库里已有的会话。
+        """
+        sessions = self.load_sessions(task_id)
+        open_items = [
+            s
+            for s in sessions
+            if normalize_status(s["status"]) in QUEUE_OPEN_STATUSES
+        ]
+        if not open_items:
+            return None
+        pending = [s for s in open_items if normalize_status(s["status"]) == "pending"]
+        chosen = pending[0] if pending else open_items[0]
+        return {
+            "session_id": chosen["session_id"],
+            "task_id": chosen["task_id"],
+            "supplier_id": chosen["supplier_id"],
+            "status": normalize_status(chosen["status"]),
+            "state": chosen["state"],
+            "result": chosen["result"],
+            "updated_at": chosen["updated_at"],
+        }
+
+    # ------------------------------------------------------------------
     # Task Revisions CRUD
     # ------------------------------------------------------------------
 
@@ -503,3 +557,12 @@ def restore_checkpoint(
 ) -> dict[str, Any] | None:
     with SQLiteCheckpointer(db_path=db_path) as cp:
         return cp.restore_checkpoint(task_id)
+
+
+def task_queue_next(
+    task_id: str,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.task_queue_next(task_id)
