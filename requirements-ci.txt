@@ -1,11 +1,26 @@
 # Pinned Python dependencies for the full regression gate (scripts/ci-inquiry-v2.sh).
 # Versions mirror the local .venv-agent interpreter (pip freeze, 2026-12-10) so CI
-# runs the same code paths as local regression. psycopg2-binary has no local pin:
-# only the phone-console tests import it, and they run only in CI where
-# CONSULTATION_DATABASE_URL points at the workflow's postgres service.
+# runs the same code paths as local regression. The livekit distribution stack is
+# pinned explicitly: tests import livekit.agents / livekit.api, which ship in the
+# livekit-agents / livekit-api distributions, NOT in the base `livekit` package.
+# psycopg2-binary has no local pin: only the phone-console tests import it, and
+# they run only in CI where CONSULTATION_DATABASE_URL points at the workflow's
+# postgres service.
 aiohttp==3.14.5
+av==19.0.2
 dashscope==2.0.3
 livekit==1.1.21
+livekit-agents==1.8.10
+livekit-api==1.2.3
+livekit-blingfire==1.2.0
+livekit-local-inference==0.3.2
+livekit-plugins-elevenlabs==1.8.10
+livekit-plugins-openai==1.8.10
+livekit-plugins-silero==1.8.10
+livekit-plugins-turn-detector==1.8.10
+livekit-protocol==1.1.32
+numpy==2.5.4
+protobuf==7.36.2
 psycopg2-binary
 pydantic==2.14.2
 python-dotenv==1.2.1
