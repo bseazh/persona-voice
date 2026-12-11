@@ -426,6 +426,7 @@ async def persona_voice(ctx: JobContext) -> None:
         # 防接通瞬间杂音/误识别截断开场（仅开场这一句，后续轮次保持可打断）。
         from services.conversation.prompt_builder import _brief_supplier
         supplier_short = _brief_supplier(v2_task.supplier.name) if v2_task else "你们"
+        buyer_short = _brief_buyer(v2_task.buyer_identity) if v2_task else ""
         # R8 Step 5：开场白参数化——优先用 CallTaskSpec.prompt_config.opening_template
         #（支持 {supplier_name}/{supplier_short}/{buyer_identity} 模板变量）；
         # 无模板时从 buyer_identity 动态提取买方短称呼，零硬编码公司/人名。
@@ -438,7 +439,6 @@ async def persona_voice(ctx: JobContext) -> None:
                 .replace("{buyer_identity}", (v2_task.buyer_identity or "").strip())
             )
         else:
-            buyer_short = _brief_buyer(v2_task.buyer_identity) if v2_task else ""
             if buyer_short:
                 opening_text = f"喂您好，{buyer_short}，是{supplier_short}这边吧？"
             else:
