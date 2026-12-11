@@ -768,6 +768,25 @@ class VoiceController:
         except Exception:
             return None
 
+    def _current_turn_id(self):
+        """Phase 4 回归修复：``_turn_id`` 定义在 ConsultationAssistant 上（经 R7 的
+        assistant 回引可达）；VoiceController 直接调 self._turn_id 会 AttributeError，
+        打断 message 事件与逐字稿落库。自由对话（PersonaAssistant）或未接线时返回
+        None（note_turn 只认非负整数，None 被安全忽略）。"""
+        fn = getattr(getattr(self, 'assistant', None), '_turn_id', None)
+        try:
+            return fn() if callable(fn) else None
+        except Exception:
+            return None
+
+    async def _finalize_participant_disconnect(self):
+        """对端先挂的收尾：先 flush v2_call_result（before_close），再写归档事件。"""
+        await self.run_before_close()
+        call_archive.finalize(
+            self.journal, reason='participant_disconnected',
+            duration_seconds=time.monotonic()-self.started)
+        self.journal.emit('closed',{'reason':'participant_disconnected'})
+
     async def force_close_after_farewell(self, delay_seconds: float = FAREWELL_FORCE_CLOSE_S, reason: str = 'farewell_detected'):
         """M9-D insurance 2: the assistant audibly said goodbye → hang up within 2s.
 
@@ -783,10 +802,17 @@ class VoiceController:
         await self.close_room(reason)
 
     async def run_before_close(self):
+        # M8.5 保证「结果只落盘一次」：对端挂断与主动挂断两条路径都会跑这里，
+        # 用完成标记做幂等（失败时不置位，允许另一条路径重试一次）。
+        if getattr(self, '_before_close_done', False):
+            return
         hook=self.before_close
-        if not hook:return
+        if not hook:
+            self._before_close_done=True
+            return
         try:
             await asyncio.wait_for(hook(),20)
+            self._before_close_done=True
         except asyncio.CancelledError:
             raise
         except Exception as err:
@@ -839,7 +865,7 @@ class VoiceController:
             if getattr(item,'role',None) in ('user','assistant') and item.text_content:
                 note_turn = getattr(self.journal, 'note_turn', None)
                 if callable(note_turn):
-                    note_turn(self._turn_id())
+                    note_turn(self._current_turn_id())
                 self.journal.emit('message',{'id':item.id,'role':item.role,'text':item.text_content[:TRANSCRIPT_MAX_CHARS],
                     'interrupted':bool(getattr(item,'interrupted',False))})
                 # M9-D insurance 2: after >=2 turns, an audible farewell MUST lead to a
@@ -881,13 +907,19 @@ class VoiceController:
         def closed(event):
             if not self.closed and not self.finishing:
                 self.closed=True
-                call_archive.finalize(
-                    self.journal, reason='participant_disconnected',
-                    duration_seconds=time.monotonic()-self.started)
-                self.journal.emit('closed',{'reason':'participant_disconnected'})
+                # 对端先挂（真实供应商挂断）也必须先 flush v2_call_result 再归档，
+                # 顺序与 close_room 一致；否则价格数据只留在内存里就丢了。
+                self._disconnect_flush_task=asyncio.create_task(
+                    self._finalize_participant_disconnect())
 
         async def shutdown():
             if self.poll_task:self.poll_task.cancel()
+            pending=getattr(self, '_disconnect_flush_task', None)
+            if pending is not None:
+                try:
+                    await asyncio.wait_for(asyncio.shield(pending), 20)
+                except (asyncio.CancelledError, Exception):
+                    pass
             if not self.closed:
                 self.closed=True
                 call_archive.finalize(

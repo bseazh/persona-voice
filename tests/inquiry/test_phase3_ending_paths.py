@@ -12,6 +12,7 @@ Phase 3 要收敛结束路径，但这些保证在任何路径下都必须成立
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 import unittest
 from pathlib import Path
@@ -176,6 +177,89 @@ class WatchEndingPathTests(unittest.TestCase):
 
         self.assertTrue(journal.payload("wrapup_due").get("forced_close"))
         self.assertIsNotNone(ctrl.end_deadline)
+
+
+class TurnTrackingJournal(RecordingJournal):
+    def __init__(self) -> None:
+        super().__init__()
+        self.noted_turn_ids: list = []
+
+    def note_turn(self, turn_id):  # noqa: ANN001
+        self.noted_turn_ids.append(turn_id)
+
+
+class DisconnectFlushTests(unittest.TestCase):
+    """Phase 4 回归修复的行为验收（真实通话暴露的两个缺口）：
+
+    1. message handler 必须经 assistant 回引解析 turn_id——直接调 controller 上
+       不存在的 _turn_id 会 AttributeError，打断逐字稿落库（2026-12-11 真机实测）；
+    2. 对端先挂（session close）必须先跑 before_close（flush v2_call_result）再归档，
+       且与主动挂断共用幂等守卫，结果只落盘一次。
+    """
+
+    def _attachable_controller(self) -> tuple:
+        ctrl, journal, _, _ = _make_controller()
+        journal = TurnTrackingJournal()
+        ctrl.journal = journal
+        handlers: dict[str, list] = {}
+        ctrl.session.on = lambda name: (
+            lambda fn: (handlers.setdefault(name, []).append(fn), fn)[1]
+        )
+        ctrl.ctx.add_shutdown_callback = lambda fn: None
+        return ctrl, journal, handlers
+
+    def _attach_and_idle(self, ctrl, handlers) -> None:
+        async def run() -> None:
+            ctrl.attach()
+            if ctrl.poll_task:
+                ctrl.poll_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await ctrl.poll_task
+
+        asyncio.run(run())
+        return handlers
+
+    def test_message_handler_notes_assistant_turn_id_and_emits(self) -> None:
+        ctrl, journal, handlers = self._attachable_controller()
+        ctrl.assistant = SimpleNamespace(_turn_id=lambda: 7)
+        self._attach_and_idle(ctrl, handlers)
+
+        async def fire() -> None:
+            for fn in handlers.get("conversation_item_added", []):
+                fn(SimpleNamespace(item=SimpleNamespace(
+                    role="user", text_content="4070月租多少钱", id="m1",
+                    interrupted=False, metrics={})))
+            # farewell 检查在 assistant 轮才触发；user 轮不创建后台任务
+            await asyncio.sleep(0)
+
+        asyncio.run(fire())
+        self.assertEqual(journal.count("message"), 1, "message 事件必须发出（回归前会被异常打断）")
+        self.assertEqual(journal.noted_turn_ids, [7], "turn_id 必须来自 assistant._turn_id")
+
+    def test_participant_disconnect_flushes_call_result_once(self) -> None:
+        ctrl, journal, handlers = self._attachable_controller()
+        flushed: list[str] = []
+
+        async def hook() -> None:
+            flushed.append("persisted")
+
+        ctrl.before_close = hook
+        self._attach_and_idle(ctrl, handlers)
+
+        async def disconnect() -> None:
+            for fn in handlers.get("close", []):
+                fn(SimpleNamespace())
+            await ctrl._disconnect_flush_task
+
+        asyncio.run(disconnect())
+        asyncio.run(ctrl.run_before_close())  # close_room 兜底路径再跑一次
+
+        self.assertEqual(flushed, ["persisted"], "对端先挂必须 flush v2_call_result，且只落盘一次")
+        self.assertEqual(journal.count("closed"), 1)
+        self.assertEqual(
+            journal.payload("closed").get("reason"), "participant_disconnected",
+            "归档事件必须标明对端挂断",
+        )
 
 
 if __name__ == "__main__":
