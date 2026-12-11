@@ -49,26 +49,47 @@ def _rss_mb() -> int:
         return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1048576  # macOS: bytes
 
 
+def _plugin_runner_factory():
+    """插件的 import 与 runner 构造只能在主线程做。
+
+    插件包在 import 时就把 runner 注册进 ``_InferenceRunner.registered_runners``，
+    非主线程注册直接抛 ``InferenceRunner must be registered on the main thread``。
+    """
+    from huggingface_hub import hf_hub_download  # noqa: F401 - 在主线程一并 import
+
+    from livekit.plugins.turn_detector.base import HG_MODEL  # noqa: F401
+    from livekit.plugins.turn_detector.multilingual import _EUORunnerMultilingual
+
+    return _EUORunnerMultilingual()
+
+
 class Engine:
     """持有唯一的 runner：加载一次，推理串行（单条电话线路，足够）。"""
 
-    def __init__(self) -> None:
+    def __init__(self, runner_factory=None) -> None:
         self._lock = threading.Lock()
         self.ready = threading.Event()
+        self._runner_factory = runner_factory or _plugin_runner_factory
         self._runner = None
+        self._loaded = False
         self._languages: dict = {}
         self.error: str | None = None
 
+    def prepare(self) -> None:
+        """构造 runner。启动时必须在主线程调用（见 ``_plugin_runner_factory``）。"""
+        if self._runner is None:
+            self._runner = self._runner_factory()
+
     def load(self) -> None:
+        self.prepare()
         with self._lock:
-            if self._runner is not None:
+            if self._loaded:
                 return
             from huggingface_hub import hf_hub_download
 
             from livekit.plugins.turn_detector.base import HG_MODEL
-            from livekit.plugins.turn_detector.multilingual import _EUORunnerMultilingual
 
-            runner = _EUORunnerMultilingual()
+            runner = self._runner
             runner.initialize()
             languages_file = hf_hub_download(
                 HG_MODEL, "languages.json",
@@ -76,7 +97,7 @@ class Engine:
             )
             with open(languages_file, encoding="utf-8") as f:
                 self._languages = json.load(f)
-            self._runner = runner
+            self._loaded = True
             self.error = None
         logger.info(
             "model loaded revision=%s languages=%d rss=%dMB",
@@ -201,23 +222,32 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"probability": probability})
 
 
-def _load_forever() -> None:
+def _load_forever(engine: Engine) -> None:
     while True:
         try:
             started = time.perf_counter()
-            ENGINE.load()
-            ENGINE.ready.set()
+            engine.load()
+            engine.ready.set()
             logger.info("ready in %.1fs", time.perf_counter() - started)
             return
         except Exception as exc:  # noqa: BLE001 - 加载失败不能让服务退出，重试
-            ENGINE.error = f"{type(exc).__name__}: {exc}"
+            engine.error = f"{type(exc).__name__}: {exc}"
             logger.exception("model load failed, retry in 10s")
             time.sleep(10)
 
 
+def start_background_load(engine: Engine) -> None:
+    """在主线程调用：先构造 runner，再起后台线程加载模型（不卡住 HTTP 监听）。"""
+    try:
+        engine.prepare()
+    except Exception:  # noqa: BLE001 - 记下后交给加载循环重试，/health 会带出错误
+        logger.exception("model prepare failed, will retry in background")
+    threading.Thread(target=_load_forever, args=(engine,), daemon=True, name="model-loader").start()
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    threading.Thread(target=_load_forever, daemon=True, name="model-loader").start()
+    start_background_load(ENGINE)
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     logger.info("listening on http://%s:%d%s", HOST, PORT, PATH)

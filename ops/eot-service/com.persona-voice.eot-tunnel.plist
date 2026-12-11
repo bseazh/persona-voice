@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- 反向隧道：把推理服务暴露到服务器本机回环，agent 通过
-       LIVEKIT_REMOTE_EOT_URL=http://127.0.0.1:8797 访问。
+  <!-- 第一跳（反向隧道）：把服务器本机回环的 8797 接到本机回环的 8797，agent 通过
+       LIVEKIT_REMOTE_EOT_URL=http://127.0.0.1:8797 访问。本机 8797 再由 eot-uplink
+       转到推理机，两个任务要一起装。
        跑在持有 persona_voice_tunnel 密钥的那个 Mac 账户下。
        安装：launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.persona-voice.eot-tunnel.plist -->
   <key>Label</key>

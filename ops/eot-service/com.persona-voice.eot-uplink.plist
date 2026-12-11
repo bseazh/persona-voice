@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- 第二跳：把推理机的 8797 接到本机回环。推理机（ssh 别名 haizhao，经 frp 中转）
+       上跑着 eot-service，只监听它自己的 127.0.0.1；反向隧道（eot-tunnel）落在
+       本机 127.0.0.1:8797，两个任务同在本机常驻后链路才通：
+         服务器 agent → 服务器:8797 → eot-tunnel → 本机:8797 → eot-uplink → 推理机:8797
+       别名 haizhao 定义在本机 ~/.ssh/config，需免密登录。
+       安装：launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.persona-voice.eot-uplink.plist -->
+  <key>Label</key>
+  <string>com.persona-voice.eot-uplink</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-N</string>
+    <string>-o</string><string>ExitOnForwardFailure=yes</string>
+    <string>-o</string><string>ServerAliveInterval=15</string>
+    <string>-o</string><string>ServerAliveCountMax=3</string>
+    <string>-o</string><string>ConnectTimeout=20</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>StrictHostKeyChecking=yes</string>
+    <string>-L</string><string>127.0.0.1:8797:127.0.0.1:8797</string>
+    <string>haizhao</string>
+  </array>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/Apple/Library/Logs/persona-voice-eot-uplink.err.log</string>
+</dict>
+</plist>

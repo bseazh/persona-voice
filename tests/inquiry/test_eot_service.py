@@ -1,11 +1,13 @@
 """语义判停远程推理服务（ops/eot-service/server.py）的行为测试。
 
-不加载模型：用假 runner 验证 HTTP 契约与 LiveKit turn-detector 插件远程分支一致——
+不加载模型、不 import 插件：用假 runner 验证 HTTP 契约与 LiveKit turn-detector
+插件远程分支一致——
 
 - POST /eot/multi + {"language"}          -> {"threshold"}（找不到则空对象）
 - POST /eot/multi + {"items": [...]}      -> {"probability": 浮点}（插件只认 float）
 - 模型未加载 -> 503；路径不对 -> 404；请求体不是 JSON -> 400
 - 只保留 user/assistant 的文字消息，取最近 6 条
+- 启动顺序：runner 在主线程构造（插件 import 时注册，拒绝其他线程），加载放后台
 """
 from __future__ import annotations
 
@@ -119,6 +121,31 @@ class EotServiceHttpContractTests(unittest.TestCase):
         self._engine_with_fake_runner(0.5)
         status, body = _post(self.port, "/eot/multi", {"items": [{"role": "assistant", "content": []}]})
         self.assertEqual((status, body), (200, {"probability": 1.0}), "插件约定：拿不到预测返回 1")
+
+
+class EngineStartupTests(unittest.TestCase):
+    """插件在 import 时注册 runner，只允许主线程——启动顺序不能反。"""
+
+    def test_runner_is_built_on_main_thread_before_background_load(self) -> None:
+        seen: list[tuple[str, threading.Thread]] = []
+        loaded = threading.Event()
+
+        class _RecordingEngine(eot.Engine):
+            def load(self) -> None:
+                seen.append(("load", threading.current_thread()))
+                self.ready.set()
+                loaded.set()
+
+        engine = _RecordingEngine(
+            runner_factory=lambda: seen.append(("prepare", threading.current_thread())) or _FakeRunner(0.5)
+        )
+
+        eot.start_background_load(engine)
+
+        self.assertTrue(loaded.wait(timeout=5))
+        self.assertEqual([step for step, _ in seen], ["prepare", "load"])
+        self.assertEqual(seen[0][1], threading.main_thread(), "runner 必须在主线程构造")
+        self.assertNotEqual(seen[1][1], threading.main_thread(), "加载放后台，不卡住 HTTP 监听")
 
 
 class ToChatCtxTests(unittest.TestCase):
