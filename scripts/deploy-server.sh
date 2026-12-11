@@ -41,9 +41,17 @@ fi
 
 # 模型缓存（turn-detector 等）：服务器直连 huggingface.co 不通，默认走 hf-mirror；
 # 网络异常时限时 5 分钟并继续（沿用已有缓存），不让发布在此挂死。
-export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
-timeout 300 .venv-agent/bin/python -m livekit.agents download-files \
-  || echo "[deploy] download-files 超时或失败，沿用服务器已有模型缓存继续"
+#
+# 远程判停模式（.env 配了 LIVEKIT_REMOTE_EOT_URL，见 ops/eot-service/README.md）：
+# agent 不在本机加载 multilingual 模型，跳过下载——这台机器 swap 常年占满，
+# 本地加载该模型峰值约 840MB，会拖垮整机（2026-12-11 实测）。
+if grep -qE '^LIVEKIT_REMOTE_EOT_URL=.+' .env 2>/dev/null; then
+  echo "[deploy] LIVEKIT_REMOTE_EOT_URL 已配置（语义判停走远程推理），跳过本地模型下载"
+else
+  export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+  timeout 300 .venv-agent/bin/python -m livekit.agents download-files \
+    || echo "[deploy] download-files 超时或失败，沿用服务器已有模型缓存继续"
+fi
 
 sudo install -m 0644 ops/persona-voice-web.service /etc/systemd/system/persona-voice-web.service
 sudo install -m 0644 ops/persona-voice-agent.service /etc/systemd/system/persona-voice-agent.service

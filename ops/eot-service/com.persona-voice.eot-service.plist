@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- 语义判停远程推理服务（跑在内存充裕的 Mac 上）。
+       安装：launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.persona-voice.eot-service.plist
+       路径按实际部署用户调整（示例为 haizhao）。 -->
+  <key>Label</key>
+  <string>com.persona-voice.eot-service</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/haizhao/project/phone/eot-service/.venv/bin/python</string>
+    <string>/Users/haizhao/project/phone/eot-service/server.py</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/haizhao/project/phone/eot-service</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HF_HUB_OFFLINE</key>
+    <string>1</string>
+    <key>EOT_HOST</key>
+    <string>127.0.0.1</string>
+    <key>EOT_PORT</key>
+    <string>8797</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <key>StandardOutPath</key>
+  <string>/Users/haizhao/project/phone/eot-service/logs/eot-service.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/haizhao/project/phone/eot-service/logs/eot-service.err.log</string>
+</dict>
+</plist>
