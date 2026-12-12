@@ -228,3 +228,64 @@ def render_chat_brain_facts(ledger: GoalLedger, call_task, caution_note: str | N
     if ledger.hangup_reason and ledger.hangup_reason.value != "none":
         lines.append(f"通话状态：{ledger.hangup_reason.value}")
     return "\n".join(lines)
+
+
+def _dedup_labels(items: list[str]) -> list[str]:
+    """合并重复项（两档各一条的「月租；月租」→「月租」），保序。"""
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def render_call_situation(
+    ledger: GoalLedger,
+    call_task,
+    *,
+    caution_note: str | None = None,
+    remaining_seconds: float | None = None,
+    limit_seconds: float | None = None,
+    just_now: str | None = None,
+) -> str:
+    """brain-led 开关打开时的「通话情况」（spec D4）：只写事实，不写指令。
+
+    与旧版 render_chat_brain_facts 的区别：没有「还没问到」这个说法（改成
+    「还没聊到」并合并重复项）、没有场景句的「线索状态 / 我方对接 / 我方底牌」
+    （底牌在整通不变的静态头里）、没有「通话状态」这行护栏结论（N6：护栏
+    三条判断不再送给主脑）、不出现「建议焦点 / 本轮问 / 必须」，带
+    「记账可能滞后，以对话为准」。
+    """
+    confirmed: list[str] = []
+    missing: list[str] = []
+    followup: list[str] = []
+    for g in sorted(ledger.goals.values(), key=lambda x: (x.order, x.key)):
+        if g.is_alternative:
+            continue
+        if g.status in (GoalStatus.ANSWERED, GoalStatus.PARTIAL):
+            confirmed.append(_format_goal_brief(ledger, g.key))
+        elif g.status == GoalStatus.PENDING and g.priority.value == "required":
+            missing.append(g.label)
+        elif g.status == GoalStatus.DEFERRED:
+            followup.append(g.label)
+
+    lines: list[str] = []
+    if confirmed:
+        lines.append("已记下：" + "；".join(_dedup_labels(confirmed)[:8]))
+    if missing:
+        lines.append("还没聊到：" + "；".join(_dedup_labels(missing)[:8]) + "（记账可能滞后，以对话为准）")
+    if followup:
+        lines.append("对方说后续确认：" + "；".join(_dedup_labels(followup)[:4]))
+    if remaining_seconds is not None and limit_seconds:
+        elapsed = max(0.0, float(limit_seconds) - float(remaining_seconds))
+        lines.append(
+            f"进度：已通话 {int(elapsed // 60)} 分 {int(elapsed % 60)} 秒，"
+            f"上限 {int(float(limit_seconds) // 60)} 分钟"
+        )
+    if just_now:
+        lines.append(f"刚才：{just_now}")
+    if caution_note:
+        lines.append(f"红线提醒：{caution_note}")
+    return "\n".join(lines)

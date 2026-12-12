@@ -52,6 +52,31 @@ def render_facts_message(ledger, call_task, caution_note: str | None = None) -> 
     return f"当前已确认事实（只读背景，不要念字段名）：\n{facts}"
 
 
+def render_situation_message(
+    core,
+    *,
+    remaining_seconds: float | None = None,
+    limit_seconds: float | None = None,
+    just_now: str | None = None,
+) -> str | None:
+    """brain-led 开关打开时的「通话情况」system 消息（spec D4，1.4）。"""
+    from services.conversation.rules import brain_led_enabled
+    from services.ledger.goal_manager.snapshot import render_call_situation
+
+    if not brain_led_enabled():
+        return None
+    situation = render_call_situation(
+        core.ledger, core.call_task,
+        caution_note=getattr(core, "last_caution_note", None),
+        remaining_seconds=remaining_seconds,
+        limit_seconds=limit_seconds,
+        just_now=just_now,
+    )
+    if not situation:
+        return None
+    return f"【通话情况】\n{situation}"
+
+
 def interruption_message(directive: str, last_interrupted_played: str = "") -> str:
     """被打断轮给主脑的让话指令消息（拼装只此一份）。
 
@@ -67,15 +92,28 @@ def interruption_message(directive: str, last_interrupted_played: str = "") -> s
 
 
 def build_turn_system_messages(core, *, interruption_directive: str | None = None) -> list[str]:
-    """每轮变的 system 消息（顺序即真机注入顺序）：事实快照 → 打断指令。
+    """每轮变的 system 消息（顺序即真机注入顺序）。
 
-    真机 llm_node 与统一回合函数共用这一份「每轮变」拼装；
+    开关关着：事实快照（当前已确认事实）→ 打断指令。
+    开关打开（brain-led 1.3）：「通话情况」→「本轮准则」（由共用准备段写在
+    core.turn_situation / core.turn_guideline 上）→ 打断指令（复读重生成的
+    反例仍走这条通路，N5 复读兜底保留）。
     整通不变的 system 提示词见 ``build_static_system_prompt``。
     """
+    from services.conversation.rules import brain_led_enabled
+
     messages: list[str] = []
-    facts = render_facts_message(core.ledger, core.call_task, caution_note=core.last_caution_note)
-    if facts:
-        messages.append(facts)
+    if brain_led_enabled():
+        situation = getattr(core, "turn_situation", None) or render_situation_message(core)
+        if situation:
+            messages.append(situation)
+        guideline = getattr(core, "turn_guideline", None)
+        if guideline:
+            messages.append(guideline)
+    else:
+        facts = render_facts_message(core.ledger, core.call_task, caution_note=core.last_caution_note)
+        if facts:
+            messages.append(facts)
     if interruption_directive:
         messages.append(interruption_message(interruption_directive))
     return messages

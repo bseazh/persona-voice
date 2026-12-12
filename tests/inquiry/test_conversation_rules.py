@@ -32,8 +32,13 @@ from services.conversation.rules import (  # noqa: E402
 
 class RuleRegistryTests(unittest.TestCase):
     def test_registry_has_at_most_10_rules(self) -> None:
+        # brain-led 第 1 步（1.10）：清单按开关打开后的样子记——R-04「连续被打断
+        # 让话」由档案的 on=interrupted 准则承担，从清单移除，10 条变 9 条（编号不连续）。
         self.assertLessEqual(len(RULES), 10)
-        self.assertEqual([r["id"] for r in RULES], [f"R-{i:02d}" for i in range(1, len(RULES) + 1)])
+        self.assertEqual(
+            [r["id"] for r in RULES],
+            ["R-01", "R-02", "R-03", "R-05", "R-06", "R-07", "R-08", "R-09", "R-10"],
+        )
         for entry in RULES:
             for field in ("name", "desc", "threshold", "source", "test", "merged_from"):
                 self.assertTrue(entry.get(field), f"{entry['id']} 缺少 {field}")

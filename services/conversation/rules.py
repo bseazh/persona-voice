@@ -15,6 +15,7 @@ LiveKit 在普通 Python 进程里直接调用（FR-001 验收标准）。
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 import re
 import time
 
@@ -69,7 +70,22 @@ ENDPOINTING_PROFILES: dict[str, dict[str, float]] = {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 规则清单（Phase 3：20 条合并为 10 条，行为与阈值不变；每条仍带测试）
+# 主脑主导对话总开关（brain-led 第 1 步，A7：环境变量、默认 0；放 rules 是因为
+# 它是 conversation 里最底层的模块——context / turn / ledger 护栏都要读它）
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def brain_led_enabled() -> bool:
+    """VOICE_BRAIN_LED=1 时对话层换主脑主导的新行为；默认关、关着与今天逐字相同。"""
+    return os.getenv("VOICE_BRAIN_LED", "0").strip().lower() in ("1", "true", "yes")
+
+
+# 开关打开后的 prompt_version（A7/D8：改前改后的电话靠它在 voice.benchmark_config 里分开算）
+BRAIN_LED_PROMPT_VERSION = "brain-led-v1"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 规则清单（Phase 3：20 条合并为 10 条；brain-led 第 1 步起按开关打开后的样子记：
+# R-04「连续被打断让话」由档案的 on=interrupted 准则承担，从清单移除，10 条变 9 条）
 # ─────────────────────────────────────────────────────────────────────────────
 
 RULES: list[dict] = [
@@ -78,21 +94,18 @@ RULES: list[dict] = [
      "threshold": "opening_delivered=False 时的首个 hello_probe",
      "source": "services/conversation/rules.py TurnPolicyEngine.evaluate_user_turn",
      "test": "tests/inquiry/test_conversation_rules.py::R01"},
-    {"id": "R-02", "name": "三级连喂阶梯与转微信挂断", "merged_from": ["R-02", "R-03", "R-04", "R-18"],
-     "desc": "第 1 次纯「喂」固定轻应；第 2 次轻应并提音量 ×1.25（上限 2.0）；第 3 次播微信安全话术后 4.5s 内挂断",
+    {"id": "R-02", "name": "线路保护（三级连喂阶梯与转微信挂断）", "merged_from": ["R-02", "R-03", "R-04", "R-18"],
+     "desc": "【N1 改名】第 1 次纯「喂」固定轻应；第 2 次轻应并提音量 ×1.25（上限 2.0）；第 3 次播微信安全话术后 4.5s 内挂断。"
+             "它保护的是线路通不通，不是对话策略",
      "threshold": "hello_streak 1 / 2 / ≥3；HELLO_HANGUP_FORCE_CLOSE_S = 4.5s",
      "source": "services/conversation/rules.py TurnPolicyEngine.evaluate_user_turn",
      "test": "tests/inquiry/test_conversation_rules.py::R02 / R03 / R04"},
     {"id": "R-03", "name": "思考口癖静默跳过", "merged_from": ["R-05"],
-     "desc": "已开场后对方只说「嗯。」「啊。」「呃。」→ skip_turn，0ms 空回复等待对方说完",
+     "desc": "已开场后对方只说「嗯。」「啊。」「呃。」→ skip_turn，0ms 空回复等待对方说完"
+             "（第 1 步先保留；第 2 步轻应不打断上线后由「回给提出人」第 2 条定去留）",
      "threshold": "纯 [嗯啊呃哦噢] 1~2 字 + 标点",
      "source": "services/conversation/rules.py is_post_opening_thinking_ack",
      "test": "tests/inquiry/test_conversation_rules.py::R05"},
-    {"id": "R-04", "name": "连续被打断让话", "merged_from": ["R-06"],
-     "desc": "连续 ≥2 次被打断 → 注入一句极轻让话提示（简短回应让对方先说完）；≤1 次不注入",
-     "threshold": "interruption_streak >= 2",
-     "source": "services/conversation/rules.py TurnPolicyEngine.evaluate_user_turn",
-     "test": "tests/inquiry/test_conversation_rules.py::R06"},
     {"id": "R-05", "name": "短话轮跳过记账提取", "merged_from": ["R-07"],
      "desc": "≤4 字且不含数字的本轮没有可记账事实，跳过 LLM 提取",
      "threshold": "len<=4 且无数字",
@@ -111,9 +124,10 @@ RULES: list[dict] = [
      "threshold": "WAIT_FOR_HELLO_WINDOW_S = 1.2s",
      "source": "services/agent/agent.py entrypoint / services/agent/wait_for_hello.py",
      "test": "tests/inquiry/test_conversation_rules.py::R13"},
-    {"id": "R-08", "name": "端点化 profile 与打断门槛", "merged_from": ["R-15", "R-16"],
+    {"id": "R-08", "name": "端点化 profile 与打断门槛", "merged_from": ["R-06", "R-15", "R-16"],
      "desc": "真机默认 phone-balanced-v1：vad_silence 0.40 / endpoint 0.30~1.5 / interruption_min 0.65；"
-             "打断判定最少 2 词，误打断（回声碎片）1.2s 内自动恢复",
+             "打断判定最少 2 词，误打断（回声碎片）1.2s 内自动恢复。"
+             "原 R-04「连续被打断让话」（merged 的原 R-06）开关打开时由档案的 on=interrupted 准则承担，不再注入代码指令",
      "threshold": "ENDPOINTING_PROFILES['phone-balanced-v1']；INTERRUPTION_MIN_WORDS=2 / FALSE_INTERRUPTION_TIMEOUT_S=1.2",
      "source": "services/agent/turn_profile.py（数据迁入 rules.ENDPOINTING_PROFILES）；services/agent/agent.py",
      "test": "tests/inquiry/test_conversation_rules.py::R15 / R16"},
@@ -130,10 +144,10 @@ RULES: list[dict] = [
      "test": "tests/inquiry/test_conversation_rules.py::R17 / R19"},
 ]
 
-assert len(RULES) == 10, f"规则清单必须不超过 10 条，当前 {len(RULES)}"
+assert len(RULES) == 9, f"规则清单（开关打开后的样子）必须不超过 10 条，当前 {len(RULES)}"
 _ORIGINAL_RULE_IDS: tuple[str, ...] = tuple(f"R-{i:02d}" for i in range(1, 21))
 assert sorted(m for r in RULES for m in r["merged_from"]) == sorted(_ORIGINAL_RULE_IDS), \
-    "合并后必须覆盖原 20 条，一条都不能丢"
+    "合并后必须覆盖原 20 条，一条都不能丢（R-04 的原 R-06 归入 R-08）"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -318,9 +332,11 @@ class TurnPolicyEngine:
         # 对方说了实质内容：清零连喂计数。R8 大减法——删除 R5/R7 的整段场景化
         # 强指令（没听清/套预算/自报公司等），LiveKit 历史里已有实际播出文本，
         # 高智商主脑天然看得懂；仅连续 ≥2 次被打断时给一句极轻提示。
+        # brain-led（1.7）：开关打开时这条代码指令不再生效，由档案的
+        # on=interrupted 准则承担（带「你上一句只说到…」）；开关关着保持原样。
         self.hello_streak = 0
         directive: str | None = None
-        if self.interruption_streak >= 2:
+        if self.interruption_streak >= 2 and not brain_led_enabled():
             directive = "（提示：刚才连续两次话音重叠，本轮请简短回应并让对方先说完）"
         return TurnDecision(
             interruption_directive=directive,

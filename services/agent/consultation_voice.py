@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # Spoken-transition style shared by pipeline TTS routes: fillers and pauses
 # must live in the TEXT (MiniMax synthesizes pauses from punctuation).
 # M9-G 去AI味: prosody orders (say the numbers clearly / rising intonation) are gone —
-# docs/current/实时语音自然度调优记录.md found they cause 逐字强调; the rules below
+# docs/archive/pre-refactor/实时语音自然度调优记录.md found they cause 逐字强调; the rules below
 # follow scripts/llm-eval P2 (banned bookish words + few-shot beats abstract rules).
 # （阶段 6.4 自 realtime_voice.py 迁入，供 PersonaAssistant 与 pipeline-minimax 使用。）
 SPOKEN_STYLE = (
@@ -368,7 +368,10 @@ class ConsultationAssistant(Agent):
             if progress:
                 chat_ctx.add_message(role='system',content=progress)
         # 两脑分离：把「纯事实」只读快照注入主脑（含线索状态、我方对接人、完整底牌）。
-        if decoupled and self.orchestrator is not None:
+        # brain-led（1.3）：开关打开时这条旧事实快照不再注入，改由下方准备段的
+        # 「通话情况」（spec D4）接替——旧路径按 A13 保留。
+        from services.conversation.rules import brain_led_enabled as _brain_led_on
+        if decoupled and self.orchestrator is not None and not _brain_led_on():
             facts_message = chat_brain_facts_message(self.orchestrator)
             if facts_message:
                 # R4 改动 1：全通只维护一条「事实快照」system 消息（有变化时末尾原位换新），
@@ -488,6 +491,41 @@ class ConsultationAssistant(Agent):
             if echo:
                 yield echo
                 return
+
+        # brain-led（1.3/1.7/1.9）：开关打开时用共用准备段拼「通话情况 + 本轮准则」，
+        # 与统一回合函数逐字同源；两种消息各自只维护一条、有变化原位换新（R4 语义）。
+        # 注入点在 plan_turn 之后：状态类准则要看 opening/interrupted 的当轮判定。
+        if decoupled and self.orchestrator is not None and _brain_led_on():
+            from services.conversation.turn import prepare_brain_led_messages
+
+            _core = getattr(self.orchestrator, 'core', None)
+            _deadline = getattr(self.controller, 'phone_deadline', None) if self.controller else None
+            _remaining = max(0.0, _deadline - time.monotonic()) if _deadline is not None else None
+            _limit = getattr(
+                getattr(getattr(_core, 'call_task', None), 'guardrails', None),
+                'max_duration_seconds', None,
+            )
+            situation_message, guideline_message = prepare_brain_led_messages(
+                _core, policy=self.turn_policy,
+                time_low=bool(getattr(self.controller, 'time_low_due', False)),
+                remaining_seconds=_remaining, limit_seconds=_limit,
+            )
+            for _prefix, _content in (('【通话情况】', situation_message), ('【本轮准则】', guideline_message)):
+                _existing = next(
+                    (item for item in reversed(chat_ctx.items)
+                     if getattr(item, 'role', None) == 'system'
+                     and (getattr(item, 'text_content', '') or '').startswith(_prefix)),
+                    None,
+                )
+                if _content:
+                    if _existing is None:
+                        chat_ctx.add_message(role='system', content=_content)
+                    elif _existing.text_content != _content:
+                        chat_ctx.items.remove(_existing)
+                        chat_ctx.add_message(role='system', content=_content)
+                elif _existing is not None:
+                    chat_ctx.items.remove(_existing)
+            chat_ctx.truncate(max_items=int(os.getenv("VOICE_HISTORY_MAX_ITEMS", str(HISTORY_MAX_ITEMS))))
 
         import random
         generated=[]
@@ -744,6 +782,8 @@ class VoiceController:
         self.started=time.monotonic()
         self.poll_task=None
         self.phone_deadline=None  # 电话剩余时长折算的绝对截止；收尾预留 WRAPUP_MARGIN 秒
+        # brain-led（1.9）：到时限让主脑开口时置位，回合准备段据此带上 on=time_low 准则
+        self.time_low_due=False
         self.orchestrator=None
         # M8.5: async hook (e.g. LiveKitGoalAdapter.aclose → v2_call_result) awaited by
         # close_room BEFORE the 'closed' event, so the final CallResult is always
@@ -839,7 +879,11 @@ class VoiceController:
         config['llm_temperature'] = float(
             os.getenv('LLM_TEMPERATURE', str(TurnParams().temperature))
         )
-        config['prompt_version'] = os.getenv('PROMPT_VERSION', 'decoupled-chat-v1')
+        # brain-led（1.11）：开关打开时换新版本号，改前改后的电话在
+        # voice.benchmark_config 里能分开算。
+        from services.conversation.rules import BRAIN_LED_PROMPT_VERSION, brain_led_enabled
+        default_version = BRAIN_LED_PROMPT_VERSION if brain_led_enabled() else 'decoupled-chat-v1'
+        config['prompt_version'] = os.getenv('PROMPT_VERSION', default_version)
         config['vad_silence'] = config['turn_profile']['vad_silence']
         config['interruption_min_words'] = INTERRUPTION_MIN_WORDS
         config['false_interruption_timeout_s'] = FALSE_INTERRUPTION_TIMEOUT_S
@@ -942,6 +986,11 @@ class VoiceController:
 
     def wrapup_instructions(self, operator_end=False):
         base='业务方请求结束。' if operator_end else '电话即将到达时长上限。'
+        # brain-led（1.9）：开关打开时只告诉回合控制「是因为快到时限才开口」，
+        # 不替主脑规定说什么——收尾准则（on=time_low）由准备段带上。
+        from services.conversation.rules import brain_led_enabled
+        if brain_led_enabled():
+            return base+'现在收尾。'
         pending=self.orchestrator.wrapup_text() if self.orchestrator else ''
         return (base+'现在调用finish_consultation工具收尾：先用一两句自然的话逐项复述对方已确认的要点；'
                 +('然后明确说「还有几点后续再向您补问」，不要补问；' if pending and not pending.startswith('所有') else '')
@@ -957,7 +1006,10 @@ class VoiceController:
                     await self.close_room('operator_force_end');return
                 wrapup_due=self.phone_deadline is not None and time.monotonic()>=self.phone_deadline-self.WRAPUP_MARGIN
                 # M9-D insurance 1: V2 ledger says wrapup_close / hard_hangup.
-                v2_action=self.v2_wrapup_due()
+                # brain-led（1.6/N2）：开关打开时这条由账本触发的强制路径不再走——
+                # 谁来判断该不该结束交给主脑；代码只留时间上限、说完再见必挂、线路保护。
+                from services.conversation.rules import brain_led_enabled as _brain_led
+                v2_action=None if _brain_led() else self.v2_wrapup_due()
                 if v2_action and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
                     if v2_action=='hard_hangup':
@@ -972,6 +1024,7 @@ class VoiceController:
                         self.session.generate_reply(instructions=self.wrapup_instructions(),allow_interruptions=False)
                 if (status['ending'] or wrapup_due or time.monotonic()-self.started>900) and not self.ending_requested and not self.finishing:
                     self.ending_requested=True
+                    self.time_low_due=True  # brain-led（1.9）：下一轮带 on=time_low 准则
                     self.journal.emit('wrapup_due',{'reason':'phone_duration_limit' if wrapup_due and not status['ending'] else 'operator_end',
                         'remaining_seconds':round(self.phone_deadline-time.monotonic()) if self.phone_deadline else None})
                     self.end_deadline=time.monotonic()+45

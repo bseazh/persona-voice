@@ -255,7 +255,17 @@ async def drive_turn(
     plan_lands_early = plan is not None and plan.action in ("skip", "canned")
     # R9：hard_hangup/wrapup_close 轮不再静默——返回通用礼貌告别语
     #（对齐真机 controller 的 wrapup 告别行为；通用礼貌语，非业务台词样本）。
-    if not plan_lands_early and state.mode != "offline" and directive.action in ("hard_hangup", "wrapup_close"):
+    # brain-led（1.6/N2）：开关打开时取消账本触发的收尾——该不该结束由主脑
+    # 判断（档案的「问不下去就收尾」「打错号」准则承担）；代码只留三种兜底：
+    # 时间上限、说完再见必挂、线路保护。
+    from services.conversation.rules import brain_led_enabled
+
+    if (
+        not plan_lands_early
+        and not brain_led_enabled()
+        and state.mode != "offline"
+        and directive.action in ("hard_hangup", "wrapup_close")
+    ):
         core.note_agent_turn("不好意思打扰您了，祝您工作顺利，再见。")
         if core.ledger.hangup_reason is None:
             core.ledger.hangup_reason = HangupReason.SUPPLIER_REJECTED
@@ -279,6 +289,7 @@ async def drive_turn(
     responder = None
     need_reply = (
         plan_lands_early
+        or brain_led_enabled()  # 开关打开：账本指令不再压掉主脑回合（1.6/N2）
         or directive.action not in ("hard_hangup", "wrapup_close")
         or state.mode == "offline"
     )

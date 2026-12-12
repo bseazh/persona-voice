@@ -14,9 +14,11 @@
 from __future__ import annotations
 
 import json
+import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pydantic
 
@@ -135,15 +137,18 @@ class DualProfileTests(unittest.TestCase):
         self.assertEqual(config.preferences.follow_up_limit, 2)
 
     def test_static_budget_under_1200(self) -> None:
-        """spec D1：整通不变块 ≤ 1200 字。头来自现渲染（T1-B 不改静态头）。"""
+        """spec D1：整通不变块 ≤ 1200 字。
+
+        口径 = 开关打开后渲染出的整份系统提示词实测长度（静态头 + 偏好 +
+        始终准则 + 拼接换行），不给拼接口径留偏差空间。
+        """
+        import os
+
         from services.conversation.prompt_builder import build_chat_brain_prompt
 
         task = compile_call_tasks(load_profile("workstation_rental_dual"))[0]
-        head = static_head(build_chat_brain_prompt(task))
-        config = task.prompt_config
-        total = len(head) + len(render_always_guidelines(config)) + len(
-            render_preferences(config.preferences)
-        ) + 2
+        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1"}):
+            total = len(build_chat_brain_prompt(task))
         self.assertLessEqual(total, 1200, f"整通不变块超预算：{total} 字")
 
     def test_state_guidelines_are_short(self) -> None:

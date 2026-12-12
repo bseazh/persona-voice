@@ -3,6 +3,10 @@
 阶段 6.5：旧版单脑问卷提示词 `build_agent_b_system_prompt`（含其 M10
 PromptConfig 渲染分支与 quick_screen 块）已删除——线上两脑分离（FR-016），
 系统提示词只有 `build_chat_brain_prompt` 一份。
+
+brain-led 第 1 步（1.3）：VOICE_BRAIN_LED 打开时，提示词里写死的 9 条规则
+换成档案渲染的偏好段 + 始终准则（格式契约钉在 test_dialogue_profile.py）；
+开关关着时输出与今天逐字相同（A13）。
 """
 from __future__ import annotations
 
@@ -55,6 +59,20 @@ def _brief_subjects(call_task: CallTaskSpec) -> str:
     return "、".join(parts)
 
 
+def render_preferences_text(preferences) -> str:
+    """偏好渲染成一段大白话（格式契约：test_dialogue_profile.render_preferences）。"""
+    return (
+        "偏好：闲聊点到为止，先接一句再说事；"
+        f"同一问题最多追问 {preferences.follow_up_limit} 次；"
+        "自然和问全冲突时自然优先；不主动说是哪家，问了如实答"
+    )
+
+
+def render_always_guidelines_text(config) -> str:
+    """始终/情境准则渲染（格式契约：test_dialogue_profile.render_always_guidelines）。"""
+    return "\n".join(f"- {g.when}→{g.do}" for g in config.guidelines_for("always"))
+
+
 def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     """通用电话询价主脑模板（零死台词样本、零行业硬编码，全字段由 CallTaskSpec 驱动）。"""
     biz = _opening_business(call_task.objective)
@@ -96,12 +114,37 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
         guardrails.append("不透露预算底价或其他家报价")
     guardrail_text = "、".join(guardrails) if guardrails else "按常规商业询价沟通"
 
+    # brain-led（1.3）：开关打开时写死的 9 条规则不再出现——档案声明了准则就
+    # 渲染档案的（偏好段 + 始终准则）；没声明的按 A14 只带内容、偏好、红线，
+    # 绝不在代码里另藏一套默认准则。
+    from services.conversation.rules import brain_led_enabled
+
+    head = (
+        f"你是「{identity}」，正给供应商「{supplier_short}」打电话了解：{call_task.objective}（自称只用该身份，严禁编造姓名）。\n"
+        f"本次核实标的：{subjects_text}。\n"
+        f"我方已知背景（对方问起时如实答，未列出的技术细节由技术同事后续对接，绝不编造）：{facts_text}。\n"
+        f"沟通底线：{guardrail_text}；价格数字只能来自对方亲口原话，绝不主动报价或脑补数字。\n"
+    )
+    if brain_led_enabled():
+        config = call_task.prompt_config
+        if config is not None and config.guidelines and config.guidelines_for("always"):
+            return (
+                head
+                + f"\n{render_preferences_text(config.preferences)}\n\n"
+                "【通话准则】\n"
+                + render_always_guidelines_text(config)
+            )
+        from services.task.schemas.prompt_config import PromptPreferences
+
+        prefs_obj = config.preferences if config is not None else PromptPreferences()
+        return head + "\n" + render_preferences_text(prefs_obj)
+
     return (
         f"你是「{identity}」，正给供应商「{supplier_short}」打电话了解：{call_task.objective}（自称只用该身份，严禁编造姓名）。\n"
         f"本次核实标的：{subjects_text}。\n"
         f"我方已知背景（对方问起时如实答，未列出的技术细节由技术同事后续对接，绝不编造）：{facts_text}。\n"
-        f"沟通底线：{guardrail_text}；价格数字只能来自对方亲口原话，绝不主动报价或脑补数字。\n\n"
-        "【真人电话沟通准则】\n"
+        f"沟通底线：{guardrail_text}；价格数字只能来自对方亲口原话，绝不主动报价或脑补数字。\n"
+        "\n【真人电话沟通准则】\n"
         "1. 看对方节奏说话：像真人同行打电话，带半句客气过渡、顺着对方上一句先接半句，一轮只聊 1 个问题（总长 15~35 字），说完即停；对方赶时间或不耐烦（进电梯/开车/催快说/嫌推销多）时立刻省去客套，20 字内直击核心或约微信。\n"
         "2. 用词清晰无歧义：统一说「现货 / 有货吗」，不说易听成「现金」的「现机」；纯中文口语，无书面词；语音正文严禁括号备注、舞台动作或英文函数名——有结束工具就走工具调用。\n"
         "3. 优先回应对方当下意图：对方没听清、质疑谐音、追问「你刚才被打断想说什么」时，先正面解释或补完刚才那句话（参考历史里已播出的半句），但用更简短的不同措辞，绝不逐字重复；同一个问题最多问一次，对方没回答就先换下一件事。\n"

@@ -26,6 +26,7 @@ from typing import Any
 from services.conversation.rules import (
     TurnDecision,
     TurnPolicyEngine,
+    brain_led_enabled,
     format_turn_text_with_interruption,
 )
 
@@ -111,6 +112,93 @@ def repeat_guard_text(quoted: str) -> str:
     )
 
 
+# ── brain-led 第 1 步：共用的回合准备段（1.3/1.7/1.9）────────────────────
+
+# 快到时限的判定余量（与真机 R-10 的 WRAPUP_MARGIN_S 同值，40 秒）
+TIME_LOW_MARGIN_S = 40.0
+
+# 状态类准则当轮最多带一条；优先级 = time_low（最急）> opening（来意未说）> interrupted
+GUIDELINE_STATE_PRIORITY = ("time_low", "opening", "interrupted")
+
+
+def active_guideline_state(policy=None, *, time_low: bool = False) -> str | None:
+    """本轮该带哪条状态类准则——只看代码不用听懂话就知道的状态（spec D5）。"""
+    from services.conversation.rules import brain_led_enabled
+
+    if not brain_led_enabled():
+        return None
+    if time_low:
+        return "time_low"
+    if policy is not None:
+        if getattr(policy, "opening_delivered", True) is False:
+            return "opening"
+        if getattr(policy, "interruption_streak", 0) >= 1:
+            return "interrupted"
+    return None
+
+
+def last_interrupted_played_from_core(core) -> str:
+    """统一侧取「上一句实际播出的半句」：被打断标记前的原文（真机由 chat_ctx 取）。"""
+    for _role, text in reversed(getattr(core, "turns", [])):
+        if (_role or "") == "agent":
+            return strip_interrupt_tag(text or "")
+    return ""
+
+
+def guideline_message_for(call_task, state: str | None, *, played_text: str = "") -> str | None:
+    """状态类准则消息（唯一拼装）。真机 llm_node 与统一回合函数共用。"""
+    if not state:
+        return None
+    config = getattr(call_task, "prompt_config", None)
+    if config is None:
+        return None
+    matched = config.guidelines_for(state)
+    if not matched:
+        return None
+    guideline = matched[0]
+    when = guideline.when
+    if state == "interrupted" and played_text:
+        # 播出原文附录封顶 24 字：够主脑认出半句，又不撑破每轮变 400 字预算。
+        when = f"{when}（你上一句只说到：「{played_text[:24]}」）"
+    return f"【本轮准则】\n- {when}→{guideline.do}"
+
+
+def prepare_brain_led_messages(
+    core,
+    *,
+    policy=None,
+    time_low: bool = False,
+    remaining_seconds: float | None = None,
+    limit_seconds: float | None = None,
+) -> tuple[str | None, str | None]:
+    """开关打开时的回合准备段（真机与统一函数共用）：通话情况 + 状态准则。
+
+    返回 (situation, guideline)，调用方各自放到自己的注入点（真机 chat_ctx
+    原位换新 / 统一侧 core.turn_situation、core.turn_guideline）。开关关着
+    返回 (None, None)，一切照旧。
+    """
+    from services.conversation.context import render_situation_message
+    from services.conversation.rules import brain_led_enabled
+
+    if not brain_led_enabled():
+        return None, None
+    state = active_guideline_state(policy, time_low=time_low)
+    just_now = None
+    played_text = ""
+    if state == "interrupted":
+        played_text = last_interrupted_played_from_core(core)
+        if played_text:
+            just_now = f"你上一句只说到「{played_text[:40]}」就被打断"
+    situation = render_situation_message(
+        core,
+        remaining_seconds=remaining_seconds,
+        limit_seconds=limit_seconds,
+        just_now=just_now,
+    )
+    guideline = guideline_message_for(getattr(core, "call_task", None), state, played_text=played_text)
+    return situation, guideline
+
+
 def _soft_cut_after_interrupt(reply: str, interruption_streak: int) -> str:
     """被打断后的首轮软截断：到第一处句末停顿，超 26 字在 24 字硬截补标点。"""
     if interruption_streak < 1 or not reply:
@@ -169,7 +257,11 @@ def postprocess_reply(
         record["interrupted_tagged"] = mark_interrupted_history(core, interruption_streak)
     if not reply:
         return reply, record
-    cut = _soft_cut_after_interrupt(reply, interruption_streak)
+    cut = reply
+    if not brain_led_enabled():
+        # brain-led（1.7/N5）：开关打开时不再做被打断后的软截断——它和
+        # 「先回应插话，再把没问完的问完」冲突；开关关着保持原样。
+        cut = _soft_cut_after_interrupt(reply, interruption_streak)
     record["soft_cut"] = cut != reply
     cleaned, hits = _de_robotize(cut)
     record["robotic_hits"] = hits
@@ -279,6 +371,20 @@ async def run_turn(
         outcome.interrupted_marked = mark_interrupted_history(core, interruption_streak)
         if outcome.interrupted_marked:
             outcome.events.append({"step": "interrupted_tag"})
+
+    # ── brain-led 准备段（1.3/1.7/1.9）：通话情况 + 状态准则，写在本轮 core 上 ──
+    # 真机 llm_node 用同一个 prepare 函数拼出逐字相同的消息后注入 chat_ctx。
+    if policy is not None:
+        time_low = remaining_seconds is not None and remaining_seconds < TIME_LOW_MARGIN_S
+        limit_seconds = getattr(
+            getattr(getattr(core, "call_task", None), "guardrails", None),
+            "max_duration_seconds", None,
+        )
+        situation, guideline = prepare_brain_led_messages(
+            core, policy=policy, time_low=time_low,
+            remaining_seconds=remaining_seconds, limit_seconds=limit_seconds,
+        )
+        core.turn_situation, core.turn_guideline = situation, guideline
 
     # ── 2. 记账与主脑调用 ──
     if mode == "concurrent":
