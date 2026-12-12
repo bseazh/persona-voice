@@ -170,7 +170,7 @@ class R12_AudioFillerCapTests(unittest.TestCase):
 
 class R13_WaitForHelloTests(unittest.TestCase):
     def test_wait_for_hello_window(self) -> None:
-        self.assertEqual(rules.WAIT_FOR_HELLO_WINDOW_S, 1.2)
+        self.assertEqual(rules.WAIT_FOR_HELLO_WINDOW_S, 0.6)
         from wait_for_hello import DEFAULT_WINDOW_SECONDS, HelloGate  # noqa: E402
 
         self.assertEqual(DEFAULT_WINDOW_SECONDS, rules.WAIT_FOR_HELLO_WINDOW_S)

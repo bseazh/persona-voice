@@ -25,7 +25,8 @@ import time
 
 # R-13 Wait-for-Hello 开场窗口：对方先开口则 AI 不抢话（agent.py HELLO_WINDOW_SECONDS 默认）。
 # 历史：wait_for_hello 库内兜底默认曾是 2.0s，与 agent 实际用的 1.2s 漂移；已统一为 1.2s。
-WAIT_FOR_HELLO_WINDOW_S = 1.2
+# 2026-12-12 提出人真机反馈「接通后等得久」→ 缩到 0.6s（仍保留「对方先说喂不抢话」的防撞车保护）。
+WAIT_FOR_HELLO_WINDOW_S = 0.6
 # R-16 LiveKit 打断门槛：最少 2 词；误打断恢复窗口 1.2s（agent.py 默认）。
 INTERRUPTION_MIN_WORDS = 2
 FALSE_INTERRUPTION_TIMEOUT_S = 1.2
@@ -120,8 +121,9 @@ RULES: list[dict] = [
      "source": "services/agent/consultation_voice.py llm_node；services/agent/filler_audio.py",
      "test": "tests/inquiry/test_conversation_rules.py::R08 / R09 / R10 / R11 / R12"},
     {"id": "R-07", "name": "Wait-for-Hello 开场窗口", "merged_from": ["R-13"],
-     "desc": "接通后先给对方窗口期说「喂」，对方先开口 AI 不抢话",
-     "threshold": "WAIT_FOR_HELLO_WINDOW_S = 1.2s",
+     "desc": "接通后先给对方窗口期说「喂」，对方先开口 AI 不抢话"
+             "（2026-12-12 提出人真机反馈接通等待偏久，窗口 1.2s→0.6s）",
+     "threshold": "WAIT_FOR_HELLO_WINDOW_S = 0.6s",
      "source": "services/agent/agent.py entrypoint / services/agent/wait_for_hello.py",
      "test": "tests/inquiry/test_conversation_rules.py::R13"},
     {"id": "R-08", "name": "端点化 profile 与打断门槛", "merged_from": ["R-06", "R-15", "R-16"],
