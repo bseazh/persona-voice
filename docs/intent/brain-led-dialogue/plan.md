@@ -233,19 +233,20 @@ sudo systemctl restart persona-voice-agent
 
 目标：后面每一步都有数可比；回合逻辑先并成一份。真机行为一个不改。有一处会变：文字演练从这一步起走同一套回合逻辑，所以 A/B 4B 的基线要在 0.6 做完之后量。
 
-- [ ] **0.1 实测并回填基线。** 跑一遍通用验收命令里的回归、30 题、对抗评测、A/B 4B，把数字回填到这里。对抗评测和 4B 要等 0.2、0.3 做完才跑得起来。
-- [ ] **0.2 修对抗评测的导入。** `scripts/eval_e2e_adversarial_arena.py:346` 从 `text_sim` 导入 `resolve_llm_endpoint`，这个函数重构时搬到了 `services/ledger/phone_agent/event_extractor.py:77`。
-- [ ] **0.3 A/B 脚本加「只跑 4B」的参数。** 现在 `main()`（`scripts/ab_eval.py:376-393`）整份跑，组 1–3 会 ssh 上生产机查库。加 `--group 4b`，只跑供应商模拟那一组。
-- [ ] **0.4 新增度量脚本** `scripts/eval_dialogue_metrics.py`。输入是一份通话档案 JSON，输出下面几行数。能从事件和逐字稿算的用规则，不调模型；要判断意思的两项用裁判模型，加 `--judge` 才跑。
+- [x] **0.1 实测并回填基线。** 跑一遍通用验收命令里的回归、30 题、对抗评测、A/B 4B，把数字回填到这里。对抗评测和 4B 要等 0.2、0.3 做完才跑得起来。
+  - 【2026-12-12 夜间实测，基线 `bfdcfae` + T0-A/T0-B 收口后】Python 回归（tests/inquiry）`Ran 549 tests / OK (skipped=5)`；全量门禁 `ci-inquiry-v2.sh` 通过（编译 ✓、全量 Python `Ran 613 / OK (skipped=12)`、网页 `# pass 39 # fail 0`、offline demo 冒烟 ✓）。30 题 `pass=29/30`（S07 已知波动项，TTFT p50=575ms / p95=911ms，robotic_hits=0）。对抗评测基线 `overall=77.33 / pass_rate=51.7% / veto=0`（50 场景+8 对打，252 轮，46.1s）。A/B 4B 开关关（开关全关即基线）：full 2/2 局拿到报价并集 [1000,1500] 元/月、平均 14.0 轮、挂断 normal_completion、微信 2/2、复读 2；quick_screen 2/2 局拿到 [900,1000,1350,1500] 元/月、平均 6.0 轮、挂断 time_limit_reached、微信 2/2、复读 0。
+- [x] **0.2 修对抗评测的导入。** `scripts/eval_e2e_adversarial_arena.py:346` 从 `text_sim` 导入 `resolve_llm_endpoint`，这个函数重构时搬到了 `services/ledger/phone_agent/event_extractor.py:77`。
+- [x] **0.3 A/B 脚本加「只跑 4B」的参数。** 现在 `main()`（`scripts/ab_eval.py:376-393`）整份跑，组 1–3 会 ssh 上生产机查库。加 `--group 4b`，只跑供应商模拟那一组。
+- [x] **0.4 新增度量脚本** `scripts/eval_dialogue_metrics.py`（已落地，16 个单测）。输入是一份通话档案 JSON，输出下面几行数。能从事件和逐字稿算的用规则，不调模型；要判断意思的两项用裁判模型，加 `--judge` 才跑。
   - 对方催问率：对方的话里催问、反问的轮数 ÷ 对方总轮数（规则）。
   - 被打断后原句重说：数 `voice.postprocess_repeat_detected` 事件。
   - 被打断后双向静默：从 `voice.turn_interrupted` 起，到任何一方重新出声为止，超过 2 秒的有几段。要用 `voice.state`、`voice.asr_vad_boundary`、`voice.speech_done` 这些事件还原谁在说、谁没说。不能拿逐字稿表算：主脑的逐字稿行要等这句话结束才写入，会把「正在说话」算成空白（上一轮盘点踩过）。
   - 光问不接、问不下去还追问：裁判模型标。前者只出数，不设门槛，等真机数据。
   - 开关状态：从 `voice.benchmark_config` 的 `prompt_version` 读，改前改后的电话能分开算。
-- [ ] **0.5 用旧电话验脚本，出基线表。** 取 12-04 到 12-11 那 9 通的档案都跑一遍。通话编号在 intent 的证据一节，那里写的是前 8 位。两个核对点：`5c671f71` 的催问率应该约 36%（22 轮里 8 轮）；`d9a459fa` 应该排出 7 次打断、4 段 2.5 秒以上的双向静默。数字回填到这里。
-- [ ] **0.6 回合函数收口（REQ-17）。** 按「REQ-17」一节做四件事：输入拼装并成一份并分成两块；`drive_turn` 把回合控制传给 `run_turn`，不再自己处理跳过和固定句；复读兜底的判断和提示语只留一份；文字演练 `TextSimRunner` 带上回合控制。
-- [ ] **0.7 对比测试扩到三样**（决策、输入、收尾事件）。`test_conversation_context.py` 里已有的 `test_real_device_facts_equal_context_facts` 扩成「所有系统消息逐字相同」。
-- [ ] **0.8 验收。**
+- [ ] **0.5 用旧电话验脚本，出基线表。【未核对】** 旧电话档案在服务器，本次离线执行不碰生产服务器，9 通档案取不到，两个核对点（`5c671f71` 催问率约 36%、`d9a459fa` 7 次打断 4 段静默）留待提出人跑：`.venv-agent/bin/python scripts/eval_dialogue_metrics.py --archive <档案json>`。脚本侧已用构造档案的单测覆盖事件还原逻辑（16 用例）。
+- [x] **0.6 回合函数收口（REQ-17）。** 按「REQ-17」一节做四件事：输入拼装并成一份并分成两块；`drive_turn` 把回合控制传给 `run_turn`，不再自己处理跳过和固定句；复读兜底的判断和提示语只留一份；文字演练 `TextSimRunner` 带上回合控制。（提交 `619cb94`；真机文字逐字不变由对比测试与评审确认）
+- [x] **0.7 对比测试扩到三样**（决策、输入、收尾事件）。`test_conversation_context.py` 里已有的 `test_real_device_facts_equal_context_facts` 扩成「所有系统消息逐字相同」；`test_conversation_turn.py` 扩成逐轮三样对比（事实快照的「有变化才原位换新」与复读反例的注入时序差按已知放置差异单列断言）。
+- [ ] **0.8 验收。**【离线部分 2026-12-12 夜间已过】回归 549 OK、门禁全过、30 题 29/30、对抗评测 77.33、4B 关态基线如 0.1。**【白名单电话未做，等提出人】** 开关全关打 1 通确认听感没变。
 
 **评测修补放在哪一步**（spec D9）
 
