@@ -19,12 +19,50 @@ class PromptQuestionItem(BaseModel):
     hint: str = ""
 
 
+# 准则的 on 只有六个取值——全是回合控制不用听懂话就知道的状态（brain-led spec D2）。
+GUIDELINE_ON_VALUES = (
+    "always",       # 始终带
+    "opening",      # 开场还没说
+    "interrupted",  # 上一句被打断
+    "silent",       # 刚才双方静默
+    "thinking",     # 对方很久没出声
+    "time_low",     # 快到时限
+)
+
+
+class Guideline(BaseModel):
+    """一条准则：遇到什么（when）→ 怎么做（do）的大白话（brain-led spec D2）。
+
+    `on` 决定这一轮带不带；`from` 是可追溯的来源备注（提示词规则 N / 风格规则
+    / 情境规则 / D2 新写），给提出人过目准则表时用，不渲染给主脑。
+    """
+
+    id: str = Field(..., min_length=1)
+    on: Literal["always", "opening", "interrupted", "silent", "thinking", "time_low"] = "always"
+    when: str = ""
+    do: str = Field(..., min_length=1)
+    from_: str = Field(default="", alias="from")
+
+    model_config = {"populate_by_name": True}
+
+
+class PromptPreferences(BaseModel):
+    """几个可调的度（brain-led spec D3）；渲染成一两句大白话进「整通不变」块。"""
+
+    small_talk: Literal["touch_only"] = "touch_only"
+    follow_up_limit: int = Field(default=1, ge=0, le=3)
+    when_conflict: Literal["natural_first"] = "natural_first"
+    identity: Literal["only_when_asked"] = "only_when_asked"
+
+
 class PromptConfig(BaseModel):
-    """Declarative per-call prompt overrides (M10).
+    """Declarative per-call prompt overrides (M10 + brain-led 第 1 步).
 
     - decision_mode="llm_driven" (default for real calls): Python hands the LLM a
       3-line missing-items note and the LLM decides how/when to ask and hang up;
-    - decision_mode="strict_selector": the legacy Tier 0-4 directive rendering.
+    - decision_mode="strict_selector": the legacy Tier 0-4 directive rendering;
+    - guidelines / preferences：准则与偏好放档案（REQ-15），总开关打开后由
+      提示词渲染与回合控制读取；knowledge_base 声明了才挂检索工具与使用说明（N7）。
     """
 
     opening_template: str = Field(
@@ -35,6 +73,12 @@ class PromptConfig(BaseModel):
     contingency_rules: list[str] = Field(default_factory=list)
     question_items: list[PromptQuestionItem] = Field(default_factory=list)
     decision_mode: Literal["llm_driven", "strict_selector"] = "llm_driven"
+    guidelines: list[Guideline] = Field(default_factory=list)
+    preferences: PromptPreferences = Field(default_factory=PromptPreferences)
+    knowledge_base: bool = Field(
+        default=False,
+        description="声明了才给主脑挂知识库检索工具与使用说明；留空/False 即不带（N7）",
+    )
 
     def enabled_question_labels(self) -> list[str]:
         return [q.label for q in self.question_items if q.enabled]
@@ -44,3 +88,7 @@ class PromptConfig(BaseModel):
             if q.id == question_id:
                 return q.enabled
         return True
+
+    def guidelines_for(self, on: str) -> list[Guideline]:
+        """某一轮该带的准则：always 全带，状态类按当轮状态带。"""
+        return [g for g in self.guidelines if g.on == on]
