@@ -79,14 +79,16 @@ def _check_p1(reply: str) -> tuple[bool, str]:
 
 
 def _check_p2(reply: str) -> tuple[bool, str]:
-    """第 3 拍：先接话再软问行情；无透个底。"""
+    """第 3 拍：无审讯腔「透个底」；先接话再往下走。
+
+    1.12：不再硬性要求回复里出现问价的词——「问法可以宽泛」是本次需求
+    （brain-led），怎么问、问多宽由主脑看情况定；审讯腔禁词不变。
+    """
     if "透个底" in reply:
         return False, "仍出现审讯腔「透个底」"
-    if not any(k in reply for k in ("行情", "多少钱", "价格", "什么价", "范围", "区间")):
-        return False, "未软问行情"
     if any(k in reply for k in ("太好了", "行呀", "好呀", "那就好", "接住", "哦好", "哎好")):
-        return True, "先接话+软问行情"
-    return True, "软问行情（未见明显接话词）"
+        return True, "先接话（问法不要求出现问价词）"
+    return True, "无审讯腔（问法宽泛，不要求出现问价词）"
 
 
 def _check_p3(reply: str) -> tuple[bool, str]:
@@ -142,6 +144,11 @@ async def run_one(pid: str, name: str, hist: list[tuple[str, str]], user_in: str
 
 async def main() -> None:
     repeat = int(sys.argv[sys.argv.index("--repeat") + 1]) if "--repeat" in sys.argv else 1
+    if "--brain-led" in sys.argv:
+        # A12：评测默认开着新开关跑，量老行为传 --brain-led off
+        os.environ["VOICE_BRAIN_LED"] = "0" if sys.argv[sys.argv.index("--brain-led") + 1] == "off" else "1"
+    elif "VOICE_BRAIN_LED" not in os.environ:
+        os.environ["VOICE_BRAIN_LED"] = "1"
     tasks = []
     plan = []
     for pid, name, hist, user_in, check in PROBES:

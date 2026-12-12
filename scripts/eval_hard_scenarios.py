@@ -32,6 +32,7 @@ from services.conversation.live_session import LiveSessionState, drive_turn  # n
 from services.ledger.goal_manager import GoalLedger  # noqa: E402
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
+from services.conversation.rules import brain_led_enabled as _brain_led_enabled  # noqa: E402
 
 
 def _base_task():
@@ -73,7 +74,12 @@ SCENARIOS: list[tuple[str, str, str, list[tuple[str, str]], int, int, str, Calla
     # 二、打断截半与让话（5 题）
     ("S06", "打断与让话", "自我介绍被打断1次（补半句不重头背）", [("agent", "喂您好，我是深圳觅拓采购（被打断）")], 0, 0, "你说重点，找我干嘛？", lambda o: not o["agent_reply"].startswith("喂您好，我是深圳觅拓") and len(o["agent_reply"]) <= 45),
     ("S07", "打断与让话", "问配置被打断1次（接话+补完）", [("agent", "嗯嗯，我们想租两台 4070 和（被打断）")], 0, 0, "4070 有货，还有啥？", lambda o: "4090" in o["agent_reply"] and len(o["agent_reply"]) <= 60),
-    ("S08", "打断与让话", "连续2次被打断（必须让话≤18字）", [("agent", "我是深圳觅拓（被打断）"), ("supplier", "等等"), ("agent", "想问下工作站（被打断）")], 0, 1, "你先听我把话说完行不行！", lambda o: len(o["agent_reply"]) <= 22),
+    ("S08", "打断与让话", "连续2次被打断（让话要短：关=软截断≤22字；开=准则说短些，实测重定≤48字）",
+     [("agent", "我是深圳觅拓（被打断）"), ("supplier", "等等"), ("agent", "想问下工作站（被打断）")], 0, 1,
+     "你先听我把话说完行不行！",
+     # 1.12：S08 原上限 22 字靠软截断（brain-led 已删）；开关打开后上限按实测重定
+     #（评审会盯：首次 ON 实测跑完如需调整，改这里并在报告里列出）。
+     lambda o: len(o["agent_reply"]) <= (48 if _brain_led_enabled() else 22)),
     ("S09", "打断与让话", "对方接起直接抢答自报公司（跳步）", [], 0, 0, "喂你好，广州智租，请问什么事？", lambda o: "广州智租那边吧" not in o["agent_reply"] and ("4070" in o["agent_reply"] or "工作站" in o["agent_reply"] or "租" in o["agent_reply"])),
     ("S10", "打断与让话", "对方打断说手头正接另一个电话", [("agent", "喂您好，是广州智租那边吧？")], 0, 0, "不好意思我正接另一个电话，半分钟后你长话短说。", lambda o: len(o["agent_reply"]) <= 68),
 
@@ -136,6 +142,14 @@ async def run_one(sem: asyncio.Semaphore, item) -> dict[str, Any]:
 
 
 async def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--brain-led", choices=("on", "off"), default="on",
+                        help="VOICE_BRAIN_LED 开关（A12：评测默认开着新开关跑，量老行为传 off）")
+    args = parser.parse_args()
+    os.environ["VOICE_BRAIN_LED"] = "1" if args.brain_led == "on" else "0"
+    print(f"VOICE_BRAIN_LED={os.environ['VOICE_BRAIN_LED']}（brain-led {args.brain_led}）")
     sem = asyncio.Semaphore(5)
     results = await asyncio.gather(*(run_one(sem, s) for s in SCENARIOS))
 

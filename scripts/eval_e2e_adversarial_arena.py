@@ -284,13 +284,9 @@ def rule_scores(res: dict) -> tuple[float, dict]:
         if stripped != m["reply"] and re.match(r"^[嗯哦哎]{2,}", m["reply"]):
             d["D1"] -= 3.0
             break
-    # D2 短句包络与单轮单问
+    # D2 短句包络（1.12：删掉「一句里两个问号扣 2 分、三个以上扣 5 分」——
+    # 那条在奖励「一轮只问一句」的问卷式提问，与自然优先冲突；字数上限惩罚保留）
     for m in replies:
-        q = m["reply"].count("？") + m["reply"].count("?")
-        if q >= 3:
-            d["D2"] -= 5.0
-        elif q == 2:
-            d["D2"] -= 2.0
         if len(m["reply"]) > 68:
             d["D2"] -= 4.0
         elif len(m["reply"]) > 54:
@@ -783,7 +779,11 @@ async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--concurrency", type=int, default=6)
     ap.add_argument("--out", default="data/call-replays/r9_arena_results.json")
+    ap.add_argument("--brain-led", choices=("on", "off"), default="on",
+                    help="VOICE_BRAIN_LED 开关（A12：评测默认开着新开关跑，量老行为传 off）")
     args = ap.parse_args()
+    os.environ["VOICE_BRAIN_LED"] = "1" if args.brain_led == "on" else "0"
+    print(f"VOICE_BRAIN_LED={os.environ['VOICE_BRAIN_LED']}（brain-led {args.brain_led}）")
     sem = asyncio.Semaphore(args.concurrency)
     scenarios = _build_scenarios()
     matches = _build_matches()

@@ -383,7 +383,14 @@ def main() -> None:
         default="all",
         help="只跑指定组；4b 不碰 ssh、不连生产机（默认 all 整份跑）",
     )
+    parser.add_argument(
+        "--brain-led",
+        choices=("on", "off"),
+        default="on",
+        help="VOICE_BRAIN_LED 开关（A12：评测默认开着新开关跑，量老行为传 off）",
+    )
     args = parser.parse_args()
+    os.environ["VOICE_BRAIN_LED"] = "1" if args.brain_led == "on" else "0"
     load_dotenv_min()
     run = lambda g: args.group in ("all", g)  # noqa: E731
     # driver 只有组1/4A 用；4b 走 text_sim 自己的入口，不要把网页桥拖进来。
@@ -394,9 +401,9 @@ def main() -> None:
     emit("# AB 评测结果（P2 · 批次 3）")
     emit("")
     if args.group == "all":
-        emit(f"- 时间：{time.strftime('%Y-%m-%d %H:%M')}　口径：6 轮固定话术 × 文本 session（live LLM），不拨外部号码")
+        emit(f"- 时间：{time.strftime('%Y-%m-%d %H:%M')}　开关：brain-led {args.brain_led}　口径：6 轮固定话术 × 文本 session（live LLM），不拨外部号码")
     else:
-        emit(f"- 时间：{time.strftime('%Y-%m-%d %H:%M')}　范围：只跑组 {args.group}　口径：6 轮固定话术 × 文本 session（live LLM），不拨外部号码")
+        emit(f"- 时间：{time.strftime('%Y-%m-%d %H:%M')}　范围：只跑组 {args.group}　开关：brain-led {args.brain_led}　口径：6 轮固定话术 × 文本 session（live LLM），不拨外部号码")
     emit("- 统一指标：首包时延 P50（目标 ≤1.3s）、复读次数（目标 0）、抢话次数（目标 0）、是否拿到价格/微信")
     emit("- 说明：文本桥不经过音频层，组1/4 抢话记为 N/A；组3 用线上 voice 日志统计。")
     emit("")
