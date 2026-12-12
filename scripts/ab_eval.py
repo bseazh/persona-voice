@@ -377,109 +377,135 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default="docs/current/AB评测结果.md")
     parser.add_argument("--ssh", default="ubuntu@134.175.154.244")
+    parser.add_argument(
+        "--group",
+        choices=("all", "1", "2", "3", "4a", "4b"),
+        default="all",
+        help="只跑指定组；4b 不碰 ssh、不连生产机（默认 all 整份跑）",
+    )
     args = parser.parse_args()
     load_dotenv_min()
-    driver = load_driver()
+    run = lambda g: args.group in ("all", g)  # noqa: E731
+    # driver 只有组1/4A 用；4b 走 text_sim 自己的入口，不要把网页桥拖进来。
+    driver = load_driver() if run("1") or run("4a") else None
     lines: list[str] = []
     emit = lines.append
 
     emit("# AB 评测结果（P2 · 批次 3）")
     emit("")
-    emit(f"- 时间：{time.strftime('%Y-%m-%d %H:%M')}　口径：6 轮固定话术 × 文本 session（live LLM），不拨外部号码")
+    if args.group == "all":
+        emit(f"- 时间：{time.strftime('%Y-%m-%d %H:%M')}　口径：6 轮固定话术 × 文本 session（live LLM），不拨外部号码")
+    else:
+        emit(f"- 时间：{time.strftime('%Y-%m-%d %H:%M')}　范围：只跑组 {args.group}　口径：6 轮固定话术 × 文本 session（live LLM），不拨外部号码")
     emit("- 统一指标：首包时延 P50（目标 ≤1.3s）、复读次数（目标 0）、抢话次数（目标 0）、是否拿到价格/微信")
     emit("- 说明：文本桥不经过音频层，组1/4 抢话记为 N/A；组3 用线上 voice 日志统计。")
     emit("")
 
     # ---- 组1 LLM ----
     emit("## 组1：LLM qwen-plus vs qwen-flash（INQUIRY_L1_LIVE_MODEL）")
-    emit("")
-    emit("| 模型 | 首包 P50(s) | 首包 P95(s) | 复读次数 | 抢话 | 拿到价格 | 拿到微信 | 轮数 |")
-    emit("|---|---|---|---|---|---|---|---|")
-    for model in ("qwen-plus", "qwen-flash"):
-        try:
-            session = run_text_session(driver, {"INQUIRY_L1_LIVE_MODEL": model})
-            p50 = percentile(session["llm_ms"], 50)
-            p95 = percentile(session["llm_ms"], 95)
-            emit(f"| {model} | {fmt(p50, 1000)} | {fmt(p95, 1000)} | {repetition_count(session['replies'])} "
-                 f"| N/A（文本桥） | {'✅' if has_price(session['replies']) else '❌'} "
-                 f"| {'✅' if has_wechat(session['replies']) else '❌'} | {session['turns_used']} |")
-        except Exception as err:
-            emit(f"| {model} | 评测失败：{str(err)[:120]} | | | | | | |")
+    if run("1"):
+        emit("")
+        emit("| 模型 | 首包 P50(s) | 首包 P95(s) | 复读次数 | 抢话 | 拿到价格 | 拿到微信 | 轮数 |")
+        emit("|---|---|---|---|---|---|---|---|")
+        for model in ("qwen-plus", "qwen-flash"):
+            try:
+                session = run_text_session(driver, {"INQUIRY_L1_LIVE_MODEL": model})
+                p50 = percentile(session["llm_ms"], 50)
+                p95 = percentile(session["llm_ms"], 95)
+                emit(f"| {model} | {fmt(p50, 1000)} | {fmt(p95, 1000)} | {repetition_count(session['replies'])} "
+                     f"| N/A（文本桥） | {'✅' if has_price(session['replies']) else '❌'} "
+                     f"| {'✅' if has_wechat(session['replies']) else '❌'} | {session['turns_used']} |")
+            except Exception as err:
+                emit(f"| {model} | 评测失败：{str(err)[:120]} | | | | | | |")
+    else:
+        emit("：本轮未跑（--group 只跑了别的组）。")
     emit("")
 
     # ---- 组2 TTS 首包 ----
     emit("## 组2：TTS speech-2.8-hd vs speech-2.8-turbo（MINIMAX_TTS_MODEL，服务器 bidi 首包）")
-    emit("")
-    emit("| 模型 | 每句首包 TTFB(ms) | P50(ms) |")
-    emit("|---|---|---|")
-    for model in ("speech-2.8-hd", "speech-2.8-turbo"):
-        try:
-            raw = ssh_run(args.ssh, TTS_PROBE, {"MINIMAX_TTS_MODEL": model})
-            data = json.loads(raw.splitlines()[-1])
-            packets = [v for v in data["first_packet_ms"] if v]
-            p50 = percentile(packets, 50) if packets else None
-            emit(f"| {model} | {data['first_packet_ms']} | {fmt(p50, 1)} |")
-        except Exception as err:
-            emit(f"| {model} | 探针失败：{str(err)[:120]} | |")
+    if run("2"):
+        emit("")
+        emit("| 模型 | 每句首包 TTFB(ms) | P50(ms) |")
+        emit("|---|---|---|")
+        for model in ("speech-2.8-hd", "speech-2.8-turbo"):
+            try:
+                raw = ssh_run(args.ssh, TTS_PROBE, {"MINIMAX_TTS_MODEL": model})
+                data = json.loads(raw.splitlines()[-1])
+                packets = [v for v in data["first_packet_ms"] if v]
+                p50 = percentile(packets, 50) if packets else None
+                emit(f"| {model} | {data['first_packet_ms']} | {fmt(p50, 1)} |")
+            except Exception as err:
+                emit(f"| {model} | 探针失败：{str(err)[:120]} | |")
+    else:
+        emit("：本轮未跑（--group 只跑了别的组）。")
     emit("")
 
     # ---- 组3 开场策略（线上日志）----
     emit("## 组3：开场 接通立刻说 vs Wait-for-Hello 2s（线上 turn_latency 统计）")
-    emit("")
-    emit("| 队列 | 样本(e2e) | P50(s) | P95(s) |")
-    emit("|---|---|---|---|")
-    try:
-        for name, values in opening_cohorts(args.ssh).items():
-            emit(f"| {name} | {len(values)} | {fmt(percentile(values, 50))} | {fmt(percentile(values, 95))} |")
+    if run("3"):
         emit("")
-        emit("> legacy_立刻开场 = Wait-for-Hello 上线前的历史通话；wait_for_hello 队列来自 hello_gate 事件（今日上线，样本待积累）。")
-    except Exception as err:
-        emit(f"| 统计失败：{str(err)[:120]} | | | |")
+        emit("| 队列 | 样本(e2e) | P50(s) | P95(s) |")
+        emit("|---|---|---|---|")
+        try:
+            for name, values in opening_cohorts(args.ssh).items():
+                emit(f"| {name} | {len(values)} | {fmt(percentile(values, 50))} | {fmt(percentile(values, 95))} |")
+            emit("")
+            emit("> legacy_立刻开场 = Wait-for-Hello 上线前的历史通话；wait_for_hello 队列来自 hello_gate 事件（今日上线，样本待积累）。")
+        except Exception as err:
+            emit(f"| 统计失败：{str(err)[:120]} | | | |")
+    else:
+        emit("：本轮未跑（--group 只跑了别的组）。")
     emit("")
 
     # ---- 组4 完整 vs quick_screen ----
     emit("## 组4：完整 8 问 vs quick_screen（task.call_mode）")
     emit("")
     emit("### 4A 固定对抗话术（ retention/不抢话压力测试，对方永不报价）")
-    emit("")
-    emit("| 模式 | 用掉的轮数（上限6） | 是否拿到月租 | 是否引导微信 | 复读次数 | 首包 P50(s) |")
-    emit("|---|---|---|---|---|---|")
-    for mode in ("full", "quick_screen"):
-        try:
-            session = run_text_session(driver, {}, call_mode=mode)
-            goal = session.get("goal_state") or {}
-            rent_answered = "❌"
-            goals = goal.get("goals") if isinstance(goal, dict) else None
-            if isinstance(goals, list):
-                for g in goals:
-                    if isinstance(g, dict) and "月租" in str(g.get("label", "")) \
-                            and g.get("status") in ("answered", "partial"):
-                        rent_answered = "✅"
-            p50 = percentile(session["llm_ms"], 50)
-            emit(f"| {mode} | {session['turns_used']} | {rent_answered} "
-                 f"| {'✅' if has_wechat(session['replies']) else '❌'} "
-                 f"| {repetition_count(session['replies'])} | {fmt(p50, 1000)} |")
-        except Exception as err:
-            emit(f"| {mode} | 评测失败：{str(err)[:120]} | | | | |")
+    if run("4a"):
+        emit("")
+        emit("| 模式 | 用掉的轮数（上限6） | 是否拿到月租 | 是否引导微信 | 复读次数 | 首包 P50(s) |")
+        emit("|---|---|---|---|---|---|")
+        for mode in ("full", "quick_screen"):
+            try:
+                session = run_text_session(driver, {}, call_mode=mode)
+                goal = session.get("goal_state") or {}
+                rent_answered = "❌"
+                goals = goal.get("goals") if isinstance(goal, dict) else None
+                if isinstance(goals, list):
+                    for g in goals:
+                        if isinstance(g, dict) and "月租" in str(g.get("label", "")) \
+                                and g.get("status") in ("answered", "partial"):
+                            rent_answered = "✅"
+                p50 = percentile(session["llm_ms"], 50)
+                emit(f"| {mode} | {session['turns_used']} | {rent_answered} "
+                     f"| {'✅' if has_wechat(session['replies']) else '❌'} "
+                     f"| {repetition_count(session['replies'])} | {fmt(p50, 1000)} |")
+            except Exception as err:
+                emit(f"| {mode} | 评测失败：{str(err)[:120]} | | | | |")
+    else:
+        emit("：本轮未跑（--group 只跑了别的组）。")
     emit("")
     emit("### 4B 供应商模拟对打（LLM 销售带隐藏底价：低配1000/高配1500 含税，问价才报；每模式 2 局抗随机）")
-    emit("")
-    emit("| 模式 | 拿到报价局数 | 报价并集(元/月) | 平均有效轮数 | 平均时长(s) | 挂断原因 | 引导微信局数 | 复读 |")
-    emit("|---|---|---|---|---|---|---|---|")
-    for mode in ("full", "quick_screen"):
-        try:
-            runs = [run_supplier_sim_session(mode) for _ in range(2)]
-            rent_wins = sum(1 for r in runs if r["got_rent"])
-            rents = sorted({v for r in runs for v in r["rents"]})
-            turns = sum(r["turn_count"] for r in runs) / len(runs)
-            durs = sum(r["duration_s"] for r in runs) / len(runs)
-            hangs = "、".join(sorted({r["hangup"] for r in runs}))
-            wechat_wins = sum(1 for r in runs if r["wechat"])
-            repeat = sum(r["repeat"] for r in runs)
-            emit(f"| {mode} | {rent_wins}/2 | {rents or '—'} | {turns:.1f} | {durs:.1f} "
-                 f"| {hangs} | {wechat_wins}/2 | {repeat} |")
-        except Exception as err:
-            emit(f"| {mode} | 评测失败：{str(err)[:120]} | | | | | |")
+    if run("4b"):
+        emit("")
+        emit("| 模式 | 拿到报价局数 | 报价并集(元/月) | 平均有效轮数 | 平均时长(s) | 挂断原因 | 引导微信局数 | 复读 |")
+        emit("|---|---|---|---|---|---|---|---|")
+        for mode in ("full", "quick_screen"):
+            try:
+                runs = [run_supplier_sim_session(mode) for _ in range(2)]
+                rent_wins = sum(1 for r in runs if r["got_rent"])
+                rents = sorted({v for r in runs for v in r["rents"]})
+                turns = sum(r["turn_count"] for r in runs) / len(runs)
+                durs = sum(r["duration_s"] for r in runs) / len(runs)
+                hangs = "、".join(sorted({r["hangup"] for r in runs}))
+                wechat_wins = sum(1 for r in runs if r["wechat"])
+                repeat = sum(r["repeat"] for r in runs)
+                emit(f"| {mode} | {rent_wins}/2 | {rents or '—'} | {turns:.1f} | {durs:.1f} "
+                     f"| {hangs} | {wechat_wins}/2 | {repeat} |")
+            except Exception as err:
+                emit(f"| {mode} | 评测失败：{str(err)[:120]} | | | | | |")
+    else:
+        emit("：本轮未跑（--group 只跑了别的组）。")
     emit("")
 
     report = "\n".join(lines)

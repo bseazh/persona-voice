@@ -343,7 +343,8 @@ def rule_scores(res: dict) -> tuple[float, dict]:
 # ── LLM Judge（60 分，温度 0.0）────────────────────────────────────────────
 
 def _endpoint() -> tuple[str, str, str]:
-    from services.conversation.text_sim import resolve_llm_endpoint  # type: ignore
+    # 0.2：resolve_llm_endpoint 重构时搬到了 event_extractor（text_sim 里已没有）。
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint  # type: ignore
 
     return resolve_llm_endpoint(
         base_url=os.getenv("AGENT_B_BASE_URL") or None,
