@@ -398,6 +398,10 @@ async def persona_voice(ctx: JobContext) -> None:
                             trigger_turn_id=turn_id_now,
                             overlap_with_ai_ms=overlap_ms,
                         )
+                        _wd = getattr(controller, 'silence_watchdog', None)
+                        if _wd is not None:
+                            # brain-led（2.4）：被打断 → 下一段静默按「刚被打断」处理（1.5s 接话）。
+                            _wd.note_interrupted()
     knowledge=None
     if business_instructions and route == 'pipeline-minimax':
         # brain-led（1.8/N7）：开关打开时知识库改为档案声明了才挂（检索工具 +

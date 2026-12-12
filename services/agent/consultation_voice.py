@@ -505,11 +505,18 @@ class ConsultationAssistant(Agent):
                 getattr(getattr(_core, 'call_task', None), 'guardrails', None),
                 'max_duration_seconds', None,
             )
+            _silent_due = bool(getattr(self.controller, 'silent_due', False))
+            _thinking_due = bool(getattr(self.controller, 'thinking_due', False))
             situation_message, guideline_message = prepare_brain_led_messages(
                 _core, policy=self.turn_policy,
                 time_low=bool(getattr(self.controller, 'time_low_due', False)),
+                silent_due=_silent_due, thinking_due=_thinking_due,
                 remaining_seconds=_remaining, limit_seconds=_limit,
             )
+            if self.controller is not None and (_silent_due or _thinking_due):
+                # due 标志只服务这一轮，消费即清。
+                self.controller.silent_due = False
+                self.controller.thinking_due = False
             for _prefix, _content in (('【通话情况】', situation_message), ('【本轮准则】', guideline_message)):
                 _existing = next(
                     (item for item in reversed(chat_ctx.items)
@@ -784,6 +791,15 @@ class VoiceController:
         self.phone_deadline=None  # 电话剩余时长折算的绝对截止；收尾预留 WRAPUP_MARGIN 秒
         # brain-led（1.9）：到时限让主脑开口时置位，回合准备段据此带上 on=time_low 准则
         self.time_low_due=False
+        # brain-led（2.4/2.6）：静音看门狗——总开关 + 音频层子开关（VOICE_BRAIN_LED_AUDIO）
+        # + 看门狗子开关（VOICE_AUDIO_WATCHDOG）都开才启用；看门狗默认再单独开。
+        from services.agent.silence_watchdog import SilenceWatchdog
+        from services.conversation.rules import brain_led_enabled
+        _audio_on = brain_led_enabled() and os.getenv('VOICE_BRAIN_LED_AUDIO', '0').strip().lower() in ('1', 'true', 'yes')
+        _wd_on = _audio_on and os.getenv('VOICE_AUDIO_WATCHDOG', '0').strip().lower() in ('1', 'true', 'yes')
+        self.silence_watchdog = SilenceWatchdog() if _wd_on else None
+        self.silent_due = False   # 看门狗判定「刚被打断双方静默」→ 下一轮带 on=silent 准则
+        self.thinking_due = False  # 看门狗判定「对方久不出声」→ 下一轮带 on=thinking 准则
         self.orchestrator=None
         # M8.5: async hook (e.g. LiveKitGoalAdapter.aclose → v2_call_result) awaited by
         # close_room BEFORE the 'closed' event, so the final CallResult is always
@@ -892,6 +908,19 @@ class VoiceController:
 
     def attach(self):
         self.journal.emit('benchmark_config', self.benchmark_config())
+        # brain-led（2.4）：把双方说话状态喂给静音看门狗（基线=当前都还没说）。
+        _wd = self.silence_watchdog
+        if _wd is not None:
+            _wd.note_ai_speaking(False)
+            _wd.note_user_speaking(False)
+
+            @self.session.on('agent_state_changed')
+            def _wd_ai_state(event):
+                _wd.note_ai_speaking(event.new_state == 'speaking')
+
+            @self.session.on('user_state_changed')
+            def _wd_user_state(event):
+                _wd.note_user_speaking(event.new_state == 'speaking')
         @self.session.on('speech_created')
         def speech_created(event):
             handle = event.speech_handle
@@ -997,6 +1026,8 @@ class VoiceController:
                 +'结束语简短自然，不再提问，不承诺下单。')
 
     async def watch(self):
+        if self.silence_watchdog is not None:
+            self._watchdog_task = asyncio.create_task(self._watchdog_loop())
         while not self.closed:
             await asyncio.sleep(2)
             try:
@@ -1034,6 +1065,57 @@ class VoiceController:
             except asyncio.CancelledError:raise
             except Exception:
                 logger.warning('voice_control_retry')
+
+    async def _watchdog_loop(self):
+        """brain-led（2.4）：每 0.25s 轮询静音看门狗，到点出声（垫音/接话/问在吗/收尾）。
+
+        安全护栏（spec D5）：任何一方开口计时清零；收尾中、挂断后一律不出声；
+        「问还在吗」整通最多 2 次（模块内钉住）；每次出声记事件可复盘。
+        """
+        wd = self.silence_watchdog
+        if wd is None:
+            return
+        try:
+            while not self.closed:
+                await asyncio.sleep(0.25)
+                action = wd.poll()
+                if not action:
+                    continue
+                silence_s = round(time.monotonic() - wd.silence_since, 2) if wd.silence_since is not None else None
+                self.journal.emit('silence_watchdog', {
+                    'action': action, 'silence_s': silence_s,
+                    'checks_total': wd.checks_total, 'turn_id': self._turn_id(),
+                })
+                if action == 'filler':
+                    await self._play_watchdog_filler()
+                    continue
+                if action == 'resume':
+                    self.silent_due = True
+                    instructions = '刚才好像断了一下，接着把没说完的说完。'
+                elif action == 'check':
+                    self.thinking_due = True
+                    instructions = '对方很久没出声，问一句「还在吗」。'
+                else:  # giveup：两次都没人应，按对方可能不在收尾
+                    self.ending_requested = True
+                    self.end_deadline = time.monotonic() + 30
+                    wd.note_wrapup()
+                    instructions = '对方可能已经不在了：道谢告别并结束通话。'
+                self.session.generate_reply(instructions=instructions, allow_interruptions=action != 'giveup')
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning('voice_watchdog_retry')
+
+    async def _play_watchdog_filler(self):
+        """垫一声：优先预缓存垫音池（零延迟）；对方一开口即被打断停播。"""
+        pool = getattr(getattr(self, 'assistant', None), 'filler_pool', None)
+        if pool is not None and getattr(pool, 'enabled', False):
+            picked = pool.pick('')
+            if picked:
+                _fid, text, frames = picked
+                self.session.say(text, audio=frames, allow_interruptions=True)
+                return
+        self.session.say('嗯。', allow_interruptions=True)
 
     async def finish(self,farewell, *, already_played=None):
         if self.finishing or self.closed:

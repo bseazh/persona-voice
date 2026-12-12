@@ -117,18 +117,30 @@ def repeat_guard_text(quoted: str) -> str:
 # 快到时限的判定余量（与真机 R-10 的 WRAPUP_MARGIN_S 同值，40 秒）
 TIME_LOW_MARGIN_S = 40.0
 
-# 状态类准则当轮最多带一条；优先级 = time_low（最急）> opening（来意未说）> interrupted
-GUIDELINE_STATE_PRIORITY = ("time_low", "opening", "interrupted")
+# 状态类准则当轮最多带一条；优先级 = time_low（最急）> silent（刚被打断双方静默，2.4）
+# > thinking（对方久不出声，2.4）> opening（来意未说）> interrupted
+GUIDELINE_STATE_PRIORITY = ("time_low", "silent", "thinking", "opening", "interrupted")
 
 
-def active_guideline_state(policy=None, *, time_low: bool = False) -> str | None:
-    """本轮该带哪条状态类准则——只看代码不用听懂话就知道的状态（spec D5）。"""
+def active_guideline_state(
+    policy=None, *, time_low: bool = False,
+    silent_due: bool = False, thinking_due: bool = False,
+) -> str | None:
+    """本轮该带哪条状态类准则——只看代码不用听懂话就知道的状态（spec D5）。
+
+    silent_due / thinking_due 由真机静音看门狗（2.4）置位：刚被打断双方静默
+    → silent；主脑问完对方久不出声 → thinking。
+    """
     from services.conversation.rules import brain_led_enabled
 
     if not brain_led_enabled():
         return None
     if time_low:
         return "time_low"
+    if silent_due:
+        return "silent"
+    if thinking_due:
+        return "thinking"
     if policy is not None:
         if getattr(policy, "opening_delivered", True) is False:
             return "opening"
@@ -168,6 +180,8 @@ def prepare_brain_led_messages(
     *,
     policy=None,
     time_low: bool = False,
+    silent_due: bool = False,
+    thinking_due: bool = False,
     remaining_seconds: float | None = None,
     limit_seconds: float | None = None,
 ) -> tuple[str | None, str | None]:
@@ -182,7 +196,9 @@ def prepare_brain_led_messages(
 
     if not brain_led_enabled():
         return None, None
-    state = active_guideline_state(policy, time_low=time_low)
+    state = active_guideline_state(
+        policy, time_low=time_low, silent_due=silent_due, thinking_due=thinking_due,
+    )
     just_now = None
     played_text = ""
     if state == "interrupted":
