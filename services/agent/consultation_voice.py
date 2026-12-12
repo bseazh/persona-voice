@@ -59,7 +59,7 @@ from services.conversation.rules import (  # noqa: E402
     TURN_FILLER_MIN_CHARS,
     WRAPUP_MARGIN_S,
 )
-from services.conversation.turn import REPEAT_JACCARD_THRESHOLD, plan_turn  # noqa: E402
+from services.conversation.turn import plan_turn  # noqa: E402
 from services.conversation import archive as call_archive  # noqa: E402
 INSTRUCTIONS = """你是小禾，一个中文自由对话 AI 助手，现在进行语音交互体验测试。
 开场简短说明你是AI，会保存文字转录并生成对话摘要，不保存原始录音，询问是否方便开始；拒绝时礼貌结束。
@@ -196,20 +196,19 @@ def chat_brain_facts_message(orchestrator) -> str | None:
     """decoupled 模式：从编排器账本生成「纯事实」system 消息（无可测副作用）。
 
     orchestrator.core 是 PhoneSessionCore；缺账本/任务时返回 None（不注入）。
+    REQ-17 收口：拼装只此一份，直接委托 context.render_facts_message
+    （与演练/评测共用同一拼装），本函数只负责从编排器取数。
     """
     core = getattr(orchestrator, "core", None)
     ledger = getattr(core, "ledger", None)
     call_task = getattr(core, "call_task", None)
     if ledger is None or call_task is None:
         return None
-    from services.ledger.goal_manager.snapshot import render_chat_brain_facts
-    # FR-007：事实快照并入护栏红线提醒（真机路径有读者，与演练共用同一拼装）。
-    facts = render_chat_brain_facts(
+    from services.conversation.context import render_facts_message
+
+    return render_facts_message(
         ledger, call_task, caution_note=getattr(core, "last_caution_note", None)
     )
-    if not facts:
-        return None
-    return f"当前已确认事实（只读背景，不要念字段名）：\n{facts}"
 
 
 # R2/R5：垫音（含 0ms 音频微垫音）触发后，对 LLM 首段输出做句首叹词去重，避免拼出「嗯…哎好嘞」。
@@ -476,11 +475,14 @@ class ConsultationAssistant(Agent):
                     )
                 return
             if decision.interruption_directive:
-                played_note = (
-                    f"（你上一句实际只播到：「{last_interrupted_played}」就被打断，后半句对方没听到）\n"
-                    if last_interrupted_played else ""
+                # REQ-17 收口：让话指令消息的拼装只此一份（context.interruption_message）；
+                # 真机传实际播出的半句，演练/评测传空时退化为指令本身。
+                from services.conversation.context import interruption_message
+
+                chat_ctx.add_message(
+                    role='system',
+                    content=interruption_message(decision.interruption_directive, last_interrupted_played),
                 )
-                chat_ctx.add_message(role='system', content=played_note + decision.interruption_directive)
         elif latest_text:
             echo = self.hallo_gate.on_turn(latest_text)
             if echo:
@@ -602,21 +604,20 @@ class ConsultationAssistant(Agent):
                 })
             # FR-011 处理一：逐字复读检测。流式输出无法回滚重生成，改为给下一轮注入反例，
             # 事件记录本轮触发（与统一回合函数的重生成语义对齐：不让同一句再出现）。
+            # REQ-17 收口：判定与提示语只此一份（turn.detect_verbatim_repeat /
+            # turn.repeat_guard_text），评测场当场重生成用的是同一对函数。
             if decoupled and raw_text and self._recent_ai_utterances:
-                from services.conversation.de_robotize import char_bigram_jaccard
-                for _at, prev in reversed(self._recent_ai_utterances[-2:]):
-                    if prev and char_bigram_jaccard(prev, raw_text) > REPEAT_JACCARD_THRESHOLD:
-                        quoted = prev[:60]
-                        self._repeat_guard = (
-                            f"【严禁重复】你刚才说过「{quoted}」，这句已作废，绝不能再重复它或它的变体。"
-                            "用一句与之前任何一句都不同的全新措辞回应对方；对方已回答过的问题直接推进下一件事。"
-                        )
-                        if journal is not None:
-                            journal.emit('postprocess_repeat_detected', {
-                                'turn_id': self._turn_id(),
-                                'similarity': char_bigram_jaccard(prev, raw_text),
-                            })
-                        break
+                from services.conversation.turn import detect_verbatim_repeat, repeat_guard_text
+
+                prev_played = [prev for _at, prev in reversed(self._recent_ai_utterances[-2:])]
+                quoted_full, similarity = detect_verbatim_repeat(prev_played, raw_text)
+                if quoted_full is not None:
+                    self._repeat_guard = repeat_guard_text(quoted_full[:60])
+                    if journal is not None:
+                        journal.emit('postprocess_repeat_detected', {
+                            'turn_id': self._turn_id(),
+                            'similarity': similarity,
+                        })
             # R7：缓存本轮生成正文（供 turn_played_summary）。
             self._last_generated_text = raw_text
             if raw_text:

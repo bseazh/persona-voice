@@ -122,7 +122,12 @@ class OpenAICompatibleResponder(OpenAICompatibleChatBrain):
 
 
 class TextSimRunner:
-    """Runs a complete L1 text-mode call through PhoneSessionCore -> GroundedVerifier."""
+    """Runs a complete L1 text-mode call through PhoneSessionCore -> GroundedVerifier.
+
+    REQ-17 收口（第 0 步）：decoupled 模式下带上与真机/评测场同一份回合控制
+    （``TurnPolicyEngine``，经 ``run_turn`` 落地）；非 decoupled（CI 离线演示）
+    保持原行为不变。
+    """
 
     def __init__(
         self,
@@ -138,16 +143,55 @@ class TextSimRunner:
         self.responder = responder or DeterministicDemoResponder()
         self.max_turns = max_turns
         self.remaining_fn = simulated_remaining_seconds_fn
+        # decoupled（评测场与线上同款配置）才建回合控制；CI 离线演示不建。
+        from services.conversation.context import is_decoupled_chat
+
+        if is_decoupled_chat():
+            from services.conversation.prompt_builder import _brief_supplier
+            from services.conversation.rules import TurnPolicyEngine
+
+            short = _brief_supplier(call_task.supplier.name)
+            self.policy: "TurnPolicyEngine | None" = TurnPolicyEngine(
+                supplier_short=short,
+                opening_line=f"喂您好，是{short}那边吧？" if short else "",
+            )
+        else:
+            self.policy = None
+
+    def _sync_policy_state(self) -> None:
+        """每轮开始前按 core 状态重建回合控制（与 drive_turn 同一份判据）。"""
+        policy = self.policy
+        if policy is None:
+            return
+        if any(r == "agent" for r, _ in self.core.turns[:-1]):
+            policy.mark_opening_delivered()
+        last_agent = next((t for r, t in reversed(self.core.turns[:-1]) if r == "agent"), "")
+        policy.interruption_streak = policy.interruption_streak + 1 if "（被打断" in last_agent else 0
+
+    def _opening_line(self) -> str:
+        """回给提出人第 5 条：优先用档案的开场模板；没有模板的任务沿用原句。
+
+        占位符替换与真机 agent.py 同款（{supplier_name} / {buyer_identity}）。
+        """
+        config = getattr(self.call_task, "prompt_config", None)
+        template = (getattr(config, "opening_template", "") or "").strip() if config else ""
+        if template:
+            return (
+                template
+                .replace("{supplier_name}", self.call_task.supplier.name)
+                .replace("{buyer_identity}", self.call_task.buyer_identity)
+            )
+        return (
+            f"您好，我是{self.call_task.buyer_identity}。"
+            f"想了解一下贵司关于{self.call_task.objective[:42]}的情况，请问现在方便沟通吗？"
+        )
 
     async def run_with_supplier(
         self,
         supplier_fn: Callable[[str, int], Awaitable[str | None]],
     ) -> CallResult:
         started = time.monotonic()
-        opening = (
-            f"您好，我是{self.call_task.buyer_identity}。"
-            f"想了解一下贵司关于{self.call_task.objective[:42]}的情况，请问现在方便沟通吗？"
-        )
+        opening = self._opening_line()
         self.core.note_agent_turn(opening)
         last_agent_text = opening
 
@@ -158,7 +202,9 @@ class TextSimRunner:
                 break
 
             self.core.apply_instant_turn(supplier_text, remaining_seconds=remaining)
-            # Phase 1：回合顺序统一走 services/conversation.turn.run_turn（FR-001/FR-004）。
+            self._sync_policy_state()
+            # Phase 1：回合顺序统一走 services.conversation.turn.run_turn（FR-001/FR-004）。
+            # REQ-17：decoupled 时回合控制传进 run_turn，skip/canned 落地只此一份。
             outcome = await run_turn(
                 self.core,
                 self.responder,
@@ -166,11 +212,16 @@ class TextSimRunner:
                 mode="sequential",
                 extract=True,
                 force_snapshot=True,
+                policy=self.policy,
+                user_text=supplier_text,
             )
             agent_text = outcome.reply or ""
             last_agent_text = agent_text
             requested_hangup = outcome.hangup
 
+            if outcome.should_hangup:
+                # 三级连喂第 3 级（转微信挂断）：固定句已落地、挂断原因已记账。
+                break
             if requested_hangup is not None:
                 allowed, _ = self.core.request_end_call(
                     requested_hangup, remaining_seconds=remaining

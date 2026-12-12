@@ -217,7 +217,11 @@ async def drive_turn(
     decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
 
     # 代码级回合控制器：三级连喂阶梯 + 打断 1 补 2 让（不靠 Prompt 赌模型自觉）。
-    # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001）。
+    # REQ-17 收口：drive_turn 只负责按当前状态重建回合控制（policy）并把它连同
+    # 归一决策一起传给 run_turn；skip/canned 的落地（写轨迹、固定句、挂断原因）
+    # 只发生在 run_turn 里，这里不再各写一份。
+    policy = None
+    plan = None
     if decoupled:
         # R9：开场句与真机链路对齐——供应商短名从 CallTaskSpec 动态提取（零硬编码）。
         from services.conversation.prompt_builder import _brief_supplier
@@ -238,57 +242,20 @@ async def drive_turn(
             policy.interruption_streak = state.interruption_streak + 1
         else:
             policy.interruption_streak = 0
-
+        # 归一决策只跑一次（evaluate_user_turn 会推进 policy 状态机），
+        # 决策结果连同 policy 一起交给 run_turn 落地；连喂计数随决策同步写回
+        # （告别块可能在 run_turn 之前早退，必须在这里就持久化）。
         plan = plan_turn(policy, supplier_text)
         state.hello_streak = plan.decision.hello_streak
         state.interruption_streak = policy.interruption_streak
-        if plan.action == "skip":
-            # R9：与 consultation_voice.py 100% 对齐——已开场后纯「嗯/啊/呃」思考口癖
-            # 静默跳过本轮（0ms LLM、空回复），等待对方继续说完。
-            state = _persist_core(state, core)
-            directive = core.next_directive(remaining_seconds=remaining)
-            allowed_done, _ = _can_finish(core)
-            return {
-                "state": state.model_dump(),
-                "agent_reply": "",
-                "skipped_turn": True,
-                "directive": {"action": directive.action, "tier": directive.tier},
-                "goal_state": _goal_state(core, directive),
-                "hangup_reason": hangup_reason,
-                "can_finish": allowed_done,
-                "guardrails_triggered": guardrails_triggered,
-                "extract_latency_ms": 0.0,
-                "llm_latency_ms": 0.0,
-                "llm_first_token_ms": 0.0,
-                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
-            }
-        if plan.action == "canned":
-            core.note_agent_turn(plan.decision.canned_reply)
-            if plan.decision.should_hangup:
-                hangup_reason = HangupReason.TECHNICAL_ERROR.value
-                core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
-            state = _persist_core(state, core)
-            directive = core.next_directive(remaining_seconds=remaining)
-            allowed_done, _ = _can_finish(core)
-            return {
-                "state": state.model_dump(),
-                "agent_reply": plan.decision.canned_reply,
-                "directive": {"action": directive.action, "tier": directive.tier},
-                "goal_state": _goal_state(core, directive),
-                "hangup_reason": hangup_reason,
-                "can_finish": allowed_done or plan.decision.should_hangup,
-                "guardrails_triggered": guardrails_triggered,
-                "extract_latency_ms": 0.0,
-                "llm_latency_ms": 0.0,
-                "llm_first_token_ms": 0.0,
-                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
-            }
-        core.interruption_directive = plan.decision.interruption_directive
     directive = core.next_directive(remaining_seconds=remaining)
     agent_reply, hangup = None, None
+    # 回合决策（skip/canned）优先于账本收尾，与收口前的顺序一致：
+    # 这两类轮直接交给 run_turn 落地，不走下面的告别块。
+    plan_lands_early = plan is not None and plan.action in ("skip", "canned")
     # R9：hard_hangup/wrapup_close 轮不再静默——返回通用礼貌告别语
     #（对齐真机 controller 的 wrapup 告别行为；通用礼貌语，非业务台词样本）。
-    if state.mode != "offline" and directive.action in ("hard_hangup", "wrapup_close"):
+    if not plan_lands_early and state.mode != "offline" and directive.action in ("hard_hangup", "wrapup_close"):
         core.note_agent_turn("不好意思打扰您了，祝您工作顺利，再见。")
         if core.ledger.hangup_reason is None:
             core.ledger.hangup_reason = HangupReason.SUPPLIER_REJECTED
@@ -310,10 +277,15 @@ async def drive_turn(
     llm_ms: float | None = None
     llm_first_token_ms: float | None = None
     responder = None
-    need_reply = directive.action not in ("hard_hangup", "wrapup_close") or state.mode == "offline"
+    need_reply = (
+        plan_lands_early
+        or directive.action not in ("hard_hangup", "wrapup_close")
+        or state.mode == "offline"
+    )
     if need_reply:
         responder = _build_responder(state)
         # Phase 1：回合执行统一走 services/conversation.turn.run_turn（FR-001/FR-004）。
+        # REQ-17：回合控制（policy）与归一决策（plan）传进 run_turn，落地只此一份。
         if decoupled and not skip_extract:
             # 第一轮精简改造：两脑并发——主脑不依赖本轮提取结果（它看到的是上一轮为止的
             # 账本事实 + 本轮原话），reply 与 extract 同时在途，砍掉串行等待。
@@ -325,6 +297,9 @@ async def drive_turn(
                 postprocess=True,
                 directive=directive,
                 interruption_streak=state.interruption_streak,
+                policy=policy,
+                user_text=supplier_text,
+                plan=plan,
             )
         else:
             outcome = await run_turn(
@@ -335,7 +310,49 @@ async def drive_turn(
                 force_snapshot=False,
                 postprocess=True,
                 interruption_streak=state.interruption_streak,
+                policy=policy,
+                user_text=supplier_text,
+                plan=plan,
             )
+        if outcome.skipped:
+            # R9：已开场后纯「嗯/啊/呃」思考口癖静默跳过本轮（0ms LLM、空回复）。
+            state = _persist_core(state, core)
+            directive = core.next_directive(remaining_seconds=remaining)
+            allowed_done, _ = _can_finish(core)
+            return {
+                "state": state.model_dump(),
+                "agent_reply": "",
+                "skipped_turn": True,
+                "directive": {"action": directive.action, "tier": directive.tier},
+                "goal_state": _goal_state(core, directive),
+                "hangup_reason": hangup_reason,
+                "can_finish": allowed_done,
+                "guardrails_triggered": guardrails_triggered,
+                "extract_latency_ms": 0.0,
+                "llm_latency_ms": 0.0,
+                "llm_first_token_ms": 0.0,
+                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
+            }
+        if outcome.action == "canned":
+            if outcome.should_hangup:
+                # 挂断原因已由 run_turn 写入账本（TECHNICAL_ERROR）。
+                hangup_reason = HangupReason.TECHNICAL_ERROR.value
+            state = _persist_core(state, core)
+            directive = core.next_directive(remaining_seconds=remaining)
+            allowed_done, _ = _can_finish(core)
+            return {
+                "state": state.model_dump(),
+                "agent_reply": outcome.reply or "",
+                "directive": {"action": directive.action, "tier": directive.tier},
+                "goal_state": _goal_state(core, directive),
+                "hangup_reason": hangup_reason,
+                "can_finish": allowed_done or outcome.should_hangup,
+                "guardrails_triggered": guardrails_triggered,
+                "extract_latency_ms": 0.0,
+                "llm_latency_ms": 0.0,
+                "llm_first_token_ms": 0.0,
+                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
+            }
         agent_reply = outcome.reply
         hangup = outcome.hangup
         llm_ms = outcome.llm_ms

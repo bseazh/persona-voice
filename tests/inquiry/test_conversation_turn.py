@@ -164,6 +164,189 @@ class ScriptParityTests(unittest.TestCase):
         self.assertEqual(policy.hello_streak, 0)
         self.assertTrue(policy.opening_delivered)
 
+    def test_inputs_match_turn_by_turn(self) -> None:
+        """REQ-17 第 0 步：同一剧本两条路径逐轮决策一致，给主脑的 system
+        消息逐字相同（事实快照、让话指令都来自同一份拼装）。
+
+        两处已知的放置差异（plan REQ-17 表，收口保留）：
+        - 事实快照真机全通只维护一条、有变化才原位换新；统一侧每轮重拼。
+          所以断言「累计上下文等效」，不是每轮新增逐字相等。
+        - 复读反例真机下一轮注入、评测当场重生成——含「严禁重复」的消息
+          单独断言，不进逐字对比。
+        """
+        device, _journal = real_device_turn_trace(SCRIPT_INPUT, REPLY_TEXT)
+        unified = unified_turn_trace(SCRIPT_INPUT, REPLY_TEXT)
+        self.assertEqual([t["action"] for t in device], [t["action"] for t in unified])
+        for k, (d, u) in enumerate(zip(device, unified)):
+            d_msgs = [m for m in d["system_msgs"] if "严禁重复" not in m]
+            # 统一侧消息首位是整通不变的静态提示词（真机由 Agent instructions 持有，
+            # 不进 chat_ctx），从第二位起是每轮变的 system 消息。
+            u_msgs = [m for m in u["system_msgs"][1:] if "严禁重复" not in m]
+            # 真机本轮注入的消息都必须来自同一份拼装（无凭空注入）。
+            for message in d_msgs:
+                self.assertIn(message, u_msgs, f"第 {k + 1} 轮真机注入了统一侧没有的消息")
+            # 统一侧本轮的消息要么本轮注入、要么已在上下文里（快照未变时不重发）。
+            for message in u_msgs:
+                self.assertTrue(
+                    message in d_msgs or message in d["ctx_system_msgs"],
+                    f"第 {k + 1} 轮统一侧消息未进真机上下文：{message[:30]}…",
+                )
+        # 事实快照全通只维护一条（R4 语义：有变化原位换新）——数 chat_ctx 的
+        # 实际 items 而不是追加日志，快照中途变化时替换也不会算成两条。
+        facts_count = sum(
+            1 for item in device[-1]["ctx_items"]
+            if getattr(item, "role", None) == "system"
+            and (getattr(item, "text_content", "") or "").startswith("当前已确认事实")
+        )
+        self.assertEqual(facts_count, 1, "真机全通只维护一条事实快照")
+        # 复读反例两侧都注入了，只是轮次错开（真机 t+1 / 评测当轮）。
+        self.assertTrue(
+            any("严禁重复" in m for t in device for m in t["system_msgs"]),
+            "真机侧必须出现复读反例",
+        )
+        self.assertTrue(
+            any("严禁重复" in m for t in unified for m in t["system_msgs"]),
+            "统一侧必须出现复读反例",
+        )
+
+    def test_ending_events_match(self) -> None:
+        """REQ-17 第 0 步：收尾触发的事件对得上（去机器腔命中逐条一致，
+        复读触发次数一致；事件名映射：postprocess_de_robotize ↔ de_robotize，
+        postprocess_repeat_detected ↔ repeat_regenerated）。"""
+        device, journal = real_device_turn_trace(SCRIPT_INPUT, REPLY_TEXT)
+        unified = unified_turn_trace(SCRIPT_INPUT, REPLY_TEXT)
+
+        device_robotic = [sorted(p.get("hits", [])) for a, p in journal.records
+                          if a == "postprocess_de_robotize"]
+        unified_robotic = [sorted(e.get("hits", [])) for t in unified
+                           for e in t["events"] if e.get("step") == "de_robotize"]
+        self.assertEqual(device_robotic, unified_robotic, "去机器腔命中必须一致")
+
+        device_repeat = sum(1 for a, _ in journal.records
+                            if a == "postprocess_repeat_detected")
+        unified_repeat = sum(1 for t in unified for e in t["events"]
+                             if e.get("step") == "repeat_regenerated")
+        self.assertEqual(device_repeat, unified_repeat, "复读兜底触发次数必须一致")
+        self.assertGreater(device_repeat, 0, "剧本必须触发过复读兜底")
+
+    def test_static_system_prompt_is_single_assembly(self) -> None:
+        """整通不变的 system 提示词只有一份拼装：build_static_system_prompt
+        与 build_chat_brain_prompt（真机 agent.py 同款）逐字相同。"""
+        from services.conversation.context import build_static_system_prompt
+        from services.conversation.prompt_builder import build_chat_brain_prompt
+
+        core = _make_core()
+        self.assertEqual(
+            build_static_system_prompt(core, decoupled=True),
+            build_chat_brain_prompt(core.call_task),
+        )
+
+
+class ContextRecordingBrain(FakeBrain):
+    """统一侧假主脑：按 OpenAICompatibleResponder 的方式经 build_turn_context 拼输入并记录。"""
+
+    def __init__(self, reply: str = "低配月租一千一，含税。") -> None:
+        super().__init__(reply)
+        self.turn_system_msgs: list[list[str]] = []
+
+    async def reply(self, core, directive, snapshot):  # noqa: ANN001
+        from services.conversation.context import build_turn_context
+
+        request = build_turn_context(core, directive, snapshot)
+        self.turn_system_msgs.append(
+            [m.get("content", "") for m in request.messages if m.get("role") == "system"]
+        )
+        return await super().reply(core, directive, snapshot)
+
+
+SCRIPT_INPUT = ["你好，想问下月租。", "低配含税。", "月租一千一含税吗？"]
+REPLY_TEXT = "低配月租一千一，含税。"
+
+
+def unified_turn_trace(script: list[str], reply: str) -> list[dict]:
+    """统一回合函数逐轮：决策、给主脑的 system 消息、收尾事件。
+
+    core_snapshot 是该轮开始前的账本状态（并发模式下主脑看到的事实快照
+    就是这个时刻拼出来的）。
+    """
+    import copy
+
+    core = _make_core()
+    brain = ContextRecordingBrain(reply)
+    policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
+    per_turn: list[dict] = []
+    with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1"}):
+        for user_text in script:
+            snapshot = copy.deepcopy(core)
+            directive = core.next_directive(remaining_seconds=600)
+            outcome = asyncio.run(run_turn(
+                core, brain,
+                policy=policy, user_text=user_text,
+                mode="concurrent", extract=True, postprocess=True,
+                directive=directive,
+                interruption_streak=policy.interruption_streak,
+            ))
+            per_turn.append({
+                "action": outcome.action,
+                "system_msgs": list(brain.turn_system_msgs[-1]),
+                "events": [dict(e) for e in outcome.events],
+                "core_snapshot": copy.deepcopy(snapshot),
+            })
+    return per_turn
+
+
+def real_device_turn_trace(script: list[str], reply: str) -> tuple[list[dict], "RecordingJournal"]:
+    """真机入口逐轮：决策、注入 chat_ctx 的 system 消息（假 LiveKit，零模型调用）。
+
+    每轮的事实快照取自统一侧同轮开始前的 core 状态（deepcopy）——
+    真机 llm_node 不跑记账，两边的输入必须由同一份拼装产出。
+    """
+    import copy
+
+    from livekit.agents import Agent
+
+    async def fake_llm_node(agent, chat_ctx, tools, model_settings):  # noqa: ANN001
+        yield reply
+
+    unified = unified_turn_trace(script, reply)
+    journal = RecordingJournal()
+
+    async def force_close(*_a, **_k) -> None:  # noqa: ANN002
+        return None
+
+    controller = SimpleNamespace(
+        finishing=False, closed=False, journal=journal,
+        session=None, force_close_after_farewell=force_close,
+    )
+    assistant = ConsultationAssistant(controller)
+    orchestrator = SimpleNamespace(core=None)
+    assistant.orchestrator = orchestrator
+    ctx = FakeChatCtx()
+
+    async def drive():
+        per_turn: list[dict] = []
+        for k, user_text in enumerate(script):
+            orchestrator.core = copy.deepcopy(unified[k]["core_snapshot"])
+            before = len(ctx.system_messages)
+            ctx.items.append(FakeChatItem("user", user_text, id=f"u{k}"))
+            _ = [c async for c in assistant.llm_node(ctx, [], {})]
+            decisions = [p for a, p in journal.records if a == "turn_policy_decision"]
+            per_turn.append({
+                "action": decisions[len(per_turn)]["action"],
+                "system_msgs": list(ctx.system_messages[before:]),
+                "ctx_system_msgs": list(ctx.system_messages),
+                "ctx_items": list(ctx.items),
+            })
+        return per_turn
+
+    original_default = Agent.default
+    Agent.default = SimpleNamespace(llm_node=fake_llm_node)
+    try:
+        with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1"}):
+            return asyncio.run(drive()), journal
+    finally:
+        Agent.default = original_default
+
 
 class RunTurnBehaviorTests(unittest.TestCase):
     def test_canned_turn_records_reply_and_flags_hangup(self) -> None:

@@ -1,12 +1,17 @@
 """Phase 1 公共底座：统一回合函数（FR-001，D-001 三层中的前两层）。
 
-- ``plan_turn``：回合决策（纯逻辑，不碰音频、不碰网络、不碰日志）——
-  对 ``TurnPolicyEngine`` 的决策结果做 skip/canned/directive/llm 四类归一，
-  真机 llm_node 与评测 run_turn 共用同一份映射。
-- ``run_turn``：回合执行——决策落地（跳过/固定句/指令注入）、调用主脑、
-  记账并发或串行、回复后处理（被打断后短句软截断、逐字复读重生成）、
-  记录轨迹（note_agent_turn）。旧循环（live_session / text_sim）内部改为
-  调用本函数，对外签名不变（FR-004）。
+一个回合分三段（REQ-17 收口后）：
+- 准备：``plan_turn`` 回合决策（skip/canned/directive/llm 四类归一），
+  加上 ``context.build_turn_system_messages`` 的每轮 system 消息拼装——
+  真机 llm_node 与评测 run_turn 共用同一份。
+- 调主脑：真机走 LiveKit 流式输出与工具调用，评测走 ``brain.reply`` 接口。
+  这一段两处本来就不同，保持原样。
+- 收尾：回复后处理（打断标记 / 软截断 / 去机器腔 / 复读兜底判定与提示语，
+  判定与措辞只此一份）＋轨迹记录（note_agent_turn）。
+
+``run_turn``：回合执行——决策落地（跳过/固定句/指令注入）、调用主脑、
+记账并发或串行、回复后处理、记录轨迹。旧循环（live_session / text_sim）
+内部改为调用本函数并传入回合控制（policy），对外签名不变（FR-004）。
 
 音频层（垫音、合成、打断）不在此处——留在真机 LiveKit 入口。
 """
@@ -81,6 +86,31 @@ _POST_INTERRUPT_CUT_SOFT_END = 26
 REPEAT_JACCARD_THRESHOLD = 0.80
 
 
+def detect_verbatim_repeat(previous_ai_texts, reply: str) -> tuple[str | None, float]:
+    """逐字复读判定（唯一一份，真机与评测共用）。
+
+    previous_ai_texts 是最近的 AI 消息文本（调用方各自提供来源：真机是
+    播出缓存，评测是 core.turns）；命中时返回 (去标记后的上一句原文, 相似度)。
+    """
+    from services.conversation.de_robotize import char_bigram_jaccard
+
+    for prev in previous_ai_texts:
+        clean = strip_interrupt_tag(prev or "")
+        if clean:
+            similarity = char_bigram_jaccard(clean, reply)
+            if similarity > REPEAT_JACCARD_THRESHOLD:
+                return clean, similarity
+    return None, 0.0
+
+
+def repeat_guard_text(quoted: str) -> str:
+    """复读兜底提示语（唯一一份）。真机下一轮注入，评测当场带反例重生成。"""
+    return (
+        f"【严禁重复】你刚才说过「{quoted}」，这句已作废，绝不能再重复它或它的变体。"
+        "用一句与之前任何一句都不同的全新措辞回应对方；对方已回答过的问题直接推进下一件事。"
+    )
+
+
 def _soft_cut_after_interrupt(reply: str, interruption_streak: int) -> str:
     """被打断后的首轮软截断：到第一处句末停顿，超 26 字在 24 字硬截补标点。"""
     if interruption_streak < 1 or not reply:
@@ -151,24 +181,16 @@ async def _maybe_regenerate_repeat(
 ) -> tuple[str, Any, bool]:
     """逐字复读兜底：新回复与最近两条 AI 消息高度重合时，带显式反例重生成一次。
 
+    判定与提示语来自共用的 ``detect_verbatim_repeat`` / ``repeat_guard_text``
+    （真机下一轮注入与评测当场重生成共用同一份，REQ-17 收口）。
     返回 (回复, 挂断信号, 是否触发了重生成)。
     """
-    from services.conversation.de_robotize import char_bigram_jaccard
-
-    prev_agents = [strip_interrupt_tag(t) for r, t in reversed(core.turns[:-1]) if r == "agent"][:2]
-    is_repeat = any(
-        char_bigram_jaccard(prev, reply) > REPEAT_JACCARD_THRESHOLD
-        for prev in prev_agents
-        if prev
-    )
-    if not (reply and is_repeat):
+    prev_agents = [t for r, t in reversed(core.turns[:-1]) if r == "agent"][:2]
+    quoted_full, _similarity = detect_verbatim_repeat(prev_agents, reply) if reply else (None, 0.0)
+    if quoted_full is None:
         return reply, None, False
-    quoted = prev_agents[0][:60] if prev_agents else reply[:60]
-    core.interruption_directive = (
-        f"【严禁重复】你刚才说过「{quoted}」，这句已作废，绝不能再重复它或它的变体。"
-        "用一句与之前任何一句都不同的全新措辞回应对方最新这句话；"
-        "对方已回答过的问题直接推进下一件事。"
-    )
+    quoted = quoted_full[:60]
+    core.interruption_directive = repeat_guard_text(quoted)
     try:
         new_reply, hangup = await brain.reply(core, directive, snapshot)
     finally:
@@ -219,18 +241,23 @@ async def run_turn(
     directive=None,
     snapshot: str | None = None,
     interruption_streak: int = 0,
+    plan: "TurnPlan | None" = None,
 ) -> TurnOutcome:
     """统一回合执行：决策 → 记账 → 主脑 → 回复后处理 → 轨迹记录。
 
     mode='concurrent'（decoupled 主路径）：主脑与记账脑并发，主脑只看到
     上一轮为止的账本事实 + 本轮原话；回复后处理照常。
     mode='sequential'：先记账再回复（文字演练与非 decoupled / 跳过提取轮）。
+    调用方已有归一决策（plan_turn 只允许跑一次）时经 ``plan`` 传入；
+    skip/canned 的落地（写轨迹、固定句、挂断原因）都发生在本函数内。
     """
     outcome = TurnOutcome()
 
     # ── 1. 回合决策（仅 decoupled 提供 policy）──
-    if policy is not None and user_text:
-        plan = plan_turn(policy, user_text)
+    # 调用方已传入归一决策（plan）时，即使是空话轮也要落地（drive_turn 收口前
+    # 对空文本同样跑过 plan_turn 并同步状态）；没有预计算时仍要求有话轮文本。
+    if policy is not None and (user_text or plan is not None):
+        plan = plan or plan_turn(policy, user_text)
         outcome.action, outcome.decision, outcome.plan = plan.action, plan.decision, plan
         if plan.action == "skip":
             outcome.skipped = True
@@ -239,6 +266,11 @@ async def run_turn(
             core.note_agent_turn(plan.decision.canned_reply)
             outcome.reply = plan.decision.canned_reply
             outcome.should_hangup = plan.decision.should_hangup
+            if plan.decision.should_hangup and getattr(core, "ledger", None) is not None:
+                # 三级连喂第 3 级的固定句挂断：账本记挂断原因（原 drive_turn 落地逻辑）。
+                from services.task.schemas import HangupReason
+
+                core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
             return outcome
         core.interruption_directive = plan.decision.interruption_directive
 
