@@ -178,7 +178,7 @@ class RunOneCallTests(SimulatedCallTestBase):
             self.assertGreater(path.stat().st_size, 0)
 
         transcript = transcript_path.read_text(encoding="utf-8")
-        self.assertIn("喂你好，请问你们这边工作站出租吗？", transcript)
+        self.assertIn("喂您好，是做工作站出租的吧？我想租几台。", transcript)
         self.assertIn("  这轮读到的通话情况：", transcript)
         self.assertIn("  账本这轮记下了什么：", transcript)
         self.assertIn("这轮读到的通话情况：【通话情况】", transcript)
@@ -311,7 +311,7 @@ class FiveEndingsTests(SimulatedCallTestBase):
         self.assertEqual(call["end_reason"], END_TIME_BUDGET)
         self.assertEqual(call["turn_count"], 0)
         self.assertEqual(supplier.calls, 0)
-        self.assertEqual(call["opening"], "喂你好，请问你们这边工作站出租吗？")
+        self.assertEqual(call["opening"], "喂您好，是做工作站出租的吧？我想租几台。")
 
 
 class CheckFunctionsTests(unittest.TestCase):
@@ -466,7 +466,7 @@ class TextLoopGuardTests(unittest.TestCase):
 
         result = asyncio.run(scenario())
         self.assertEqual(result["end_reason"], END_SUPPLIER_HANGUP)
-        self.assertEqual(result["opening"], "喂你好，请问你们这边工作站出租吗？")
+        self.assertEqual(result["opening"], "喂您好，是做工作站出租的吧？我想租几台。")
         self.assertEqual(len(result["turns"]), 3)
         self.assertEqual(result["turns"][0]["step"], 1)
 
