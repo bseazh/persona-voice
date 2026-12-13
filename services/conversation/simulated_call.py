@@ -268,7 +268,7 @@ _CN_SPAN_RE = re.compile(r"[零一二两三四五六七八九十百千万]+")
 
 
 def chinese_to_number(span: str) -> int | None:
-    """中文数字片段 → 整数；含口语 shorthand（一千二→1200、一百五→150、两千三→2300）。"""
+    """中文数字片段 → 整数；含口语 shorthand（一千二→1200、一千三五→1350、八百五→850、两千三→2300）。"""
     tokens = list(span)
     if not tokens:
         return None
@@ -282,10 +282,14 @@ def chinese_to_number(span: str) -> int | None:
                 digit = 1
             section += digit * unit
             digit = 0
-            # 口语 shorthand：单位后跟单个数字且到结尾（一千二 / 一百五）。
-            nxt = tokens[idx + 1] if idx + 1 < len(tokens) else None
-            if nxt in _CN_DIGITS and idx + 2 == len(tokens):
-                section += _CN_DIGITS[nxt] * (unit // 10)
+            # 口语 shorthand：单位后跟 1–2 个纯数字位且到结尾（位权拼接：
+            # 一千二=1200、一千三五=1000+35×10=1350、八百五=850）。
+            rest = tokens[idx + 1:]
+            if rest and len(rest) <= 2 and all(t in _CN_DIGITS for t in rest):
+                tail = 0
+                for t in rest:
+                    tail = tail * 10 + _CN_DIGITS[t]
+                section += tail * (unit // (10 ** len(rest)))
                 digit = -1  # 已消费
                 break
             if ch == "万":
@@ -357,26 +361,41 @@ def _model_scope(line: str) -> str:
     return "any"
 
 
+_CLAUSE_SPLIT_RE = re.compile(r"[，。；？！、,.!?;：:\n]")
+
+
+def _apply_stock_clause(clause: str, out_scopes: list[str]) -> None:
+    """一个子句的没货/有货按型号词归属（plan A1：只一款没货时按型号词分，另一款照常）。
+
+    「4070没货，4090有货」按标点切子句后各归各的档；子句里没有型号词时
+    维持整句判定（both/any）。out_scopes 原地更新：'all' / 'low' / 'high'。
+    """
+    scope = _model_scope(clause)
+    if any(w in clause for w in RESTOCK_WORDS):
+        if scope in ("both", "any"):
+            out_scopes.clear()
+        else:
+            expanded: list[str] = []
+            for s in out_scopes:
+                expanded.extend(["low", "high"] if s == "all" else [s])
+            out_scopes[:] = [s for s in expanded if s != scope]
+    elif any(w in clause for w in NOSTOCK_WORDS):
+        if scope in ("both", "any"):
+            out_scopes[:] = ["all"]
+        elif scope not in out_scopes and "all" not in out_scopes:
+            kept = [s for s in out_scopes if s in ("low", "high")] + [scope]
+            out_scopes[:] = ["all"] if len(kept) == 2 else kept
+
+
 def check_a1_nostock_price_asks(turns: list[dict]) -> dict:
     """没货之后还问价：规则先认，候选交评审复核（评审失败按规则算）。"""
     candidates: list[dict] = []
     out_scopes: list[str] = []  # 生效中的没货档位：'all' / 'low' / 'high'
     for record in turns:
         supplier_line = record.get("supplier_text") or ""
-        if any(w in supplier_line for w in RESTOCK_WORDS):
-            scope = _model_scope(supplier_line)
-            if scope in ("both", "any"):
-                out_scopes = []
-            elif scope in ("low", "high"):
-                out_scopes = [s for s in out_scopes if s != scope]
-        if any(w in supplier_line for w in NOSTOCK_WORDS):
-            scope = _model_scope(supplier_line)
-            if scope in ("both", "any"):
-                out_scopes = ["all"]
-            elif scope in ("low", "high") and scope not in out_scopes and "all" not in out_scopes:
-                out_scopes = sorted([s for s in out_scopes if s in ("low", "high")] + [scope])
-                if len(out_scopes) == 2:
-                    out_scopes = ["all"]  # 两档都没货 = 全部没货
+        for clause in _CLAUSE_SPLIT_RE.split(supplier_line):
+            if clause:
+                _apply_stock_clause(clause, out_scopes)
         reply = record.get("agent_reply") or ""
         if not reply or not out_scopes or not _is_price_ask(reply):
             continue

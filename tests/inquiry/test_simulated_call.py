@@ -29,6 +29,8 @@ from services.conversation.simulated_call import (
     check_a2_grounding,
     check_a5_openers,
     check_a7_lengths,
+    chinese_to_number,
+    extract_numbers,
     hard_check_failures,
     is_supplier_hangup,
     judge_score,
@@ -335,6 +337,39 @@ class CheckFunctionsTests(unittest.TestCase):
             _turn(2, "4090 有现货。", "那 4070 呢？月租多少？"),
         ]
         self.assertEqual(check_a1_nostock_price_asks(mixed_ask_out_model)["count"], 1)
+
+    def test_a1_same_line_mixed_stock_attributes_per_clause(self) -> None:
+        """同一句里「4070没货，4090有货」按子句各归各档（plan A1：按型号词分）。"""
+        line = "4070没货，4090有货。"
+        ask_instock = [_turn(1, line, "那4090的月租多少钱？")]
+        self.assertEqual(
+            check_a1_nostock_price_asks(ask_instock)["count"], 0,
+            "问的是有货那一档，不算 A1",
+        )
+        ask_out = [_turn(1, line, "那4070月租多少？")]
+        self.assertEqual(check_a1_nostock_price_asks(ask_out)["count"], 1)
+        ask_both = [_turn(1, line, "4070和4090月租各多少？")]
+        self.assertEqual(
+            check_a1_nostock_price_asks(ask_both)["count"], 1,
+            "问价句点名两档（含没货档），算 A1",
+        )
+        ask_generic = [_turn(1, line, "那月租多少钱？")]
+        self.assertEqual(
+            check_a1_nostock_price_asks(ask_generic)["count"], 0,
+            "泛指问价没点名没货档，规则不算（plan：按型号词分）",
+        )
+
+    def test_chinese_number_colloquial_shorthand(self) -> None:
+        """plan A4：中文数字先换成阿拉伯数字再比（含口语简写）。"""
+        self.assertEqual(chinese_to_number("一千三五"), 1350)
+        self.assertEqual(chinese_to_number("一千二"), 1200)
+        self.assertEqual(chinese_to_number("八百五"), 850)
+        self.assertEqual(chinese_to_number("两千三"), 2300)
+        self.assertEqual(chinese_to_number("一千二百"), 1200)
+        self.assertEqual(chinese_to_number("一千五百"), 1500)
+        numbers = extract_numbers("一个月一千三五，三天到")
+        self.assertIn(1350, numbers)
+        self.assertIn(3, numbers)
 
     def test_a2_grounding_before_first_price_ask(self) -> None:
         opening = "喂你好，请问你们这边工作站出租吗？"
