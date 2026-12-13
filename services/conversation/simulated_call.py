@@ -150,6 +150,7 @@ class SupplierClient:
         self.persona = persona
         self.stock = stock
         self.model = model
+        self.temperature = temperature
         self.system = build_supplier_system(persona, stock, lib)
         self.brain = OpenAICompatibleChatBrain(
             model=model, base_url=base_url, api_key=api_key, timeout_seconds=30.0
