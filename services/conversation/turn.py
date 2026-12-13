@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -451,3 +452,234 @@ async def run_turn(
             hangup = hangup_after
     outcome.reply, outcome.hangup = reply, hangup
     return outcome
+
+
+# ── buyer-talk 第 2 步（2.2）：单轮主体从 live_session.drive_turn 原样搬入 ─────
+# drive_turn 只保留「还原状态 → 调 advance_turn → 保存状态 → 拼返回」；
+# 一轮内的顺序（护栏 → 回合控制重建 → 账本收尾分支 → run_turn → 产出归一）
+# 只写在这里。纯搬家，行为不变；对外签名（drive_turn / step_live_session）不变。
+
+
+def _can_finish(core) -> tuple[bool, str]:
+    """判定本通现在能不能结束（原 live_session._can_finish 随单轮主体一并搬入）。"""
+    from services.ledger.goal_manager import can_end_call
+    from services.task.schemas import HangupReason
+
+    reason = core.ledger.hangup_reason or HangupReason.NORMAL_COMPLETION
+    return can_end_call(core.ledger, reason)
+
+
+def _zero_usage() -> dict[str, int]:
+    return {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
+
+
+async def advance_turn(
+    core,
+    *,
+    supplier_text: str,
+    remaining_seconds: float,
+    mode: str = "live",
+    build_responder,
+    hello_streak: int = 0,
+    interruption_streak: int = 0,
+) -> dict[str, Any]:
+    """单轮主体（评测入口与文字侧循环共用）。
+
+    调用方负责：还原会话状态、传入口径（hello/interruption 连击、mode、
+    responder 工厂）、调用后保存状态并拼 API 返回。返回 dict 携带拼返回
+    所需的全部字段，以及需要写回会话状态的 hello_streak / interruption_streak。
+    """
+    signal = core.apply_instant_turn(supplier_text, remaining_seconds=remaining_seconds)
+    guardrails_triggered = bool(signal.budget_probed or signal.order_pushed or signal.instant_events)
+    hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else None
+
+    extract_ms: float | None = None
+    # 第一轮精简改造：≤4 字且无数字的纯口癖（喂/嗯/好/行）没有可记账事实，跳过 LLM 提取。
+    # Phase 1：策略逻辑统一从 services/conversation.rules 导入（FR-001/FR-006）。
+    from services.conversation.rules import (
+        TurnPolicyEngine,
+        should_skip_extraction,
+    )
+
+    skip_extract = should_skip_extraction(supplier_text)
+    decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+
+    # 代码级回合控制器：三级连喂阶梯 + 打断 1 补 2 让（不靠 Prompt 赌模型自觉）。
+    # REQ-17 收口：advance_turn 只负责按当前状态重建回合控制（policy）并把它连同
+    # 归一决策一起传给 run_turn；skip/canned 的落地（写轨迹、固定句、挂断原因）
+    # 只发生在 run_turn 里，这里不再各写一份。
+    policy = None
+    plan = None
+    if decoupled:
+        # R9：开场句与真机链路对齐——供应商短名从 CallTaskSpec 动态提取（零硬编码）。
+        from services.conversation.prompt_builder import _brief_supplier
+        _supplier_short = _brief_supplier(core.call_task.supplier.name)
+        policy = TurnPolicyEngine(
+            supplier_short=_supplier_short,
+            opening_line=f"喂您好，是{_supplier_short}那边吧？" if _supplier_short else "",
+        )
+        policy.hello_streak = hello_streak
+        # 已开场判定：本轮之前 transcript 里已有 agent 轮（开场白/上一轮回复），
+        # 则对方再「喂」应走三级连喂阶梯，而不是重新播 opening_line。
+        if any(r == "agent" for r, _ in core.turns[:-1]):
+            policy.mark_opening_delivered()
+        # 若调用方把上一轮 AI 消息标了打断（或以省略号/破折号硬截断），计入打断连击；
+        # 历史打标记统一由 run_turn（FR-011 处理三）负责，这里不再重复实现。
+        last_agent = next((t for r, t in reversed(core.turns[:-1]) if r == "agent"), "")
+        if "（被打断" in last_agent:
+            policy.interruption_streak = interruption_streak + 1
+        else:
+            policy.interruption_streak = 0
+        # 归一决策只跑一次（evaluate_user_turn 会推进 policy 状态机），
+        # 决策结果连同 policy 一起交给 run_turn 落地；连喂计数随决策同步写回
+        # （告别块可能在 run_turn 之前早退，必须在这里就持久化）。
+        plan = plan_turn(policy, supplier_text)
+        hello_streak = plan.decision.hello_streak
+        interruption_streak = policy.interruption_streak
+    directive = core.next_directive(remaining_seconds=remaining_seconds)
+    agent_reply, hangup = None, None
+    # 回合决策（skip/canned）优先于账本收尾，与收口前的顺序一致：
+    # 这两类轮直接交给 run_turn 落地，不走下面的告别块。
+    plan_lands_early = plan is not None and plan.action in ("skip", "canned")
+    # R9：hard_hangup/wrapup_close 轮不再静默——返回通用礼貌告别语
+    #（对齐真机 controller 的 wrapup 告别行为；通用礼貌语，非业务台词样本）。
+    # brain-led（1.6/N2）：开关打开时取消账本触发的收尾——该不该结束由主脑
+    # 判断（档案的「问不下去就收尾」「打错号」准则承担）；代码只留三种兜底：
+    # 时间上限、说完再见必挂、线路保护。
+    from services.conversation.rules import brain_led_enabled
+
+    if (
+        not plan_lands_early
+        and not brain_led_enabled()
+        and mode != "offline"
+        and directive.action in ("hard_hangup", "wrapup_close")
+    ):
+        core.note_agent_turn("不好意思打扰您了，祝您工作顺利，再见。")
+        if core.ledger.hangup_reason is None:
+            from services.task.schemas import HangupReason
+
+            core.ledger.hangup_reason = HangupReason.SUPPLIER_REJECTED
+        allowed_done, _ = _can_finish(core)
+        return {
+            "agent_reply": "不好意思打扰您了，祝您工作顺利，再见。",
+            "skipped_turn": False,
+            "hangup_reason": core.ledger.hangup_reason.value,
+            "can_finish": allowed_done,
+            "guardrails_triggered": guardrails_triggered,
+            "extract_latency_ms": 0.0,
+            "llm_latency_ms": 0.0,
+            "llm_first_token_ms": 0.0,
+            "usage": _zero_usage(),
+            "hello_streak": hello_streak,
+            "interruption_streak": interruption_streak,
+        }
+    llm_ms: float | None = None
+    llm_first_token_ms: float | None = None
+    responder = None
+    need_reply = (
+        plan_lands_early
+        or brain_led_enabled()  # 开关打开：账本指令不再压掉主脑回合（1.6/N2）
+        or directive.action not in ("hard_hangup", "wrapup_close")
+        or mode == "offline"
+    )
+    if need_reply:
+        responder = build_responder()
+        # Phase 1：回合执行统一走 services/conversation.turn.run_turn（FR-001/FR-004）。
+        # REQ-17：回合控制（policy）与归一决策（plan）传进 run_turn，落地只此一份。
+        if decoupled and not skip_extract:
+            # 第一轮精简改造：两脑并发——主脑不依赖本轮提取结果（它看到的是上一轮为止的
+            # 账本事实 + 本轮原话），reply 与 extract 同时在途，砍掉串行等待。
+            outcome = await run_turn(
+                core,
+                responder,
+                mode="concurrent",
+                extract=True,
+                postprocess=True,
+                directive=directive,
+                interruption_streak=interruption_streak,
+                policy=policy,
+                user_text=supplier_text,
+                plan=plan,
+            )
+        else:
+            outcome = await run_turn(
+                core,
+                responder,
+                mode="sequential",
+                extract=not skip_extract,
+                force_snapshot=False,
+                postprocess=True,
+                interruption_streak=interruption_streak,
+                policy=policy,
+                user_text=supplier_text,
+                plan=plan,
+            )
+        if outcome.skipped:
+            # R9：已开场后纯「嗯/啊/呃」思考口癖静默跳过本轮（0ms LLM、空回复）。
+            allowed_done, _ = _can_finish(core)
+            return {
+                "agent_reply": "",
+                "skipped_turn": True,
+                "hangup_reason": hangup_reason,
+                "can_finish": allowed_done,
+                "guardrails_triggered": guardrails_triggered,
+                "extract_latency_ms": 0.0,
+                "llm_latency_ms": 0.0,
+                "llm_first_token_ms": 0.0,
+                "usage": _zero_usage(),
+                "hello_streak": hello_streak,
+                "interruption_streak": interruption_streak,
+            }
+        if outcome.action == "canned":
+            if outcome.should_hangup:
+                # 挂断原因已由 run_turn 写入账本（TECHNICAL_ERROR）。
+                from services.task.schemas import HangupReason
+
+                hangup_reason = HangupReason.TECHNICAL_ERROR.value
+            allowed_done, _ = _can_finish(core)
+            return {
+                "agent_reply": outcome.reply or "",
+                "skipped_turn": False,
+                "hangup_reason": hangup_reason,
+                "can_finish": allowed_done or outcome.should_hangup,
+                "guardrails_triggered": guardrails_triggered,
+                "extract_latency_ms": 0.0,
+                "llm_latency_ms": 0.0,
+                "llm_first_token_ms": 0.0,
+                "usage": _zero_usage(),
+                "hello_streak": hello_streak,
+                "interruption_streak": interruption_streak,
+            }
+        agent_reply = outcome.reply
+        hangup = outcome.hangup
+        llm_ms = outcome.llm_ms
+        llm_first_token_ms = outcome.first_token_ms
+        if outcome.extract_ms is not None:
+            extract_ms = outcome.extract_ms
+    if hangup is not None:
+        hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else hangup.value
+
+    allowed_done, _ = _can_finish(core)
+    # M5 cost ledger: per-turn LLM usage delta (responder + extractor are per-turn
+    # instances, so their counters are exactly this turn's delta).
+    usage = {
+        "llm_calls": int(getattr(responder, "call_count", 0) or 0)
+        + int(getattr(core.extractor, "call_count", 0) or 0),
+        "prompt_tokens": int(getattr(responder, "prompt_tokens", 0) or 0)
+        + int(getattr(core.extractor, "prompt_tokens", 0) or 0),
+        "completion_tokens": int(getattr(responder, "completion_tokens", 0) or 0)
+        + int(getattr(core.extractor, "completion_tokens", 0) or 0),
+    }
+    return {
+        "agent_reply": agent_reply,
+        "skipped_turn": False,
+        "hangup_reason": hangup_reason,
+        "can_finish": allowed_done,
+        "guardrails_triggered": guardrails_triggered,
+        "extract_latency_ms": extract_ms,
+        "llm_latency_ms": llm_ms,
+        "llm_first_token_ms": llm_first_token_ms,
+        "usage": usage,
+        "hello_streak": hello_streak,
+        "interruption_streak": interruption_streak,
+    }
