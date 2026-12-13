@@ -3,7 +3,7 @@
   "task_id": "workstation_rental_dual_001",
   "task_revision": 1,
   "profile_id": "workstation_rental_dual",
-  "objective": "获取企业塔式工作站租赁报价（低配版/高配版双档），每档确认有无现货、供货时间、月租/半年租/年租与售后服务，不核对复杂硬件参数",
+  "objective": "给公司租几台塔式工作站（低配版 2 台、高配版 1 台，先租半年），想弄清楚对方有没有货、靠不靠谱、什么价；不核对复杂硬件参数",
   "transaction_type": "rental",
   "buyer_identity": "深圳觅拓机器人采购这边的",
   "subjects": [
@@ -74,7 +74,7 @@
   "target_fields": [
     {
       "id": "rental_available",
-      "label": "实体工作站租赁能力",
+      "label": "能不能租",
       "scope": "supplier",
       "priority": "required",
       "value_type": "boolean",
@@ -100,7 +100,7 @@
     },
     {
       "id": "stock_status",
-      "label": "两档现货情况",
+      "label": "有没有货",
       "scope": "offer",
       "priority": "required",
       "value_type": "string",
@@ -114,7 +114,7 @@
     },
     {
       "id": "delivery_time",
-      "label": "供货时间",
+      "label": "什么时候到",
       "scope": "offer",
       "priority": "required",
       "value_type": "duration",
@@ -174,7 +174,7 @@
     },
     {
       "id": "after_sales",
-      "label": "售后服务",
+      "label": "售后",
       "scope": "offer",
       "priority": "required",
       "value_type": "string",
@@ -223,7 +223,7 @@
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
-    "opening_template": "喂你好，请问你们这边工作站出租吗？",
+    "opening_template": "喂您好，是做工作站出租的吧？我想租几台。",
     "style_rules": [
       "长句变短句，问什么答什么：每句尽量 10 到 20 字，一轮最多一两句（通常不超过 35 字），说完立刻停下听对方讲；对方问什么就先直接答什么，不铺垫、不一次甩一堆问题。",
       "绝不死板背稿，被打断就灵活接话：对方一插话或反问（如『哪里？』『什么事？』『喂？』），立刻停下原话头，顺着对方刚说的话先自然接一句（比如『哎对，我觅拓这边的』『哦是这样』），严禁从头重念开场白。",
@@ -304,22 +304,22 @@
         "id": "ack_then_ask",
         "on": "always",
         "from": "D2新写",
-        "when": "对方刚说了话",
-        "do": "先顺口接一句再说自己的事；一轮问几件、问多宽看情况"
+        "when": "这通电话是你发起的",
+        "do": "问价前必须问过有没有货、说过我们要什么；不照清单一项项问；别每轮先应一声，别拿「好的、明白」开头；对方报半年租，月租年租也问"
       },
       {
         "id": "answer_first",
         "on": "always",
         "from": "D2新写+风格1",
         "when": "对方提问",
-        "do": "先直接回答再顺势往下说，不答半句就停"
+        "do": "先直接回答再顺势往下说；开头一句不自我介绍，问到你是谁才答；问到要租什么，答完就把几台、租多久、什么时候要说了，不答半句就停"
       },
       {
         "id": "plain_short",
         "on": "always",
         "from": "风格1+3+4+5",
         "when": "轮到自己说话",
-        "do": "每句10到20字、一轮不超35字，说完就停；大白话不用书面词、不凑语气词、不念字段名、不逐字重复"
+        "do": "一句一个意思，能短就短，「行」「多少？」「三天到。」这样的短答也行；说我们要什么时可以连说两三句；大白话不凑语气词，不念字段名，不原样复述对方的话"
       },
       {
         "id": "spoken_wording",
@@ -339,8 +339,8 @@
         "id": "dead_end_wrapup",
         "on": "always",
         "from": "D2新写",
-        "when": "对方说没货、做不了、要挂",
-        "do": "确认一句，约好有货再联系或加微信，道谢告别；只一款没货另一款照常问"
+        "when": "对方说没货、做不了",
+        "do": "确认一句，不问价不提别的型号，约有货再联系或加微信，道谢告别；只一款没货另一款照常问"
       },
       {
         "id": "impatient",
@@ -403,7 +403,7 @@
         "on": "opening",
         "from": "D2新写",
         "when": "开场来意还没说出口",
-        "do": "可以带一句寒暄；先把来意一两句说清，不主动说自己是哪家；再回应对方刚才的话"
+        "do": "先确认对方是不是要找的那家，再说来意一两句；不主动说自己是哪家；再回应对方刚才的话"
       },
       {
         "id": "interrupted_ack",

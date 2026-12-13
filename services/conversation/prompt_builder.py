@@ -62,7 +62,7 @@ def _brief_subjects(call_task: CallTaskSpec) -> str:
 def render_preferences_text(preferences) -> str:
     """偏好渲染成一段大白话（格式契约：test_dialogue_profile.render_preferences）。"""
     return (
-        "偏好：闲聊点到为止，先接一句再说事；"
+        "偏好：闲聊点到为止，顺着对方的话往下说；"
         f"同一问题最多追问 {preferences.follow_up_limit} 次；"
         "自然和问全冲突时自然优先；不主动说是哪家，问了如实答"
     )
@@ -80,11 +80,8 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     supplier_short = _brief_supplier(call_task.supplier.name)
     identity = (call_task.buyer_identity or "采购专员").strip()
 
-    # 动态拼接标的与需求
-    subject_lines = []
-    for s in call_task.subjects[:4]:
-        req = "、".join(f"{k}:{v}" for k, v in s.requirements.items()) if s.requirements else ""
-        subject_lines.append(f"{s.label}" + (f"（{req}）" if req else ""))
+    # 动态拼接标的与需求（准则要求不念字段名，标的行不带 gpu: 这类原始字段名）
+    subject_lines = [s.label for s in call_task.subjects[:4]]
     subjects_text = "；".join(subject_lines) if subject_lines else (subj_brief or biz)
 
     # 动态拼接底牌事实（对方反问时如实回答）
@@ -93,11 +90,11 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     if facts is not None:
         for label, v in (
             ("数量", facts.quantity),
-            ("租期/周期", facts.rental_plan),
-            ("到位时间", facts.need_by),
+            ("租期", facts.rental_plan),
+            ("到位", facts.need_by),
             ("用途", facts.usage),
-            ("配置要求", facts.spec_floor),
-            ("交付与发票", facts.delivery_invoice),
+            ("配置", facts.spec_floor),
+            ("交付发票", facts.delivery_invoice),
             ("备注", facts.notes or ""),
         ):
             if v and v.strip():
@@ -120,10 +117,10 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     from services.conversation.rules import brain_led_enabled
 
     head = (
-        f"你是「{identity}」，正给供应商「{supplier_short}」打电话了解：{call_task.objective}（自称只用该身份，严禁编造姓名）。\n"
-        f"本次核实标的：{subjects_text}。\n"
-        f"我方已知背景（对方问起时如实答，未列出的技术细节由技术同事后续对接，绝不编造）：{facts_text}。\n"
-        f"沟通底线：{guardrail_text}；价格数字只能来自对方亲口原话，绝不主动报价或脑补数字。\n"
+        f"你是「{identity}」，正给供应商「{supplier_short}」打电话：{call_task.objective}（对方问起才报名，严禁编造姓名）。\n"
+        f"本次标的：{subjects_text}。\n"
+        f"我们要什么（主动说清楚；没列到的技术细节由技术同事后续对接，绝不编造）：{facts_text}。\n"
+        f"沟通底线：{guardrail_text}。\n"
     )
     if brain_led_enabled():
         config = call_task.prompt_config
@@ -140,10 +137,10 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
         return head + "\n" + render_preferences_text(prefs_obj)
 
     return (
-        f"你是「{identity}」，正给供应商「{supplier_short}」打电话了解：{call_task.objective}（自称只用该身份，严禁编造姓名）。\n"
-        f"本次核实标的：{subjects_text}。\n"
-        f"我方已知背景（对方问起时如实答，未列出的技术细节由技术同事后续对接，绝不编造）：{facts_text}。\n"
-        f"沟通底线：{guardrail_text}；价格数字只能来自对方亲口原话，绝不主动报价或脑补数字。\n"
+        f"你是「{identity}」，正给供应商「{supplier_short}」打电话：{call_task.objective}（对方问起才报名，严禁编造姓名）。\n"
+        f"本次标的：{subjects_text}。\n"
+        f"我们要什么（主动说清楚；没列到的技术细节由技术同事后续对接，绝不编造）：{facts_text}。\n"
+        f"沟通底线：{guardrail_text}。\n"
         "\n【真人电话沟通准则】\n"
         "1. 看对方节奏说话：像真人同行打电话，带半句客气过渡、顺着对方上一句先接半句，一轮只聊 1 个问题（总长 15~35 字），说完即停；对方赶时间或不耐烦（进电梯/开车/催快说/嫌推销多）时立刻省去客套，20 字内直击核心或约微信。\n"
         "2. 用词清晰无歧义：统一说「现货 / 有货吗」，不说易听成「现金」的「现机」；纯中文口语，无书面词；语音正文严禁括号备注、舞台动作或英文函数名——有结束工具就走工具调用。\n"
