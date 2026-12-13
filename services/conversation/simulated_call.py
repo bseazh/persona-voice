@@ -548,7 +548,7 @@ def check_a7_lengths(opening: str, turns: list[dict]) -> dict:
                 "short_count": 0, "long_count": 0, "pass": None}
     lengths = [len(line) for line in lines]
     short = sum(1 for n in lengths if n <= 8)
-    long = sum(1 for n in lengths if n > 40)
+    long = sum(1 for n in lengths if n >= 40)
     total = len(lines)
     pass_ = None
     if total >= 4:
