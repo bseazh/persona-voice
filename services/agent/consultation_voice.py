@@ -861,7 +861,10 @@ class VoiceController:
         self.before_close=None
 
     # M9-D: explicit farewell close-out phrases (assistant actually spoke them).
-    FAREWELL_PHRASES = ("感谢您的时间", "后续有进展再联系", "后续有进展我再联系", "再见", "拜拜")
+    # buyer-talk 2.3：词表唯一来源挪到 services/conversation/rules.FAREWELL_PHRASES，
+    # 此处留同名引用（真机与文字侧循环共用同一张词表）。
+    from services.conversation.rules import FAREWELL_PHRASES as _FAREWELL_PHRASES
+    FAREWELL_PHRASES = _FAREWELL_PHRASES
 
     def v2_wrapup_due(self):
         """M9-D insurance 1: returns 'hard_hangup' / 'wrapup_close' / None.
