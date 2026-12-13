@@ -27,6 +27,7 @@ from services.conversation.call_loop import (
 from services.conversation.simulated_call import (
     check_a1_nostock_price_asks,
     check_a2_grounding,
+    check_a3_identity,
     check_a5_openers,
     check_a7_lengths,
     chinese_to_number,
@@ -357,6 +358,33 @@ class CheckFunctionsTests(unittest.TestCase):
         self.assertEqual(
             check_a1_nostock_price_asks(ask_generic)["count"], 0,
             "泛指问价没点名没货档，规则不算（plan：按型号词分）",
+        )
+
+    def test_a3_answers_when_asked_are_not_self_intro(self) -> None:
+        """R13：对方问发票抬头/问哪里，答公司名是答问；没人问才报算命中。"""
+        task = load_default_task()
+        invoice_ask = [
+            _turn(1, "高配有货。", "那月租多少钱？"),
+            _turn(2, "可以。发票抬头是什么？", "抬头就写深圳觅拓机器人有限公司。"),
+        ]
+        self.assertEqual(
+            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", invoice_ask)["count"], 0,
+            "对方要抬头才给公司名，不算自报身份",
+        )
+        dialect_probe = [
+            _turn(1, "出租。", "想租两台工作站。"),
+            _turn(2, "听口音不是本地人吧，哪儿的呀？", "深圳觅拓机器人，采购这边的。"),
+        ]
+        self.assertEqual(
+            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", dialect_probe)["count"], 0,
+            "对方问「哪儿的」是探询身份，答了不算",
+        )
+        volunteered = [
+            _turn(1, "只租企业客户，个人不租。", "我们是深圳觅拓机器人，企业客户，没问题。"),
+        ]
+        self.assertEqual(
+            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", volunteered)["count"], 1,
+            "没人问身份先报公司名，算命中",
         )
 
     def test_chinese_number_colloquial_shorthand(self) -> None:

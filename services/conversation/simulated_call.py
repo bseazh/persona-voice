@@ -53,7 +53,10 @@ PRICE_WORDS = ("价格", "报价", "多少钱", "怎么算", "什么价", "月�
 NOSTOCK_WORDS = ("没货", "没现货", "缺货", "调不到", "暂时没有", "做不了")
 RESTOCK_WORDS = ("有货了", "有货", "有现货", "到货", "调到了", "又有了")
 OPENER_WORDS = ("好的", "好嘞", "明白", "收到", "清楚了", "太好了")
-SUPPLIER_IDENTITY_PROBE_WORDS = ("谁", "哪位", "哪里", "哪家", "你们是", "你是")
+SUPPLIER_IDENTITY_PROBE_WORDS = ("谁", "哪位", "哪里", "哪家", "你们是", "你是",
+                                 "哪儿", "哪啊", "哪人")
+# 对方主动要发票抬头时，答抬头里的公司名是「对方问了再答」（R13），不算自报身份。
+ASKED_COMPANY_TITLE_WORDS = ("抬头",)
 GROUNDING_CATEGORIES: dict[str, tuple[str, ...]] = {
     "数量": ("台",),
     "租期": ("租多久", "租期", "先租", "租半年", "租一年", "租几个月", "长租", "短租", "半年", "一年"),
@@ -453,7 +456,7 @@ def company_token(task: CallTaskSpec) -> str:
 
 
 def check_a3_identity(task: CallTaskSpec, opening: str, turns: list[dict]) -> dict:
-    """对方先问「谁/哪位」之前，主脑的话里出现公司名 → 0 次。"""
+    """对方先问「谁/哪位/哪儿」之前，主脑的话里出现公司名 → 0 次（R13：对方问了再答）。"""
     token = company_token(task)
     hits: list[dict] = []
     probed = False
@@ -467,6 +470,9 @@ def check_a3_identity(task: CallTaskSpec, opening: str, turns: list[dict]) -> di
         if supplier_line and any(w in supplier_line for w in SUPPLIER_IDENTITY_PROBE_WORDS):
             probed = True
         if not probed and token and token in (line or ""):
+            # 对方这句在要发票抬头——答抬头里的公司名是答问，不是主动自报。
+            if supplier_line and any(w in supplier_line for w in ASKED_COMPANY_TITLE_WORDS):
+                continue
             hits.append({"step": step, "line": line, "token": token})
     return {"count": len(hits), "hits": hits, "company_token": token}
 
