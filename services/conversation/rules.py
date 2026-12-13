@@ -52,6 +52,10 @@ HELLO_HANGUP_FORCE_CLOSE_S = 4.5
 WRAPUP_MARGIN_S = 40
 # R-20 单条文本记录上限 8000 字（journal 事件与生成文本的截断）。
 TRANSCRIPT_MAX_CHARS = 8000
+# R-06 静音看门狗：VoiceController 每 0.25s 问一次到点没有；两次问「还在吗」都没人应，
+# 留 30s 给主脑道别，到点仍没挂由 watch() 的 farewell_timeout 兜底关房。
+WATCHDOG_POLL_S = 0.25
+WATCHDOG_GIVEUP_CLOSE_S = 30
 
 # R-15 端点化 profile（turn_profile.py 的 PROFILES 迁入；turn_profile 仍负责 env 覆盖）。
 ENDPOINTING_PROFILES: dict[str, dict[str, float]] = {
@@ -116,15 +120,17 @@ RULES: list[dict] = [
      "desc": "文字垫音：首字超 1.0s 先垫一句、整通最多 2 次、对方话 ≥4 字才垫；"
              "音频微垫音：0.18s 竞态窗口、硬顶 420ms（尾部 20ms 淡出）、≥3 字有资格、≥10 字归 long 分类；"
              "静音看门狗（2.4 新并入本条，不新增条目）：双方都不出声时 打断后 1.5s 主脑接话（on=silent）、"
-             "6s 垫一声、8s 问「还在吗」（整通问句最多 2 次）→ 没人应收尾；任何一方开口计时即清零",
+             "6s 垫一声、8s 问「还在吗」（整通问句最多 2 次）→ 没人应收尾；任何一方开口计时即清零；"
+             "看门狗让主脑开口的那一轮不走回合策略（对方没有新发言，事件记 proactive_*）",
      "threshold": "TEXT_FILLER_TIMEOUT_S=1.0 / TEXT_FILLER_MAX_PER_CALL=2 / TEXT_FILLER_MIN_USER_CHARS=4 / "
                   "TURN_FILLER_MIN_CHARS=3 / AUDIO_FILLER_DELAY_S=0.18 / AUDIO_FILLER_MAX_MS=420 / "
                   "AUDIO_FILLER_LONG_MIN_CHARS=10 / "
-                  "WATCHDOG resume=1.5s filler=6s check=8s recheck=8s max_checks=2",
+                  "WATCHDOG resume=1.5s filler=6s check=8s recheck=8s max_checks=2 / "
+                  "WATCHDOG_POLL_S=0.25 / WATCHDOG_GIVEUP_CLOSE_S=30",
      "source": "services/agent/consultation_voice.py llm_node；services/agent/filler_audio.py；"
                "services/agent/silence_watchdog.py + VoiceController._watchdog_loop",
      "test": "tests/inquiry/test_conversation_rules.py::R08 / R09 / R10 / R11 / R12；"
-             "tests/inquiry/test_silence_watchdog.py"},
+             "tests/inquiry/test_silence_watchdog.py；tests/inquiry/test_silence_watchdog_glue.py"},
     {"id": "R-07", "name": "Wait-for-Hello 开场窗口", "merged_from": ["R-13"],
      "desc": "接通后先给对方窗口期说「喂」，对方先开口 AI 不抢话"
              "（2026-12-12 提出人真机反馈接通等待偏久，窗口 1.2s→0.6s）",

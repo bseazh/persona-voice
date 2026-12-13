@@ -57,6 +57,8 @@ from services.conversation.rules import (  # noqa: E402
     TEXT_FILLER_TIMEOUT_S,
     TRANSCRIPT_MAX_CHARS,
     TURN_FILLER_MIN_CHARS,
+    WATCHDOG_GIVEUP_CLOSE_S,
+    WATCHDOG_POLL_S,
     WRAPUP_MARGIN_S,
 )
 from services.conversation.turn import plan_turn  # noqa: E402
@@ -312,6 +314,47 @@ def build_turn_latency_payload(metrics, user_stage=None, *, turn_id=None,
     return payload
 
 
+# brain-led（2.4 修复）：代码让主脑开口的几种情形——没有对方的新发言，是代码用
+# session.generate_reply(instructions=...) 请主脑说一句。每项是（原因，指令开头，指令后半）。
+PROACTIVE_REPLY_INSTRUCTIONS = (
+    ('watchdog_resume', '刚才好像断了一下', '，接着把没说完的说完。'),
+    ('watchdog_check', '对方很久没出声', '，问一句「还在吗」。'),
+    ('watchdog_giveup', '对方可能已经不在了', '：道谢告别并结束通话。'),
+    ('time_limit', '电话即将到达时长上限', '。现在收尾。'),
+    ('operator_end', '业务方请求结束', '。现在收尾。'),
+)
+
+
+def proactive_instruction(reason: str) -> str:
+    """代码请主脑开口时说的那句话。发出去的指令只从这里出，和下面的认领用同一份。"""
+    for known, head, tail in PROACTIVE_REPLY_INSTRUCTIONS:
+        if known == reason:
+            return head + tail
+    raise ValueError(f'unknown_proactive_reason_{reason}')
+
+
+def proactive_reply_reason(chat_ctx) -> str | None:
+    """这一轮是代码请主脑开口的吗？是就返回是哪一种（PROACTIVE_REPLY_INSTRUCTIONS 的原因），不是返回 None。
+
+    LiveKit 的 generate_reply(instructions=...) 不加对方发言，只把指令作为一条 system
+    消息接在历史末尾（1.8.10 的 AgentActivity._pipeline_reply_task_impl），所以只看
+    最后一条对方发言之后的 system 消息有没有以某条指令的开头起头。
+    """
+    items = list(getattr(chat_ctx, 'items', None) or [])
+    last_user = max(
+        (index for index, item in enumerate(items) if getattr(item, 'role', None) == 'user'),
+        default=-1,
+    )
+    for item in items[last_user + 1:]:
+        if getattr(item, 'role', None) != 'system':
+            continue
+        text = (getattr(item, 'text_content', '') or '').strip()
+        for reason, head, _tail in PROACTIVE_REPLY_INSTRUCTIONS:
+            if text.startswith(head):
+                return reason
+    return None
+
+
 class ConsultationAssistant(Agent):
     def __init__(self, controller, instructions=None, knowledge=None):
         if instructions:
@@ -443,7 +486,18 @@ class ConsultationAssistant(Agent):
             and getattr(self.filler_pool, 'enabled', False)
             and len(latest_text) >= TURN_FILLER_MIN_CHARS
         )
-        if latest_text and decoupled:
+        # brain-led（2.4 修复）：看门狗、到时限收尾这些「代码请主脑开口」的几轮没有对方的新发言。
+        # 不能拿对方上一句再走一遍回合策略——上一句是「喂」会被当成又连着喂，是「嗯」会被当成
+        # 想事情而整轮不说。直接交给主脑，事件里记明是哪一种原因。
+        proactive = proactive_reply_reason(chat_ctx) if decoupled and _brain_led_on() else None
+        if proactive:
+            emit_turn_policy_decision(
+                journal, turn_id=self._turn_id(), action='llm',
+                reason='proactive_' + proactive, user_text='',
+                hello_streak=self.turn_policy.hello_streak,
+                interruption_streak=interruption_streak,
+            )
+        elif latest_text and decoupled:
             # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001），
             # 与评测场/文字演练共用同一份 skip/canned/directive/llm 归一。
             plan = plan_turn(self.turn_policy, latest_text)
@@ -1014,12 +1068,12 @@ class VoiceController:
             self.phone_deadline=min(self.phone_deadline,deadline) if self.phone_deadline is not None else deadline
 
     def wrapup_instructions(self, operator_end=False):
-        base='业务方请求结束。' if operator_end else '电话即将到达时长上限。'
         # brain-led（1.9）：开关打开时只告诉回合控制「是因为快到时限才开口」，
         # 不替主脑规定说什么——收尾准则（on=time_low）由准备段带上。
         from services.conversation.rules import brain_led_enabled
         if brain_led_enabled():
-            return base+'现在收尾。'
+            return proactive_instruction('operator_end' if operator_end else 'time_limit')
+        base='业务方请求结束。' if operator_end else '电话即将到达时长上限。'
         pending=self.orchestrator.wrapup_text() if self.orchestrator else ''
         return (base+'现在调用finish_consultation工具收尾：先用一两句自然的话逐项复述对方已确认的要点；'
                 +('然后明确说「还有几点后续再向您补问」，不要补问；' if pending and not pending.startswith('所有') else '')
@@ -1075,36 +1129,48 @@ class VoiceController:
         wd = self.silence_watchdog
         if wd is None:
             return
-        try:
-            while not self.closed:
-                await asyncio.sleep(0.25)
+        while not self.closed:
+            await asyncio.sleep(WATCHDOG_POLL_S)
+            action = None
+            try:
                 action = wd.poll()
-                if not action:
-                    continue
-                silence_s = round(time.monotonic() - wd.silence_since, 2) if wd.silence_since is not None else None
-                self.journal.emit('silence_watchdog', {
-                    'action': action, 'silence_s': silence_s,
-                    'checks_total': wd.checks_total, 'turn_id': self._turn_id(),
-                })
-                if action == 'filler':
-                    await self._play_watchdog_filler()
-                    continue
-                if action == 'resume':
-                    self.silent_due = True
-                    instructions = '刚才好像断了一下，接着把没说完的说完。'
-                elif action == 'check':
-                    self.thinking_due = True
-                    instructions = '对方很久没出声，问一句「还在吗」。'
-                else:  # giveup：两次都没人应，按对方可能不在收尾
-                    self.ending_requested = True
-                    self.end_deadline = time.monotonic() + 30
-                    wd.note_wrapup()
-                    instructions = '对方可能已经不在了：道谢告别并结束通话。'
-                self.session.generate_reply(instructions=instructions, allow_interruptions=action != 'giveup')
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.warning('voice_watchdog_retry')
+                if action:
+                    await self._act_on_watchdog(wd, action)
+            except Exception as err:
+                # 一步没做成（多半是会话正在关）不能让看门狗整通失效：
+                # 事件和日志里都记下来，没发出去的那一轮也不再带准则，下一步到点照常。
+                logger.warning('voice_watchdog_action_failed action=%s: %s', action, err)
+                self.silent_due = False
+                self.thinking_due = False
+                try:
+                    self.journal.emit('silence_watchdog', {
+                        'action': action, 'failed': True, 'turn_id': self._current_turn_id(),
+                    })
+                except Exception:
+                    pass
+
+    async def _act_on_watchdog(self, wd, action: str):
+        """到点的一步：垫音直接播；接话、问在吗、收尾都交给主脑，由主脑决定怎么说。"""
+        silence_s = round(time.monotonic() - wd.silence_since, 2) if wd.silence_since is not None else None
+        self.journal.emit('silence_watchdog', {
+            'action': action, 'silence_s': silence_s,
+            'checks_total': wd.checks_total, 'turn_id': self._current_turn_id(),
+        })
+        if action == 'filler':
+            await self._play_watchdog_filler()
+            return
+        if action == 'resume':
+            self.silent_due = True
+        elif action == 'check':
+            self.thinking_due = True
+        else:  # giveup：两次都没人应，按对方可能不在收尾
+            self.ending_requested = True
+            self.end_deadline = time.monotonic() + WATCHDOG_GIVEUP_CLOSE_S
+            wd.note_wrapup()
+        self.session.generate_reply(
+            instructions=proactive_instruction('watchdog_' + action),
+            allow_interruptions=action != 'giveup',
+        )
 
     async def _play_watchdog_filler(self):
         """垫一声：优先预缓存垫音池（零延迟）；对方一开口即被打断停播。"""
