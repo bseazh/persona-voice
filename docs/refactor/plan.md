@@ -1,7 +1,7 @@
 # Plan: persona-voice 模块合并与通话底座重构
 
-Status: draft（待产品负责人批准，批准之前不改任何代码）· Date: 2026-12-09
-Reviewed by: 待确认 · Accepted by: 未批准
+Status: accepted（2026-12-09 产品负责人逐点确认 D-001–D-005 后执行，2026-12-11 Phase 0–8 完成并上线；遗留项由 docs/intent/buyer-talk 承接）· Date: 2026-12-09
+Reviewed by: 产品负责人（2026-12-09）· Accepted by: 产品负责人
 
 方案依据：`docs/refactor/spec.md`（2026-12-09 版，决策点 D-001 到 D-005 已与产品负责人逐点确认）
 
