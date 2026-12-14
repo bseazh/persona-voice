@@ -50,9 +50,9 @@ from services.task.schemas import (
 
 SCENARIOS_PATH = Path(__file__).resolve().parent / "l1_scenarios/workstation_rental_cases.json"
 ADVERSARIAL_PATH = Path(__file__).resolve().parent / "l1_scenarios/adversarial_25.json"
-ADVERSARIAL_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-m5-adversarial-latest.json"
+ADVERSARIAL_OUTPUT_PATH = REPO_ROOT / "data/reports/l1-e2e/brain-m5-adversarial-latest.json"
 LIVE_EVAL_ENV = "INQUIRY_L1_LIVE"
-LIVE_EVAL_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-l1-live-eval-latest.json"
+LIVE_EVAL_OUTPUT_PATH = REPO_ROOT / "data/reports/l1-e2e/brain-l1-live-eval-latest.json"
 
 # qwen-flash list price (aliyun bailion, 2026-11, CNY per 1K tokens) for the
 # mandatory M5 cost ledger; ASR/TTS are counted as calls/chars and priced in the report.
@@ -770,7 +770,7 @@ class L2VoicePathLiveTests(unittest.TestCase):
     table (responder first-token P95 / extractor P95) as JSON evidence.
     """
 
-    LIVE_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-l2-voice-latest.json"
+    LIVE_OUTPUT_PATH = REPO_ROOT / "data/reports/l1-e2e/brain-l2-voice-latest.json"
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -1263,7 +1263,7 @@ class M4LiveSessionVoiceTests(unittest.TestCase):
     with INQUIRY_L1_LIVE=1 (or `--m4`); writes brain-m4-live-smoke-latest.json evidence.
     """
 
-    LIVE_OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-m4-live-smoke-latest.json"
+    LIVE_OUTPUT_PATH = REPO_ROOT / "data/reports/l1-e2e/brain-m4-live-smoke-latest.json"
     SUPPLIER_LINES = [
         "能做，我们专做工作站租赁。4070整机有2台现货，4090的也有1台。你们是几个机器、用多久？",
         "4070的话半年租每月1100含税，一年租每月950含税；4090半年2100、一年1850，都是含增值税专票的价格。",

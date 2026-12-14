@@ -167,9 +167,14 @@ class M9DFarewellHangupTests(unittest.TestCase):
         self.assertIn("emit:farewell_force_close", order)
 
     def test_farewell_detection_wired_into_attach(self) -> None:
-        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        for phrase in ("感谢您的时间", "后续有进展再联系", "force_close_after_farewell", "farewell_detected", "_assistant_turns"):
-            self.assertIn(phrase, source, f"attach 内缺少告别兜底要素：{phrase}")
+        # buyer-talk 2.3：告别词表唯一来源在 rules.FAREWELL_PHRASES（原读源码断言
+        # 改成直接 import 常量，符合 AGENTS.md「不新增切源码式的测试」）。
+        from services.agent.consultation_voice import VoiceController
+        from services.conversation.rules import FAREWELL_PHRASES
+
+        self.assertIs(VoiceController.FAREWELL_PHRASES, FAREWELL_PHRASES)
+        for phrase in ("感谢您的时间", "后续有进展再联系", "再见", "拜拜"):
+            self.assertIn(phrase, FAREWELL_PHRASES, f"告别词表缺少：{phrase}")
 
     def test_v2_wrapup_insurance_wired_in_watch_loop(self) -> None:
         cv = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")

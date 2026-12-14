@@ -3,7 +3,7 @@
 
 用法（服务器）：
     .venv-agent/bin/python scripts/eval_r8_robustness_probe.py
-场景对应 docs/current/R8_通用架构大减法重构规范.md Step 6-2：
+场景对应 docs/archive/pre-refactor/dialogue-rounds/R8_通用架构大减法重构规范.md Step 6-2：
   P1 对方把「现货」听岔 → 正面解释，不误杀不挂断
   P2 求澄清刚才被打断的话 → 正面补答，绝不跳「加微信」收尾
   P3 只报单个含糊数字 → 只追问哪款，绝不编造第二个数字

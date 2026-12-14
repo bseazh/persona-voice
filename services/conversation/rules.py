@@ -46,6 +46,10 @@ AUDIO_FILLER_MAX_MS = 420
 AUDIO_FILLER_LONG_MIN_CHARS = 10
 # R-17 告别兜底：播完告别后 2.0s 内挂断（force_close_after_farewell 默认）。
 FAREWELL_FORCE_CLOSE_S = 2.0
+# R-17 告别词表：主脑说出的可听告别（真机 force_close_after_farewell 与文字侧
+# 循环 call_loop 共用同一张词表；buyer-talk 2.3 从 consultation_voice 挪入，
+# 原处留同名引用）。
+FAREWELL_PHRASES = ("感谢您的时间", "后续有进展再联系", "后续有进展我再联系", "再见", "拜拜")
 # R-18 第 3 次连喂（转微信）后的挂断延迟 4.5s。
 HELLO_HANGUP_FORCE_CLOSE_S = 4.5
 # R-19 收尾预留：电话截止前 40s 进入收尾（VoiceController.WRAPUP_MARGIN）。

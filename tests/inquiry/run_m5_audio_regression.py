@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-OUTPUT_PATH = REPO_ROOT / "docs/spec/reports/brain-m5-audio-regression-latest.json"
+OUTPUT_PATH = REPO_ROOT / "data/reports/l1-e2e/brain-m5-audio-regression-latest.json"
 MINIMAX_SLEEP_SECONDS = 2.5
 # qwen-flash list price (CNY/1K tokens) + rough ASR/TTS unit prices for the ledger.
 CNY_PER_1K_PROMPT_TOKENS = 0.0003

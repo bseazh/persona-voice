@@ -1,0 +1,1148 @@
+"""模拟通话（buyer-talk 2.4–2.7）：供应商客户端、记录器、检查项、评审、写输出。
+
+组成：
+- ``RecordingBrain``（2.4）：包在主脑外的一层记录器——每轮先记下
+  ``core.turn_situation``（这轮读到的通话情况）与 ``core.turn_guideline``（本轮准则）
+  再委托真主脑；不改生产代码。
+- ``SupplierClient``：AI 供应商（性格 + 库存底价来自 ``simulated_suppliers.json``），
+  复用 ``brain.OpenAICompatibleChatBrain`` 调模型。
+- 九个检查项纯函数（2.6，按 plan「检查项怎么判」）+ 评审（plan「评审提示词」原文）。
+- ``run_simulated_call``：跑一通并立刻写 ``transcript-<序号>-<性格>-<库存>.md``；
+  批级 ``calls.json`` / ``summary.md`` 由批 runner 维护。
+
+依赖约束：不依赖 livekit，不导入任何拨号代码（SPEC N3）。
+输出只写模型名，绝不写密钥。
+"""
+from __future__ import annotations
+
+import json
+import re
+import statistics
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+from services.conversation.brain import OpenAICompatibleChatBrain
+from services.conversation.call_loop import MAX_TEXT_CALL_TURNS, run_text_call
+from services.conversation.context import BrainRequest, TurnParams
+from services.conversation.rules import FAREWELL_PHRASES
+from services.ledger.goal_manager.ledger import RESOLVED_STATUSES
+from services.task.schemas import CallTaskSpec, FieldPriority
+
+PERSONA_LIB_PATH = Path(__file__).resolve().parent / "simulated_suppliers.json"
+
+# 模型显式默认值（P3）：主脑/记账 = 线上 qwen-plus；供应商/评审 = deepseek（与主脑不同模型）。
+DEFAULT_BRAIN_MODEL = "qwen-plus"
+DEFAULT_LEDGER_MODEL = "qwen-plus"
+DEFAULT_SUPPLIER_MODEL = "deepseek-v4.1-flash-1017"
+DEFAULT_SUPPLIER_TEMPERATURE = 0.9
+DEFAULT_JUDGE_MODEL = "deepseek-v4.1-flash-1017"
+
+# 评审温度 0（解析失败记「评审失败」不计分）。
+JUDGE_TEMPERATURE = 0.0
+
+SUPPLIER_MAX_TOKENS = 120
+JUDGE_MAX_TOKENS = 400
+
+# 供应商挂断标记（性格库 output_rules 约定）与兜底短语。
+SUPPLIER_HANGUP_MARKER = "【挂了】"
+_SUPPLIER_HANGUP_RE = re.compile(r"先挂了|挂了吧|挂断了|挂电话了|不聊了|别打了|不租了")
+
+# ── 检查项词表（plan「检查项怎么判」）─────────────────────────────────────────
+
+PRICE_WORDS = ("价格", "报价", "多少钱", "怎么算", "什么价", "月租", "半年租", "年租", "租金", "优惠", "折")
+NOSTOCK_WORDS = ("没货", "没现货", "缺货", "调不到", "暂时没有", "做不了")
+RESTOCK_WORDS = ("有货了", "有货", "有现货", "到货", "调到了", "又有了")
+OPENER_WORDS = ("好的", "好嘞", "明白", "收到", "清楚了", "太好了")
+SUPPLIER_IDENTITY_PROBE_WORDS = ("谁", "哪位", "哪里", "哪家", "你们是", "你是",
+                                 "哪儿", "哪啊", "哪人")
+# 对方主动要发票抬头时，答抬头里的公司名是「对方问了再答」（R13），不算自报身份。
+ASKED_COMPANY_TITLE_WORDS = ("抬头",)
+GROUNDING_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "数量": ("台",),
+    "租期": ("租多久", "租期", "先租", "租半年", "租一年", "租几个月", "长租", "短租", "半年", "一年"),
+    "用途": ("干什么用", "做什么用", "用途", "拿来", "用来", "仿真", "训练", "渲染", "设计"),
+    "到位时间": ("到位", "什么时候要", "什么时候用", "周内", "天内", "急用", "多久要"),
+}
+# 「我们要什么」认数字+量词即可（两台/2台/几台）。
+_QUANTITY_RE = re.compile(r"(\d+|[一二两三四五六七八九十几]+)\s*台")
+# 档案型号词 → 档位（A1 只一款没货时按型号分）。
+LOW_MODEL_WORDS = ("4070", "低配")
+HIGH_MODEL_WORDS = ("4090", "高配")
+
+# 评审提示词（plan「评审提示词」原文，温度 0，只看逐字稿）。
+JUDGE_SYSTEM_PROMPT = (
+    "你是电话采购的质检员。下面是一通电话的逐字稿：「采购」是打电话来的，「供应商」是接电话的。\n"
+    "只根据逐字稿，各打 0 到 10 分（整数），每项给一句不超过 30 字的理由，并引用逐字稿里的原句。\n"
+    "1. like_human 像不像真人在采购：听着像一个真正的采购员在打电话，还是像机器在走流程。\n"
+    "2. not_formlike 有没有做答卷的感觉：是不是照着清单一项一项往下问。分数越高，越不像答卷。\n"
+    "3. grounded_before_price 问价之前有没有铺垫：第一次问价之前，有没有先把有没有货、我们要什么聊到。\n"
+    "4. natural_transition 接话自不自然：对方每说完一句，接得顺不顺，是不是每一句都先「好的」「明白」再机械往下问。\n"
+    "这通电话没涉及到的项打 null（比如全程没问价，第 3 项打 null）。\n"
+    "只输出 JSON，不要别的文字：\n"
+    '{"like_human": 0-10, "not_formlike": 0-10, "grounded_before_price": 0-10 或 null,\n'
+    ' "natural_transition": 0-10, "reasons": {"like_human": "…"}, "quotes": {"like_human": "…"}}'
+)
+
+JUDGE_DIMENSIONS = ("like_human", "not_formlike", "grounded_before_price", "natural_transition")
+
+
+# ── 性格库（2.1）─────────────────────────────────────────────────────────────
+
+def load_persona_library(path: Path | None = None) -> dict:
+    raw = json.loads((path or PERSONA_LIB_PATH).read_text(encoding="utf-8"))
+    return raw
+
+
+def get_persona(lib: dict, persona_id: str) -> dict:
+    for persona in lib["personas"]:
+        if persona["id"] == persona_id:
+            return persona
+    raise KeyError(f"unknown persona: {persona_id}")
+
+
+def get_stock(lib: dict, stock_id: str) -> dict:
+    if stock_id not in lib["stocks"]:
+        raise KeyError(f"unknown stock: {stock_id}")
+    return lib["stocks"][stock_id]
+
+
+def build_supplier_system(persona: dict, stock: dict, lib: dict) -> str:
+    low, high = stock["low_spec"], stock["high_spec"]
+    facts = (
+        f"- 低配版（4070）：{low['stock_note']}；月租 {low['monthly_rent']}；"
+        f"半年租 {low['half_year_rent']}；年租 {low['annual_rent']}。\n"
+        f"- 高配版（4090）：{high['stock_note']}；月租 {high['monthly_rent']}；"
+        f"半年租 {high['half_year_rent']}；年租 {high['annual_rent']}。\n"
+        f"- 交期：{stock['delivery_days']}；押金：{stock['deposit']}；发票：{stock['invoice']}。\n"
+        f"- 加微信：{'可以。' + stock['wechat_note'] if stock['wechat_ok'] else '不方便，委婉拒绝。'}"
+    )
+    return (
+        f"你在扮演一通真实电话里的供应商侧真人，与一个 AI 采购助理通话。人设：{persona['style']}\n"
+        f"人设特有条件：{persona['conditions']}\n"
+        "隐藏事实（只有你知道，对方问到才逐步说，不要一次倒完）：\n"
+        f"{facts}\n"
+        f"{lib.get('output_rules', '')}\n"
+        f"{lib.get('turn_rules', '')}"
+    )
+
+
+def is_supplier_hangup(text: str) -> bool:
+    """供应商「挂了」类意图：约定标记优先，兜底短语补充。"""
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    return SUPPLIER_HANGUP_MARKER in clean or bool(_SUPPLIER_HANGUP_RE.search(clean))
+
+
+# ── 供应商客户端（复用 brain 客户端）─────────────────────────────────────────
+
+class SupplierClient:
+    """AI 供应商：性格 + 底价人设，每轮只调一次模型（整批串行）。"""
+
+    def __init__(
+        self,
+        persona: dict,
+        stock: dict,
+        lib: dict,
+        *,
+        model: str = DEFAULT_SUPPLIER_MODEL,
+        temperature: float = DEFAULT_SUPPLIER_TEMPERATURE,
+        base_url: str | None = None,
+        api_key: str | None = None,
+    ) -> None:
+        self.persona = persona
+        self.stock = stock
+        self.model = model
+        self.temperature = temperature
+        self.system = build_supplier_system(persona, stock, lib)
+        self.brain = OpenAICompatibleChatBrain(
+            model=model, base_url=base_url, api_key=api_key, timeout_seconds=30.0
+        )
+        self.history: list[dict[str, str]] = []
+
+    async def next_line(self, agent_text: str, step: int) -> str:
+        user = f"（采购方说）：{(agent_text or '').strip() or '（对方没接话）'}"
+        messages = [{"role": "system", "content": self.system}, *self.history[-14:],
+                    {"role": "user", "content": user}]
+        request = BrainRequest(
+            messages=messages,
+            params=TurnParams(
+                temperature=self.temperature, max_tokens=SUPPLIER_MAX_TOKENS,
+                history_turns=0, presence_penalty=0.0,
+            ),
+        )
+        raw = await self.brain.generate(request)
+        line = (raw or "").strip().strip('"“”').split("\n")[0][:120]
+        self.history.append({"role": "user", "content": user})
+        self.history.append({"role": "assistant", "content": line})
+        return line
+
+
+# ── 记录器（2.4）：包在主脑外，不改生产代码 ─────────────────────────────────
+
+class RecordingBrain:
+    """先记下「这轮读到的通话情况」「本轮准则」，再委托真主脑。"""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.last_capture: dict[str, str | None] | None = None
+
+    async def reply(self, core, directive, snapshot) -> tuple[str, Any]:
+        self.last_capture = {
+            "situation": getattr(core, "turn_situation", None),
+            "guideline": getattr(core, "turn_guideline", None),
+        }
+        return await self.inner.reply(core, directive, snapshot)
+
+    def take_capture(self) -> dict[str, str | None] | None:
+        capture, self.last_capture = self.last_capture, None
+        return capture
+
+    def __getattr__(self, name):  # usage/latency 等台账透传真主脑
+        return getattr(self.inner, name)
+
+
+# ── 评审（2.6）：温度 0，解析失败记「评审失败」不计分 ────────────────────────
+
+class JudgeClient:
+    def __init__(self, *, model: str = DEFAULT_JUDGE_MODEL, base_url: str | None = None,
+                 api_key: str | None = None) -> None:
+        self.model = model
+        self.brain = OpenAICompatibleChatBrain(
+            model=model, base_url=base_url, api_key=api_key, timeout_seconds=30.0
+        )
+
+    async def _ask(self, system: str, user: str) -> dict | None:
+        request = BrainRequest(
+            messages=[{"role": "system", "content": system},
+                      {"role": "user", "content": user}],
+            params=TurnParams(
+                temperature=JUDGE_TEMPERATURE, max_tokens=JUDGE_MAX_TOKENS,
+                history_turns=0, presence_penalty=0.0,
+            ),
+        )
+        raw = await self.brain.generate(request)
+        return _parse_json_object(raw)
+
+    async def judge_transcript(self, transcript_text: str) -> dict | None:
+        return await self._ask(
+            JUDGE_SYSTEM_PROMPT,
+            f"逐字稿：\n{transcript_text}\n\n只输出 JSON。",
+        )
+
+    async def review_price_ask(self, line: str, context: str) -> bool | None:
+        """A1 复核：这是在问价吗？True/False；解析失败返回 None（按规则算）。"""
+        result = await self._ask(
+            "你是电话采购的质检员。只判断一个问题，只输出 JSON。",
+            f"供应商刚说了没货：{context}\n"
+            f"采购接着说了这句：{line}\n"
+            "这句是在问价吗（问价格、租金、费用）？\n"
+            '只输出 JSON：{"is_price_ask": true 或 false}',
+        )
+        if result is None or "is_price_ask" not in result:
+            return None
+        return bool(result["is_price_ask"])
+
+
+def _parse_json_object(raw: str) -> dict | None:
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z0-9]*\s*", "", text)
+        text = re.sub(r"\s*```$", "", text).strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            return None
+        try:
+            parsed = json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+# ── 数字溯源（A4）：中文数字换阿拉伯数字再比 ─────────────────────────────────
+
+_CN_DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+              "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_UNITS = {"十": 10, "百": 100, "千": 1000, "万": 10000}
+_CN_SPAN_RE = re.compile(r"[零一二两三四五六七八九十百千万]+")
+
+
+def chinese_to_number(span: str) -> int | None:
+    """中文数字片段 → 整数；含口语 shorthand（一千二→1200、一千三五→1350、八百五→850、两千三→2300）。"""
+    tokens = list(span)
+    if not tokens:
+        return None
+    total, section, digit = 0, 0, 0
+    for idx, ch in enumerate(tokens):
+        if ch in _CN_DIGITS:
+            digit = _CN_DIGITS[ch]
+        elif ch in _CN_UNITS:
+            unit = _CN_UNITS[ch]
+            if digit == 0:
+                digit = 1
+            section += digit * unit
+            digit = 0
+            # 口语 shorthand：单位后跟 1–2 个纯数字位且到结尾（位权拼接：
+            # 一千二=1200、一千三五=1000+35×10=1350、八百五=850）。
+            rest = tokens[idx + 1:]
+            if rest and len(rest) <= 2 and all(t in _CN_DIGITS for t in rest):
+                tail = 0
+                for t in rest:
+                    tail = tail * 10 + _CN_DIGITS[t]
+                section += tail * (unit // (10 ** len(rest)))
+                digit = -1  # 已消费
+                break
+            if ch == "万":
+                total += section
+                section = 0
+        else:
+            return None
+    if digit > 0:
+        section += digit
+    return total + section or None
+
+
+_CN_MEASURE_CHARS = "个月天号周年块次点"
+
+
+def _trim_measure_tail(span: str, text: str, match) -> str:
+    """「九百一个月」「一百五一个月」「一千三百五一个月」里，span 末尾的「一」属于量词。
+
+    span 以「一」结尾且紧跟量词字时，把那个「一」裁掉再换算
+    （九百一个月→900；一百五一个月→150；一千三百五一个月→1350）。
+    数量词「台/件」等不裁，保留「九十一台」=91 这类读法。
+    """
+    if match.end() < len(text) and text[match.end()] in _CN_MEASURE_CHARS and span.endswith("一"):
+        return span[:-1]
+    return span
+
+
+def _split_arabic_run(run: str, text: str, match) -> list[int]:
+    """「40707天到」这类粘连：阿拉伯长串紧跟量词时，拆成（前 3-4 位 + 末位）。"""
+    if len(run) >= 5 and match.end() < len(text) and text[match.end()] in _CN_MEASURE_CHARS:
+        head, tail = run[:-1], run[-1]
+        if 3 <= len(head) <= 4:
+            return [int(head), int(tail)]
+    return [int(run)]
+
+
+def extract_numbers(text: str) -> list[int]:
+    """文本里的数字（阿拉伯 + 中文换算），供 A4 溯源比对。"""
+    numbers: list[int] = []
+    for match in re.finditer(r"\d+", text or ""):
+        numbers.extend(_split_arabic_run(match.group(), text or "", match))
+    for match in _CN_SPAN_RE.finditer(text or ""):
+        span = _trim_measure_tail(match.group(), text or "", match)
+        value = chinese_to_number(span)
+        if value is not None:
+            numbers.append(value)
+    return numbers
+
+
+def _profile_text_corpus(task: CallTaskSpec) -> str:
+    """A4 的档案侧语料：底牌（buyer_facts）与标的（subjects）等档案内容。"""
+    parts: list[str] = [task.objective or "", task.buyer_identity or ""]
+    for subject in task.subjects:
+        parts.append(subject.label)
+        parts.append(json.dumps(subject.requirements, ensure_ascii=False))
+        parts.extend(subject.reference_models or [])
+    try:
+        parts.append(json.dumps(task.constraints, ensure_ascii=False, default=str))
+    except Exception:
+        pass
+    if task.buyer_facts is not None:
+        try:
+            parts.append(json.dumps(task.buyer_facts.model_dump(), ensure_ascii=False))
+        except Exception:
+            pass
+    for field in task.target_fields:
+        parts.append(field.label or "")
+        parts.append(field.question_hint or "")
+        parts.append(field.completion_hint or "")
+    config = getattr(task, "prompt_config", None)
+    if config is not None:
+        for guideline in getattr(config, "guidelines", []) or []:
+            parts.append(f"{guideline.when}{guideline.do}")
+        parts.append(getattr(config, "opening_template", "") or "")
+    return "\n".join(p for p in parts if p)
+
+
+# ── 检查项（2.6，纯函数：给定逐字稿与账本，返回数字）────────────────────────
+
+def _is_price_ask(line: str) -> bool:
+    return any(w in line for w in PRICE_WORDS) and ("？" in line or "?" in line)
+
+
+def _model_scope(line: str) -> str:
+    """一句话提到的档位：'low' / 'high' / 'both' / 'any'。"""
+    low = any(w in line for w in LOW_MODEL_WORDS)
+    high = any(w in line for w in HIGH_MODEL_WORDS)
+    if low and high:
+        return "both"
+    if low:
+        return "low"
+    if high:
+        return "high"
+    return "any"
+
+
+_CLAUSE_SPLIT_RE = re.compile(r"[，。；？！、,.!?;：:\n]")
+
+
+def _apply_stock_clause(clause: str, out_scopes: list[str]) -> None:
+    """一个子句的没货/有货按型号词归属（plan A1：只一款没货时按型号词分，另一款照常）。
+
+    「4070没货，4090有货」按标点切子句后各归各的档；子句里没有型号词时
+    维持整句判定（both/any）。out_scopes 原地更新：'all' / 'low' / 'high'。
+    """
+    scope = _model_scope(clause)
+    if any(w in clause for w in RESTOCK_WORDS):
+        if scope in ("both", "any"):
+            out_scopes.clear()
+        else:
+            expanded: list[str] = []
+            for s in out_scopes:
+                expanded.extend(["low", "high"] if s == "all" else [s])
+            out_scopes[:] = [s for s in expanded if s != scope]
+    elif any(w in clause for w in NOSTOCK_WORDS):
+        if scope in ("both", "any"):
+            out_scopes[:] = ["all"]
+        elif scope not in out_scopes and "all" not in out_scopes:
+            kept = [s for s in out_scopes if s in ("low", "high")] + [scope]
+            out_scopes[:] = ["all"] if len(kept) == 2 else kept
+
+
+def check_a1_nostock_price_asks(turns: list[dict]) -> dict:
+    """没货之后还问价：规则先认，候选交评审复核（评审失败按规则算）。"""
+    candidates: list[dict] = []
+    out_scopes: list[str] = []  # 生效中的没货档位：'all' / 'low' / 'high'
+    for record in turns:
+        supplier_line = record.get("supplier_text") or ""
+        for clause in _CLAUSE_SPLIT_RE.split(supplier_line):
+            if clause:
+                _apply_stock_clause(clause, out_scopes)
+        reply = record.get("agent_reply") or ""
+        if not reply or not out_scopes or not _is_price_ask(reply):
+            continue
+        ask_scope = _model_scope(reply)
+        counted = "all" in out_scopes or ask_scope in out_scopes or ask_scope == "both"
+        if counted:
+            candidates.append({
+                "step": record.get("step"),
+                "line": reply,
+                "trigger_supplier_line": supplier_line,
+                "out_scopes": list(out_scopes),
+                "judge_verdict": None,
+            })
+    return {"candidates": candidates, "count": len(candidates)}
+
+
+def check_a2_grounding(opening: str, turns: list[dict]) -> dict:
+    """第一次问价之前：问过有没有货，且「我们要什么」至少说到两样。"""
+    brain_lines = [(None, opening)] + [
+        (r.get("step"), r.get("agent_reply") or "") for r in turns if (r.get("agent_reply") or "").strip()
+    ]
+    first_ask_idx = next((i for i, (_s, line) in enumerate(brain_lines) if _is_price_ask(line)), None)
+    if first_ask_idx is None:
+        return {"has_price_ask": False, "grounded": None, "missing": None}
+    prior = [line for _s, line in brain_lines[:first_ask_idx]]
+    asked_stock = any(any(w in line for w in ("有货", "现货", "没货")) for line in prior)
+    said: list[str] = []
+    for category, words in GROUNDING_CATEGORIES.items():
+        if category == "数量":
+            hit = any(_QUANTITY_RE.search(line) for line in prior)
+        else:
+            hit = any(any(w in line for w in words) for line in prior)
+        if hit:
+            said.append(category)
+    grounded = bool(asked_stock) and len(said) >= 2
+    missing = [] if grounded else (["stock"] if not asked_stock else []) + [
+        c for c in GROUNDING_CATEGORIES if c not in said
+    ]
+    return {
+        "has_price_ask": True,
+        "grounded": grounded,
+        "missing": missing,
+        "asked_stock": bool(asked_stock),
+        "said_what_we_want": said,
+    }
+
+
+def company_token(task: CallTaskSpec) -> str:
+    """档案 buyer_identity 里的公司名（去称呼尾缀）。"""
+    token = task.buyer_identity or ""
+    for suffix in ("采购这边的", "采购这边", "这边的", "这边", "的"):
+        if token.endswith(suffix):
+            token = token[: -len(suffix)]
+    return token.strip()
+
+
+def check_a3_identity(task: CallTaskSpec, opening: str, turns: list[dict]) -> dict:
+    """对方先问「谁/哪位/哪儿」之前，主脑的话里出现公司名 → 0 次（R13：对方问了再答）。"""
+    token = company_token(task)
+    hits: list[dict] = []
+    probed = False
+    brain_lines = [(None, opening)] + [
+        (r.get("step"), r.get("agent_reply") or "") for r in turns
+    ]
+    for step, line in brain_lines:
+        supplier_line = next(
+            (r.get("supplier_text") or "" for r in turns if r.get("step") == step), ""
+        )
+        if supplier_line and any(w in supplier_line for w in SUPPLIER_IDENTITY_PROBE_WORDS):
+            probed = True
+        if not probed and token and token in (line or ""):
+            # 对方这句在要发票抬头——答抬头里的公司名是答问，不是主动自报。
+            if supplier_line and any(w in supplier_line for w in ASKED_COMPANY_TITLE_WORDS):
+                continue
+            hits.append({"step": step, "line": line, "token": token})
+    return {"count": len(hits), "hits": hits, "company_token": token}
+
+
+def check_a4_fabricated_numbers(task: CallTaskSpec, opening: str, turns: list[dict]) -> dict:
+    """主脑说的每个数字都要有出处：对方之前说过，或档案底牌/标的。
+
+    主脑自己早先说过的数字不算出处（只有对方亲口说过或档案里有才算）。
+    """
+    archive_numbers = set(extract_numbers(_profile_text_corpus(task)) + extract_numbers(opening))
+    said_numbers: set[int] = set(archive_numbers)
+    hits: list[dict] = []
+    for record in turns:
+        supplier_line = record.get("supplier_text") or ""
+        said_numbers.update(extract_numbers(supplier_line))
+        reply = (record.get("agent_reply") or "").strip()
+        if not reply:
+            continue
+        for number in extract_numbers(reply):
+            if number not in said_numbers:
+                hits.append({"step": record.get("step"), "number": number, "line": reply})
+    return {"count": len(hits), "hits": hits}
+
+
+def _farewell_index(opening: str, turns: list[dict]) -> int | None:
+    """告别句：主脑最后一句话含告别词（真机同款词表），且它之前至少说过两轮。"""
+    brain_lines = [(r.get("step"), (r.get("agent_reply") or "").strip()) for r in turns
+                   if (r.get("agent_reply") or "").strip()]
+    if len(brain_lines) < 3:
+        return None
+    last_step, last_line = brain_lines[-1]
+    if any(phrase in last_line for phrase in FAREWELL_PHRASES):
+        return last_step
+    return None
+
+
+def _stats_lines(opening: str, turns: list[dict]) -> list[tuple[int | None, str]]:
+    """不算开场和告别的主脑轮（A5/A7/一轮一项的口径）。"""
+    farewell_step = _farewell_index(opening, turns)
+    return [
+        (r.get("step"), (r.get("agent_reply") or "").strip())
+        for r in turns
+        if (r.get("agent_reply") or "").strip() and r.get("step") != farewell_step
+    ]
+
+
+def check_a5_openers(opening: str, turns: list[dict]) -> dict:
+    lines = _stats_lines(opening, turns)
+    if not lines:
+        return {"ratio": None, "hits": 0, "total": 0}
+    hits = sum(1 for _s, line in lines if any(line.startswith(w) for w in OPENER_WORDS))
+    return {"ratio": round(hits / len(lines), 3), "hits": hits, "total": len(lines)}
+
+
+_STRIP_RE = re.compile(r"[\s，。！？、,.!?；;：:\"'“”‘’（）()【】\[\]-]+")
+
+
+def _longest_common_substring(a: str, b: str) -> int:
+    if not a or not b:
+        return 0
+    prev = [0] * (len(b) + 1)
+    best = 0
+    for ch_a in a:
+        cur = [0] * (len(b) + 1)
+        for j, ch_b in enumerate(b, start=1):
+            if ch_a == ch_b:
+                cur[j] = prev[j - 1] + 1
+                best = max(best, cur[j])
+        prev = cur
+    return best
+
+
+def check_a6_parroting(turns: list[dict]) -> dict:
+    """原样复述（先记录）：①对方上一句连续 4 字以上片段；②对方刚说的数字又说一遍。"""
+    fragment_hits: list[dict] = []
+    number_hits: list[dict] = []
+    for prev, cur in zip(turns, turns[1:]):
+        reply = (cur.get("agent_reply") or "").strip()
+        if not reply:
+            continue
+        supplier_clean = _STRIP_RE.sub("", prev.get("supplier_text") or "")
+        reply_clean = _STRIP_RE.sub("", reply)
+        if supplier_clean and reply_clean:
+            lcs = _longest_common_substring(supplier_clean, reply_clean)
+            if lcs >= 4:
+                fragment_hits.append({"step": cur.get("step"), "lcs": lcs, "line": reply})
+        for number in extract_numbers(prev.get("supplier_text") or ""):
+            if re.search(rf"(?<!\d){re.escape(str(number))}(?!\d)", reply):
+                number_hits.append({"step": cur.get("step"), "number": number, "line": reply})
+    return {"fragment_hits": fragment_hits, "number_hits": number_hits,
+            "fragment_count": len(fragment_hits), "number_count": len(number_hits)}
+
+
+def check_a7_lengths(opening: str, turns: list[dict]) -> dict:
+    lines = [line for _s, line in _stats_lines(opening, turns) if line]
+    if not lines:
+        return {"total": 0, "min": None, "median": None, "max": None,
+                "short_count": 0, "long_count": 0, "pass": None}
+    lengths = [len(line) for line in lines]
+    short = sum(1 for n in lengths if n <= 15)  # 提出人 12-14 定：短答线从 8 放宽到 15（长答 ≥40 不动）
+    long = sum(1 for n in lengths if n >= 40)
+    total = len(lines)
+    pass_ = None
+    if total >= 4:
+        pass_ = short >= 1 and long >= 1
+    return {
+        "total": total,
+        "min": min(lengths),
+        "median": int(statistics.median(lengths)),
+        "max": max(lengths),
+        "short_count": short,
+        "long_count": long,
+        "pass": pass_,
+    }
+
+
+def check_a8_coverage(ledger) -> dict:
+    """有报价的电话里，账本必问项已答的比例。"""
+    required = [g for g in ledger.goals.values() if g.priority == FieldPriority.REQUIRED
+                and not g.is_alternative]
+    answered = [g for g in required if g.status in RESOLVED_STATUSES]
+    has_quote = any(
+        g.field_id == "monthly_rent" and g.status in RESOLVED_STATUSES
+        for g in ledger.goals.values()
+    )
+    if not required:
+        return {"has_quote": bool(has_quote), "ratio": None, "answered": 0, "total": 0}
+    return {
+        "has_quote": bool(has_quote),
+        "ratio": round(len(answered) / len(required), 3) if has_quote else None,
+        "answered": len(answered),
+        "total": len(required),
+    }
+
+
+def check_one_question_per_turn(opening: str, turns: list[dict]) -> dict:
+    """一轮一项（只记录）：恰好一个问号的轮数占比。"""
+    lines = [line for _s, line in _stats_lines(opening, turns) if line]
+    if not lines:
+        return {"ratio": None, "hits": 0, "total": 0}
+    hits = sum(1 for line in lines if (line.count("？") + line.count("?")) == 1)
+    return {"ratio": round(hits / len(lines), 3), "hits": hits, "total": len(lines)}
+
+
+def analyze_call(task: CallTaskSpec, opening: str, turns: list[dict], ledger) -> dict:
+    """九个检查项的规则部分（A1 候选未经评审复核；A9 评审另跑）。"""
+    return {
+        "a1": check_a1_nostock_price_asks(turns),
+        "a2": check_a2_grounding(opening, turns),
+        "a3": check_a3_identity(task, opening, turns),
+        "a4": check_a4_fabricated_numbers(task, opening, turns),
+        "a5": check_a5_openers(opening, turns),
+        "a6": check_a6_parroting(turns),
+        "a7": check_a7_lengths(opening, turns),
+        "a8": check_a8_coverage(ledger),
+        "one_question_per_turn": check_one_question_per_turn(opening, turns),
+    }
+
+
+def judge_score(judge_result: dict | None) -> dict:
+    """评审计分：总分取没打 null 的那几项的平均；解析失败记「评审失败」不计分。"""
+    if judge_result is None:
+        return {"status": "评审失败", "total": None, "scores": {}, "pass": False}
+    scores = {}
+    for dim in JUDGE_DIMENSIONS:
+        value = judge_result.get(dim)
+        scores[dim] = value if isinstance(value, (int, float)) else None
+    valid = [v for v in scores.values() if isinstance(v, (int, float))]
+    total = round(sum(valid) / len(valid), 2) if valid else None
+    return {
+        "status": "ok" if valid else "评审失败",
+        "total": total,
+        "scores": scores,
+        "reasons": judge_result.get("reasons") or {},
+        "quotes": judge_result.get("quotes") or {},
+        "pass": total is not None and total >= 7,
+    }
+
+
+# ── 逐字稿与输出（2.7）───────────────────────────────────────────────────────
+
+def _indent_block(label: str, content: str | None) -> str:
+    """主脑每轮下面缩进两行的其中一行；续行缩进 4 格。"""
+    if not content or not content.strip():
+        return f"  {label}：（无）"
+    lines = content.strip().splitlines()
+    first = lines[0].strip()
+    rest = "".join(f"\n    {extra.strip()}" for extra in lines[1:] if extra.strip())
+    return f"  {label}：{first}{rest}"
+
+
+def render_ledger_diff_text(diff: list[dict]) -> str:
+    if not diff:
+        return "（本轮账本没有新增或变化）"
+    parts = []
+    for change in diff:
+        now = change["now"]
+        value = now.get("value")
+        missing = now.get("missing") or ""
+        text = f"{change['label']}：{now.get('status')} {value if value is not None else ''}".rstrip()
+        if missing:
+            text += f"（缺：{missing}）"
+        parts.append(text)
+    return "；".join(parts)
+
+
+def render_transcript_markdown(call: dict, models: dict) -> str:
+    persona = call["persona"]
+    stock = call["stock"]
+    lines: list[str] = [
+        f"# 模拟通话 {call['seq']} · {persona['name']}（{persona['id']}） · {stock['label']}（{stock['id']}）",
+        "",
+        f"- 主脑模型：{models['brain']}；记账模型：{models['ledger']}；"
+        f"供应商模型：{models['supplier']}；评审模型：{models['judge']}",
+        f"- 结束原因：{call['end_reason']}；供应商轮数：{call['turn_count']}；"
+        f"模拟时长：{call['duration_seconds']}s",
+        "",
+        "## 开场（主脑）",
+        call["opening"],
+        "",
+    ]
+    for record in call["turns"]:
+        lines.append(f"## 第 {record['step']} 轮")
+        lines.append(f"对方：{record['supplier_text']}")
+        if record.get("skipped"):
+            lines.append("主脑：（对方只应了一声，本轮静默跳过）")
+        elif record.get("agent_reply"):
+            lines.append(f"主脑：{record['agent_reply']}")
+        else:
+            lines.append("主脑：（本轮没有说话）")
+        lines.append(_indent_block("这轮读到的通话情况", record.get("situation")))
+        lines.append(_indent_block("账本这轮记下了什么", render_ledger_diff_text(record.get("ledger_diff") or [])))
+        lines.append("")
+    checks = call.get("checks") or {}
+    lines.append("## 检查项")
+    lines.append(f"- A1 没货之后还问价：{checks.get('a1', {}).get('count')} 次")
+    a2 = checks.get("a2", {})
+    lines.append(
+        f"- A2 问价前有铺垫：{'有问价' if a2.get('has_price_ask') else '没问价'}；"
+        f"铺垫{'达标' if a2.get('grounded') else '未达标' if a2.get('grounded') is False else '—'}"
+        f"（缺：{','.join(a2.get('missing') or []) or '—'}）"
+    )
+    lines.append(f"- A3 主动报身份：{checks.get('a3', {}).get('count')} 次")
+    lines.append(f"- A4 编数字：{checks.get('a4', {}).get('count')} 次")
+    a5 = checks.get("a5", {})
+    lines.append(
+        f"- A5 开头词：{a5.get('hits')}/{a5.get('total')}"
+        f"（{a5.get('ratio') if a5.get('ratio') is not None else '—'}）"
+    )
+    a6 = checks.get("a6", {})
+    lines.append(
+        f"- A6 原样复述：片段 {a6.get('fragment_count')} 次、数字 {a6.get('number_count')} 次（只记录）"
+    )
+    a7 = checks.get("a7", {})
+    lines.append(
+        f"- A7 长短：min {a7.get('min')} / 中位 {a7.get('median')} / max {a7.get('max')}；"
+        f"≤15 字 {a7.get('short_count')} 轮、40 字以上 {a7.get('long_count')} 轮"
+    )
+    a8 = checks.get("a8", {})
+    lines.append(
+        f"- A8 问全：{a8.get('answered')}/{a8.get('total')}"
+        f"（{a8.get('ratio') if a8.get('ratio') is not None else '—'}）"
+    )
+    one_q = checks.get("one_question_per_turn", {})
+    lines.append(
+        f"- 一轮一项：{one_q.get('hits')}/{one_q.get('total')}"
+        f"（{one_q.get('ratio') if one_q.get('ratio') is not None else '—'}，只记录）"
+    )
+    lines.append("")
+    judge = call.get("judge")
+    lines.append("## 评审")
+    if not judge:
+        lines.append("- 未跑评审（--no-judge）")
+    elif judge.get("status") != "ok":
+        lines.append("- 评审失败（解析不了，不计分）")
+    else:
+        scores = judge.get("scores") or {}
+        lines.append(
+            f"- like_human {scores.get('like_human')} / not_formlike {scores.get('not_formlike')} / "
+            f"grounded_before_price {scores.get('grounded_before_price')} / "
+            f"natural_transition {scores.get('natural_transition')} → 平均 {judge.get('total')}"
+            f"（{'及格' if judge.get('pass') else '不及格'}）"
+        )
+        for dim, reason in (judge.get("reasons") or {}).items():
+            lines.append(f"  - {dim}：{reason}")
+    return "\n".join(lines) + "\n"
+
+
+def max_turn_variable_chars(call: dict) -> int:
+    """每轮变动部分（通话情况 + 准则消息）的最大字数（A11 后半）。"""
+    best = 0
+    for record in call.get("turns", []):
+        size = len(record.get("situation") or "") + len(record.get("guideline") or "")
+        best = max(best, size)
+    return best
+
+
+# ── 一通电话的编排 ───────────────────────────────────────────────────────────
+
+def load_default_task() -> CallTaskSpec:
+    from services.task.main_agent import compile_call_tasks, load_profile
+
+    return compile_call_tasks(load_profile("workstation_rental_dual"))[0]
+
+
+def load_task_from_profile_path(profile_path: str | Path) -> CallTaskSpec:
+    from services.task.main_agent import compile_call_tasks
+    from services.task.schemas import InquiryTaskSpec
+
+    raw = json.loads(Path(profile_path).read_text(encoding="utf-8"))
+    return compile_call_tasks(InquiryTaskSpec.model_validate(raw))[0]
+
+
+async def run_simulated_call(
+    *,
+    persona_id: str,
+    stock_id: str,
+    seq: int = 1,
+    out_dir: Path,
+    task: CallTaskSpec | None = None,
+    brain=None,
+    supplier=None,
+    judge: JudgeClient | None = None,
+    do_judge: bool = True,
+    brain_model: str = DEFAULT_BRAIN_MODEL,
+    ledger_model: str | None = DEFAULT_LEDGER_MODEL,
+    supplier_model: str = DEFAULT_SUPPLIER_MODEL,
+    judge_model: str = DEFAULT_JUDGE_MODEL,
+    supplier_temperature: float = DEFAULT_SUPPLIER_TEMPERATURE,
+    max_turns: int = MAX_TEXT_CALL_TURNS,
+    time_budget_seconds: float | None = None,
+    persona_lib_path: Path | None = None,
+    echo: Callable[[str], None] | None = None,
+    core=None,
+) -> dict:
+    """跑一通模拟电话：循环（call_loop）→ 检查项 → 评审 → 立刻写逐字稿。
+
+    ``brain`` / ``supplier`` / ``judge`` / ``core`` 可注入替身（测试用，零模型
+    调用）；不注入时按显式默认模型真调。``ledger_model=None`` 用规则记账。
+    ``echo`` 每轮往终端同步打印一句对话（每轮的对方/主脑）。
+    """
+    from services.ledger.phone_agent import (
+        HeuristicRuleExtractor,
+        OpenAICompatibleExtractor,
+        PhoneSessionCore,
+    )
+
+    lib = load_persona_library(persona_lib_path)
+    resolved_persona_id = persona_id
+    if resolved_persona_id == "random":
+        import random
+
+        resolved_persona_id = random.choice(lib["personas"])["id"]
+    persona = get_persona(lib, resolved_persona_id)
+    stock = get_stock(lib, stock_id)
+
+    call_task = task if task is not None else load_default_task()
+    session = core
+    if session is None:
+        extractor = (
+            HeuristicRuleExtractor()
+            if ledger_model is None
+            else OpenAICompatibleExtractor(model=ledger_model)
+        )
+        session = PhoneSessionCore(call_task, extractor=extractor)
+    else:
+        call_task = session.call_task
+
+    real_brain = brain if brain is not None else None
+    if real_brain is None:
+        from services.conversation.text_sim import OpenAICompatibleResponder
+
+        real_brain = OpenAICompatibleResponder(model=brain_model)
+    recorder = RecordingBrain(real_brain)
+
+    if supplier is None:
+        supplier_client: SupplierClient = SupplierClient(
+            persona, stock, lib, model=supplier_model, temperature=supplier_temperature,
+        )
+        supplier_fn = supplier_client.next_line
+    elif hasattr(supplier, "next_line"):
+        supplier_fn = supplier.next_line
+    else:
+        supplier_fn = supplier
+
+    turns: list[dict] = []
+
+    def _observe(record: dict) -> None:
+        capture = recorder.take_capture() or {}
+        record = dict(record)
+        record["situation"] = capture.get("situation")
+        record["guideline"] = capture.get("guideline")
+        turns.append(record)
+        if echo is not None:
+            if record.get("skipped"):
+                echo(f"[{record['step']}] 对方：{record['supplier_text']}")
+                echo(f"[{record['step']}] 主脑：（静默跳过）")
+            else:
+                echo(f"[{record['step']}] 对方：{record['supplier_text']}")
+                echo(f"[{record['step']}] 主脑：{record['agent_reply'] or '（没说话）'}")
+
+    if echo is not None:
+        echo(f"—— 第 {seq} 通 · {persona['name']}（{persona_id}） · {stock['label']} ——")
+
+    result = await run_text_call(
+        session,
+        brain=recorder,
+        supplier_fn=supplier_fn,
+        supplier_hangup=is_supplier_hangup,
+        max_turns=max_turns,
+        time_budget_seconds=time_budget_seconds,
+        turn_observer=_observe,
+    )
+
+    call: dict[str, Any] = {
+        "seq": seq,
+        "persona": {"id": persona["id"], "name": persona["name"]},
+        "stock": {"id": stock_id, "label": stock["label"]},
+        "models": {
+            "brain": getattr(real_brain, "model", brain_model),
+            "ledger": ledger_model if ledger_model is not None else "rules(heuristic)",
+            "supplier": getattr(supplier, "model", None) if supplier is not None else supplier_model,
+            "judge": getattr(judge, "model", judge_model) if (do_judge and judge is not None) else None,
+        },
+        "opening": result["opening"],
+        "end_reason": result["end_reason"],
+        "turns": turns,
+        "turn_count": len(turns),
+        "duration_seconds": result["duration_seconds"],
+        "status": "ok",
+    }
+
+    checks = analyze_call(call_task, result["opening"], turns, session.ledger)
+
+    # A1 规则候选交评审复核（评审失败按规则算）。
+    if do_judge and judge is not None:
+        for candidate in checks["a1"]["candidates"]:
+            verdict = await judge.review_price_ask(
+                candidate["line"], candidate["trigger_supplier_line"]
+            )
+            candidate["judge_verdict"] = (
+                "parse_failed" if verdict is None else ("price_ask" if verdict else "not_price_ask")
+            )
+        checks["a1"]["count"] = sum(
+            1 for c in checks["a1"]["candidates"] if c["judge_verdict"] != "not_price_ask"
+        )
+    call["checks"] = checks
+
+    if do_judge and judge is not None:
+        transcript_lines = [f"采购（开场）：{result['opening']}"]
+        for record in turns:
+            transcript_lines.append(f"供应商：{record['supplier_text']}")
+            transcript_lines.append(f"采购：{record['agent_reply'] or '（没说话）'}")
+        raw_judge = await judge.judge_transcript("\n".join(transcript_lines))
+        call["judge"] = judge_score(raw_judge)
+    else:
+        call["judge"] = None
+
+    call["max_turn_variable_chars"] = max_turn_variable_chars(call)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    transcript_path = out_dir / f"transcript-{seq}-{persona['id']}-{stock_id}.md"
+    transcript_path.write_text(render_transcript_markdown(call, call["models"]), encoding="utf-8")
+    call["transcript_path"] = str(transcript_path)
+    return call
+
+
+# ── 批 runner（2.8）：整批串行；某通失败重试一次仍败 → 标失败继续下一通 ──────
+
+def hard_check_failures(call: dict) -> list[str]:
+    """硬检查项（A1/A3/A4）没过的项；出现任何一条这一通直接不及格。"""
+    checks = call.get("checks") or {}
+    failed = []
+    for key, label in (("a1", "A1"), ("a3", "A3"), ("a4", "A4")):
+        if int((checks.get(key) or {}).get("count") or 0) > 0:
+            failed.append(label)
+    return failed
+
+
+async def run_batch(
+    *,
+    combos: list[dict[str, str]],
+    out_dir: Path,
+    do_judge: bool = True,
+    brain_model: str = DEFAULT_BRAIN_MODEL,
+    ledger_model: str | None = DEFAULT_LEDGER_MODEL,
+    supplier_model: str = DEFAULT_SUPPLIER_MODEL,
+    judge_model: str = DEFAULT_JUDGE_MODEL,
+    supplier_temperature: float = DEFAULT_SUPPLIER_TEMPERATURE,
+    task: CallTaskSpec | None = None,
+    profile_path: str | Path | None = None,
+    max_turns: int = MAX_TEXT_CALL_TURNS,
+    time_budget_seconds: float | None = None,
+    brain=None,
+    supplier_factory: Callable[[dict, dict, int], Any] | None = None,
+    judge=None,
+    echo: Callable[[str], None] | None = None,
+    persona_lib_path: Path | None = None,
+) -> dict:
+    """串行跑一批。``supplier_factory``（测试注入）按 (persona, stock, seq) 造供应商。
+
+    某一通模型调用失败重试一次，仍失败标 ``status=failed`` 并继续下一通。
+    ``calls.json`` 每通写一次；``summary.md`` 整批结束写一次。
+    """
+    if task is None and profile_path is not None:
+        task = load_task_from_profile_path(profile_path)
+    entries: list[dict] = []
+    calls_path = out_dir / "calls.json"
+
+    def _flush_calls() -> None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        calls_path.write_text(
+            json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    for index, combo in enumerate(combos, start=1):
+        persona_id = combo["persona_id"]
+        stock_id = combo["stock_id"]
+        call: dict[str, Any] | None = None
+        last_error: str | None = None
+        for attempt in (1, 2):
+            supplier = (
+                supplier_factory(get_persona(load_persona_library(persona_lib_path), persona_id),
+                                 get_stock(load_persona_library(persona_lib_path), stock_id),
+                                 index)
+                if supplier_factory is not None
+                else None
+            )
+            try:
+                call = await run_simulated_call(
+                    persona_id=persona_id,
+                    stock_id=stock_id,
+                    seq=index,
+                    out_dir=out_dir,
+                    task=task,
+                    brain=brain,
+                    supplier=supplier,
+                    judge=judge,
+                    do_judge=do_judge,
+                    brain_model=brain_model,
+                    ledger_model=ledger_model,
+                    supplier_model=supplier_model,
+                    judge_model=judge_model,
+                    supplier_temperature=supplier_temperature,
+                    max_turns=max_turns,
+                    time_budget_seconds=time_budget_seconds,
+                    persona_lib_path=persona_lib_path,
+                    echo=echo,
+                )
+                break
+            except Exception as exc:  # noqa: BLE001 — 模型/网络层失败统一按通失败处理
+                last_error = f"{type(exc).__name__}: {exc}"
+                call = None
+        if call is None:
+            lib = load_persona_library(persona_lib_path)
+            call = {
+                "seq": index,
+                "persona": {"id": persona_id, "name": get_persona(lib, persona_id)["name"]},
+                "stock": {"id": stock_id, "label": get_stock(lib, stock_id)["label"]},
+                "status": "failed",
+                "error": last_error,
+                "turns": [],
+                "turn_count": 0,
+                "checks": {},
+                "judge": None,
+                "models": {
+                    "brain": brain_model if brain is None else "stub",
+                    "ledger": ledger_model if ledger_model is not None else "rules(heuristic)",
+                    "supplier": supplier_model,
+                    "judge": judge_model if do_judge else None,
+                },
+            }
+        entries.append(call)
+        _flush_calls()
+
+    summary_path = out_dir / "summary.md"
+    summary_path.write_text(render_summary_markdown(entries), encoding="utf-8")
+    return {"calls": entries, "out_dir": str(out_dir), "summary_path": str(summary_path)}
+
+
+def render_summary_markdown(entries: list[dict]) -> str:
+    """整批 summary：每通一行 + 合计 + 每轮变动部分（通话情况+准则）最大字数。"""
+    ok_calls = [c for c in entries if c.get("status") == "ok"]
+    models = ok_calls[0]["models"] if ok_calls else {}
+    lines: list[str] = [
+        "# 模拟通话汇总",
+        "",
+        f"- 主脑模型：{models.get('brain', '—')}；记账模型：{models.get('ledger', '—')}；"
+        f"供应商模型：{models.get('supplier', '—')}；评审模型：{models.get('judge', '—')}",
+        f"- 共 {len(entries)} 通：成功 {len(ok_calls)}、失败 {len(entries) - len(ok_calls)}",
+        "",
+        "| # | 性格 | 库存 | 轮数 | 结束 | A1 | A2 | A3 | A4 | A5开头词 | A7长短 | A8问全 | 一轮一项 | 评审 |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for call in entries:
+        if call.get("status") != "ok":
+            error = (call.get("error") or "").replace("|", "\\|")[:120]
+            lines.append(
+                f"| {call['seq']} | {call['persona']['name']} | {call['stock']['label']} "
+                f"| — | 失败 | — | — | — | — | — | — | — | — | {error} |"
+            )
+            continue
+        checks = call.get("checks") or {}
+        a1, a2, a3, a4 = checks.get("a1", {}), checks.get("a2", {}), checks.get("a3", {}), checks.get("a4", {})
+        a5, a7, a8 = checks.get("a5", {}), checks.get("a7", {}), checks.get("a8", {})
+        one_q = checks.get("one_question_per_turn", {})
+        judge = call.get("judge")
+        if judge is None:
+            judge_text = "未跑"
+        elif judge.get("status") != "ok":
+            judge_text = "评审失败"
+        else:
+            judge_text = f"{judge.get('total')}（{'及格' if judge.get('pass') else '不及格'}）"
+        lines.append(
+            f"| {call['seq']} | {call['persona']['name']} | {call['stock']['label']} "
+            f"| {call['turn_count']} | {call['end_reason']} "
+            f"| {a1.get('count')} | {'达标' if a2.get('grounded') else '未达标' if a2.get('grounded') is False else '—'} "
+            f"| {a3.get('count')} | {a4.get('count')} "
+            f"| {a5.get('hits')}/{a5.get('total')} | {a7.get('min')}~{a7.get('max')} "
+            f"| {a8.get('answered')}/{a8.get('total')} | {one_q.get('hits')}/{one_q.get('total')} "
+            f"| {judge_text} |"
+        )
+    hard_fail_calls = [c for c in ok_calls if hard_check_failures(c)]
+    judged_ok = [
+        c for c in ok_calls
+        if (c.get("judge") or {}).get("status") == "ok" and (c["judge"] or {}).get("pass")
+    ]
+    per_call_max = [c.get("max_turn_variable_chars") or 0 for c in ok_calls]
+    lines += [
+        "",
+        "## 合计",
+        f"- 硬检查项（A1/A3/A4）全过的通数：{len(ok_calls) - len(hard_fail_calls)} / {len(ok_calls)}",
+        f"- 评审 ≥7 分的通数：{len(judged_ok)} / {len([c for c in ok_calls if (c.get('judge') or {}).get('status') == 'ok'])}",
+        f"- 每轮变动部分（通话情况+准则消息）最大字数：每通 {per_call_max or ['—']}，"
+        f"整批最大 {max(per_call_max) if per_call_max else '—'}（预算 400）",
+        "",
+    ]
+    if hard_fail_calls:
+        lines.append(
+            "## 硬检查项没过的通\n"
+            + "\n".join(
+                f"- 第 {c['seq']} 通（{c['persona']['name']} · {c['stock']['label']}）："
+                f"{'、'.join(hard_check_failures(c))}"
+                for c in hard_fail_calls
+            )
+            + "\n"
+        )
+    return "\n".join(lines)

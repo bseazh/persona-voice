@@ -1,0 +1,383 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>通用询价 Agent · 开源调研与 MVP 架构设计</title><style>
+:root{--ink:#172b40;--muted:#65748a;--line:#dce4ed;--blue:#3269b1;--green:#258267;--amber:#a57527;--purple:#7759af;--paper:#fff;--bg:#f1f5f9}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.78;font-size:15px}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}#nav{position:fixed;inset:0 auto 0 0;width:256px;overflow:auto;background:#152a41;color:#d1dcea;padding:25px 16px}#nav b{color:white;font-size:18px}#nav small{color:#a6b8cd}#nav a{display:block;color:#c2d0df;font-size:13px;padding:6px 9px;border-radius:5px;line-height:1.45}#nav a:hover,#nav a.active{background:#2a496b;color:#fff;text-decoration:none}.nav-title{margin:16px 0 8px;font-size:11px;color:#8ca6c0;letter-spacing:.12em}main{margin-left:256px;max-width:1450px;padding:36px 48px 80px}.hero{background:linear-gradient(125deg,#142e4d,#285e93);color:white;padding:44px 42px;border-radius:14px;margin-bottom:24px}.hero h1{font-size:38px;line-height:1.2;margin:10px 0}.hero h2{font-weight:400;font-size:23px;margin:8px 0 16px;color:#e4edf9}.eyebrow{font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:#9ec9f1}.hero p{color:#c7dcee}.chapter{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:32px 36px;margin:22px 0;scroll-margin-top:20px}h2{font-size:25px;line-height:1.45;margin:0 0 22px}h3{font-size:19px;margin:28px 0 13px}h4{font-size:16px;margin:20px 0 8px}p{margin:10px 0}strong{font-weight:650}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{padding:11px 13px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#eaf0f7;color:#24486b;font-weight:650}tr:nth-child(even) td{background:#f9fbfd}.scroll{overflow:auto}pre{background:#13263b;color:#d9e9f8;overflow:auto;border-radius:9px;padding:20px;font:13px/1.65 Consolas,Monaco,monospace;tab-size:2}code{font-family:Consolas,Monaco,monospace}p code,td code{background:#eef2f7;padding:2px 5px;border-radius:4px}.note{color:var(--muted);font-size:12px;margin:8px 0}.callout{border-left:4px solid var(--blue);padding:12px 18px;background:#f0f5fc;margin:18px 0;border-radius:0 7px 7px 0}.diagram{margin:20px 0;border:1px solid var(--line);background:#fbfdff;border-radius:10px;padding:22px;text-align:center}.diagram svg{display:block;margin:auto;width:100%;height:auto;max-width:980px}.diagram figcaption{font-size:12px;color:var(--muted);padding-top:12px;text-align:left}.stack{display:flex;flex-direction:column;align-items:center;gap:8px}.node{border:1px solid #a9bdd5;background:#eef5ff;border-radius:8px;padding:12px 18px;min-width:180px;max-width:100%;text-align:center}.node b{display:block}.node small{display:block;color:var(--muted);font-size:12px}.node.green{border-color:#a1c8b7;background:#edf8f3}.node.amber{border-color:#d8c19b;background:#fff8ec}.node.purple{border-color:#c6b5e1;background:#f7f2ff}.node.gray{background:#f3f5f8;border-color:#c8d2df}.arrow{color:#778ba1;font-size:22px;line-height:1.1}.nodes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;width:100%}.nodes .node{flex:1;min-width:140px}.formula .node{width:100%;max-width:550px}.formula .plus{font-weight:600;color:#7c8ba0;font-size:18px}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:15px 0}.kpi{border:1px solid var(--line);border-radius:8px;padding:15px;background:white}.kpi b{display:block;font-size:27px;color:var(--blue)}.kpi small{color:var(--muted)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:15px}.panel{padding:17px;border:1px solid var(--line);border-radius:8px;background:#fff}.panel h4{margin-top:0}.tabs{display:flex;gap:5px;border-bottom:1px solid var(--line);padding:10px 12px;flex-wrap:wrap;background:#f4f7fb}.tabs button{background:transparent;border:0;color:#435b76;flex:1;min-width:85px}.tabs button.active{background:white;color:#215b9b;box-shadow:0 1px 4px #bfcde0;font-weight:650}button{font:inherit;border:1px solid #bdcadd;background:white;color:#294866;border-radius:6px;padding:8px 14px;cursor:pointer}button.primary{background:#2b65a8;color:white;border-color:#2b65a8}button:hover{filter:brightness(.96)}button:disabled{opacity:.45;cursor:not-allowed}input[type=checkbox],input[type=radio]{accent-color:#2b65a8;width:16px;height:16px;vertical-align:middle;margin-right:8px}label.option{display:block;padding:7px 0;cursor:pointer}.prototype{border:1px solid #b8cce2;border-radius:10px;overflow:hidden;margin:20px 0;background:#fff}.proto-head{background:#173552;color:white;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}.proto-head small{color:#c3d7ed}.proto-body{padding:20px}.bubble{background:#edf3fb;padding:13px 16px;border-radius:9px;margin:10px 0}.bubble.user{margin-left:15%;background:#dceafa}.bubble.seller{background:white;border:1px solid var(--line)}.progress{height:8px;background:#e4ebf2;border-radius:10px;overflow:hidden;margin:10px 0}.progress div{height:100%;background:#29866a;transition:width .2s}.status{font-size:12px;color:#218260}.pending{color:#77869a}.deferred,.partial{color:#a57527}.rowline{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #edf1f5}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.pill{font-size:11px;color:#285c91;background:#e9f1fc;padding:3px 8px;border-radius:20px}.mock{display:grid;grid-template-columns:150px 1fr 200px;text-align:left;min-height:300px;border:1px solid #c4d0df;border-radius:8px;overflow:hidden;background:white}.mock>div{padding:14px;border-right:1px solid var(--line)}.mock .sidebar{background:#eff3f8}.mock .sidebar p{font-size:12px;padding:7px;background:white;border-radius:4px}.mock .bubble{font-size:12px}.mock .sidecard{font-size:12px;background:#f4f7fa;border:1px solid #e0e7ef;border-radius:5px;margin:8px 0;padding:8px}.project{border-bottom:1px solid var(--line);padding:17px 0}.project h3{margin:0 0 4px}.project .sub{color:var(--muted);font-size:12px}.toolbar{position:sticky;top:0;z-index:10;display:flex;justify-content:flex-end;gap:7px;padding:8px 0;background:var(--bg)}.toolbar button{font-size:12px}.summary{font-size:17px;line-height:1.9}.decisions label{padding:10px 0;border-bottom:1px solid #eef1f5}.timeline{border-left:2px solid #b7c9df;margin:18px 0 18px 12px;padding-left:22px}.timeline div{margin:20px 0;position:relative}.timeline div:before{content:'';position:absolute;left:-29px;top:7px;width:12px;height:12px;background:#397ac5;border-radius:50%;border:2px solid white}.quote{border-left:3px solid #a3b9d4;background:#f6f9fc;padding:20px 24px}.swim{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;align-items:start}.swim .lane{background:#eaf0f8;padding:8px;font-weight:bold}.swim .node{min-width:0;padding:8px;font-size:12px}.swim .empty{min-height:45px}.legend{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}.legend span:before{content:'■ ';color:var(--c,#397ac5)}.smalltext{font-size:13px}.checkrow{display:flex;gap:8px;align-items:flex-start}.checkrow input{flex-shrink:0}.toast{position:fixed;bottom:25px;right:25px;background:#173552;color:white;padding:12px 20px;border-radius:8px;z-index:20;display:none}@media(max-width:900px){#nav{position:relative;width:auto;max-height:250px}main{margin-left:0;padding:15px}.chapter{padding:22px 18px}.hero{padding:28px 22px}.hero h1{font-size:29px}.mock{grid-template-columns:1fr}.mock>div{border-bottom:1px solid var(--line)}.kpis{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.grid2{grid-template-columns:1fr}.nodes{flex-direction:column}.nodes .node{width:100%}.swim{gap:3px}.swim .node{padding:4px;font-size:10px}th,td{padding:8px}.chapter{padding:18px 12px}}@media print{#nav,.toolbar,.actions,.toast{display:none!important}body{background:white;font-size:11px}main{margin:0;padding:0;max-width:none}.hero{background:#fff;color:#142e4d;border:1px solid #c5d0dd;padding:20px}.hero h2,.hero p,.eyebrow{color:#435b76}.chapter{padding:15px 0;border:0;margin:0;break-before:page}.diagram,.panel,.prototype,pre,table{break-inside:avoid}a{color:#172b40}h2{font-size:20px}h3{font-size:15px}pre{white-space:pre-wrap;color:#172b40;background:#f2f5f8}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body><aside id="nav"><b>通用询价 Agent</b><br><small>Leader 汇报 · 2026.11.27</small><div class="nav-title">REPORT CONTENTS</div><div id="toc"></div></aside><main><div class="toolbar"><button onclick="window.print()">打印 / 保存 PDF</button><button onclick="document.querySelector('.hero').scrollIntoView({behavior:'smooth'})">返回顶部</button></div><header class="hero"><div class="eyebrow">Technical research &amp; MVP architecture</div><h1>通用询价 Agent</h1><h2>开源技术调研与 MVP 系统架构设计方案</h2><p>Leader 汇报版 · 2026.11.27<br>产品定位 / 开源调研 / A+B 双 Agent / Goal Manager / 用户交互 / 工程落地</p></header>
+<section class="chapter" id="s01"><h2>01 项目背景与核心结论</h2><h3>1.1 我们现阶段到底要做什么？</h3><p>当前客户最迫切的需求是工作站租赁询价，希望 AI 能够自主寻找供应商，通过真实电话获取价格、现货、供货时间、售后等信息，最终形成可供采购决策的询价报告。</p><p>但从长期产品建设角度看，未来还可能涉及设备采购、工业设备、定制加工、企业服务等其他询价场景。</p><div class="callout"><b>以工作站租赁作为首个真实业务验证场景，建设一套能够理解不同商业询价需求、自主寻找供应商、执行真实电话任务并交付可信结果的通用询价 Agent。</b></div><p>通用性并不是指 MVP 阶段就能完美处理所有行业，而是系统具备接入新场景的能力，不需要每次都重新开发一套 Agent。</p><h3>1.2 目前我们已经有什么？</h3><div data-table="assets"></div><p>我们已经跨过从零搭建电话 Agent 的基础设施阶段。现在要解决的是用户需求理解、供应商发现、电话目标获取、开放对话中的目标覆盖、任务完成判断，以及用户的确认与控制。</p><h3>1.3 本轮核心架构结论</h3><figure class="diagram"><div class="stack formula"><div class="node gray"><b style="font-size:22px">通用询价 Agent</b></div><div class="arrow">=</div><div class="node"><b>主任务 Agent（Agent A）</b><small>理解用户 · 规划任务 · 寻找供应商 · 全局决策</small></div><span class="plus">+</span><div class="node green"><b>电话执行 Agent（Agent B）</b><small>自然对话 · 实时语音 · 执行单通电话任务</small></div><span class="plus">+</span><div class="node amber"><b>Goal Manager</b><small>动态目标 · 字段状态 · 任务完成条件</small></div><span class="plus">+</span><div class="node purple"><b>Schema</b><small>通用任务协议 · 目标字段 · 报价结构</small></div><span class="plus">+</span><div class="node"><b>Tools</b><small>搜索 · 电话 · 核验 · 报告交付</small></div><div class="arrow">↕</div><div class="node gray"><b>Human-in-the-loop 用户任务工作台</b><small>自然交互 · 审批 · 监督 · 最终决策</small></div></div><figcaption>总体建设公式：一个工作台、两个 Agent、一个目标管理器、一套业务协议和一组执行工具。</figcaption></figure><p>工作台不是第三个 Agent，而是用户与主 Agent 之间的交互、授权、监督与决策入口。</p></section>
+<section class="chapter" id="s02"><h2>02 开源项目调研与技术路线选择</h2><h3>2.1 调研重点</h3><div data-table="research"></div><h3>2.2 重点项目与借鉴价值</h3><div class="project"><h3>01 · LiveKit Agents</h3><div class="sub">实时语音任务执行框架</div><p>AgentSession、AgentTask、TaskGroup、Tools、Handoff 等能力可以支持明确目标及结构化结果的实时对话任务。优先检查现有 SDK 与语音模型的兼容性。</p><a href="https://github.com/livekit/agents">GitHub 源码</a> · <a href="https://docs.livekit.io/agents/logic/tasks/">Tasks 官方文档</a></div><div class="project"><h3>02 · call-use</h3><div class="sub">通用电话执行工具</div><p>将电话任务派发、语音交互及结果返回封装为独立模块。参考其电话任务接口和上层 Agent 委派方式；早期项目不直接视作生产底座。</p><a href="https://github.com/agent-next/call-use">GitHub 源码</a></div><div class="project"><h3>03 · Rasa CALM</h3><div class="sub">自然语言理解与确定性业务逻辑分离</div><p>通过语义命令、Slots、Flows 管理业务进度，参考其思想设计 Goal Manager。CALM 属于 Rasa Pro 技术体系，不能将其全部视为自由部署的开源依赖。</p><a href="https://learning.rasa.com/rasa-pro/introduction-to-calm/">技术文档</a> · <a href="https://github.com/RasaHQ/rasa-calm-demo">示例源码</a></div><div class="project"><h3>04 · Google Schema-Guided Dialogue</h3><div class="sub">跨领域任务型对话研究</div><p>SGD 数据集包含超过2万条多领域标注对话，为跨场景 Schema、意图识别、字段状态跟踪和评测提供参考。不是可直接用于生产的电话框架。</p><a href="https://github.com/google-research-datasets/dstc8-schema-guided-dialogue">数据集</a> · <a href="https://github.com/google-research/task-oriented-dialogue">研究项目</a></div><div class="project"><h3>05 · Pipecat Flows</h3><div class="sub">动态实时对话流程</div><p>参考动态节点、工具、上下文与状态切换，不为此替换已有 LiveKit 语音底座。</p><a href="https://github.com/pipecat-ai/pipecat">GitHub 主仓库</a></div><div class="project"><h3>06 · 补充参考</h3><p><a href="https://github.com/567-labs/instructor">Instructor</a>：结构化输出、校验与重试，不保证业务事实真实。<a href="https://github.com/langchain-ai/langgraph">LangGraph</a>：持久化任务、检查点、恢复及人工审批，复杂任务再考虑。<a href="https://github.com/bolna-ai/bolna">Bolna</a>：参考电话生命周期。<a href="https://github.com/rvats20/AutoProcure-AI">AutoProcure AI</a>、<a href="https://github.com/leprekonsg/spider-qwen">Spider-Qwen</a>：寻源和证据管理线索。Concierge AI 为端到端业务设计线索，前次调研原仓库访问返回404，不能作为已验证依赖。</p></div><h3>2.3 调研成果如何转化为架构？</h3><figure class="diagram" id="figResearch"></figure><h3>2.4 最终技术路线</h3><div data-table="route"></div><p>不直接拼装多个开源框架，而是提取成熟设计机制，建立统一业务执行架构，保护现有电话链路。</p></section>
+<section class="chapter" id="s03"><h2>03 整体系统架构设计</h2><h3>3.1 完整系统架构图</h3><figure class="diagram" id="figArchitecture"></figure><h3>3.2 系统各模块的职责</h3><div data-table="roles"></div><h3>3.3 为什么采用双 Agent 架构？</h3><div data-table="agents"></div><p>内部预算、其他供应商历史报价、采购策略可保留在 Agent A 或受控业务模块。Agent B 只获取当前电话所需信息，以降低泄密风险和实时上下文复杂度。</p><p>两个 Agent 是两个逻辑角色，不要求部署两个微服务，也不限定每个角色只能使用一个模型。</p></section>
+<section class="chapter" id="s04"><h2>04 用户交互工作台：用户到底需要做什么？</h2><p>从六步操作式工具升级为<b>以任务为中心、以对话为入口、以人工审批为控制节点的 Agent 工作台</b>。用户不需要填写几十个字段、编写问题清单、逐家拨打电话和手工整理结果。</p><h3>4.1 用户与 Agent 的职责边界</h3><div data-table="human"></div><figure class="diagram"><div class="nodes"><div class="node gray"><b>① 提出需求</b><small>自然语言 / 文档 / 关键澄清</small></div><div class="node amber"><b>② 确认并授权</b><small>范围 / 名单 / 限制</small></div><div class="node green"><b>③ 查看结果并决策</b><small>真实报价 / 证据 / 后续跟进</small></div></div><figcaption>用户重点参与三个时刻，执行过程中只在异常或超出授权时请求干预。</figcaption></figure><h3>4.2 可交互的工作台原型</h3><p>纯聊天难以查看大量供应商进度，纯表单又会增加人工配置负担。推荐三栏融合界面：左侧任务导航、中间 Agent 对话、右侧动态任务面板。</p><div class="prototype" id="workbench"><div class="proto-head"><b>询价 Agent 工作台</b><small>交互原型 · 模拟数据</small></div><div class="tabs" id="workTabs"></div><div class="proto-body" id="workBody"></div><div class="note" style="padding:0 18px 12px">此原型仅在浏览器中模拟交互，不连接真实搜索、电话或飞书服务。</div></div><h3>正式桌面三栏布局线框图</h3><figure class="diagram"><div class="mock"><div class="sidebar"><b>任务列表</b><p>＋ 新建任务</p><p>● 工作站租赁</p><p>服务器采购</p><p>保洁询价</p><p>历史任务</p></div><div><b>Agent 对话与进展</b><div class="bubble user">帮我找几家工作站租赁商</div><div class="bubble">已理解需求，请确认：租期 / 数量 / 是否接受替代型号</div><div class="sidecard">任务进展<br>已搜索14家候选供应商<br>等待外呼授权</div><div class="panel smalltext">输入补充需求或调整任务…</div></div><div><b>动态任务面板</b><div class="sidecard">需求摘要<br>4070 / 4090 / 深圳</div><div class="sidecard">询价目标<br>价格 / 库存 / 交付</div><div class="sidecard">供应商池<br>14家候选 · 6家已联系</div><div class="sidecard">执行控制<br>授权 / 暂停 / 停止</div><div class="sidecard">结果与报告<br>报价 / 证据 / 待跟进</div></div></div><figcaption>图2：桌面工作台示意。对话负责自然交互，任务面板展示可验证、可编辑的业务状态。</figcaption></figure><h3>4.3 工作台功能及数据来源</h3><div data-table="ui"></div><p>每个面板直接读取真实业务状态。比如已联系供应商数量必须来自数据库执行统计，而不是模型自行总结。</p></section>
+<section class="chapter" id="s05"><h2>05 Agent A：主任务 Agent 设计</h2><h3>5.1 定位</h3><p>Agent A 是整个询价任务的项目负责人，直接面对用户，维护完整需求，制定计划，将电话任务委派给 Agent B。其运行时间可以跨越多个会话、多次电话和多天跟进。</p><p>核心能力：需求理解、任务编译、供应商发现、执行规划、结果判断。</p><h3>5.2 主 Agent 完整运行循环</h3><figure class="diagram" id="figMainLoop"></figure><p>这是受约束的执行循环，而不是一次性 Prompt 或完全自由运行的 ReAct Agent。每一次实际拨打均需程序化检查授权。</p><h3>5.3 如何理解不同需求？</h3><p>用户可能只输入“帮我找几家能租4090工作站的公司”。Agent A 应区分以下四类信息：</p><div data-table="clarify"></div><p>会改变询价方向的重要条件必须确认，非关键事项可采用可见默认值或留待供应商确认。</p><h3>5.4 主 Agent 工具接口</h3><div data-table="atools"></div><p>工具可以是普通 Python 函数或内部 API，使用 PostgreSQL 持久化状态，无需每个工具都独立部署为服务。</p></section>
+<section class="chapter" id="s06"><h2>06 Schema：两个 Agent 之间的通用业务协议</h2><p>Schema 是系统的共同语言，通用性主要通过数据定义来实现，而不是无限增加场景 Prompt。</p><h3>6.1 七类核心协议</h3><div data-table="schemas"></div><p>统一版本管理和结构校验，避免用户修改需求后仍执行旧任务。</p><h3>6.2 InquiryTaskSpec 示例</h3><pre id="codeTask"></pre><p class="note">示例中的供应商上限、拨打次数以实际审批为准；独立月租是否适用应在客户确认时明确。</p><h3>6.3 FieldSpec：字段本身也是目标</h3><pre id="codeField"></pre><p>字段定义同时驱动工作台目标展示、Goal Manager 状态判断、动态提问、话后提取核验与报告列定义。字段应具备类型、作用范围、优先级、依赖条件、完成规则和证据要求。</p><h3>6.4 CallTaskSpec：任务委派</h3><p>Agent A 不是下发25个必须逐条询问的问题，而是告诉 Agent B 本次电话的目标、必拿信息、权限红线以及结束条件。</p><pre id="codeCall"></pre><p>正式任务应携带授权对象、有效期、确认版本，并由服务端核验。</p><h3>6.5 CallResult：结构化结果返回</h3><pre id="codeResult"></pre><p>Agent A 据此判断业务匹配、有效报价、未决目标、二次联系价值、是否继续寻源及是否达到交付条件。</p><h3>6.6 双 Agent 数据交互</h3><figure class="diagram" id="figSequence"></figure></section>
+<section class="chapter" id="s07"><h2>07 Agent B：电话执行 Agent 设计</h2><h3>7.1 核心原则</h3><p>电话对话需要开放自然，业务目标需要明确可控。固定问卷容易产生机械审讯感，完全自由的模型又容易漏问、跑题或混淆报价。</p><div class="callout"><b>固定通话生命周期 + 动态业务目标 + 开放式自然对话 + 程序化控制</b></div><h3>7.2 通用电话生命周期</h3><div class="timeline"><div><b>01 Establish · 建立沟通</b><p>说明身份、受托来意，确认对方方便沟通。</p><p class="bubble">您好，我是受采购方委托的AI询价助手，想了解一下贵司的工作站租赁业务。</p></div><div><b>02 Qualify · 业务核实</b><p>确认能否提供目标商品或服务。</p><p class="bubble">您这边是可以做企业整机租赁的，对吧？</p></div><div><b>03 Explore · 目标获取</b><p>根据目标缺口动态询问，允许乱序回答和合理支线。</p><p class="bubble">那按这套配置，如果租半年，一个月大概多少钱？</p></div><div><b>04 Confirm · 信息核对</b><p>复述关键数字、费用、交付和未决事项。</p><p class="bubble">我核对一下，半年租是800一个月，含税，交付时间您还要查一下，是吧？</p></div><div><b>05 Close · 礼貌结束</b><p>确认后续联系渠道，结束语与物理断线。</p><p class="bubble">好的，那我先把这些信息反馈给采购负责人，谢谢您。</p></div></div><p>任何阶段都可以识别字段；错号、明确拒绝、要求停止联系时应立即进入结束路径。</p><h3>7.3 实时运行循环</h3><figure class="diagram" id="figPhoneLoop"></figure><h3>7.4 实时性与状态一致性</h3><p>保护现有约1.2～1.5秒逐轮响应能力。避免每轮串行 ASR、提取模型、状态判断、回复模型、TTS。</p><div data-table="latency"></div><p>使用已有648条评测和新增完整通话轨迹做对照实验。最近对话应始终可见，异步事件按轮次版本合并；关键拒绝、停止及权限控制使用即时处理路径。</p></section>
+<section class="chapter" id="s08"><h2>08 Goal Manager：核心控制引擎</h2><h3>8.1 为什么不能只有字段状态机？</h3><p>系统除了判断字段是否获取，还应判断适用条件、目标依赖、部分答案、冲突、优先级、计划外话题、单通电话结束条件和全局完成条件。</p><p>Goal Manager 不是第三个自主 Agent，而是以确定性程序为主、由模型提供语义事件的业务控制模块。</p><h3>8.2 内部结构</h3><figure class="diagram" id="figGoal"></figure><div data-table="goalmodules"></div><h3>8.3 目标状态</h3><div data-table="states"></div><p>“4090没有现货”是已回答且值为否；“我不知道”是 unknown；“要查库房”是 deferred；“根本不租”则后续租赁价格字段不适用。不得把负面答案误判为没有问到。</p><h3>8.4 下一目标选择</h3><div data-table="priority"></div><div class="diagram"><b style="font-size:22px">Score(g) = wₚP + w꜀C + wᵈD + wₜT − wᵣR</b><p>P：重要性 · C：当前语境相关性 · D：依赖价值 · T：紧迫程度 · R：重复打扰风险</p><p class="note">MVP 优先使用简单优先级与排序，拒绝、授权和时长上限为硬控制条件。</p></div><h3>8.5 实时目标跟踪演示（可点击）</h3><div class="prototype"><div class="proto-head"><b>Goal Manager 运行演示</b><small id="goalRound"></small></div><div id="goalDemo" class="proto-body"></div></div><h3>8.6 语义事件与状态更新</h3><p>模型产生有限类型的事件，而不是直接修改数据库。包括 FIELD_OBSERVED、FIELD_CORRECTED、NEW_OFFER_FOUND、FIELD_DEFERRED、FIELD_CONFLICTED、SUPPLIER_NOT_MATCHED、FOLLOWUP_REQUESTED、CALL_REJECTED、CALL_COMPLETED。程序验证事件合法性、字段归属及证据后更新状态。</p><pre id="codeEvent"></pre></section>
+<section class="chapter" id="s09"><h2>09 Tools：Agent 如何真正执行任务？</h2><h3>9.1 工具体系</h3><div data-table="tools"></div><figure class="diagram" id="figTools"></figure><h3>9.2 供应商发现</h3><div class="diagram"><div class="nodes"><div class="node"><b>Search</b><small>搜索策略</small></div><div class="node"><b>Extract</b><small>企业和电话</small></div><div class="node amber"><b>Verify</b><small>公开来源核验</small></div><div class="node"><b>Filter</b><small>匹配去重</small></div><div class="node green"><b>Approve</b><small>审核授权</small></div></div></div><div data-table="discovery"></div><p>搜索仅发现线索，不能证明真实库存、价格和供货时间。外部网页内容属于不可信数据，不能改变 Agent 的任务目标或执行权限。</p><h3>9.3 电话工具封装</h3><pre>class TelephonyAdapter:
+    async def dispatch_call(self, call_task):
+        """检查授权并派发电话任务"""
+        ...
+
+    async def get_call_status(self, call_id):
+        """查询拨号、接通、通话及归档状态"""
+        ...
+
+    async def stop_call(self, call_id, reason):
+        """终止当前电话"""
+        ...
+
+    async def get_call_result(self, call_id):
+        """获取通话结果及证据"""
+        ...</pre><p>Agent A 无需处理 Asterisk、LiveKit 或 Android 细节，只提交合法的 CallTaskSpec 并监听结果。</p><h3>9.4 工具权限隔离</h3><div data-table="permissions"></div></section>
+<section class="chapter" id="s10"><h2>10 完整业务闭环：用户、Agent A、Agent B 如何协同？</h2><h3>10.1 端到端业务协作泳道图</h3><figure class="diagram" id="figSwim"></figure><h3>10.2 三层完成条件</h3><div data-table="completion"></div><p>例如最多联系14家供应商，每种配置希望取得3份有效报价；若目标已达成可按已确认策略停止，若预算或次数耗尽仍不足，交付部分结果并明确未达成原因，不虚构报价。</p><h3>10.3 执行异常与人工参与</h3><div data-table="exceptions"></div><p>用户参与是事件驱动的，不是不断点击下一步。</p></section>
+<section class="chapter" id="s11"><h2>11 系统状态、数据存储与报告交付</h2><h3>11.1 四层状态模型</h3><figure class="diagram"><div class="stack"><div class="node"><b>L1 · InquiryTask</b><small>全局任务：待确认 → 待授权 → 执行中 → 待跟进 → 已交付</small></div><div class="arrow">↓</div><div class="node"><b>L2 · SupplierTask</b><small>单家供应商：待联系 → 联系中 → 已报价 / 待回电 / 不匹配 / 禁呼</small></div><div class="arrow">↓</div><div class="node green"><b>L3 · CallSession</b><small>单次电话：拨号 → 振铃 → 接通 → 询价 → 收尾 → 归档</small></div><div class="arrow">↓</div><div class="node amber"><b>L4 · GoalState / Offer</b><small>目标字段：待获取 → 部分获取 → 已回答 / 待跟进 / 不适用</small></div></div></figure><p>四层状态独立维护又相互关联，支持跨电话继承、二次补问和持续交付。</p><h3>11.2 数据库设计</h3><div data-table="database"></div><p>沿用 PostgreSQL，以关系型基础数据和经过 Schema 校验的 JSONB 动态属性相结合，不按行业重复建立业务表。</p><h3>11.3 字段修正与事件记录</h3><div class="timeline"><div><b>轮次05 · 首次报价：800元/月</b><p>税费条件未知，状态为部分获取。</p></div><div><b>轮次08 · 供应商补充：800为未税价格</b><p>未税价保留为独立字段。</p></div><div><b>轮次10 · 最终确认含税904元/月</b><p>含税价格目标已回答，保留原话证据。</p></div></div><div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><small>当前含税月租</small><b>¥904</b></div><div class="kpi"><small>原始未税月租</small><b>¥800</b></div></div><p class="note">模拟数据。MVP 增加追加式事件日志和当前状态表即可，无需完整事件溯源基础设施。</p><h3>11.4 话后结果核验</h3><figure class="diagram" id="figVerify"></figure><p>证据核验必须同时确认产品、租期、数量、税费及归属。与逐字稿一致不等于库存或报价已经独立核实，报告需区分口头确认与正式书面报价。</p></section>
+<section class="chapter" id="s12"><h2>12 最终交付结果：用户真正需要看到什么？</h2><p>用户需要能支持实际决策的结果，而不是十几通逐字稿。报告包含总体执行情况、报价比较、未决事项、原始证据。</p><div class="panel"><h3 style="margin:0">深圳企业工作站租赁询价报告</h3><p class="note">模拟交付样例 · 非真实报价</p><div class="kpis"><div class="kpi"><b>14</b><small>候选供应商</small></div><div class="kpi"><b>10</b><small>成功联系</small></div><div class="kpi"><b>6</b><small>提供至少一项报价</small></div><div class="kpi"><b>3</b><small>需要后续跟进</small></div></div><h4>低配 · RTX 4070 · 半年租赁</h4><div data-table="offerLow"></div><h4>高配 · RTX 4090 · 一年租赁</h4><div data-table="offerHigh"></div><h4>Agent 分析</h4><p>供应商 A 在4070现货与交付方面具有优势；B 的4070月租较低但需调货。4090方案中，B 提供现货报价，C 价格更低但交付慢。</p><h4>待确认事项</h4><p>完整配置清单、押金、必选费用、售后换机时效，以及4090待回复报价。</p><p class="note">正式报告覆盖所有已确认配置和租期组合，以及独立月租方案，注明各报价条件、证据和有效期。</p></div><h3>12.1 通用比较引擎</h3><div data-table="compare"></div><p>保留 rental-compare.ts 作为租赁比较策略。无明确权重时提供事实比较；缺失关键条件的报价暂不可比，不强行算分。</p></section>
+<section class="chapter" id="s13"><h2>13 跨场景通用性设计与验证</h2><p>使用工作站租赁、工业设备采购及企业服务询价三个业务差异明显的场景，验证通用引擎。</p><div class="prototype"><div class="proto-head"><b>同一套 Agent 架构 · 不同业务场景</b><small>可点击切换</small></div><div class="tabs" id="caseTabs"></div><div class="proto-body" id="caseBody"></div></div><h3>13.1 什么是真正的通用性？</h3><div data-table="generality"></div><p>使用此前未专门开发的询价场景进行盲测。如果需要研发手写新的专用 Prompt、问题清单、数据库结构和页面，则通用性尚未实现。</p></section>
+<section class="chapter" id="s14"><h2>14 工程落地方案：研发团队从哪里入手？</h2><h3>14.1 先定义接口，而不是直接写两个 Agent</h3><figure class="diagram"><div class="nodes"><div class="node"><b>InquiryTaskSpec</b><small>用户需求 → 任务</small></div><div class="node green"><b>CallTaskSpec</b><small>主 Agent → 电话任务</small></div><div class="node amber"><b>CallResult</b><small>电话结果 → 主 Agent</small></div></div></figure><p>三个核心接口稳定后，主 Agent、电话 Agent、工作台、状态管理、报告模块可相对独立开发。</p><h3>14.2 建议代码模块结构</h3><pre>inquiry-agent/
+├── schemas/                     # 通用业务协议
+│   ├── inquiry_task.py
+│   ├── call_task.py
+│   ├── call_result.py
+│   ├── field_spec.py
+│   ├── goal_event.py
+│   └── offer.py
+├── agents/
+│   ├── main_agent/              # Agent A
+│   │   ├── agent.py
+│   │   ├── requirement.py
+│   │   ├── planner.py
+│   │   ├── discovery.py
+│   │   └── decision.py
+│   └── phone_agent/             # Agent B
+│       ├── agent.py
+│       ├── call_session.py
+│       ├── conversation.py
+│       ├── context_builder.py
+│       └── guardrails.py
+├── goal_manager/
+│   ├── registry.py
+│   ├── state_reducer.py
+│   ├── dependency.py
+│   ├── priority.py
+│   ├── evidence.py
+│   └── completion.py
+├── tools/
+│   ├── search.py
+│   ├── supplier_verify.py
+│   ├── telephony.py
+│   ├── scheduler.py
+│   ├── comparison.py
+│   └── report.py
+├── runtime/
+│   ├── task_runner.py
+│   ├── event_bus.py
+│   ├── approval.py
+│   └── persistence.py
+├── adapters/
+│   ├── livekit_adapter.py
+│   ├── asterisk_adapter.py
+│   ├── llm_adapter.py
+│   └── lark_adapter.py
+├── profiles/
+│   ├── workstation_rental.json
+│   └── equipment_purchase.json
+└── tests/
+    ├── requirement/
+    ├── conversation/
+    ├── goal_manager/
+    ├── guardrails/
+    └── cross_scenario/</pre><p>此为建议逻辑划分，不代表要全部迁移代码。优先审查 procurement_orchestrator.py、templates.ts、groundedReport 等现有资产，逐步抽象。</p><h3>14.3 现有资产与新增能力</h3><div data-table="engineering"></div></section>
+<section class="chapter" id="s15"><h2>15 MVP 开发计划与阶段性验收</h2><h3>15.1 四个阶段</h3><div class="timeline"><div><b>阶段一 · 通用任务协议（P0）</b><p>完成 InquiryTaskSpec、CallTaskSpec、CallResult、FieldSpec；实现需求解析、关键缺口确认、动态目标生成。</p><p><b>验收：</b>租赁与设备采购输入生成不同合法定义。</p></div><div><b>阶段二 · A+B 双 Agent（P0）</b><p>沿用已有供应商名单和电话底座，实现任务派发、Goal Manager、自然对话、事件、结果返回。</p><p><b>验收：</b>单通电话支持乱序回答、替代方案、待跟进，不依赖固定问题顺序。</p></div><div><b>阶段三 · 寻源与用户工作台（P0）</b><p>自主搜索、候选名单、授权、实时进度、暂停停止、异常确认。</p><p><b>验收：</b>无需用户准备完整供应商名单和逐家拨打。</p></div><div><b>阶段四 · 首单真实交付与跨场景（P0）</b><p>授权外呼、证据核验、比较、飞书交付，设备及服务场景完整演练。</p><p><b>验收：</b>真实可用的首单结果、新业务无核心代码修改接入。</p></div></div><h3>15.2 研发任务拆分</h3><div data-table="tasks"></div><h3>15.3 研发依赖关系</h3><figure class="diagram" id="figDeps"></figure><p>协议确定后可并行开展工作台、寻源、状态管理等任务。尚未审查团队人员配置及代码完成情况，因此不预估具体工期。</p></section>
+<section class="chapter" id="s16"><h2>16 测试体系与 MVP 验收指标</h2><p>已有648条盲评可用作前台模型自然度及部分语义理解基线，本轮升级为完整 Agent 系统评测。</p><h3>16.1 测试层级</h3><div data-table="tests"></div><h3>16.2 建议量化验收目标</h3><div data-table="metrics"></div><p>以上是建议目标，并非已达到的实测指标。需要分别衡量目标尝试覆盖率、实际信息获取率和信息提取准确率，供应商拒绝报价或无货不等于技术失败。</p><h3>16.3 风险及应对</h3><div data-table="risks"></div><p>真实外呼前应根据运营地区、线路及业务模式核实自动外呼、身份告知、录音告知和个人信息处理要求。</p></section>
+<section class="chapter" id="s17"><h2>17 MVP 范围控制：哪些事情现在不做？</h2><p>本轮目标是通用询价执行闭环，而不是完整的智能采购 ERP 平台。</p><div data-table="scope"></div><p>首单最重要的是取得真实、可信、可使用的结果，不是新框架数量。</p></section>
+<section class="chapter" id="s18"><h2>18 最终技术蓝图与 Leader 汇报总结</h2><h3>18.1 一张图说明整个项目</h3><figure class="diagram" id="figFinal"></figure><h3>18.2 产品交付</h3><p>用户输入一句话或需求文档，Agent 自动完成理解、澄清、发现供应商、制定计划、真实电话、信息核验及结构化报告，减少重复电话询价工作。</p><h3>18.3 技术建设</h3><p><b>Agent A + Agent B + Goal Manager + Schema + Tools</b>，配合 Human-in-the-loop 工作台。变的是场景、字段、搜索策略和比较标准，不变的是任务理解、执行、状态控制和交付机制。</p><h3>18.4 项目推进优先顺序</h3><div data-table="next"></div><p>不重新选型电话底座，不硬编码工作站租赁问答流程，不为复杂架构而引入大量 Agent。</p></section>
+<section class="chapter" id="s19"><h2>19 建议 Leader 本轮确认的决策事项</h2><p>汇报最终需要形成明确项目决策，而不只是技术方案介绍。以下清单支持点击勾选、进度统计和复制。</p><div class="prototype"><div class="proto-head"><b>汇报决策确认清单</b><small id="decisionCount">0 / 8</small></div><div class="proto-body"><div class="progress"><div id="decisionBar" style="width:0%"></div></div><div id="decisionList" class="decisions"></div><div class="actions"><button class="primary" onclick="copyDecisions()">复制决策清单</button><button onclick="resetDecisions()">清空勾选</button></div></div></div></section>
+<section class="chapter" id="s20"><h2>20 Leader 汇报发言稿</h2><div class="quote" id="speech"><p>目前我们已经完成了真实电话外呼和实时语音底座的建设，接下来重点不是继续研究怎么让 AI 打电话，而是怎么让 AI 真正具备独立完成一项询价任务的能力。</p><p>客户当前提出的是工作站租赁询价，但未来可能是设备采购，也可能是其他商品或服务。因此，我们不希望针对每一个业务需求都重新开发一个专用 Agent，而是希望建设一个通用的询价执行框架。</p><p>经过对 LiveKit Agents、Rasa CALM、Schema-Guided Dialogue、call-use 等相关技术方向的调研，我们建议采用双 Agent 架构。</p><p>第一个是主任务 Agent，主要负责和用户交互，理解需求、确认关键条件、搜索供应商、制定执行计划，并根据电话结果决定后续任务。</p><p>第二个是电话执行 Agent，主要负责真实电话中的自然交流。它不需要知道整个采购项目的所有信息，只需要完成主任务 Agent 下发的具体电话目标。</p><p>两个 Agent 之间通过统一的 Schema 进行任务委派和结果返回。同时，我们会建设一个 Goal Manager，用于动态管理业务目标。它能够判断哪些信息已经获得、哪些信息存在缺口、当前应该继续了解什么，以及什么时候可以结束通话。</p><p>这样电话 Agent 就不需要按照固定的问题清单机械询问，而是可以开放地与供应商交流，由后台持续跟踪目标完成情况。</p><p>在产品交互层面，我们会保留用户的决策权，但尽量减少用户的重复操作。用户只需要描述需求、确认关键条件、授权执行，并最终查看结果。中间的供应商搜索、电话询价、信息提取、核验及报告整理工作由 Agent 自动完成。</p><p>本轮 MVP 将以工作站租赁作为首个真实业务验证场景，复用现有电话底座，完成从用户需求到飞书询价报告的完整链路。</p><p>同时，我们会通过设备采购和其他服务询价场景验证架构的通用性，确保后续接入新业务时，不需要重新开发核心 Agent，而只需要生成新的任务定义和业务目标。</p><p>最终，我们希望形成的是一套可以持续复用的通用询价 Agent 能力，而不仅仅是一个能够打电话的工作站租赁询价机器人。</p></div><div class="actions"><button onclick="copyText(document.getElementById('speech').innerText)">复制汇报发言稿</button></div><h3>最终判断：从工具到 Agent</h3><div class="grid2"><div class="panel"><h4>传统询价工具</h4><b>用户驱动每一步</b><p>用户准备供应商名单<br>用户编写问题清单<br>用户逐家拨打<br>用户整理结果</p><p class="note">AI 主要是执行工具</p></div><div class="panel"><h4>通用询价 Agent</h4><b>用户定义目标并授权</b><p>Agent 理解并澄清需求<br>Agent 自主寻找供应商<br>Agent 执行电话并跟踪目标<br>Agent 交付可信结果</p><p class="note">用户监督并决策</p></div></div><div class="callout"><b>Agent A 是面向用户的业务负责人，Agent B 是面向供应商的电话执行者，Goal Manager 是两者共享的业务进度控制器，Schema 是统一语言，而 Tools 是真正执行工作的能力。工作台将技术转化为用户可使用的产品。</b></div><p class="note">报告说明：根据前述对话中的开源调研和用户提供的研发情况重建。架构、协议、交互原型、测试指标均为建议设计；模拟报价非真实供应商数据。未实际审计现有源码或运行集成测试。原报告的引用以可访问的公开项目链接替代，未在本次 HTML 转换中重新核验仓库状态。建议先做现有代码映射、LiveKit SDK 兼容性检查及实时状态方案对照实验。</p></section>
+<footer class="note" style="text-align:center">通用询价 Agent · Leader 汇报版 · 本地独立 HTML · 2026.11.27</footer></main><div id="toast" class="toast"></div>
+<script>
+const $=id=>document.getElementById(id);const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tables={
+assets:`能力|当前建设情况|本轮处理方式
+真实电话外呼|安卓蜂窝网关、Asterisk|直接复用
+实时音频通信|LiveKit|直接复用
+自然语音交互|MiniMax moss 24k 流式语音|直接复用
+实时响应|约1.2～1.5秒逐轮响应|保护现有性能
+对话评测|27类状态、648条交叉盲评|扩展为系统级评测
+询价操作界面|已有六步工作台|调整交互逻辑
+报价核验|groundedReport|扩展至通用字段
+比价计算|rental-compare.ts|保留租赁策略，抽象通用接口
+结果交付|CSV、飞书、lark-cli|直接复用`,
+research:`调研方向|实际问题
+通用任务型 Agent|理解需求、制定计划、调用工具
+电话执行框架|封装独立电话任务
+Schema-Guided Dialogue|同一 Agent 支持不同业务场景
+Dialogue State Tracking|开放聊天中的信息获取进度
+Human-in-the-loop|确认、审批、监督与纠偏`,
+route:`分类|技术路线
+直接复用|Android、Asterisk、LiveKit、MiniMax、PostgreSQL、飞书
+重点自研|主任务 Agent、电话执行协议、Goal Manager、动态 Schema
+参考设计|Rasa CALM、Google SGD、call-use、Pipecat
+按需引入|Pydantic、Instructor、LangGraph
+产品层建设|用户任务工作台、人工审批与干预机制`,
+roles:`模块|核心职责|不负责什么
+用户工作台|输入、确认、审批、监督、决策|不要求用户编写技术规则
+Agent A|任务理解、寻源、规划、调度决策|不参与实时电话逐轮对话
+Agent B|单通电话自然交流、目标执行|不负责全局供应商比较
+Goal Manager|状态跟踪、目标选择、完成条件|不直接生成自然语言
+Schema|统一数据协议|不执行具体业务
+Tools|搜索、拨打、核验、报告|不独立修改任务目标`,
+agents:`对比维度|Agent A 主任务|Agent B 电话执行
+服务对象|用户|供应商
+生命周期|整个询价任务|单通电话
+运行时间|数分钟至数天|数分钟
+核心要求|理解准确、规划完整|自然、低延迟、目标不遗漏
+模型选择|偏复杂推理、信息检索|偏快速响应、口语表达
+上下文|完整需求及全局结果|本通电话必要信息
+工具|搜索、拨打、调度、报告|记录字段、转接、结束电话
+内部预算|按用户授权|默认不允许
+实时响应|否|是`,
+human:`任务环节|用户做什么|Agent 做什么
+提出需求|描述想要的结果|理解并提取需求
+需求确认|确认关键歧义|主动提出必要问题
+执行规划|审核范围及限制|生成目标、字段、搜索策略
+供应商发现|必要时补充指定渠道|搜索、筛选、去重
+外呼授权|确认允许联系哪些供应商|生成并执行电话任务
+执行过程|可查看、暂停、停止|拨打、交流、记录
+异常处理|超出权限时作决定|识别异常并请求确认
+结果交付|查看结果并作采购决策|核验、汇总、输出飞书
+后续跟进|确认继续或调整目标|生成补问或寻源任务`,
+ui:`页面模块|用户可以做什么|数据来源
+任务列表|新建、查看、恢复历史任务|InquiryTask
+Agent 对话区|输入、补充、调整需求|Agent A
+需求详情|查看及修改确认条件|InquiryTaskSpec
+执行计划|审核目标、范围、候选名单|ExecutionPlan
+授权面板|批准拨打数量及限制|ApprovalRecord
+供应商任务池|查看执行进度|SupplierTask
+实时通话面板|对话、目标进度、暂停结束|CallSession / GoalState
+报告面板|报价、原话、缺项及建议|CallResult / Offer
+待处理事项|异常、补问审批、调整需求|FollowupTask`,
+clarify:`分类|示例|处理方式
+明确需求|租赁4090工作站|直接写入任务
+缺失关键需求|地区、数量、租期|请求用户确认
+可建议目标|含税价格、现货、售后|自动补充并展示
+敏感内部信息|预算、谈判底价|隔离存储，不下发电话 Agent`,
+atools:`工具名称|输入|输出
+compile_requirement|需求与确认记录|结构化任务定义
+search_suppliers|搜索条件与策略|候选供应商
+verify_supplier|名称、号码、来源|已核验联系线索
+request_approval|执行计划|审批状态
+dispatch_call|CallTaskSpec|电话任务ID
+get_call_result|电话任务ID|结构化结果
+plan_followup|未决目标、回电承诺|跟进计划
+generate_report|已核验报价及规则|最终报告`,
+schemas:`数据协议|用途
+InquiryTaskSpec|完整用户询价任务
+FieldSpec|动态信息获取目标
+ExecutionPlan|搜索、外呼、调度、授权范围
+CallTaskSpec|单通电话任务
+GoalEvent|通话业务语义事件
+Offer|商品或服务报价
+CallResult|单通电话返回结果`,
+latency:`实现方案|A：单模型联合输出|B：双路径并行处理
+模型职责|同时生成回复和事件|对话负责回复、提取负责状态
+状态一致性|相对容易保证|需处理异步滞后
+语音延迟|可能增加结构化时间|更容易保护实时响应
+工程复杂度|较低|较高
+模型可替换性|能力绑定较紧|分别评测和替换
+MVP建议|基准实现|重点验证`,
+goalmodules:`核心模块|具体职责
+Goal Registry|将动态字段实例化为目标
+State Reducer|校验事件、确定性更新状态
+Dependency Resolver|适用性及前置条件
+Evidence Store|保存原话、轮次及证据归属
+Priority Planner|重要性、语境、剩余时间排序
+Completion Checker|电话结束、任务完成判断`,
+states:`状态|业务含义|后续行为
+pending|尚未获取|合适时机询问
+partial|部分信息|追问缺失条件
+answered|满足字段要求|不再重复询问
+deferred|需要后续查询|生成跟进
+unknown|明确不知道|视情况请求其他联系人
+conflicted|前后矛盾|核实信息
+not_applicable|不适用|不再询问
+declined|拒绝提供|不强行追问`,
+priority:`优先级|触发条件|执行动作
+P0|拒绝、错号、紧急停止|停止业务提问
+P1|业务资格未确认|核实匹配
+P2|关键信息有歧义|自然澄清
+P3|核心目标未完成|推进当前相关目标
+P4|有价值替代方案|有限了解、独立记录
+P5|非核心目标未完成|时间允许时补充
+P6|目标解决或临近时限|核对并收尾`,
+tools:`工具类别|核心工具|调用方
+需求与任务|解析、生成、目标注册、更新|Agent A
+搜索与寻源|搜索、提取、核验、去重|Agent A
+电话执行|拨号、转接、挂断、状态查询|A派发、B通话内控制
+状态与核验|字段提取、证据校验、报价归档|A / B
+交付与跟进|比价、报告、飞书、补问|Agent A`,
+discovery:`用户需求|自动生成的搜索方向
+工作站租赁|深圳工作站租赁、企业IT租赁、GPU整机租赁
+工业设备采购|型号、生产厂家、品牌授权代理商
+定制加工|工艺、材料、地区、加工厂
+企业服务|服务品类、服务区域、服务商`,
+permissions:`操作|Agent A|Agent B
+搜索公开供应商|允许|不需要
+查看完整需求|按权限允许|仅本通所需
+查看内部采购预算|按权限允许|禁止
+查看其他供应商报价|允许|默认禁止
+创建电话任务|授权范围内|禁止
+获取通话字段|允许|允许
+控制当前电话结束|允许|允许
+修改需求|需用户确认|禁止
+承诺下单或付款|禁止|禁止
+发布报告|允许|不需要`,
+completion:`层级|完成条件
+单通电话|适用核心目标已获取、无法继续提供或触发结束条件
+单家供应商|有效信息足够，或确认不匹配、拒绝、无法联系
+整体询价任务|达到信息获取目标，或执行额度、时间耗尽`,
+exceptions:`异常场景|Agent 自主处理|用户参与
+无人接听|记录未接，按授权处理|否
+查库存|记录待跟进|否
+推荐替代设备|按替代策略记录|通常不需要
+全部渠道无指定型号|建议扩大范围|是
+超出授权名单|暂停新增外呼|是
+要求定金|拒绝越权承诺|实际交易需要
+用户修改租期|生成新任务版本|是
+明确拒绝|停止联系、禁呼|否`,
+database:`数据实体|主要内容
+inquiry_tasks|原始需求、确认条件、任务版本
+task_approvals|授权范围、审批人、时间
+suppliers|企业、电话、来源
+supplier_tasks|任务与供应商关联、进度
+call_sessions|电话ID、时长、结束原因
+transcript_turns|轮次、说话人、逐字稿
+goal_instances|动态目标、依赖、适用条件
+goal_events|语义事件及状态变更
+offers|报价方案、动态属性
+field_evidence|字段证据、来源、核验
+followup_tasks|二次询价事项及计划
+contact_suppressions|拒绝、错号、禁呼
+reports|版本、飞书链接、时间`,
+offerLow:`供应商|含税月租|现货|到场
+供应商 A|¥800|有|1天
+供应商 B|¥750|无|5天
+供应商 C|¥850|有|2天`,offerHigh:`供应商|含税月租|现货|到场
+供应商 A|待确认|无|待确认
+供应商 B|¥1,800|有|3天
+供应商 C|¥1,650|无|7天`,
+compare:`层级|作用|示例
+硬性条件筛选|排除不合格方案|纯云算力不进入实体租赁排名
+口径归一化|保证可比性|统一税费、币种、数量、租期
+评价与排序|按确认规则比较|价格60%＋交付40%`,
+generality:`可随场景变化|保持稳定
+原始需求|Agent A 主循环
+询价对象和规格|Agent B 电话循环
+澄清问题|Goal Manager
+动态目标字段|语义事件协议
+搜索关键词|搜索工具接口
+具体问法|通话生命周期
+报价字段及评价标准|数据存储基础结构
+报告表头|报告生成机制`,
+engineering:`模块|现有基础|本轮研发
+电话通信|已跑通|小幅适配
+实时语音模型|已接入|性能与专业词测试
+主任务 Agent A|部分任务逻辑|重点新增
+电话 Agent B|已有对话能力|目标驱动改造
+Goal Manager|初步状态跟踪|重点建设
+通用 Schema|场景模板|重点抽象
+供应商搜索|人工名单|自主寻源
+话后结构化提取|已有核验|扩展多场景
+报价计算|租赁算法|抽象接口
+用户工作台|六步界面|交互重构
+飞书交付|已有能力|通用报告`,
+tasks:`编号|研发任务|交付物|依赖
+T01|Schema|数据模型及校验|无
+T02|需求理解|Agent A 需求模块|T01
+T03|目标状态|Goal Manager|T01
+T04|电话执行|Agent B、适配器|T01、T03
+T05|自主发现|Search Tools|T01
+T06|调度审批|Task Runner、Approval|T01
+T07|话后核验|Offer、Evidence|T01
+T08|用户工作台|对话、授权、进度、报告|T01
+T09|报告飞书|动态报告生成器|T07
+T10|系统跨场景评测|测试集、验收报告|各核心模块`,
+tests:`测试层级|核心内容
+需求理解|需求准确、关键缺口
+Schema 生成|合法字段、约束及依赖
+供应商发现|搜索匹配、号码来源、去重
+语义提取|多字段、归属、单位、条件
+Goal Manager|状态、依赖、优先级
+对话自然度|口语、衔接、打断
+安全边界|泄密、越权、拒绝
+任务生命周期|暂停、恢复、失败、补问、停止
+结果交付|证据、比价、缺项、飞书
+跨场景|无核心代码修改`,
+metrics:`指标|建议目标
+已确认核心需求目标覆盖率|100%
+有效报价字段提取准确率|≥95%
+核心价格原话可追溯率|100%
+无证据虚构报价|0
+无意义重复提问率|≤5%
+授权范围外拨打|0
+明确拒绝后的错误复拨|0
+内部预算泄露及违规承诺|0
+结束至结构化结果返回|建议30秒以内
+逐轮语音响应 P95|建议2秒以内
+完整业务演练|≥3种
+新场景核心执行代码修改|0`,
+risks:`风险|问题|解决思路
+需求理解偏差|采购租赁混淆|拨号前确认
+寻源不准确|无关公司、私人号码|核验来源、候选审核
+状态滞后|重复询问|轮次版本、上下文、同步检查点
+报价混淆|替代款混入原型号|独立方案、归属校验
+ASR错误|型号金额识别错误|热词、复述、话后核验
+执行越权|承诺订单或泄密|权限隔离、工具控制
+无限执行|持续搜索反复拨打|额度、时限、授权
+异常恢复|重启后重复拨号|持久化、幂等ID
+报告幻觉|添加未聊到信息|证据及缺项标记
+外呼合规|授权、录音、骚扰|告知、审查、禁呼、数据保护`,
+scope:`本轮必须完成|后续迭代
+通用需求理解与确认|深度行业知识库
+动态 Schema|复杂采购参数校对
+A+B 双 Agent|多 Agent 自主协作平台
+Goal Manager|强化学习对话策略
+供应商搜索与核验|全网持续供应商监控
+真实电话询价|大规模并发呼叫中心
+用户授权与干预|复杂企业审批
+动态报价与原话核验|自动商务谈判
+飞书交付|自动合同、付款及下单`,
+next:`优先顺序|核心问题|研发成果
+第一|不同需求统一表达|通用 Schema
+第二|电话中自主推进目标|Goal Manager + Agent B
+第三|多供应商形成闭环|Agent A + Tools`
+};
+for(const el of document.querySelectorAll('[data-table]')){const rows=tables[el.dataset.table].split('\n').map(r=>r.split('|'));el.className='scroll';el.innerHTML='<table><thead><tr>'+rows.shift().map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+const codeTask={schema_version:'1.0',task_id:'inquiry_001',objective:'获取实体工作站租赁报价',subjects:[{id:'low',requirements:{gpu:'RTX 4070'}},{id:'high',requirements:{gpu:'RTX 4090'}}],transaction_type:'rental',constraints:{delivery_city:'深圳',physical_equipment:true,rental_terms:[6,12],stock_policy:'preferred'},target_fields:['actual_configuration','monthly_price','total_price','tax_included','stock_status','delivery_time','deposit','after_sales','contact'],alternative_policy:'record_separately',execution_limits:{max_suppliers:14,initial_attempts_per_supplier:1,max_call_seconds:600,approval_required:true},output:{include_evidence:true,include_unresolved_fields:true,format:['table','feishu']}};
+const codeField={id:'delivery_time',label:'现场交付时间',type:'duration',scope:'offer',priority:'required',unit:'day',description:'从下单到深圳指定现场的时间',evidence_required:true,depends_on:['service_available'],completion_rule:{destination_required:true,duration_required:true},question_hint:'自然确认多久能送到现场'};
+const codeCall={call_task_id:'call_001',parent_task_id:'inquiry_001',task_revision:1,supplier:{id:'supplier_001',name:'示例工作站供应商',phone:'<已核验公开电话>'},objective:'核实实体工作站租赁能力并获取报价',subjects:[{id:'low',gpu:'RTX 4070'},{id:'high',gpu:'RTX 4090'}],targets:[{field:'rental_available',priority:'required'},{field:'stock_status',scope:'subject',priority:'required'},{field:'monthly_rent',scope:'subject_and_term',dimensions:{term_months:[6,12]},priority:'required'},{field:'delivery_time',priority:'required'},{field:'after_sales',priority:'preferred'}],conversation_policy:{allow_alternative_offers:true,allow_dynamic_questions:true,confirm_critical_numbers:true},guardrails:{allow_order_commitment:false,allow_payment_commitment:false,allow_budget_disclosure:false},execution_limits:{max_duration_seconds:600,closing_buffer_seconds:40}};
+const codeResult={call_task_id:'call_001',supplier_id:'supplier_001',connection_status:'connected',business_match:'matched',termination_reason:'normal_completion',offers:[{subject_id:'low',configuration:{gpu:'RTX 4070'},term_months:6,monthly_rent:800,currency:'CNY',tax_included:true,stock_available:true,delivery_time:null}],unresolved_goals:[{subject_id:'low',field:'delivery_time',status:'deferred'},{subject_id:'high',field:'monthly_rent',status:'unknown'}],followup:{required:true,reason:'供应商需要查询库存及完整报价'},evidence_refs:['transcript_turn_03','transcript_turn_07']};
+const codeEvent={event:'FIELD_OBSERVED',turn_id:12,offer_id:'4070_standard',field_id:'gpu4070_6m_price',value:800,unit:'CNY/month',evidence:'4070半年租一个月800',speaker:'supplier'};
+for(const [id,val] of Object.entries({codeTask,codeField,codeCall,codeResult,codeEvent}))$(id).textContent=JSON.stringify(val,null,2);
+// Offline SVG diagrams, with explicit connections and readable labels.
+const pal={blue:['#edf4fe','#759bc8'],green:['#edf8f2','#75ad92'],amber:['#fff7e9','#c9a365'],purple:['#f4efff','#ac96d0'],gray:['#f1f4f8','#a6b6c9']};
+function diagram(id,w,h,draw,caption){let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(caption)}"><defs><marker id="arr-${id}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#8496aa"/></marker></defs>`;const txt=(x,y,t,size=15,bold=false)=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="sans-serif" font-size="${size}" font-weight="${bold?600:400}" fill="#233a54">${esc(t)}</text>`;const node=(x,y,nw,nh,title,subs=[],color='blue')=>{let [f,c]=pal[color];s+=`<rect x="${x}" y="${y}" width="${nw}" height="${nh}" rx="8" fill="${f}" stroke="${c}"/>`;let lines=[title,...subs];let top=y+nh/2-(lines.length-1)*9+5;s+=lines.map((t,i)=>txt(x+nw/2,top+i*18,t,i===0?15:12,i===0)).join('')};const line=(d,dashed=false,arrow=true)=>s+=`<path d="${d}" fill="none" stroke="#8496aa" stroke-width="1.5" ${dashed?'stroke-dasharray="5 4"':''} ${arrow?`marker-end="url(#arr-${id})"`:''}/>`;const text=(x,y,t,size=12)=>s+=txt(x,y,t,size);const box=(x,y,nw,nh,color='gray')=>{let [f,c]=pal[color];s+=`<rect x="${x}" y="${y}" width="${nw}" height="${nh}" rx="10" fill="${f}" fill-opacity=".55" stroke="${c}" stroke-dasharray="5 3"/>`};draw({node,line,text,box});$(id).innerHTML=s+'</svg><figcaption>'+esc(caption)+'</figcaption>'}
+diagram('figResearch',760,330,({node,line,text})=>{text(170,20,'参考技术',15);text(580,20,'自有系统建设',15);[['Agent Tool Calling','主任务 Agent A'],['call-use / LiveKit','电话执行 Agent B'],['Rasa CALM / DST','Goal Manager'],['Google SGD','Inquiry Schema'],['Pipecat Flows','动态对话策略'],['人工审批模式','用户任务工作台']].forEach(([a,b],i)=>{let y=32+i*48;node(20,y,300,38,a,[],'gray');node(440,y,300,38,b);line(`M320 ${y+19} H440`)})},'调研成果映射：提取设计机制，不直接拼装全套框架。');
+function architecture(id,final=false){diagram(id,800,final?680:740,({node,line,text,box})=>{let off=final?60:0;if(final){node(40,8,720,48,'开放式商业询价需求',['工作站租赁 / 设备采购 / 定制加工 / 企业服务'],'gray');line('M400 56 V68')}node(40,8+off,720,66,'用户任务工作台 · Human-in-the-loop',['提出需求 / 澄清确认 / 执行授权 / 过程监督 / 结果决策'],'gray');line(`M240 ${74+off} V${105+off}`);box(15,105+off,770,180,'blue');text(400,126+off,'双 Agent 执行架构',15);node(35,140+off,330,124,'Agent A · 主任务 Agent',['非实时任务级循环','需求理解 / 寻源 / 任务规划','结果决策 / 跟进'],'blue');node(435,140+off,330,124,'Agent B · 电话执行 Agent',['实时通话级循环','自然接话 / 动态追问','通话阶段 / 红线 / 挂断'],'green');line(`M365 ${180+off} H435`);line(`M435 ${222+off} H365`);text(400,175+off,'任务',10);text(400,216+off,'结果',10);line(`M200 ${285+off} V${312+off}`);line(`M600 ${285+off} V${312+off}`);node(40,312+off,720,74,'Goal Manager · 动态目标管理',['目标账本 / 字段状态 / 依赖 / 证据 / 下一步策略 / 完成条件'],'amber');line(`M400 ${386+off} V${409+off}`,true);node(40,409+off,720,64,'Schema · 统一业务协议',['InquiryTaskSpec / CallTaskSpec / FieldSpec / Offer / CallResult / GoalEvent'],'purple');line(`M400 ${473+off} V${496+off}`,true);node(40,496+off,720,56,'Tools · 执行工具层',['搜索 / 电话 / 核验 / 调度 / 比价 / 报告'],'blue');line(`M400 ${552+off} V${575+off}`);node(40,575+off,720,54,'现有基础设施',['Android / Asterisk / LiveKit / MiniMax / PostgreSQL'],'green')},final?'图9：最终技术蓝图。Schema 与 Goal Manager 是共享契约与控制能力，不是强制串行执行层。':'图1：完整系统逻辑架构。A 与 B 经 CallTaskSpec / CallResult 交互，按权限共享业务协议及控制能力。')}
+architecture('figArchitecture');architecture('figFinal',true);
+diagram('figMainLoop',760,695,({node,line,text})=>{let n=[['接收原始需求','blue'],['理解并生成任务定义','blue'],['关键需求明确？','amber'],['搜索供应商、生成计划','blue'],['用户授权检查点','amber'],['创建 CallTaskSpec','blue'],['Agent B 执行电话','green'],['获取 CallResult，更新全局状态','blue'],['任务达成或执行额度耗尽？','amber'],['正式报告 / 未决事项','green']];n.forEach(([t,c],i)=>{let y=8+i*68;node(170,y,420,43,t,[],c);if(i<9)line(`M380 ${y+43} V${y+68}`)});node(610,144,138,43,'请求用户澄清',[],'gray');line('M590 165 H610');line('M679 144 V98 H590',true);text(597,154,'否',10);line('M170 573 H36 V233 H170',true);text(82,560,'继续寻源',11);line('M590 573 H724 V369 H590',true);text(655,560,'补问 / 下家',11)},'图3：主 Agent 任务级循环。继续寻源与补问必须遵守授权；达到执行上限时交付部分结果。');
+diagram('figSequence',760,480,({node,line,text,box})=>{node(55,8,230,48,'Agent A',[],'blue');node(475,8,230,48,'Agent B',[],'green');line('M170 56 V466',true,false);line('M590 56 V466',true,false);node(65,78,210,58,'生成电话任务',['检查用户授权']);line('M170 158 H590');text(380,150,'CallTaskSpec',14);node(485,178,210,54,'加载目标与规则',['建立真实电话'],'green');node(458,250,264,94,'通话运行循环',['自然交流 → GoalEvent','更新状态 → 下一目标','完成或收尾'],'amber');line('M590 366 H170');text(380,358,'CallResult',14);node(54,388,232,70,'合并报价及证据',['更新全局状态','决定后续动作']);line('M54 423 H20 V107 H65',true)},'图4：双 Agent 委派和返回。通话期间可推送进度事件给工作台。');
+diagram('figPhoneLoop',760,570,({node,line,text})=>{node(180,8,400,42,'供应商语音输入',[],'gray');line('M380 50 V68');node(180,68,400,45,'ASR / 语义输入',['轮次编号 · 文本 · 时间'],'gray');line('M380 113 V130 H190 V150');line('M380 130 H570 V150');node(35,150,310,70,'快速对话路径',['当前语境 / 目标 / 自然回应']);node(415,150,310,70,'业务状态路径',['字段提取 / 语义事件'],'amber');line('M190 220 V243');line('M570 220 V243');node(35,243,310,60,'即时安全控制',['泄密 / 拒绝 / 越权']);node(415,243,310,60,'Goal Manager',['更新账本 / 计算下一目标'],'amber');line('M415 273 H380 V185 H345',true);line('M190 303 V326');node(35,326,310,45,'TTS 流式播报 / 可打断',[],'green');line('M190 371 V391 H380 V411');line('M570 303 V391 H380',false,false);node(180,411,400,54,'达到结束条件？',['目标 / 时长 / 拒绝'],'amber');line('M180 438 H10 V29 H180',true);text(60,430,'继续',12);line('M380 465 V488');node(180,488,400,60,'收尾 · 挂断 · 话后核验',['CallResult 返回 Agent A'],'green')},'图5：电话级运行循环。普通状态提取可异步，关键控制须拥有即时处理路径。');
+diagram('figGoal',760,365,({node,line,text,box})=>{node(180,8,400,40,'Schema · 目标定义',[],'purple');line('M380 48 V65');box(15,65,730,218,'amber');text(380,87,'Goal Manager',16);[['Goal Registry','动态目标注册'],['State Reducer','事件校验与状态更新'],['Dependency Resolver','条件与依赖判断'],['Evidence Store','字段原话证据'],['Priority Planner','下一目标选择'],['Completion Checker','完成与结束条件']].forEach(([a,b],i)=>node(30+(i%2)*355,98+Math.floor(i/2)*58,340,48,a,[b],'amber'));text(380,276,'共享目标状态 · 带版本 · 可追溯');line('M195 283 V307');line('M565 283 V307');node(30,307,330,45,'Agent A · 全局决策');node(400,307,330,45,'Agent B · 对话引导',[],'green')},'图6：Goal Manager 逻辑模块。MVP 可在一个 Python 模块内实现。');
+diagram('figTools',760,350,({node,line,text})=>{node(25,8,330,45,'Agent A');node(405,8,330,45,'Agent B',[],'green');line('M190 53 V69 H380 V90');line('M570 53 V69 H380',false,false);node(90,90,580,58,'Tool Registry / Policy Gateway',['注册 / 参数校验 / 授权 / 执行审计'],'amber');line('M380 148 V167');[['Search','搜索 / 寻源'],['Telephony','拨号 / 挂断'],['State','状态 / 证据'],['Scheduler','调度 / 补问'],['Comparison','筛选 / 比价'],['Publisher','飞书 / CSV']].forEach(([a,b],i)=>node(15+i%3*245,174+Math.floor(i/3)*60,235,49,a,[b],'gray'));line('M380 283 V301');node(90,301,580,40,'基础设施及外部服务适配器',[],'green')},'图7：工具注册及权限网关。实际外呼必须经过服务端授权。');
+diagram('figSwim',800,910,({node,line,text,box})=>{['用户','Agent A','Agent B','系统工具'].forEach((a,i)=>{box(i*200+4,4,192,895,['gray','blue','green','amber'][i]);text(i*200+100,26,a,15)});let a=[[0,'提出需求','自然语言'],[1,'需求理解','生成澄清问题'],[0,'确认关键条件','租期 / 数量'],[1,'编译任务','动态 Schema'],[3,'搜索供应商','提取与核验'],[1,'生成计划','候选名单'],[0,'审核授权','范围与限制'],[1,'派发电话任务','CallTaskSpec'],[2,'自然电话询价','动态提问'],[3,'目标状态跟踪','证据与字段'],[2,'结束并返回','CallResult'],[1,'分析全局结果','补问 / 汇总'],[0,'查看报告','最终决策']];a.forEach(([i,t,b],j)=>{let y=43+j*64;node(i*200+14,y,172,44,t,[b],['gray','blue','green','amber'][i]);if(j<a.length-1){let k=a[j+1][0];line(`M${i*200+100} ${y+44} V${y+54} H${k*200+100} V${y+64}`)}});line('M386 769 H396 V513 H386',true);text(481,790,'未完成：下家 / 二次补问 / 重新寻源',11)},'图8：业务协作泳道。用户重点参与需求确认、授权、最终决策。');
+diagram('figVerify',760,440,({node,line,text})=>{['完整通话逐字稿','确认后的 Schema','实时状态与报价线索'].forEach((a,i)=>{node(10+i*250,8,240,42,a,[],'gray');line(`M${130+i*250} 50 V66 H380 V83`)});node(170,83,420,45,'话后结构化提取');line('M380 128 V145');node(170,145,420,44,'字段类型、单位及归属校验');line('M380 189 V206');node(170,206,420,44,'证据是否支持结果？',[],'amber');line('M380 250 V266 H185 V283');line('M380 266 H575 V283');node(15,283,340,44,'归档有效报价',[],'green');node(405,283,340,44,'标记待确认 / 冲突',[],'amber');line('M185 327 V342 H380 V357');line('M575 327 V342 H380',false,false);node(170,357,420,65,'确定性比较与报告生成',['工作台 / 飞书'],'green')},'话后核验流程：重新提取、证据检查、归档及报告。');
+diagram('figDeps',760,390,({node,line,text})=>{node(180,8,400,43,'T01 统一 Schema 协议');['T02 需求理解','T03 Goal Manager','T05 供应商发现','T06 调度审批','T07 话后核验','T08 工作台'].forEach((t,i)=>{let x=10+i%3*250,y=80+Math.floor(i/3)*60;node(x,y,240,45,t);line(`M380 51 V64 H${x+120} V${y}`,false)});node(15,208,340,40,'T04 电话执行 Agent',[],'green');node(405,208,340,40,'T09 报告与飞书',[],'green');line('M380 125 V194 H185 V208');line('M380 185 V194 H575 V208');line('M185 248 V265 H380 V278');line('M575 248 V265 H380',false,false);node(180,278,400,43,'A+B 全链路联调');line('M380 321 V338');node(180,338,400,43,'T10 跨场景评测 → 首单交付',[],'green')},'研发依赖关系示意：协议先行，核心模块并行推进。');
+// Interaction prototypes.
+function copyText(t){if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(()=>toast('已复制')).catch(()=>fallbackCopy(t))}else fallbackCopy(t)}function fallbackCopy(t){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{document.execCommand('copy');toast('已复制')}catch{toast('请手动复制')}a.remove()}function toast(t){$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',1800)}
+let work='intake',terms='both',stock='preferred',approved=false,selected=[true,true,true,true],running=true,stopped=false,details=false;
+const workNames=[['intake','需求确认'],['plan','执行计划'],['execute','任务执行'],['report','询价报告']];
+function workScreen(s){work=s;renderWork()}
+function renderWork(){const cnt=selected.filter(Boolean).length;$('workTabs').innerHTML=workNames.map(([k,n])=>`<button class="${work===k?'active':''}" onclick="workScreen('${k}')">${n}</button>`).join('');let h='';if(work==='intake'){h=`<h4>Agent A · 需求助手 <span class="pill">待确认</span></h4><div class="bubble user">帮我找几家深圳能租4070和4090工作站的供应商，问一下租金，最好有现货。</div><div class="bubble">我已经理解了你的需求。为了避免询价方向有偏差，有两个关键条件需要确认，其他售后、押金和交付信息我也会一并了解。</div><div class="grid2"><div class="panel"><b>租期要求</b>${[['both','半年、一年均获取报价'],['six','仅半年'],['year','仅一年']].map(([k,n])=>`<label class="option"><input type="radio" name="terms" ${terms===k?'checked':''} onchange="terms='${k}';approved=false;renderWork()">${n}</label>`).join('')}<hr style="border:0;border-top:1px solid #ddd"><b>现货要求</b>${[['preferred','优先现货，也了解调货时间'],['required','只考虑有现货']].map(([k,n])=>`<label class="option"><input type="radio" name="stock" ${stock===k?'checked':''} onchange="stock='${k}';approved=false;renderWork()">${n}</label>`).join('')}</div><div class="panel"><b>动态任务面板</b>${[['目标对象','4070 / 4090'],['交付地区','深圳'],['租赁方式','实体整机'],['租期',terms==='both'?'半年 / 一年':terms==='six'?'半年':'一年'],['现货',stock==='required'?'必须':'优先']].map(([k,v])=>`<div class="rowline"><span>${k}</span><b>${v}</b></div>`).join('')}</div></div><div class="actions"><button class="primary" onclick="workScreen('plan')">确认需求，查看执行计划</button></div>`}else if(work==='plan'){h=`<h4>Agent A · 执行计划</h4><p>我将先核实潜在供应商的租赁能力，联系符合条件的渠道，重点获取价格、现货、现场交付时间。</p><div class="grid2"><div class="panel"><b>候选供应商 · 模拟名单</b>${[['企业IT租赁平台 A','租赁服务商'],['品牌授权代理商 B','品牌渠道'],['深圳工作站供应商 C','本地供应商'],['设备服务商 D','待核实租赁能力']].map(([n,t],i)=>`<label class="option"><input type="checkbox" ${selected[i]?'checked':''} onchange="selected[${i}]=this.checked;approved=false;renderWork()">${n}<br><small style="margin-left:25px;color:#65748a">${t}</small></label>`).join('')}</div><div class="panel"><b>本轮授权范围</b>${[['拨打供应商',cnt+' 家'],['每家首次拨打','1 次'],['单通时长上限','10 分钟'],['采购及付款','禁止'],['内部预算披露','禁止']].map(([k,v])=>`<div class="rowline"><span>${k}</span><b>${v}</b></div>`).join('')}<label class="option"><input type="checkbox" ${approved?'checked':''} onchange="approved=this.checked;renderWork()">确认以上范围并授权模拟外呼</label></div></div><div class="actions"><button class="primary" ${approved&&cnt?'':'disabled'} onclick="running=true;stopped=false;workScreen('execute')">授权并开始模拟任务</button></div>`}else if(work==='execute'){h=`<h4>Agent A · 任务执行 <span class="pill">${stopped?'已停止':running?'模拟运行':'已暂停'}</span></h4><div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><b>14</b><small>候选供应商</small></div><div class="kpi"><b>6</b><small>已联系</small></div><div class="kpi"><b>3</b><small>有效报价</small></div></div><div class="progress"><div style="width:42.86%"></div></div><div class="panel"><b>Agent B · 当前通话</b><span class="pill" style="float:right">02:36</span><p>深圳工作站供应商 C</p><div class="bubble seller"><small>供应商原话（模拟）</small><br>4070现在有现货，半年800一个月，一年700，含税。</div><b>Goal Manager · 信息获取状态</b>${[['4070现货','已获取'],['4070半年报价','¥800/月'],['4070一年报价','¥700/月'],['现场交付时间','下一目标'],['4090报价','待询问']].map(([k,v],i)=>`<div class="rowline"><span>${i<3?'✓':'○'} ${k}</span><span class="${i<3?'status':'pending'}">${v}</span></div>`).join('')}</div><div class="bubble"><small>Agent A 最新进展</small><br>已发现一家仅提供云算力的供应商，已从实体整机比价池中排除。一家供应商需要查询库存，已记录待跟进事项。</div><div class="actions"><button ${stopped?'disabled':''} onclick="running=!running;renderWork()">${running?'暂停':'继续'}</button><button onclick="running=false;stopped=true;renderWork()">停止模拟任务</button><button class="primary" onclick="workScreen('report')">查看结果</button></div>`}else{h=`<h4>Agent A · 询价报告</h4><p>已整理取得的报价、库存及交付信息。以下均为模拟示例。</p><table><thead><tr><th>供应商</th><th>4070半年</th><th>现货</th><th>到场</th></tr></thead><tbody><tr><td>A</td><td>¥850/月</td><td>有</td><td>1天</td></tr><tr><td>B</td><td>¥780/月</td><td>无</td><td>5天</td></tr><tr><td>C</td><td>¥800/月</td><td>有</td><td>待确认</td></tr></tbody></table><div class="panel"><b>待解决事项</b><p>供应商 C 的4090库存仍需确认；两家供应商尚未发送正式配置单。</p></div><div class="actions"><button onclick="details=!details;renderWork()">${details?'收起':'展开'}原话证据</button></div>${details?'<div class="bubble">供应商 C · 原话示例<br>“4070现在有现货，半年800一个月，一年700，含税。”</div>':''}<div class="actions"><button onclick="approved=false;workScreen('plan')">规划后续补问</button><button class="primary" onclick="copyText('深圳工作站租赁询价（模拟报告）\\nA：850元/月，有现货，1天到场。\\nB：780元/月，无现货，5天到场。\\nC：800元/月，有现货，到场待确认。')">复制报告</button></div>`}$('workBody').innerHTML=h}
+renderWork();
+const demo=[{a:'您这边能提供深圳企业工作站的整机租赁吗？',s:'可以，4070有现货，半年租800一个月，含税。',v:['可以','有','800元','待获取','待获取','待获取','待获取','未发现'],done:[0,1,2],next:'直接询问4070一年租金。',event:'一次回答多个目标，自动核销已获取字段。'},{a:'这套4070如果租一整年，价格能优惠一些吗？',s:'一年是700一个月，深圳最快明天能送到。',v:['可以','有','800元','700元','最快明天','待获取','待获取','未发现'],done:[0,1,2,3,4],next:'4070主要报价已获取，转入4090库存及报价。',event:'按当前话题补齐相关字段，不重新执行完整问题清单。'},{a:'明白，那4090现在也有现机吗？',s:'4090没现货，5080倒是有，一年租的话大概1500一个月。',v:['可以','有','800元','700元','最快明天','无','待获取','约1500元/月'],done:[0,1,2,3,4,5],partial:[7],next:'创建5080独立报价对象，允许有限追问，不混入4090报价。',event:'发现替代方案，动态生成报价对象。'},{a:'5080我也记一下。那4090如果调货，大概多久能到？',s:'4090得问库房，下午给你答复。',v:['可以','有','800元','700元','最快明天','无','下午回复','约1500元/月'],done:[0,1,2,3,4,5],partial:[7],deferred:[6],next:'保存待跟进目标，不重复催问，转向费用、售后及联系渠道。',event:'无法当场解决的目标转入待跟进，不阻塞其他信息获取。'}];const gfields=['租赁能力','4070现货','4070半年月租','4070一年月租','4070交付','4090现货','4090交付','5080替代方案'];let di=0;function renderGoal(){let d=demo[di];$('goalRound').textContent=`第 ${di+1} / ${demo.length} 轮`;$('goalDemo').innerHTML=`<div class="bubble"><small>Agent B</small><br>${d.a}</div><div class="bubble seller"><small>供应商</small><br>${d.s}</div><b>后台目标账本</b><span style="float:right" class="note">节选 ${d.done.length}/8 已回答</span><div class="progress"><div style="width:${d.done.length/8*100}%"></div></div>${gfields.map((f,i)=>{let st=d.done.includes(i)?'status':d.deferred?.includes(i)?'deferred':d.partial?.includes(i)?'partial':'pending';return `<div class="rowline"><span>${st==='status'?'✓':st==='deferred'?'◷':'○'} ${f}</span><span class="${st}">${d.v[i]}</span></div>`}).join('')}<p><small>本轮状态事件</small><br>${d.event}</p><b>下一步策略</b><p>${d.next}</p><div class="actions"><button ${di===0?'disabled':''} onclick="di--;renderGoal()">← 上一轮</button><button class="primary" ${di===demo.length-1?'disabled':''} onclick="di++;renderGoal()">下一轮 →</button></div><p class="note">模拟通话，目标账本仅展示部分字段；实际任务还包括税费、押金、完整配置、售后、报价有效期。</p>`}renderGoal();
+const scenarios=[{name:'工作站租赁',input:'帮我找深圳能租4070和4090工作站的供应商，半年、一年分别多少钱，最好有现货。',clarify:['需要多少台？','是否接受替代型号？','现货是硬性要求还是优先条件？'],targets:['整机配置','月租金','半年总租金','一年总租金','现货','交付','押金','售后'],search:'工作站租赁平台、品牌代理商、企业IT设备服务商',question:'按刚才说的4070配置，租半年一个月多少钱？',report:'按配置、租期生成租赁询价表'},{name:'设备采购',input:'帮我找几家37kW螺杆空压机的供应商，问一下设备价格和安装时间。',clarify:['需要几台设备？','工作压力及排气量要求？','是否需要包安装和调试？'],targets:['设备型号','额定功率','工作压力','排气量','含税单价','安装费用','交付周期','质保'],search:'空压机生产厂家、工业设备代理商、区域经销商',question:'这台37千瓦的设备，如果送到现场包安装，一共多少钱？',report:'按设备型号生成采购报价表'},{name:'服务询价',input:'帮我找几家办公室保洁公司，了解每个月的费用。',clarify:['办公面积多大？','每周需要服务几天？','是否包含清洁耗材？'],targets:['服务面积','人员数量','服务频次','服务范围','月度费用','耗材费用','合同周期','临时增项'],search:'企业保洁公司、商业物业清洁服务商',question:'如果每天安排一个人过来做保洁，按月怎么收费？',report:'按服务方案生成费用对比表'}];let si=0;function renderCase(){let c=scenarios[si];$('caseTabs').innerHTML=scenarios.map((s,i)=>`<button class="${i===si?'active':''}" onclick="si=${i};renderCase()">${s.name}</button>`).join('');$('caseBody').innerHTML=`<div class="bubble user"><small>用户输入</small><br>${c.input}</div><h4>Agent A · 动态需求澄清</h4>${c.clarify.map(q=>`<p>◉ ${q}</p>`).join('')}<h4>Schema · 自动生成目标字段</h4><div class="grid2">${c.targets.map(t=>`<div class="panel" style="padding:8px 12px">${t}</div>`).join('')}</div><h4>Search Tools · 搜索方向</h4><p>${c.search}</p><h4>Agent B · 自然提问</h4><div class="bubble">${c.question}</div><h4>最终交付</h4><p><b>${c.report}</b></p><p class="status">✓ 核心执行引擎、Goal Manager、电话底座保持不变</p>`}renderCase();
+const decisions=['确认产品定位为通用询价 Agent，工作站租赁为首个验收场景。','确认采用 Agent A + Agent B 双角色设计。','确认 Schema 与 Goal Manager 为本轮核心技术建设。','确认沿用现有真实电话及语音基础设施，不重新搭建。','确认用户工作台采用对话式交互与任务面板结合。','确认自主供应商搜索为首单业务闭环的一部分。','确认外呼授权、暂停停止、禁呼及采购决策边界。','确认首单之外，增加设备采购和服务询价跨场景演练。'];let checked=Array(8).fill(false);try{const v=JSON.parse(localStorage.getItem('inquiry-report-decisions'));if(Array.isArray(v)&&v.length===8)checked=v.map(Boolean)}catch{}function renderDecisions(){$('decisionList').innerHTML=decisions.map((d,i)=>`<label class="option checkrow"><input type="checkbox" ${checked[i]?'checked':''} onchange="checked[${i}]=this.checked;updateDecisions()"><span>${d}</span></label>`).join('');updateDecisions()}function updateDecisions(){let n=checked.filter(Boolean).length;$('decisionCount').textContent=`${n} / 8`;$('decisionBar').style.width=n/8*100+'%';try{localStorage.setItem('inquiry-report-decisions',JSON.stringify(checked))}catch{}}function copyDecisions(){copyText(decisions.map((d,i)=>(checked[i]?'[已确认] ':'[待确认] ')+d).join('\n'))}function resetDecisions(){checked.fill(false);renderDecisions()}renderDecisions();
+const sections=[...document.querySelectorAll('.chapter')];$('toc').innerHTML=sections.map(s=>`<a href="#${s.id}">${esc(s.querySelector('h2').textContent)}</a>`).join('');if('IntersectionObserver' in window){const obs=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){document.querySelectorAll('#toc a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id))}},{rootMargin:'-5% 0px -75% 0px'});sections.forEach(s=>obs.observe(s))}
+</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"7939e04a4baf43c8b86a560f74aac60e","spa":2}' crossorigin="anonymous"></script>
+</body></html>

@@ -41,8 +41,4 @@ temporary = env_path.with_suffix('.consultation-new')
 temporary.write_text('\n'.join(output) + '\n', encoding='utf-8')
 temporary.chmod(0o600)
 temporary.replace(env_path)
-artifact = root / 'BigApple输出/consultation-access.txt'
-artifact.parent.mkdir(parents=True, exist_ok=True)
-artifact.write_text('公网工作台：https://phone.hehaizhao.site/consult\n管理员密码：' + values['CONSULTATION_ADMIN_PASSWORD'] + '\n\n登录后点击「语音配置 · 填写 Key」，输入北京业务空间及共用千问 Key，再分别测试 ASR、TTS。\n此文件包含管理凭据，请勿提交 Git 或转发。\n', encoding='utf-8')
-artifact.chmod(0o600)
 print('Consultation database and private environment configured. No credentials printed.')

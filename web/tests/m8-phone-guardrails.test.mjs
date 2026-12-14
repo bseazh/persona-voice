@@ -140,7 +140,7 @@ test("dial 白名单 + consent + call_task 走通拨号主流程（201，网关�
       body: JSON.stringify({
         number: "19221659824",
         consent: true,
-        call_task: { supplier: { name: "优易电脑租赁（深圳）有限公司" } },
+        call_task: { supplier: { name: "优易电脑租赁（深圳）有限公司" }, prompt_config: { opening_template: "喂你好，请问你们这边工作站出租吗？" } },
       }),
     }),
   );

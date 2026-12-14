@@ -4,6 +4,7 @@
 One JSON command object on stdin -> one JSON result object on stdout. Logs go to stderr.
 
 Offline (0-token, deterministic) commands:
+  prompt-preview {task}                          -> {static_prompt, static_chars, guidelines, ...} (B8)
   intake  {request, profile_id?, mode?}          -> IntakeResult dump (+ matched_profile)
   clarify {result, answers, follow_up_text?}     -> merged IntakeResult dump
   plan    {result? spec?, suppliers?}            -> {call_tasks} (custom roster supported)
@@ -897,7 +898,51 @@ def _cmd_publish_feishu(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "publish": out}
 
 
+
+
+def _cmd_prompt_preview(payload: dict[str, Any]) -> dict[str, Any]:
+    """buyer-talk 4.10（B8）：配置台预览＝电话给主脑的同一份代码渲染。
+
+    输入 {task: CallTaskSpec dump}（可带 mode 值不影响固定部分）；输出：
+      static_prompt  电话每轮 system 的整通不变块（build_chat_brain_prompt 逐字）
+      static_chars   其字数（预算 1200）
+      guidelines     档案准则（when/do/on）与偏好（只读展示用）
+    0-token、不调模型、不拨号。
+    """
+    from services.conversation.prompt_builder import build_chat_brain_prompt
+    from services.task.schemas import CallTaskSpec
+
+    task = CallTaskSpec.model_validate(payload.get("task") or {})
+    static_prompt = build_chat_brain_prompt(task)
+    # D1 预算口径（与 test_dialogue_profile 同一把尺子）：静态头 + always 准则 + 偏好
+    marker = "\n\n【真人电话沟通准则】"
+    cfg = task.prompt_config
+    budget_chars = len(static_prompt.split(marker)[0])
+    guidelines = []
+    preferences = None
+    if cfg is not None:
+        budget_chars += len(
+            "\n".join(f"- {g.when}→{g.do}" for g in cfg.guidelines_for("always"))
+        )
+        preferences = cfg.preferences.model_dump()
+        budget_chars += len("偏好：闲聊点到为止，先接一句再说事；")
+        guidelines = [
+            {"id": g.id, "on": g.on, "when": g.when, "do": g.do}
+            for g in cfg.guidelines
+        ]
+    return {
+        "static_prompt": static_prompt,
+        "static_chars": len(static_prompt),
+        "budget_chars": budget_chars,
+        "static_budget": 1200,
+        "guidelines": guidelines,
+        "preferences": preferences,
+        "turn_variable_budget": 400,
+    }
+
+
 COMMANDS = {
+    "prompt-preview": _cmd_prompt_preview,
     "intake": _cmd_intake,
     "clarify": _cmd_clarify,
     "plan": _cmd_plan,

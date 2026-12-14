@@ -1,6 +1,6 @@
 """R8 通用架构大减法单测：跨行业零硬编码、语义判停器优雅降级、连喂物理边界。
 
-规范：docs/current/R8_通用架构大减法重构规范.md
+规范：docs/archive/pre-refactor/dialogue-rounds/R8_通用架构大减法重构规范.md
 """
 from __future__ import annotations
 

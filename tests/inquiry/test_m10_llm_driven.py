@@ -11,7 +11,6 @@ from services.conversation.prompt_builder import build_chat_brain_prompt
 from services.task.schemas import (
     CallTaskSpec,
     PromptConfig,
-    PromptQuestionItem,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,11 +38,6 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         assert cfg is not None
         self.assertEqual(cfg.decision_mode, "llm_driven")
         self.assertIn("工作站出租吗", cfg.opening_template)
-        self.assertGreaterEqual(len(cfg.style_rules), 3)
-        self.assertGreaterEqual(len(cfg.contingency_rules), 5)
-        ids = {q.id for q in cfg.question_items}
-        self.assertIn("stock_status", ids)
-        self.assertIn("annual_rent", ids)
 
     def test_prompt_config_overrides_default_opening(self) -> None:
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
@@ -57,14 +51,14 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         self.assertNotIn("{supplier_name}", prompt)
 
     def test_call_task_spec_accepts_and_roundtrips_config(self) -> None:
-        cfg = PromptConfig(
-            opening_template="hi {supplier_name}",
-            question_items=[PromptQuestionItem(id="stock_status", label="现货", enabled=False)],
-        )
+        # buyer-talk 4.10：电话不读的 style_rules/contingency_rules/question_items
+        # 已从配置台与模型里拿掉；浏览器里存过的旧话术（多出来的键）默认忽略。
+        cfg = PromptConfig(opening_template="hi {supplier_name}", question_items=[{"id": "x", "label": "x"}])
+        self.assertEqual(cfg.opening_template, "hi {supplier_name}")
         intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
         intake.spec.prompt_config = cfg
         task = compile_call_tasks(intake.spec)[0]
-        self.assertEqual(task.prompt_config.is_enabled("stock_status"), False)
+        self.assertEqual(task.prompt_config.opening_template, "hi {supplier_name}")
 
 
 class M10LlmDrivenNoteTests(unittest.TestCase):
@@ -80,14 +74,6 @@ class M10LlmDrivenNoteTests(unittest.TestCase):
         self.assertNotIn("本轮建议焦点", note)
         self.assertNotIn("两档一起问", note)
 
-    def test_disabled_question_disappears_from_missing_line(self) -> None:
-        spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
-        for q in spec.prompt_config.question_items:
-            if q.id == "after_sales":
-                q.enabled = False
-        core = PhoneSessionCore(compile_call_tasks(spec)[0], extractor=HeuristicRuleExtractor())
-        note = core.pop_context_injection(force=True)
-        self.assertNotIn("售后服务", note, "取消勾选的问题不得出现在缺项小纸条")
 
     def test_answered_question_moves_to_got_line(self) -> None:
         core = _dual_core()
@@ -99,8 +85,12 @@ class M10LlmDrivenNoteTests(unittest.TestCase):
         asyncio.run(_run())
         note = core.pop_context_injection(remaining_seconds=180)
         got_line = note.splitlines()[0]
-        self.assertIn("月租（两档）", got_line)
-        self.assertNotIn("月租（两档）", note.splitlines()[1])
+        # 4.10 起小纸条标签来自账本目标（配置台问题清单字段已删）；
+        # 同名目标两档共存，只断言「已答的进了已获取行、未答的仍在还缺行」。
+        self.assertIn("已获取：", got_line)
+        self.assertIn("月租", got_line)
+        self.assertTrue(note.splitlines()[1].startswith("还缺："))
+        self.assertIn("供货时间", note.splitlines()[1])
 
     def test_strict_selector_mode_keeps_legacy_directive_rendering(self) -> None:
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec

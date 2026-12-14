@@ -28,12 +28,12 @@ import {
   downloadTextFile,
 } from "@/lib/inquiry-v2/report-export";
 import { SCENARIO_PRESETS, WORKSTATION_DUAL_SCENARIO } from "@/lib/inquiry-v2/scenarios";
+import type { PromptPreviewOut } from "@/lib/inquiry-v2/driver-client";
 import {
   checkCallTaskSize,
   defaultPromptConfigForTask,
   loadStoredPromptConfig,
   PROMPT_CFG_STORAGE_KEY,
-  renderPromptPreview,
   serializePromptConfig,
 } from "@/lib/inquiry-v2/prompt-preview";
 import type {
@@ -172,6 +172,8 @@ export default function PhoneTestPage() {
   const [qaTab, setQaTab] = useState(0);
 
   const chosenTask: CallTaskView | null = callTasks?.[taskIdx] ?? callTasks?.[0] ?? null;
+  // buyer-talk 4.12（D14）：没有开场模板不许拨号——按钮禁用并给提示，接口侧同样拒绝。
+  const openingMissing = !(chosenTask && promptCfg?.opening_template?.trim());
   const rehearsal = useMemo(
     () => (chosenTask ? buildRehearsalScript(chosenTask) : null),
     [chosenTask],
@@ -449,17 +451,47 @@ export default function PhoneTestPage() {
     [pollStatus, stopPolling],
   );
 
+  // buyer-talk 4.10：拨号与预览共用同一份 task 组装（预览由此走后端渲染）
+  const composeCallTask = useCallback(
+    () =>
+      chosenTask
+        ? {
+            ...chosenTask,
+            buyer_facts: buyerFacts,
+            prompt_config: promptCfg,
+            call_mode: (quickScreen ? "quick_screen" : "full") as "quick_screen" | "full",
+          }
+        : null,
+    [chosenTask, buyerFacts, promptCfg, quickScreen],
+  );
+
+  // buyer-talk 4.10（B8）：预览改由电话同一份代码渲染——后端 0-token 接口
+  const [promptPreviewData, setPromptPreviewData] = useState<PromptPreviewOut | null>(null);
+  const [promptPreviewErr, setPromptPreviewErr] = useState<string | null>(null);
+  const fetchPromptPreview = useCallback(async () => {
+    const task = composeCallTask();
+    if (!task) return;
+    setPromptPreviewErr(null);
+    try {
+      const res = await fetch("/api/inquiry-v2/prompt-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task }),
+      });
+      const out = await res.json();
+      if (!res.ok || !out?.ok) throw new Error(out?.error ?? res.statusText);
+      setPromptPreviewData(out as PromptPreviewOut);
+    } catch (err) {
+      setPromptPreviewErr(String(err));
+    }
+  }, [composeCallTask]);
+
   const handleDial = useCallback(async () => {
     if (!chosenTask) {
       setError("请先等场景任务准备完成（或切换预设重新生成）。");
       return;
     }
-    const callTask = {
-      ...chosenTask,
-      buyer_facts: buyerFacts,
-      prompt_config: promptCfg,
-      call_mode: quickScreen ? ("quick_screen" as const) : ("full" as const),
-    };
+    const callTask = composeCallTask();
     const sizeErr = checkCallTaskSize(callTask);
     if (sizeErr) {
       setError(sizeErr);
@@ -755,7 +787,7 @@ export default function PhoneTestPage() {
           <label
             style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12.5 }}
             data-testid="quick-screen-toggle"
-            title="冷呼留存模式：前 30 秒只确认租不租 + 月租大概区间 + 加微信发配置单，拿到就挂断"
+            title="只影响记账侧（30 秒初筛模式），不改主脑话术"
           >
             <input
               type="checkbox"
@@ -766,7 +798,7 @@ export default function PhoneTestPage() {
             <span>
               ⚡ 30 秒初筛 + 导流微信
               <span className="cv2-muted" style={{ fontSize: 11.5 }}>
-                （只问「租不租 + 月租大概区间 + 加微信发配置单」，现货/交期/售后留到微信；45 秒兜底挂断）
+                （只影响记账：45 秒兜底挂断；主脑话术不变）
               </span>
             </span>
           </label>
@@ -776,11 +808,23 @@ export default function PhoneTestPage() {
               className="cv2-btn cv2-btn-primary"
               style={{ fontSize: 15, padding: "10px 16px", flex: 1 }}
               data-testid="phone-page-dial"
-              disabled={busy !== null || !consent || !chosenTask || unauth || isLive}
+              disabled={busy !== null || !consent || !chosenTask || unauth || isLive || openingMissing}
+              title={openingMissing ? "档案/话术缺少开场模板（opening_template），禁止拨号" : undefined}
               onClick={() => void handleDial()}
             >
-              {busy === "dial" ? "拨号中…" : isLive ? "📞 通话中…" : "📞 发起真机拨打"}
+              {busy === "dial"
+                ? "拨号中…"
+                : openingMissing
+                  ? "⚠️ 缺开场模板，禁止拨打"
+                  : isLive
+                    ? "📞 通话中…"
+                    : "📞 发起真机拨打"}
             </button>
+            {openingMissing && (
+              <div className="cv2-muted" style={{ fontSize: 12, color: "#f87171" }} data-testid="opening-template-missing-hint">
+                没有开场模板（上方「开场句」为空）时不允许拨号：先在话术区填一句开场。
+              </div>
+            )}
             {isLive && (
               <button
                 className="cv2-btn"
@@ -820,147 +864,7 @@ export default function PhoneTestPage() {
                 />
               </label>
 
-              <div style={{ fontSize: 12.5 }}>
-                <span style={{ opacity: 0.8 }}>核心问题清单（取消勾选就不问）</span>
-                <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 4 }}>
-                  {(promptCfg?.question_items ?? []).map((q, i) => (
-                    <div key={q.id} style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <label style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 150 }}>
-                        <input
-                          type="checkbox"
-                          checked={q.enabled}
-                          onChange={(e) =>
-                            updatePromptCfg((prev) => {
-                              const items = [...prev.question_items];
-                              items[i] = { ...items[i], enabled: e.target.checked };
-                              return { ...prev, question_items: items };
-                            })
-                          }
-                        />
-                        <span style={{ fontSize: 12.5 }}>{q.label}</span>
-                      </label>
-                      <input
-                        className="cv2-input"
-                        style={{ flex: 1, minWidth: 140, fontSize: 12 }}
-                        value={q.hint}
-                        placeholder="问法提示（可选）"
-                        onChange={(e) =>
-                          updatePromptCfg((prev) => {
-                            const items = [...prev.question_items];
-                            items[i] = { ...items[i], hint: e.target.value };
-                            return { ...prev, question_items: items };
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
-                <button
-                  className="cv2-btn"
-                  style={{ fontSize: 11.5, marginTop: 6 }}
-                  disabled={(promptCfg?.question_items.length ?? 0) >= 12}
-                  onClick={() =>
-                    updatePromptCfg((prev) => ({
-                      ...prev,
-                      question_items: [
-                        ...prev.question_items,
-                        { id: `custom_${Date.now()}`, label: "自定义问题", enabled: true, hint: "" },
-                      ],
-                    }))
-                  }
-                >
-                  ＋ 新增 1 条自定义问题
-                </button>
-              </div>
 
-              <details className="cv2-details">
-                <summary>✍ 说话风格规则（{promptCfg?.style_rules.length ?? 0} 条）</summary>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "6px 0" }}>
-                  {(promptCfg?.style_rules ?? []).map((r, i) => (
-                    <div key={i} style={{ display: "flex", gap: 4 }}>
-                      <input
-                        className="cv2-input"
-                        style={{ flex: 1, fontSize: 12 }}
-                        value={r}
-                        onChange={(e) =>
-                          updatePromptCfg((prev) => {
-                            const rules = [...prev.style_rules];
-                            rules[i] = e.target.value;
-                            return { ...prev, style_rules: rules };
-                          })
-                        }
-                      />
-                      <button
-                        className="cv2-btn"
-                        style={{ fontSize: 11, padding: "1px 8px" }}
-                        onClick={() =>
-                          updatePromptCfg((prev) => ({
-                            ...prev,
-                            style_rules: prev.style_rules.filter((_, j) => j !== i),
-                          }))
-                        }
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    className="cv2-btn"
-                    style={{ fontSize: 11.5 }}
-                    onClick={() =>
-                      updatePromptCfg((prev) => ({ ...prev, style_rules: [...prev.style_rules, ""] }))
-                    }
-                  >
-                    ＋ 加一条风格规则
-                  </button>
-                </div>
-              </details>
-
-              <details className="cv2-details">
-                <summary>🚨 意外与边界应对（{promptCfg?.contingency_rules.length ?? 0} 条）</summary>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "6px 0" }}>
-                  {(promptCfg?.contingency_rules ?? []).map((r, i) => (
-                    <div key={i} style={{ display: "flex", gap: 4 }}>
-                      <input
-                        className="cv2-input"
-                        style={{ flex: 1, fontSize: 12 }}
-                        value={r}
-                        onChange={(e) =>
-                          updatePromptCfg((prev) => {
-                            const rules = [...prev.contingency_rules];
-                            rules[i] = e.target.value;
-                            return { ...prev, contingency_rules: rules };
-                          })
-                        }
-                      />
-                      <button
-                        className="cv2-btn"
-                        style={{ fontSize: 11, padding: "1px 8px" }}
-                        onClick={() =>
-                          updatePromptCfg((prev) => ({
-                            ...prev,
-                            contingency_rules: prev.contingency_rules.filter((_, j) => j !== i),
-                          }))
-                        }
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    className="cv2-btn"
-                    style={{ fontSize: 11.5 }}
-                    onClick={() =>
-                      updatePromptCfg((prev) => ({
-                        ...prev,
-                        contingency_rules: [...prev.contingency_rules, ""],
-                      }))
-                    }
-                  >
-                    ＋ 加一条应对规则
-                  </button>
-                </div>
-              </details>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button className="cv2-btn" style={{ fontSize: 11.5 }} onClick={resetPromptCfg}>
@@ -970,13 +874,17 @@ export default function PhoneTestPage() {
                   className="cv2-btn"
                   style={{ fontSize: 11.5 }}
                   data-testid="prompt-cfg-preview-toggle"
-                  onClick={() => setShowPromptPreview((v) => !v)}
+                  onClick={() => {
+                    setShowPromptPreview((v) => {
+                      if (!v) void fetchPromptPreview();
+                      return !v;
+                    });
+                  }}
                 >
                   👁 预览发给 AI 的完整指令
                 </button>
                 <span className="cv2-muted" style={{ fontSize: 11.5 }}>
-                  模式：{promptCfg?.decision_mode ?? "llm_driven"}
-                  {quickScreen ? " + ⚡30秒初筛" : ""} · 自动存本地，刷新不丢
+                  {quickScreen ? "⚡30秒初筛 · " : ""}自动存本地，刷新不丢
                 </span>
               </div>
               {promptCfgNotice && (
@@ -989,27 +897,49 @@ export default function PhoneTestPage() {
                 </div>
               )}
               {showPromptPreview && (
-                <pre
-                  data-testid="prompt-cfg-preview"
-                  style={{
-                    background: "#0b1622",
-                    border: "1px solid #1e3a5f",
-                    borderRadius: 8,
-                    padding: 8,
-                    fontSize: 11.5,
-                    maxHeight: 260,
-                    overflowY: "auto",
-                    whiteSpace: "pre-wrap",
-                  }}
-                >
-                  {chosenTask && promptCfg
-                    ? renderPromptPreview(
-                        { ...chosenTask, call_mode: quickScreen ? "quick_screen" : "full" },
-                        promptCfg,
-                        buyerFacts,
-                      )
-                    : "等待任务生成…"}
-                </pre>
+                <div data-testid="prompt-cfg-preview">
+                  {promptPreviewErr && (
+                    <div style={{ fontSize: 11.5, color: "#f87171" }}>预览失败：{promptPreviewErr}</div>
+                  )}
+                  {promptPreviewData && (
+                    <>
+                      <div className="cv2-muted" style={{ fontSize: 11.5 }}>
+                        整通不变块（D1 口径）{promptPreviewData.budget_chars}/{promptPreviewData.static_budget} 字 ·
+                        {" "}每轮变动 ≤{promptPreviewData.turn_variable_budget} 字 ·
+                        {" "}与电话逐字一致（同一份代码渲染）
+                      </div>
+                      <pre
+                        style={{
+                          background: "#0b1622",
+                          border: "1px solid #1e3a5f",
+                          borderRadius: 8,
+                          padding: 8,
+                          fontSize: 11.5,
+                          maxHeight: 260,
+                          overflowY: "auto",
+                          whiteSpace: "pre-wrap",
+                        }}
+                      >
+                        {promptPreviewData.static_prompt}
+                      </pre>
+                      <details className="cv2-details" data-testid="prompt-cfg-guidelines">
+                        <summary>
+                          📋 说话准则（只读，来自档案；共 {promptPreviewData.guidelines.length} 条，拨号生效）
+                        </summary>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 3, padding: "6px 0", fontSize: 11.5 }}>
+                          {promptPreviewData.guidelines.map((g) => (
+                            <div key={g.id}>
+                              <span className="cv2-muted">[{g.on}]</span> {g.when} → {g.do}
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    </>
+                  )}
+                  {!promptPreviewData && !promptPreviewErr && (
+                    <div className="cv2-muted" style={{ fontSize: 11.5 }}>加载预览…</div>
+                  )}
+                </div>
               )}
             </div>
           </details>

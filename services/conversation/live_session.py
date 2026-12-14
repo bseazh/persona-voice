@@ -18,13 +18,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from services.ledger.goal_manager import GoalLedger, NextDirective, can_end_call, select_next
+from services.ledger.goal_manager import GoalLedger, NextDirective, select_next
 from services.ledger.phone_agent import (
     HeuristicRuleExtractor,
     OpenAICompatibleExtractor,
     PhoneSessionCore,
 )
-from services.task.schemas import CallResult, CallTaskSpec, GoalEvent, HangupReason
+from services.task.schemas import CallResult, CallTaskSpec, GoalEvent
 from services.delivery.verifier import verify_and_build_call_result
 
 from .text_sim import DeterministicDemoResponder, OpenAICompatibleResponder
@@ -186,11 +186,13 @@ async def drive_turn(
     supplier_text: str,
     remaining_seconds: float | None = None,
 ) -> dict[str, Any]:
-    """Advance one supplier turn by driving ``services.conversation.turn.run_turn``.
+    """Advance one supplier turn by driving ``services.conversation.turn.advance_turn``.
 
     Phase 2（FR-005）评测入口：评测脚本与网页桥的 ``step_live_session`` 包装
-    共用这一份单轮顺序，内部直接调用统一 ``run_turn``，避免评测再漂移出另一份循环。
-    文字演练 ``TextSimRunner`` 有自己的多轮入口，但同样调用 ``run_turn`` 执行每一轮。
+    共用这一份单轮顺序，内部统一走 ``turn.advance_turn``（buyer-talk 2.2 起
+    单轮主体搬入 ``services/conversation/turn.py``，本函数只保留还原状态、
+    调用、保存状态、拼返回），避免评测再漂移出另一份循环。
+    文字侧循环（text_sim / call_loop）同样以 ``advance_turn`` 执行每一轮。
     """
     if state.started_at <= 0:
         raise ValueError("live session not started; call start_live_session first")
@@ -200,205 +202,37 @@ async def drive_turn(
         if remaining_seconds is not None
         else max(1.0, state.call_task.get("guardrails", {}).get("max_duration_seconds", 600) - (time.time() - state.started_at))
     )
-    signal = core.apply_instant_turn(supplier_text, remaining_seconds=remaining)
-    guardrails_triggered = bool(signal.budget_probed or signal.order_pushed or signal.instant_events)
-    hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else None
+    from services.conversation.turn import advance_turn
 
-    extract_ms: float | None = None
-    # 第一轮精简改造：≤4 字且无数字的纯口癖（喂/嗯/好/行）没有可记账事实，跳过 LLM 提取。
-    # Phase 1：策略逻辑统一从 services/conversation.rules 导入（FR-001/FR-006）。
-    from services.conversation.rules import (
-        TurnPolicyEngine,
-        should_skip_extraction,
+    turn = await advance_turn(
+        core,
+        supplier_text=supplier_text,
+        remaining_seconds=remaining,
+        mode=state.mode,
+        build_responder=lambda: _build_responder(state),
+        hello_streak=state.hello_streak,
+        interruption_streak=state.interruption_streak,
     )
-    from services.conversation.turn import plan_turn, run_turn
-
-    skip_extract = should_skip_extraction(supplier_text)
-    decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
-
-    # 代码级回合控制器：三级连喂阶梯 + 打断 1 补 2 让（不靠 Prompt 赌模型自觉）。
-    # REQ-17 收口：drive_turn 只负责按当前状态重建回合控制（policy）并把它连同
-    # 归一决策一起传给 run_turn；skip/canned 的落地（写轨迹、固定句、挂断原因）
-    # 只发生在 run_turn 里，这里不再各写一份。
-    policy = None
-    plan = None
-    if decoupled:
-        # R9：开场句与真机链路对齐——供应商短名从 CallTaskSpec 动态提取（零硬编码）。
-        from services.conversation.prompt_builder import _brief_supplier
-        _supplier_short = _brief_supplier(core.call_task.supplier.name)
-        policy = TurnPolicyEngine(
-            supplier_short=_supplier_short,
-            opening_line=f"喂您好，是{_supplier_short}那边吧？" if _supplier_short else "",
-        )
-        policy.hello_streak = state.hello_streak
-        # 已开场判定：本轮之前 transcript 里已有 agent 轮（开场白/上一轮回复），
-        # 则对方再「喂」应走三级连喂阶梯，而不是重新播 opening_line。
-        if any(r == "agent" for r, _ in core.turns[:-1]):
-            policy.mark_opening_delivered()
-        # 若调用方把上一轮 AI 消息标了打断（或以省略号/破折号硬截断），计入打断连击；
-        # 历史打标记统一由 run_turn（FR-011 处理三）负责，这里不再重复实现。
-        last_agent = next((t for r, t in reversed(core.turns[:-1]) if r == "agent"), "")
-        if "（被打断" in last_agent:
-            policy.interruption_streak = state.interruption_streak + 1
-        else:
-            policy.interruption_streak = 0
-        # 归一决策只跑一次（evaluate_user_turn 会推进 policy 状态机），
-        # 决策结果连同 policy 一起交给 run_turn 落地；连喂计数随决策同步写回
-        # （告别块可能在 run_turn 之前早退，必须在这里就持久化）。
-        plan = plan_turn(policy, supplier_text)
-        state.hello_streak = plan.decision.hello_streak
-        state.interruption_streak = policy.interruption_streak
-    directive = core.next_directive(remaining_seconds=remaining)
-    agent_reply, hangup = None, None
-    # 回合决策（skip/canned）优先于账本收尾，与收口前的顺序一致：
-    # 这两类轮直接交给 run_turn 落地，不走下面的告别块。
-    plan_lands_early = plan is not None and plan.action in ("skip", "canned")
-    # R9：hard_hangup/wrapup_close 轮不再静默——返回通用礼貌告别语
-    #（对齐真机 controller 的 wrapup 告别行为；通用礼貌语，非业务台词样本）。
-    # brain-led（1.6/N2）：开关打开时取消账本触发的收尾——该不该结束由主脑
-    # 判断（档案的「问不下去就收尾」「打错号」准则承担）；代码只留三种兜底：
-    # 时间上限、说完再见必挂、线路保护。
-    from services.conversation.rules import brain_led_enabled
-
-    if (
-        not plan_lands_early
-        and not brain_led_enabled()
-        and state.mode != "offline"
-        and directive.action in ("hard_hangup", "wrapup_close")
-    ):
-        core.note_agent_turn("不好意思打扰您了，祝您工作顺利，再见。")
-        if core.ledger.hangup_reason is None:
-            core.ledger.hangup_reason = HangupReason.SUPPLIER_REJECTED
-        state = _persist_core(state, core)
-        allowed_done, _ = _can_finish(core)
-        return {
-            "state": state.model_dump(),
-            "agent_reply": "不好意思打扰您了，祝您工作顺利，再见。",
-            "directive": {"action": directive.action, "tier": directive.tier},
-            "goal_state": _goal_state(core, directive),
-            "hangup_reason": core.ledger.hangup_reason.value,
-            "can_finish": allowed_done,
-            "guardrails_triggered": guardrails_triggered,
-            "extract_latency_ms": 0.0,
-            "llm_latency_ms": 0.0,
-            "llm_first_token_ms": 0.0,
-            "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
-        }
-    llm_ms: float | None = None
-    llm_first_token_ms: float | None = None
-    responder = None
-    need_reply = (
-        plan_lands_early
-        or brain_led_enabled()  # 开关打开：账本指令不再压掉主脑回合（1.6/N2）
-        or directive.action not in ("hard_hangup", "wrapup_close")
-        or state.mode == "offline"
-    )
-    if need_reply:
-        responder = _build_responder(state)
-        # Phase 1：回合执行统一走 services/conversation.turn.run_turn（FR-001/FR-004）。
-        # REQ-17：回合控制（policy）与归一决策（plan）传进 run_turn，落地只此一份。
-        if decoupled and not skip_extract:
-            # 第一轮精简改造：两脑并发——主脑不依赖本轮提取结果（它看到的是上一轮为止的
-            # 账本事实 + 本轮原话），reply 与 extract 同时在途，砍掉串行等待。
-            outcome = await run_turn(
-                core,
-                responder,
-                mode="concurrent",
-                extract=True,
-                postprocess=True,
-                directive=directive,
-                interruption_streak=state.interruption_streak,
-                policy=policy,
-                user_text=supplier_text,
-                plan=plan,
-            )
-        else:
-            outcome = await run_turn(
-                core,
-                responder,
-                mode="sequential",
-                extract=not skip_extract,
-                force_snapshot=False,
-                postprocess=True,
-                interruption_streak=state.interruption_streak,
-                policy=policy,
-                user_text=supplier_text,
-                plan=plan,
-            )
-        if outcome.skipped:
-            # R9：已开场后纯「嗯/啊/呃」思考口癖静默跳过本轮（0ms LLM、空回复）。
-            state = _persist_core(state, core)
-            directive = core.next_directive(remaining_seconds=remaining)
-            allowed_done, _ = _can_finish(core)
-            return {
-                "state": state.model_dump(),
-                "agent_reply": "",
-                "skipped_turn": True,
-                "directive": {"action": directive.action, "tier": directive.tier},
-                "goal_state": _goal_state(core, directive),
-                "hangup_reason": hangup_reason,
-                "can_finish": allowed_done,
-                "guardrails_triggered": guardrails_triggered,
-                "extract_latency_ms": 0.0,
-                "llm_latency_ms": 0.0,
-                "llm_first_token_ms": 0.0,
-                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
-            }
-        if outcome.action == "canned":
-            if outcome.should_hangup:
-                # 挂断原因已由 run_turn 写入账本（TECHNICAL_ERROR）。
-                hangup_reason = HangupReason.TECHNICAL_ERROR.value
-            state = _persist_core(state, core)
-            directive = core.next_directive(remaining_seconds=remaining)
-            allowed_done, _ = _can_finish(core)
-            return {
-                "state": state.model_dump(),
-                "agent_reply": outcome.reply or "",
-                "directive": {"action": directive.action, "tier": directive.tier},
-                "goal_state": _goal_state(core, directive),
-                "hangup_reason": hangup_reason,
-                "can_finish": allowed_done or outcome.should_hangup,
-                "guardrails_triggered": guardrails_triggered,
-                "extract_latency_ms": 0.0,
-                "llm_latency_ms": 0.0,
-                "llm_first_token_ms": 0.0,
-                "usage": {"llm_calls": 0, "prompt_tokens": 0, "completion_tokens": 0},
-            }
-        agent_reply = outcome.reply
-        hangup = outcome.hangup
-        llm_ms = outcome.llm_ms
-        llm_first_token_ms = outcome.first_token_ms
-        if outcome.extract_ms is not None:
-            extract_ms = outcome.extract_ms
-    if hangup is not None:
-        hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else hangup.value
-
+    state.hello_streak = turn["hello_streak"]
+    state.interruption_streak = turn["interruption_streak"]
     state = _persist_core(state, core)
     directive = core.next_directive(remaining_seconds=remaining)
-    allowed_done, _ = _can_finish(core)
-    # M5 cost ledger: per-turn LLM usage delta (responder + extractor are per-turn
-    # instances, so their counters are exactly this turn's delta).
-    usage = {
-        "llm_calls": int(getattr(responder, "call_count", 0) or 0)
-        + int(getattr(core.extractor, "call_count", 0) or 0),
-        "prompt_tokens": int(getattr(responder, "prompt_tokens", 0) or 0)
-        + int(getattr(core.extractor, "prompt_tokens", 0) or 0),
-        "completion_tokens": int(getattr(responder, "completion_tokens", 0) or 0)
-        + int(getattr(core.extractor, "completion_tokens", 0) or 0),
-    }
-    return {
+    response: dict[str, Any] = {
         "state": state.model_dump(),
-        "agent_reply": agent_reply or "",
+        "agent_reply": turn["agent_reply"] or "",
         "directive": {"action": directive.action, "tier": directive.tier},
         "goal_state": _goal_state(core, directive),
-        "hangup_reason": hangup_reason,
-        "can_finish": allowed_done,
-        "guardrails_triggered": guardrails_triggered,
-        "extract_latency_ms": extract_ms,
-        "llm_latency_ms": llm_ms,
-        "llm_first_token_ms": llm_first_token_ms,
-        "usage": usage,
+        "hangup_reason": turn["hangup_reason"],
+        "can_finish": turn["can_finish"],
+        "guardrails_triggered": turn["guardrails_triggered"],
+        "extract_latency_ms": turn["extract_latency_ms"],
+        "llm_latency_ms": turn["llm_latency_ms"],
+        "llm_first_token_ms": turn["llm_first_token_ms"],
+        "usage": turn["usage"],
     }
+    if turn["skipped_turn"]:
+        response["skipped_turn"] = True
+    return response
 
 
 async def step_live_session(
@@ -408,11 +242,6 @@ async def step_live_session(
 ) -> dict[str, Any]:
     """FR-004：旧入口签名与返回格式不变，内部统一委托给 drive_turn。"""
     return await drive_turn(state, supplier_text, remaining_seconds=remaining_seconds)
-
-
-def _can_finish(core: PhoneSessionCore) -> tuple[bool, str]:
-    reason = core.ledger.hangup_reason or HangupReason.NORMAL_COMPLETION
-    return can_end_call(core.ledger, reason)
 
 
 async def finish_live_session(state: LiveSessionState) -> dict[str, Any]:

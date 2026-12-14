@@ -117,7 +117,7 @@ def main() -> None:
     parser.add_argument("--mode", choices=["offline", "live"], default="offline")
     parser.add_argument(
         "--out-dir",
-        default="docs/spec/reports",
+        default="data/reports/inquiry-v2-demo",
         help="报告输出目录（CI 门禁传 /tmp 路径以避免污染工作区，O3）",
     )
     args = parser.parse_args()

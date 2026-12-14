@@ -51,6 +51,17 @@ export async function POST(req: NextRequest) {
     if (!body.call_task || typeof body.call_task !== "object") {
       throw new UserError("缺少 V2 call_task 任务定义", 400);
     }
+    // buyer-talk 4.12（D14）：档案没有开场模板不许拨号——接口侧直接拒绝。
+    const openingTemplate =
+      typeof (body.call_task as { prompt_config?: { opening_template?: unknown } })
+        .prompt_config?.opening_template === "string"
+        ? ((body.call_task as { prompt_config: { opening_template: string } })
+            .prompt_config.opening_template as string).trim()
+        : "";
+    if (!openingTemplate) {
+      throw new UserError("缺少开场模板（prompt_config.opening_template），禁止拨号", 400);
+    }
+
     // M9-B：call_task（含 buyer_facts 底牌卡）体积硬护栏，防超 20KB 上限。
     const callTaskSize = JSON.stringify(body.call_task).length;
     if (callTaskSize > 20 * 1024) {

@@ -1665,9 +1665,6 @@ export default function ConsultV2Page() {
   const discoveredSelected = (discovered ?? []).filter((c) => discoveredSel.has(c.supplier_id));
   const hasFieldEdits = removedFieldIds.size > 0 || addedFields.length > 0;
   const dynamicGoalCount = session?.ledgerGoals.filter((g) => g.is_dynamic).length ?? 0;
-  const voiceStudioHref = intake?.spec.task_id
-    ? `/consult-v2/voice?taskId=${encodeURIComponent(intake.spec.task_id)}`
-    : "/consult-v2/voice";
 
   return (
     <main className="cv2-shell">
@@ -1712,14 +1709,6 @@ export default function ConsultV2Page() {
               {selftestMs != null ? ` · ${selftestMs}ms` : ""}
             </span>
           )}
-          <Link
-            href={voiceStudioHref}
-            className="cv2-btn"
-            data-testid="voice-studio-link"
-            style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
-          >
-            🎤 独立语音调试页{intake?.spec.task_id ? "（携带当前任务）" : ""}
-          </Link>
           <Link
             href="/consult-v2/phone"
             target="_blank"
@@ -2128,15 +2117,6 @@ export default function ConsultV2Page() {
                       {mode === "live" ? "真大模型" : "0-Token 剧本"}
                       {session.hangupReason ? ` · 已挂断（${session.hangupReason}）` : ""}
                     </span>
-                    {intake?.spec.task_id && (
-                      <Link
-                        href={`/consult-v2/voice?taskId=${encodeURIComponent(intake.spec.task_id)}&supplierId=${encodeURIComponent(session.task.supplier.supplier_id)}`}
-                        className="cv2-btn cv2-btn-mini"
-                        data-testid="session-voice-link"
-                      >
-                        🎤 语音室续聊
-                      </Link>
-                    )}
                   </span>
                 </div>
 

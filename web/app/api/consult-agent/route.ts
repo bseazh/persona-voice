@@ -4,7 +4,6 @@ import {
   db,
   initDB,
   sessionTemplate,
-  freeChatInstructions,
   routeSpeechSettings,
   speechReady,
   voiceRoute,
@@ -61,11 +60,7 @@ export async function POST(req: NextRequest) {
             [b.room, b.consultation_id],
           );
           if (!linked.rowCount) throw Error("call_unavailable");
-        } else
-          await db.query(
-            "INSERT INTO consult_sessions(id,title,template,mode,room_name,voice_state) VALUES($1,$2,$3,'phone',$4,'connecting') ON CONFLICT(room_name) WHERE room_name IS NOT NULL DO NOTHING",
-            [randomUUID(), "电话自由对话", JSON.stringify({ id: "free-chat-v1" }), b.room],
-          );
+        }
       }
       const found = await db.query(
         "UPDATE consult_sessions SET voice_state='active' WHERE room_name=$1 AND status='active' AND mode IN ('voice','phone') RETURNING id,title,mode,voice_route,template",
@@ -86,13 +81,7 @@ export async function POST(req: NextRequest) {
         {
           ...found.rows[0],
           phone_remaining_seconds: found.rows[0].mode === 'phone' ? await phoneRemaining(found.rows[0].id) : null,
-          business_instructions: (() => {
-            // 阶段 6.3：旧工作台的模板话术已删除。V2 询价通话（call_task_spec）
-            // 的业务提示词由 Agent 侧 build_chat_brain_prompt / 账本生成，这里
-            // 只服务「电话自由对话」；v1 询价模板会话已不可再创建。
-            const tpl = sessionTemplate(found.rows[0].template);
-            return tpl.kind === "inquiry" ? null : freeChatInstructions();
-          })(),
+          business_instructions: null,
           question_outline: sessionTemplate(found.rows[0].template).outline ?? null,
           call_task_spec:
             (found.rows[0].template as { call_task_spec?: unknown } | null)?.call_task_spec ?? null,

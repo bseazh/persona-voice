@@ -27,7 +27,7 @@ Usage:
   python3 scripts/voice_chain_connectivity_quick.py chain   [--runs 20]
   python3 scripts/voice_chain_connectivity_quick.py interrupt [--runs 10]
   python3 scripts/voice_chain_connectivity_quick.py vad     [--rounds 20]
-Results are appended as JSON to BigApple输出/minimax-chain-bench/ when that
+Results are appended as JSON to data/minimax-chain-bench/ when that
 directory exists (otherwise /tmp).
 """
 from __future__ import annotations
@@ -57,7 +57,7 @@ SAMPLES_PER_SECOND = SAMPLE_RATE
 
 
 def _artifact_dir() -> Path:
-    candidate = ROOT / "BigApple输出" / "minimax-chain-bench"
+    candidate = ROOT / "data" / "minimax-chain-bench"
     path = candidate if candidate.parent.exists() else Path("/tmp/minimax-chain-bench")
     path.mkdir(parents=True, exist_ok=True)
     return path

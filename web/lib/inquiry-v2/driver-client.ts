@@ -28,6 +28,7 @@ import type {
 } from "./types";
 
 export type DriverCommand =
+  | "prompt-preview"
   | "intake"
   | "clarify"
   | "plan"
@@ -150,6 +151,19 @@ export const discover = (body: { spec: unknown }) =>
   runDriver<DiscoverOut>("discover", body);
 export const supplierScript = (body: { task: unknown }) =>
   runDriver<SupplierScriptOut>("supplier-script", body);
+
+export interface PromptPreviewOut {
+  ok: boolean;
+  static_prompt: string;
+  static_chars: number;
+  budget_chars: number;
+  static_budget: number;
+  guidelines: { id: string; on: string; when: string; do: string }[];
+  preferences: Record<string, unknown> | null;
+  turn_variable_budget: number;
+}
+export const promptPreview = (body: { task: unknown }) =>
+  runDriver<PromptPreviewOut>("prompt-preview", body);
 export const sessionStart = (body: {
   task?: unknown;
   spec?: unknown;

@@ -139,18 +139,8 @@ export interface BuyerFactsView {
   notes?: string | null;
 }
 
-export interface PromptQuestionItemView {
-  id: string;
-  label: string;
-  enabled: boolean;
-  hint: string;
-}
-
 export interface PromptConfigView {
   opening_template: string;
-  style_rules: string[];
-  contingency_rules: string[];
-  question_items: PromptQuestionItemView[];
   decision_mode: "llm_driven" | "strict_selector";
 }
 
