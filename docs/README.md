@@ -1,78 +1,121 @@
 # 文档索引
 
-更新：2026-11-27。`docs/` 按用途分五类，每份文档只属于一类；找东西先看这张表。
+更新：2026-12-12。`docs/` 按用途分文件夹，每个文件夹只放一类东西，名字说明它放什么。找东西先看这张表。
+
+## 想知道什么，去哪找
 
 | 想知道什么 | 去哪找 |
 |---|---|
-| 系统现在长什么样、跑在哪条路线上 | [架构总览](current/架构总览-2026-11-20.md) || 哪个文件干什么 | [文件树导览](current/文件树导览.md) |
-| 工作台怎么用、模板怎么改 | [询价工作台](current/询价工作台.md) |
-| 怎么部署、怎么恢复、怎么备份 | [运维手册](current/OPERATIONS.md) |
+| 现在能不能打电话、怎么打、打不通怎么查 | [AGENT_PHONE_RUNBOOK](current/AGENT_PHONE_RUNBOOK.md) |
+| 系统分几块、每块管什么 | [AGENTS.md](../AGENTS.md) 第 6 节（以此为准）；研究过程见 [architecture/](architecture/) |
+| 怎么部署、恢复、备份 | [运维手册](current/OPERATIONS.md) |
 | 出问题了怎么查 | [链路 Q&A](current/QA.md) |
-| 怎么验证改动没有弄坏东西 | [核心测试](current/CORE_TESTS.md) |
+| 怎么验证改动没有弄坏东西 | [核心测试](current/CORE_TESTS.md)；必跑命令见 AGENTS.md 第 3 节 |
 | 最近改了什么 | [更新日志](current/更新日志.md) |
-| 工作站租赁询价这个需求 | [rental-inquiry/](rental-inquiry/)（需求原件、解读、调研） |
+| 这次要改什么、改成什么样 | [intent/](intent/) |
+| 上次重构（2026-12）怎么定的 | [refactor/](refactor/) |
+| 工作站租赁询价（首单）的需求与调研 | [rental-inquiry/](rental-inquiry/) |
+| 给 Leader、客户看的材料 | [report/](report/) |
+| API 文档、价格、性能证据 | [reference/](reference/) |
+| 以前是怎么做的 | [archive/](archive/) |
 
-## current/ · 在用说明（跟着代码走，改代码要同步改这里）
+## intent/ · 一次改动一个文件夹
+
+一次改动建一个文件夹：`intent.md` 写要什么、为什么；`spec.md` 写做成什么样，和 `intent.md` 放在一起。文件夹的名字写「改什么」，不写日期。
+
+| 文件夹 | 改什么 | 状态 |
+|---|---|---|
+| [brain-led-dialogue](intent/brain-led-dialogue/) | 主脑按上下文自己决定怎么问，不再照清单问；打断、空白、开场怎么处理；偏好和内容放进档案 | intent 已接受（2026-12-12）；plan 已接受并在执行——第 0、1 步已上线，第 2 步做了一部分 |
+| [buyer-talk](intent/buyer-talk/) | 像采购本人说话：先铺垫再问价，不照答卷念；文字版模拟通话自测；仓库整理：回合逻辑一份、通话状态一处、开关一次定好，删旧路、清仓库、配置台对齐。这是提出人昨晚提出的全部问题，合成一份需求 | intent 已接受（2026-12-13）；[spec.md](intent/buyer-talk/spec.md) 已签核（2026-12-13，提出人答完十二个问题，按回答修订）；[plan.md](intent/buyer-talk/plan.md) 草稿，待提出人接受；语音长短音定为这一期不做；发布只看端到端测试，直接进主线 |
+
+brain-led-dialogue 的执行计划在 [plan.md](intent/brain-led-dialogue/plan.md)；它的 `spec.md` 是签核前写的草稿，留作依据。
+
+## current/ · 在用说明（跟着代码走）
+
+只放两类：现在怎么用、怎么查的说明；脚本自动写入的报告。文件夹名字没改，因为 AGENTS.md、根 README 和几个脚本都指向这里。
 
 | 文档 | 内容 |
 |---|---|
-| [架构总览-2026-11-20](current/架构总览-2026-11-20.md) | 全景链路、路线矩阵、音色、时延、日志链、限制的单页快照 |
-| [文件树导览](current/文件树导览.md) | 核心文件逐个标注职责，哪些不能随便动 |
-| [询价工作台](current/询价工作台.md) | `/consult` 的任务解析、问题清单、拨打、回传；数据化通话模板的改法 |
+| [AGENT_PHONE_RUNBOOK](current/AGENT_PHONE_RUNBOOK.md) | 打电话的必读手册：五层放行检查、ADB/Asterisk 体检、拨号脚本、拉录音、故障速查 |
 | [OPERATIONS](current/OPERATIONS.md) | 工作台、手机网关、SIP、部署、备份与恢复 |
 | [QA](current/QA.md) | 链路搭建与故障排查问答 |
 | [CORE_TESTS](current/CORE_TESTS.md) | 保留哪些测试入口、各自能证明什么、不能证明什么 |
 | [minimax-pipeline-route](current/minimax-pipeline-route.md) | 默认语音路线：协议要点、限流治理、验收数据 |
-| [动态问题大纲与ReAct对话接管-调研规划](current/动态问题大纲与ReAct对话接管-调研规划.md) | 通话前生成问题大纲、通话中编排进度的方案对比与行为规则 |
-| [实时语音自然度调优记录](current/实时语音自然度调优记录.md) | 克隆音色、语速、口语化指令的调优过程与参数边界 |
-| [网关手机环境音专项说明](current/网关手机环境音专项说明.md) | 拨出手机会不会把环境声打进通话：音频链路与验证设计 |
 | [更新日志](current/更新日志.md) | 按日期的变更记录 |
+| [架构总览-2026-11-20](current/架构总览-2026-11-20.md) · [文件树导览](current/文件树导览.md) | 重构前的全景快照和文件职责说明。写于 8 模块重构之前，里面的目录和路线以 AGENTS.md 第 6 节为准 |
+| [难场景30题回归报告](current/难场景30题回归报告.md) | `scripts/eval_hard_scenarios.py` 每次运行自动写入 |
+| [AB评测结果](current/AB评测结果.md) | `scripts/ab_eval.py` 的默认输出 |
+| [charts/](current/charts/) | `scripts/r9_make_charts.py` 生成的图 |
 
-## rental-inquiry/ · 本次需求（工作站租赁询价）
-
-| 文档 | 内容 |
-|---|---|
-| [MVP拆解-需求到组件](rental-inquiry/MVP拆解-需求到组件.md) | **交接给其他 Agent 的任务书**：按绝对路径的阅读路线、之前做过的三类测试（链路 / 音色 moss / 说人话）、MVP 的 6 个待分析问题、问题库、要交的分析格式；另含给 Leader 的讲法 |
-| [方案与进展](rental-inquiry/方案与进展.md) | 核心目标、链条现状、租赁模板、怎么跑演练、怎么出比价表、还差什么 |
-| [供应商名单](rental-inquiry/供应商名单.md) | 14 家（客户给定 4 家 + 补充 10 家）：电话、来源网址、标签、首通顺序 |
-| [需求/工作站租赁询价Agent需求与首轮名单.docx](rental-inquiry/需求/工作站租赁询价Agent需求与首轮名单.docx) | 客户需求原件（2026-11-25）：交付目标、两档配置、话术、回填字段、首轮 4 家名单、推荐值公式 |
-| [需求/需求解读](rental-inquiry/需求/需求解读.md) | 客户口述需求的提取要点 |
-| [调研/租赁询价Agent-GitHub最新方案调研](rental-inquiry/调研/租赁询价Agent-GitHub最新方案调研.md) | 12 组关键词搜索 + 8 个仓库源码深挖；五个环节逐个对照「GitHub 有没有现成的」 |
-| [调研/租赁询价Agent-11仓库源码走读](rental-inquiry/调研/租赁询价Agent-11仓库源码走读.md) | 11 个核心仓库逐个读代码：处理什么问题、怎么处理、我们抄什么（带文件:行号） |
-| [调研/租赁询价Agent-GitHub方案调研-图文版](rental-inquiry/调研/租赁询价Agent-GitHub方案调研-图文版.md) | 上面两份的图文版正文（飞书 wiki 源稿） |
-| [调研/仓库核查报告](rental-inquiry/调研/仓库核查报告.md) | 六个 GitHub 方案逐个读源码核对文档描述是否属实 |
-| [调研/开放式采购对话Agent技术调研](rental-inquiry/调研/开放式采购对话Agent技术调研.md) | 开放式采购对话 Agent 的技术调研与方案设计（Leader 评审稿） |
-
-说明：两份「图文版」「源码走读」里的配图写的是飞书内联语法，图在飞书 wiki 子节点《github仓库调研》和本地 `BigApple输出/rental-research-wiki/`（不入库）。
-
-## report/ · 汇报材料（给 Leader、客户看的）
+## refactor/ · 2026-12 的那次重构（已完成）
 
 | 文档 | 内容 |
 |---|---|
-| [Leader-架构泳道图](report/Leader-架构泳道图.html) | 自包含 HTML 架构泳道图 |
-| [下一轮规划提案-2026-11-20](report/下一轮规划提案-2026-11-20.md) | P0–P5 优先级与依赖 |
-| [Token费用报价单](report/Token费用报价单.md) | 单通电话 AI 成本量级（按上限估） |
-| [diagrams/](report/diagrams/) | 询价工作台汇报配图 5 张（整体流程、系统组成、通话时间线、边界示例、自测结果），html 源 + png |
-| [figures/](report/figures/) | Leader 架构图、询价四格图、存储快照、网关环境音图的 html 源与 png |
+| [spec.md](refactor/spec.md) | 重构规格：需求、与产品负责人逐点确认的决策点 |
+| [plan.md](refactor/plan.md) | 执行计划，阶段 0–8 全部打钩 |
+| [baseline.md](refactor/baseline.md) | 重构前的参考数字 |
+| [rule-decisions.md](refactor/rule-decisions.md) | 20 条回合规则合并成 10 条时，每条的去留 |
 
-另有两份写在 `reference/performance/` 里但常用于汇报：[限流挂断问题讲解稿](reference/performance/限流挂断问题讲解稿.md)（纯白话）、[minimax-rpm-explained](reference/performance/minimax-rpm-explained.md)、[minimax-rpm-mitigation](reference/performance/minimax-rpm-mitigation.md)。
+AGENTS.md 第 5 节的约定出自这里，留作依据。
 
-## reference/ · 查资料（不用从头读，用到再查）
+## architecture/ · 架构研究（2026-12-09）
+
+| 文档 | 内容 |
+|---|---|
+| [01-架构现状研究-14个逻辑模块](architecture/01-架构现状研究-14个逻辑模块.md) | 当时的结构问题，以及按职责切成 14 个逻辑模块的结论 |
+| [02-图文架构-框架图与模块卡](architecture/02-图文架构-框架图与模块卡.md) | 框架图与模块卡，配图在 `figures/` |
+
+## rental-inquiry/ · 首单需求（工作站租赁询价）
+
+| 文档 | 内容 |
+|---|---|
+| [方案与进展](rental-inquiry/方案与进展.md) | 核心目标、链条现状、怎么跑演练、怎么出比价表 |
+| [供应商名单](rental-inquiry/供应商名单.md) | 14 家：电话、来源网址、标签、首通顺序 |
+| [需求/需求解读](rental-inquiry/需求/需求解读.md) | 客户口述需求的提取要点；同目录有需求原件 |
+| [调研/](rental-inquiry/调研/) | GitHub 方案调研、11 个仓库源码走读、仓库核查报告 |
+| [MVP拆解-需求到组件](rental-inquiry/MVP拆解-需求到组件.md) | 11-27 交接给其他 Agent 的任务书（阅读路线，按绝对路径） |
+
+## report/ · 汇报材料
+
+[Leader-架构泳道图](report/Leader-架构泳道图.html)、[下一轮规划提案-2026-11-20](report/下一轮规划提案-2026-11-20.md)、[Token费用报价单](report/Token费用报价单.md)；`diagrams/`、`figures/` 是配图的源文件和图片。
+
+## reference/ · 查资料（用到再查）
 
 | 目录 / 文档 | 内容 |
 |---|---|
-| [qwen-api/](reference/qwen-api/) | 千问语音 API 文档本地存档（16 页，含音色全表） |
-| [minimax-api/](reference/minimax-api/) | MiniMax API 文档本地存档（5 页）。站内链接是原站路径，本地点不开 |
-| [TOKEN_COSTS](reference/TOKEN_COSTS.md) | 四家语音模型 Token 与每分钟费用总表 |
-| [qwen_token](reference/qwen_token.md) · [baidu_token](reference/baidu_token.md) · [volcengine_token](reference/volcengine_token.md) · [Mimo_token](reference/Mimo_token.md) | 各家用量、单价与证据 |
-| [performance/](reference/performance/) | 历次实测证据：时延、限流、采购各轮；`HISTORY_*.md` 三卷是早期流水线/各家/千问的完整记录，里面的「当前」「待测」只指当时 |
+| [qwen-api/](reference/qwen-api/) · [minimax-api/](reference/minimax-api/) | 两家语音 API 文档的本地存档。minimax 页面里的站内链接是原站路径，本地打不开 |
+| [TOKEN_COSTS](reference/TOKEN_COSTS.md) 及各家 `*_token.md` | 用量、单价与证据 |
+| [performance/](reference/performance/) | 历次实测证据：时延、限流、采购各轮 |
+| [网关手机环境音专项说明](reference/网关手机环境音专项说明.md) | 拨出手机会不会把环境声打进通话 |
 
-## archive/ · 不再维护（只作留存）
+## spec/ · 旧的分模块规格（2026-11，重构前）
 
-旧场景（滚筒筛、谐波减速器演示）的文档：`PROCUREMENT_CORPUS`、`PROCUREMENT_WORKSPACE`、`OPENVIKING_PROCUREMENT`，以及三张通话卡（采购通话问题卡、通话脚本卡-完整版、通话测试应答卡-极简）。它们对应的采购 v1 模板已从代码里删除；现在的通话问题清单由工作台「问题清单」一步按模板生成。
+询价 Agent 按模块拆的规格（M0–M9）、任务拆分和评测报告，描述的是重构前的结构，不再维护。
+
+这个文件夹还在，是因为两处路径被代码写死，搬了会弄坏测试和脚本：
+
+- `reports/`：测试和演练脚本把评测结果写到这里（`tests/inquiry/test_l1_e2e.py` 等）。
+- `skills/`：`scripts/legion-setup.sh` 从这里建软链。
+
+把这两处路径从代码里挪走之后，整个文件夹可以归档。新的规格写在 `intent/<改动>/spec.md`。
+
+## archive/ · 不再维护，按主题分
+
+| 文件夹 / 文档 | 内容 |
+|---|---|
+| [procurement-v1/](archive/procurement-v1/) | 最早的演示场景（滚筒筛、谐波减速器）：语料、工作台、知识库说明，以及三张通话卡 |
+| [pre-refactor/](archive/pre-refactor/) | 8 模块重构（2026-12-09）之前的过程文档，见下 |
+| [pre-refactor/dialogue-rounds/](archive/pre-refactor/dialogue-rounds/) | R6–R9 四轮通话自然度改造的规范与验收报告。其中 R8 规范就是 `brain-led-dialogue` 之前的回合逻辑 |
+| [pre-refactor/two-brains/](archive/pre-refactor/two-brains/) | 两脑分离的代码地图和核心文件包 |
+| [pre-refactor/询价工作台.md](archive/pre-refactor/询价工作台.md) | 旧六步工作台 `/consult` 的说明，界面已随重构删除 |
+| [pre-refactor/动态问题大纲与ReAct对话接管-调研规划.md](archive/pre-refactor/动态问题大纲与ReAct对话接管-调研规划.md) | 11-20 的调研规划：「模型管聊天、编排层管记账」的方案对比 |
+| [pre-refactor/实时语音自然度调优记录.md](archive/pre-refactor/实时语音自然度调优记录.md) | 克隆音色、语速、口语化指令的调优过程（Qwen 实时路线，已下线） |
+| [pre-refactor/真机外呼测试记录-2026-12-04.md](archive/pre-refactor/真机外呼测试记录-2026-12-04.md) | 首次真机外呼的测试记录 |
 
 ## 维护规则
 
-- 新文档先归到上面某一类，再在本页加一行；不要在 `docs/` 根目录新建文件。
+- 新文档先归到上面某个文件夹，再在本页加一行；`docs/` 根目录只留本页。
+- 一次改动在 `intent/` 新建文件夹，名字写改什么；先写 `intent.md`，被接受后在同一文件夹写 `spec.md`。
 - 改了代码里的行为，同步改 `current/` 里对应的那一份；不为同一次测试写多份互相矛盾的「当前状态」。
-- 文档里的路径写仓库相对路径（如 `docs/current/QA.md`），移动文件后跑一遍链接检查。
+- 文档里的路径写仓库相对路径；移动文件后检查一遍链接，并搜索有没有代码注释引用了旧路径。
+- 评测输出、自动生成的报告不该长期放在 `docs/` 里；新增脚本时把输出放到别处。

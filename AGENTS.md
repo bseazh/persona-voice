@@ -35,7 +35,7 @@
 
 ## 5. 重构约定（2026-12-09 确定，违反会返工）
 
-重构的规格和计划在 `docs/refactor-spec.md` 与 `docs/refactor-plan.md`。
+重构的规格和计划在 `docs/refactor/spec.md` 与 `docs/refactor/plan.md`。
 
 - **回合逻辑只写一份。** 新的回合逻辑写进统一的回合函数，不要在 `llm_node`、`step_live_session`、`TextSimRunner` 里各加一份。统一回合函数落地之前，改动回合行为必须三处同步，并在提交说明里写明。
 - **新增一条回合规则，必须合并或删除一条旧规则**，并登记到规则清单。目标是把规则降到 10 条以内。

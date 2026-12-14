@@ -3,14 +3,14 @@
 Status: draft（待产品负责人批准，批准之前不改任何代码）· Date: 2026-12-09
 Reviewed by: 待确认 · Accepted by: 未批准
 
-方案依据：`docs/refactor-spec.md`（2026-12-09 版，决策点 D-001 到 D-005 已与产品负责人逐点确认）
+方案依据：`docs/refactor/spec.md`（2026-12-09 版，决策点 D-001 到 D-005 已与产品负责人逐点确认）
 
 ## Baseline and upstream anchors
 
 | 锚点 | 修订或基线 | 确认依据 | 执行依赖 |
 |---|---|---|---|
 | 当前代码 | main@09a734d | 2026-12-09 20:39 只读扫描；Python 回归 365 个用例通过，网页测试 25 个通过，lint 0 错误 | 开始执行前确认分支和提交没有变化 |
-| 规格 | `docs/refactor-spec.md` | 2026-12-09 访谈，5 个决策点已显式确认达成共识 | 无上游依赖 |
+| 规格 | `docs/refactor/spec.md` | 2026-12-09 访谈，5 个决策点已显式确认达成共识 | 无上游依赖 |
 | 指标目标值 | 未确定 | 产品负责人决定：基线测出后确定 | 依赖第 2 步的基线报告 |
 
 本计划没有 `upstream-expected` 文件。所有 `existing` 路径都已在基线上核对存在。
@@ -66,7 +66,7 @@ cd web && npm run lint
   - 开场与接话：首字时延和端到端时延的中位数与 95 分位
   - 记错漏记：账本里已确认的字段与标准答案的一致率
   - 注：聚合逻辑抽成纯函数 `compute_metrics`（10 用例），CLI 复用现有 30 题评测场。P50/P95 采用与 `eval_hard_scenarios` 一致的索引法。
-- [x] **0.2 记录参考数字**。用现有评测场跑一次 30 题和指标脚本，把结果存到 `docs/refactor-baseline.md`（新增）。这只是参考，真正的基线在第 2 步测出。
+- [x] **0.2 记录参考数字**。用现有评测场跑一次 30 题和指标脚本，把结果存到 `docs/refactor/baseline.md`（新增）。这只是参考，真正的基线在第 2 步测出。
   - 实测：30 题 29/30（S07 模型波动）；TTFT P50 719ms / P95 1011ms；四类指标见基线文档。目标值按 D-005 待阶段 2 后由产品负责人确定。
 - [x] **0.3 改正真机房间判断**。修改 `services/agent/agent.py`，把 `sim-ai-*` 房间识别为真机。
   - 三处判断（VAD profile / 渠道标签 / 等对方先开口）收敛到 `services/agent/room_kind.py` 的纯函数（12 用例）。等对方先开口只去掉 sim-ai 排除，不改变其它房间既有行为。
@@ -80,7 +80,7 @@ cd web && npm run lint
 | 状态 | 文件 | 动作 |
 |---|---|---|
 | new-by-this-task | `scripts/eval_turn_metrics.py` | 新增 |
-| new-by-this-task | `docs/refactor-baseline.md` | 新增 |
+| new-by-this-task | `docs/refactor/baseline.md` | 新增 |
 | existing | `services/agent/agent.py` | 修改 |
 | existing | `services/agent/consultation_voice.py` | 修改 |
 
@@ -154,9 +154,9 @@ cd web && npm run lint
   - 单轮顺序收进 `live_session.drive_turn`（内部直接调用 `run_turn`），`step_live_session` 只留 FR-004 兼容包装；30 题脚本改调 `drive_turn`，`grep -n "step_live_session" scripts/eval_*.py` 无结果。
 - [x] **2.2 其余评测脚本改驱动对象**。修改 `scripts/eval_e2e_adversarial_arena.py`、`scripts/eval_r5_pitfalls.py`、`scripts/eval_r8_robustness_probe.py`、`scripts/ab_eval.py`。
   - 三个探针/竞技场脚本的 7 处单轮调用全部改调 `drive_turn`；`ab_eval` 逐轮改走统一驱动，开场仍复用桥的 `session-start`。13 个新增行为用例保护契约。
-- [x] **2.3 测出基线**。运行 30 题和指标脚本，把通过率与四类指标写入 `docs/refactor-baseline.md`。
+- [x] **2.3 测出基线**。运行 30 题和指标脚本，把通过率与四类指标写入 `docs/refactor/baseline.md`。
   - 实测：30 题 29/30（S07 模型波动）；TTFT P50/P95 766/1405 ms（指标脚本口径）；四类指标见基线文档。
-- [x] **2.4 确定目标值**。把基线和建议目标列成表，交产品负责人确定每项指标的目标值，写回 `docs/refactor-baseline.md`。
+- [x] **2.4 确定目标值**。把基线和建议目标列成表，交产品负责人确定每项指标的目标值，写回 `docs/refactor/baseline.md`。
   - 基线和建议目标已列表写回；按 D-005 目标值列保留「待定」，等产品负责人确认。无真实打断样本和标准答案剧本的项目已标明需先补数据。
 
 **涉及文件**
@@ -164,7 +164,7 @@ cd web && npm run lint
 | 状态 | 文件 | 动作 |
 |---|---|---|
 | existing | `scripts/eval_hard_scenarios.py`、`eval_e2e_adversarial_arena.py`、`eval_r5_pitfalls.py`、`eval_r8_robustness_probe.py`、`ab_eval.py` | 修改 |
-| existing（阶段 0 新增） | `docs/refactor-baseline.md` | 修改 |
+| existing（阶段 0 新增） | `docs/refactor/baseline.md` | 修改 |
 
 **验收命令**
 
@@ -175,7 +175,7 @@ cd web && npm run lint
 ```
 
 - 4 个评测脚本中不再直接实现回合顺序（`grep -n "step_live_session" scripts/eval_*.py` 只出现在入口调用处或无结果）。
-- `docs/refactor-baseline.md` 有基线数字和产品负责人确定的目标值。
+- `docs/refactor/baseline.md` 有基线数字和产品负责人确定的目标值。
 
 ---
 
@@ -191,7 +191,7 @@ cd web && npm run lint
   - 新增 `tests/inquiry/test_phase3_ending_paths.py`（幂等挂断、`finish` 只告别一次、问齐不强制关房、打错号仍强制）+ `test_conversation_turn.py` 的 7 个后处理用例（统一函数与真机各一组）。
 - [x] **3.4 逐条对比规则**。对清单里的每条规则：关闭它，运行 30 题和指标脚本，记录数字；恢复，再测下一条。
   - 可观测的三组各跑 5 次：连喂阶梯关闭后 27/27/26/28/27（基线 29 恒定）→ 保留；连续被打断让话关闭后 29/29/29/28/29 → 保留；短话轮跳过提取关闭后 29×5 且指标不变 → 可删但成本变差故保留。其余 13 条文本评测无法观测。
-- [x] **3.5 删除无效规则**。指标不变差的规则从 `services/conversation/rules.py` 和对应文件中删除。新增 `docs/refactor-rule-decisions.md`，记录每条规则的去留和对比数字。
+- [x] **3.5 删除无效规则**。指标不变差的规则从 `services/conversation/rules.py` 和对应文件中删除。新增 `docs/refactor/rule-decisions.md`，记录每条规则的去留和对比数字。
   - 20 条合并为 **10 条**（阈值零变化，`merged_from` 覆盖原 20 条），**未删除任何规则**：唯一"指标不变差"的短话轮跳过提取删了反而多一次提取调用。音频/线路层 13 条删不删必须靠白名单电话听感，已列成待决清单。
 - [x] **3.6 更新规则测试**。修改 `tests/inquiry/test_conversation_rules.py`，删除已删规则的用例。
   - 无规则被删，20 个用例全部保留；注册表改为断言「≤10 条 + 原 20 条全有归属 + 每条仍有存在的用例类」。
@@ -205,7 +205,7 @@ cd web && npm run lint
 | existing | FR-006 列出的规则所在文件 | 修改或删除其中的规则代码 |
 | existing | `tests/inquiry/test_conversation_rules.py`、`test_conversation_turn.py` | 修改 |
 | new-by-this-task | `tests/inquiry/test_phase3_ending_paths.py` | 新增（结束路径幂等与兜底） |
-| new-by-this-task | `docs/refactor-rule-decisions.md` | 新增 |
+| new-by-this-task | `docs/refactor/rule-decisions.md` | 新增 |
 
 **验收命令**
 
@@ -443,7 +443,7 @@ bash scripts/ci-inquiry-v2.sh
 |---|---|---|---|
 | 统一回合函数与原真机行为有细微差别 | 真机听感变化 | 阶段 1 不改变行为；用同一份剧本逐轮对比决策 | 阶段 1 的对比测试和白名单电话 |
 | 三种回复处理带到真机后听感变差 | 引入新的不自然 | 一次只带一种，每种都跑指标 | 阶段 3 的指标对比和白名单电话 |
-| 删规则后某个场景退化 | 30 题之外的场景出问题 | 逐条对比；指标变差就恢复并记录 | `docs/refactor-rule-decisions.md` |
+| 删规则后某个场景退化 | 30 题之外的场景出问题 | 逐条对比；指标变差就恢复并记录 | `docs/refactor/rule-decisions.md` |
 | 改 Asterisk 配置导致拨号失败 | 无法拨打 | 拨号计划仍由白名单生成；改完先做线路自检 | `dial-v2-selftest.py --readiness-only` |
 | 数据库加列或改限制影响已有数据 | 旧记录读取失败 | 沿用 `ADD COLUMN IF NOT EXISTS`；新列允许为空 | 网页测试和档案接口测试 |
 | 删除跨行业能力时漏改测试 | 回归失败 | 先改测试数据，再删代码 | 阶段 6 的回归命令 |

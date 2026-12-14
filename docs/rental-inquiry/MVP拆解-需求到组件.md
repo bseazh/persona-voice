@@ -54,7 +54,7 @@
 /Users/Apple/Documents/Project/persona-voice/docs/current/架构总览-2026-11-20.md          # 全文 93 行；重点第一节全景链路、第七节限制。⚠️第三节音色已过时
 /Users/Apple/Documents/Project/persona-voice/docs/current/QA.md                          # 全文 88 行，11 个问答就是链路的踩坑史
 /Users/Apple/Documents/Project/persona-voice/docs/current/文件树导览.md                  # 哪个文件干什么，哪些不能随便动
-/Users/Apple/Documents/Project/persona-voice/docs/current/网关手机环境音专项说明.md      # 网关手机没有麦克风
+/Users/Apple/Documents/Project/persona-voice/docs/reference/网关手机环境音专项说明.md    # 网关手机没有麦克风
 /Users/Apple/Documents/Project/persona-voice/services/agent/agent.py                     # AI Agent 入口，全文 209 行
 /Users/Apple/Documents/Project/persona-voice/services/phone-console/server.py            # 拨号控制台：谁能拨、拨给谁
 /Users/Apple/Documents/Project/persona-voice/ops/asterisk-livekit-extensions.conf        # 拨号计划：逐个号码放行、10 分钟上限
@@ -67,7 +67,7 @@
 三类测试的结论和证据路径都在第 3 节，这里只列必读的文件：
 
 ```
-/Users/Apple/Documents/Project/persona-voice/docs/current/实时语音自然度调优记录.md      # 音色和语速怎么调出来的（Qwen 克隆音色那段历史）
+/Users/Apple/Documents/Project/persona-voice/docs/archive/pre-refactor/实时语音自然度调优记录.md # 音色和语速怎么调出来的（Qwen 克隆音色那段历史）
 /Users/Apple/Documents/Project/persona-voice/docs/current/minimax-pipeline-route.md       # moss 所在的语音路线；⚠️「配置」一节的音色、语速、采样率已过时
 /Users/Apple/Documents/Project/persona-voice/docs/reference/performance/minimax-chain-latency-20261119.md   # 时延实测
 /Users/Apple/Documents/Project/persona-voice/docs/reference/performance/minimax-rpm-mitigation.md          # 限流导致中途挂断的治理
@@ -93,7 +93,7 @@
 /Users/Apple/Documents/Project/persona-voice/services/agent/consultation_voice.py         # 通话 AI：人设、说话方式、结束工具
 /Users/Apple/Documents/Project/persona-voice/web/lib/feishu-schema.ts                    # 飞书表格的字段定义（只有定义）
 /Users/Apple/Documents/Project/persona-voice/web/lib/rental-compare.ts                   # 比价和推荐值
-/Users/Apple/Documents/Project/persona-voice/docs/current/询价工作台.md                  # 一通电话的数据流、边界、自测结果
+/Users/Apple/Documents/Project/persona-voice/docs/archive/pre-refactor/询价工作台.md     # 一通电话的数据流、边界、自测结果
 ```
 
 `templates.ts` 里点名看的函数：
@@ -115,7 +115,7 @@
 /Users/Apple/Documents/Project/persona-voice/docs/rental-inquiry/调研/仓库核查报告.md                    # 对上面六个 GitHub 方案的源码级核查
 /Users/Apple/Documents/Project/persona-voice/docs/rental-inquiry/调研/租赁询价Agent-GitHub最新方案调研.md  # 这个需求拆成 5 个环节，逐个对照开源项目
 /Users/Apple/Documents/Project/persona-voice/docs/rental-inquiry/调研/租赁询价Agent-11仓库源码走读.md      # 11 个仓库逐个读代码：处理什么问题、怎么处理、我们抄什么
-/Users/Apple/Documents/Project/persona-voice/docs/current/动态问题大纲与ReAct对话接管-调研规划.md         # 「模型管聊天、编排层管记账」的方案对比和行为规则
+/Users/Apple/Documents/Project/persona-voice/docs/archive/pre-refactor/动态问题大纲与ReAct对话接管-调研规划.md # 「模型管聊天、编排层管记账」的方案对比和行为规则
 ```
 
 读完要能回答：业界把「任务型对话」拆成哪几层？哪些事交给提示词、哪些事必须交给代码？我们现在的实现和调研推荐的差在哪？

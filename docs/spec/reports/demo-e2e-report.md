@@ -1,6 +1,6 @@
 # 工作站租赁询价 Agent V2 · 端到端 Demo 运行报告（mode=offline）
 
-运行时间：2026-11-30 14:54:06
+运行时间：2026-12-12 16:18:29
 
 ## 1. 首轮 4 家供应商模拟通话结果汇总
 
@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|---|
 | 优易电脑租赁（深圳）有限公司 | matched | normal_completion | 8 | 4 | 否 | — |
 | 联想商用服务 DaaS | matched | normal_completion | 9 | 4 | 否 | — |
-| 易点云 | matched | normal_completion | 7 | 5 | 是 | 供应商需查库房后回复 |
+| 易点云 | matched | normal_completion | 7 | 5 | 是 | 已追问仍无回应，跳过不再纠缠；供应商需查库房后回复 |
 | 深圳市信安云信息技术有限公司 | not_matched | supplier_not_matched | 1 | 0 | 否 | — |
 
 ## 2. 确定性 60/40 比价推荐表（含替代型号隔离）
