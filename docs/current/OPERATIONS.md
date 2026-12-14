@@ -20,7 +20,6 @@
 |`pipeline-mimo`|千问 ASR → LLM（qwen-flash）→ MiMo TTS|千问配置 + DeepSeek Key + `MIMO_API_KEY`|
 |`pipeline-mimo-all`|MiMo ASR → LLM（qwen-flash）→ MiMo TTS|`MIMO_API_KEY` + DeepSeek Key|
 |`pipeline-minimax`|千问 ASR → DeepSeek → MiniMax bidi 流式 TTS|千问配置 + DeepSeek Key + 服务端 `MINIMAX_API_KEY`|
-|`qwen-realtime`|千问原生实时音频输入/输出|工作台千问配置|
 |`doubao-realtime`|豆包 Seeduplex 实时音频输入/输出|工作台独立豆包加密配置|
 |`baidu-realtime`|百度 Lite 实时音频输入/输出|服务器受保护的 `data/baidu.env`|
 |`minimax-realtime`（实验）|MiniMax S2S 全双工（abab6.5s-chat）|服务端 `MINIMAX_API_KEY`|

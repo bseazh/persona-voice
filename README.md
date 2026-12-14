@@ -14,7 +14,7 @@
 ```
 
 - **电话**：安卓手机插实体 SIM 负责拨号，经 Asterisk 接进 LiveKit。固定用 SIM 2（逻辑槽位 1），主叫号由实体卡决定。只能拨白名单里的号码，同一时间只有一通，单通上限 10 分钟。USB/ADB 只用于配置和排障，不传通话音频。运营商商业 SIP 线路尚未接入。
-- **语音路线**（两条）：`pipeline-minimax`（默认）千问流式 ASR → qwen-flash → MiniMax 流式 TTS，可打断；`qwen-realtime` Qwen 全双工，克隆音色。
+- **语音路线**：`pipeline-minimax` 千问流式 ASR → qwen-plus 主脑 → MiniMax 流式 TTS，可打断（qwen-realtime 等其余路线已随重构下线）。
 - **通话模板**：全部是数据（人设、任务字段、品类卡、步骤、口径、红线、回传列）。换业务 = 加一个模板对象，不改前端。见 [询价工作台（旧六步工作台，已随重构下线）](docs/archive/pre-refactor/询价工作台.md)。
 - **工作台**（Next.js）：六步流程——填写任务 → 解析字段 → 问题清单 → 拨打电话 → 任务池 → 逐字稿与回传。PostgreSQL 保存配置、会话、转录和报告。
 - **模型**：对话与报告用阿里云百炼 `qwen-flash`。
@@ -68,13 +68,13 @@ node --env-file=../.env node_modules/next/dist/bin/next dev --turbopack
 本地离线检查（推送前全部要过）：
 
 ```bash
-.venv-agent/bin/python -m compileall -q services/agent
-.venv-agent/bin/python -m unittest discover -s tests
-node scripts/test-templates.cjs
+.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q
+bash scripts/ci-inquiry-v2.sh
+node --test web/tests/*.test.mjs
 cd web && npm run lint && npm run build
 ```
 
-界面走查需要本地 dev server 和模型凭据：`node scripts/selftest-ui-v2.cjs`（六步截图）、`node scripts/selftest-ui-flow.cjs`（真实模型文字演练，不拨电话）。模型探针和真实拨号按 [核心测试](docs/current/CORE_TESTS.md) 单独执行，不把健康接口成功当成音频通过。
+界面走查用本地 dev server 手动核对（`cd web && npm run dev`）；网页自动化冒烟见 `web/scripts/e2e-m9c-phone-page.mjs`。模型探针和真实拨号按 [核心测试](docs/current/CORE_TESTS.md) 单独执行，不把健康接口成功当成音频通过。
 
 推送到 `main` 会触发 GitHub Actions：跑测试、构建、把整个仓库同步到服务器并重启 Web 和 Agent。**重启会掐断正在进行的电话**，发布前确认没有通话。部署不替代 Asterisk、SIP 桥和电话控制台的手工配置；数据库、`.env`、`data/` 和私有输出不在部署范围内，备份时另存数据库及加密密钥。
 
