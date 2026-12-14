@@ -16,11 +16,12 @@
 
 | 用途 | 命令 | 通过时的输出 |
 |---|---|---|
-| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 519 tests` / `OK (skipped=5)` |
+| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 627 tests` / `OK (skipped=5)` |
 | 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# tests 39` / `# pass 39` / `# fail 0` |
 | Lint | `cd web && npm run lint` | 0 errors（现存 1 条 warning 在 `real-phone-panel.tsx`） |
 | 构建 | `cd web && npm run build && cp -r .next/static .next/standalone/.next/static` | 构建成功且静态资源已同步 |
 | 30 题难场景回归（改回合逻辑后必跑，需要模型 API Key） | `.venv-agent/bin/python scripts/eval_hard_scenarios.py` | 脚本正常输出通过率 |
+| 模拟通话（自测尺子，AI 演供应商） | `.venv-agent/bin/python scripts/sim_call.py`（`--matrix` 27 通全跑） | 逐字稿与汇总写入 `data/sim-calls/`，硬检查项不过退出码 1 |
 | 全量门禁 | `bash scripts/ci-inquiry-v2.sh` | 末行 `[OK] All gates passed` |
 | 本地开发 | `cd web && npm run dev` | 开发服务器启动 |
 
@@ -41,7 +42,7 @@
 - **新增一条回合规则，必须合并或删除一条旧规则**，并登记到规则清单。目标是把规则降到 10 条以内。
 - **不新增切源码式的测试。** 不用 `ast.parse` 加 `exec` 执行方法源码，不读源码后断言某行文字存在。测试一律通过接口验证行为。
 - **不新开存储位置。** 通话相关的记录要带通话编号；新增字段加在现有的表里。大块内容存文件，数据库只存引用。
-- **重构期间不加新功能**，只修影响真机通话的问题。名单导入、录音进工作台、自动打分等排在重构之后。
+- **重构期间不加新功能**，只修影响真机通话的问题。名单导入、录音进工作台、自动打分等排在重构之后（模拟通话里的 AI 评审只是离线尺子、不进线上，不在此列）。
 - **搬目录的提交不混入逻辑修改。** 移动文件和改行为分开提交。
 - **以下代码已确定删除，不要在其上继续开发**：旧六步工作台（`web/app/consult/`）、已下线的语音路线（含 `qwen-realtime`）、旧版提示词 `build_agent_b_system_prompt` 与单脑分支、跨行业能力。
 - **记忆、日志、自评三个系统只留接口。** 本轮只打通通话编号贯穿和上下文统一拼装。
@@ -54,7 +55,7 @@
 
 | 目录 | 职责 |
 |---|---|
-| `services/conversation/` | 通话循环与通话档案：统一回合函数（`turn`/`rules`/`context`/`brain`）、提示词与回复处理（`prompt_builder`/`de_robotize`/`tts_normalize`）、回合循环入口（`live_session`/`text_sim`/`livekit_adapter`/`web_voice_bridge`）、档案（`archive`）、打分与供应商记忆只留接口（`scoring`/`supplier_memory`） |
+| `services/conversation/` | 通话循环与通话档案：统一回合函数（`turn`/`rules`/`context`/`brain`）、提示词与回复处理（`prompt_builder`/`de_robotize`/`tts_normalize`）、回合循环入口（`live_session`/`text_sim`/`livekit_adapter`/`web_voice_bridge`）、文字侧整通循环与模拟通话（`call_loop`/`simulated_call`，命令 `scripts/sim_call.py`）、档案（`archive`）、打分与供应商记忆只留接口（`scoring`/`supplier_memory`） |
 | `services/ledger/` | 记账脑：`phone_agent/`（听与提取、护栏、session_core、quick_screen），`goal_manager/`（目标账本） |
 | `services/task/` | 询价任务：`schemas/` 契约、`profiles/` 场景档案、`main_agent/` 需求接入与名单编译、`tools/` 检索、`runtime/` SQLite 队列 |
 | `services/delivery/` | 核验与交付：`verifier/` 防幻觉终检，`compare/` 比价 |
