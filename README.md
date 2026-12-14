@@ -25,7 +25,7 @@
 
 | 想做什么 | 看这里 |
 |---|---|
-| 了解整体架构 | [架构总览](docs/current/架构总览-2026-11-20.md) · [文件树导览](docs/current/文件树导览.md) |
+| 了解整体架构 | [架构总览](docs/current/架构总览-2026-11-20.md) · [文件树导览](docs/archive/pre-refactor/文件树导览.md) |
 | 改通话话术、加一种业务 | [场景档案](services/task/profiles/)（话术与偏好在档案里，见 AGENTS.md 第 6 节） |
 | 部署、恢复网关、备份 | [运维手册](docs/current/OPERATIONS.md) |
 | 排查故障 | [链路 Q&A](docs/current/QA.md) |

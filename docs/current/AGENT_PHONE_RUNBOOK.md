@@ -140,7 +140,7 @@ headers = {
    '
    ```
 3. **重启规则**：
-   - 只改 Python（`services/agent/` 或 `services/inquiry/`）：`scp` 上去后 `sudo systemctl restart persona-voice-agent persona-voice-web`。
+   - 只改 Python（`services/agent/`、`services/conversation/`、`services/ledger/` 等）：`scp` 上去后 `sudo systemctl restart persona-voice-agent persona-voice-web`。
    - 改了 `web/` 前端或 Next.js 路由：
      ```bash
      cd /home/ubuntu/Project/persona-voice/web
