@@ -305,12 +305,37 @@ def chinese_to_number(span: str) -> int | None:
     return total + section or None
 
 
+_CN_MEASURE_CHARS = "个月天号周年块次点"
+
+
+def _trim_measure_tail(span: str, text: str, match) -> str:
+    """「九百一个月」「一百五一个月」「一千三百五一个月」里，span 末尾的「一」属于量词。
+
+    span 以「一」结尾且紧跟量词字时，把那个「一」裁掉再换算
+    （九百一个月→900；一百五一个月→150；一千三百五一个月→1350）。
+    数量词「台/件」等不裁，保留「九十一台」=91 这类读法。
+    """
+    if match.end() < len(text) and text[match.end()] in _CN_MEASURE_CHARS and span.endswith("一"):
+        return span[:-1]
+    return span
+
+
+def _split_arabic_run(run: str, text: str, match) -> list[int]:
+    """「40707天到」这类粘连：阿拉伯长串紧跟量词时，拆成（前 3-4 位 + 末位）。"""
+    if len(run) >= 5 and match.end() < len(text) and text[match.end()] in _CN_MEASURE_CHARS:
+        head, tail = run[:-1], run[-1]
+        if 3 <= len(head) <= 4:
+            return [int(head), int(tail)]
+    return [int(run)]
+
+
 def extract_numbers(text: str) -> list[int]:
     """文本里的数字（阿拉伯 + 中文换算），供 A4 溯源比对。"""
     numbers: list[int] = []
-    for match in re.findall(r"\d+", text or ""):
-        numbers.append(int(match))
-    for span in _CN_SPAN_RE.findall(text or ""):
+    for match in re.finditer(r"\d+", text or ""):
+        numbers.extend(_split_arabic_run(match.group(), text or "", match))
+    for match in _CN_SPAN_RE.finditer(text or ""):
+        span = _trim_measure_tail(match.group(), text or "", match)
         value = chinese_to_number(span)
         if value is not None:
             numbers.append(value)

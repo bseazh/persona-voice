@@ -399,6 +399,22 @@ class CheckFunctionsTests(unittest.TestCase):
         self.assertIn(1350, numbers)
         self.assertIn(3, numbers)
 
+    def test_a4_measure_word_tail_not_glued(self) -> None:
+        """「九百一个月」≠910、「一千三百五一个月」=1350：量词前的「一」不属于数字。"""
+        supplier = "零七零半年租是九百一个月，含税的；四零九零嘛，半年租一千三百五一个月。"
+        got = extract_numbers(supplier)
+        self.assertIn(900, got, got)
+        self.assertIn(1350, got, got)
+        self.assertNotIn(910, got, got)
+        self.assertNotIn(1351, got, got)
+        brain = "明白了，4070九百、4090一千三五，都是半年起租含税价。"
+        self.assertEqual(set(extract_numbers(brain)) - {4070, 4090}, {900, 1350})
+        # 粘连：40707天到 → 4070 + 7，不是 40707
+        glued = extract_numbers("4090付款后3天到，40707天到，清楚了。")
+        self.assertIn(4070, glued)
+        self.assertIn(7, glued)
+        self.assertNotIn(40707, glued)
+
     def test_a2_grounding_before_first_price_ask(self) -> None:
         opening = "喂你好，请问你们这边工作站出租吗？"
         grounded_turns = [
