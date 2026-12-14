@@ -10,15 +10,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class PromptQuestionItem(BaseModel):
-    """One question the AI may ask; only enabled=True items reach the LLM."""
-
-    id: str = Field(..., min_length=1)
-    label: str = Field(..., min_length=1)
-    enabled: bool = True
-    hint: str = ""
-
-
 # 准则的 on 只有六个取值——全是回合控制不用听懂话就知道的状态（brain-led spec D2）。
 GUIDELINE_ON_VALUES = (
     "always",       # 始终带
@@ -69,9 +60,6 @@ class PromptConfig(BaseModel):
         default="",
         description="Opening line template; supports {supplier_name} / {buyer_identity}",
     )
-    style_rules: list[str] = Field(default_factory=list)
-    contingency_rules: list[str] = Field(default_factory=list)
-    question_items: list[PromptQuestionItem] = Field(default_factory=list)
     decision_mode: Literal["llm_driven", "strict_selector"] = "llm_driven"
     guidelines: list[Guideline] = Field(default_factory=list)
     preferences: PromptPreferences = Field(default_factory=PromptPreferences)
@@ -79,15 +67,6 @@ class PromptConfig(BaseModel):
         default=False,
         description="声明了才给主脑挂知识库检索工具与使用说明；留空/False 即不带（N7）",
     )
-
-    def enabled_question_labels(self) -> list[str]:
-        return [q.label for q in self.question_items if q.enabled]
-
-    def is_enabled(self, question_id: str) -> bool:
-        for q in self.question_items:
-            if q.id == question_id:
-                return q.enabled
-        return True
 
     def guidelines_for(self, on: str) -> list[Guideline]:
         """某一轮该带的准则：always 全带，状态类按当轮状态带。"""

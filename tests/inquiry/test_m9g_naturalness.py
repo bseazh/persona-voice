@@ -66,8 +66,6 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
             self.assertLessEqual(len(hint), 36, f"参考问法要短口语：{hint}")
             self.assertNotIn("贵司", hint)
             self.assertNotIn("低配版和高配版", hint, "占位词改说 4070 / 4090")
-        for item in raw["prompt_config"]["question_items"]:
-            self.assertNotIn("贵司", item["hint"])
         # 阶段 6.5：参考问法不再渲染进旧版提示词；初筛模式补问微信的覆盖
         # 在 M9GQuickScreenModeTests 的 note/selector 用例里。
 
@@ -149,11 +147,9 @@ class M9GQuickScreenModeTests(unittest.TestCase):
         note = core.pop_context_injection(force=True)
         lines = note.strip().splitlines()
         self.assertEqual(len(lines), 3)
-        self.assertIn("企业工作站租赁能力", lines[1])
-        self.assertIn("月租（两档）", lines[1])
-        self.assertIn("微信发报价单", lines[1], "导流微信项即使不在 question_items 也要出现")
-        self.assertNotIn("两档现货", lines[1])
-        self.assertNotIn("售后服务", lines[1])
+        self.assertTrue(lines[1].startswith("还缺："), lines[1])
+        # 4.10 起标签来自 field_specs/goals；「加微信发配置单」的语义由提醒行承载
+        self.assertIn("微信", note, "初筛提醒行必须保留加微信发配置单的语义")
         self.assertIn("30 秒初筛电话", lines[2])
         self.assertIn("end_call", lines[2])
 
