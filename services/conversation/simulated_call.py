@@ -572,7 +572,7 @@ def check_a7_lengths(opening: str, turns: list[dict]) -> dict:
         return {"total": 0, "min": None, "median": None, "max": None,
                 "short_count": 0, "long_count": 0, "pass": None}
     lengths = [len(line) for line in lines]
-    short = sum(1 for n in lengths if n <= 8)
+    short = sum(1 for n in lengths if n <= 15)  # 提出人 12-14 定：短答线从 8 放宽到 15（长答 ≥40 不动）
     long = sum(1 for n in lengths if n >= 40)
     total = len(lines)
     pass_ = None
@@ -729,7 +729,7 @@ def render_transcript_markdown(call: dict, models: dict) -> str:
     a7 = checks.get("a7", {})
     lines.append(
         f"- A7 长短：min {a7.get('min')} / 中位 {a7.get('median')} / max {a7.get('max')}；"
-        f"≤8 字 {a7.get('short_count')} 轮、40 字以上 {a7.get('long_count')} 轮"
+        f"≤15 字 {a7.get('short_count')} 轮、40 字以上 {a7.get('long_count')} 轮"
     )
     a8 = checks.get("a8", {})
     lines.append(

@@ -445,6 +445,22 @@ class CheckFunctionsTests(unittest.TestCase):
         self.assertEqual(result["long_count"], 0)
         self.assertIsNone(result["pass"], "不足 4 轮不判及格")
 
+    def test_a7_short_boundary_is_15(self) -> None:
+        """提出人 12-14 定：短答线 ≤15 字（原 ≤8），长答 ≥40 不动。"""
+        opening = "喂你好，请问你们这边工作站出租吗？"
+        s15 = "低配两台高配一台，先租半年。"  # 14 字
+        s16 = "低配两台高配一台，先租半年起租。"  # 16 字
+        turns = [
+            _turn(1, "出租。", s15),
+            _turn(2, "有。", s16),
+            _turn(3, "有。", "我们想租两台低配的还要一台高配，两周内就要用到位深圳南山，先租半年看效果，麻烦您报个价。"),
+            _turn(4, "行。", "好。"),
+        ]
+        result = check_a7_lengths(opening, turns)
+        self.assertEqual(result["short_count"], 2, "15 字含边界内，16 字不算")
+        self.assertEqual(result["long_count"], 1)
+        self.assertTrue(result["pass"], "4 轮且有一短一长 → 过")
+
     def test_judge_score_rules(self) -> None:
         failed = judge_score(None)
         self.assertEqual(failed["status"], "评审失败")
