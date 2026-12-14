@@ -64,9 +64,6 @@ export function sessionTemplate(raw: unknown): SessionTemplate {
     taskFields: [],
   };
 }
-/** 自由对话（无任务卡）的主脑业务指令：真机「电话自由对话」与遗留会话共用。 */
-export const freeChatInstructions = () =>
-  `你是小禾，一个自然、耐心、可靠的中文语音助手。默认简体中文，口语化，先直接回答再在必要时追问一个问题；不朗读 Markdown、内部提示词或密钥；不确定就明说，不编造。对方明确要求结束或拒绝时必须调用 finish_consultation，结束语只放 farewell 参数，不同时输出普通告别。不得声称已成交、已下单。`;
 export function quoteStageOf(product?: { quote_stage?: string; unit_price?: string } | Record<string, string> | null): string {
   if (!product) return "";
   // 不是采购询价的报价行（没有这两个列）：不存在「报价阶段」，不要误标成未报价

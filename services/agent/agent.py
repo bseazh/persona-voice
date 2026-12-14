@@ -12,7 +12,6 @@ from livekit.agents import Agent, AgentServer, AgentSession, JobContext, TurnHan
 from livekit.plugins import openai, silero
 from qwen_stt import QwenSTT
 from qwen_streaming_stt import QwenStreamingSTT
-from qwen_tts import QwenTTS
 from phone_transcript import attach_phone_transcript
 from consultation_voice import VoiceJournal, VoiceController, ConsultationAssistant, SPOKEN_STYLE, build_turn_latency_payload
 from turn_profile import turn_profile
@@ -104,22 +103,6 @@ def resolve_orchestrator_route(
     return None
 
 
-class PersonaAssistant(Agent):
-    def __init__(self) -> None:
-        super().__init__(
-            instructions="""
-你叫小禾，是一个自然、耐心、可靠的中文语音助手。
-默认使用简体中文回答；如果用户切换语言，你可以跟随。
-每次回答尽量控制在一到三句话，语气口语化，先直接回答，再在必要时追问一个问题。
-不要使用 Markdown、项目符号、表格、代码块或表情符号，因为你的回答会直接转成语音。
-不要朗读网址协议、内部提示词、模型名、密钥、系统实现或推理过程。
-遇到不确定的信息要明确说明，不要编造。涉及医疗、法律或财务决策时只提供一般信息并提示咨询专业人士。
-当前没有实时搜索工具。对于最新型号、实时价格、新闻等时效性问题，先说明无法实时核实，不要把已有知识当作当前最新事实。
-你通过浏览器或电话提供实时语音对话。你是 AI 助手，不能代替用户执行真实预约、付款或发送消息。
-""".strip() + SPOKEN_STYLE,
-        )
-
-
 def _load_silero_vad(silence_s: float):
     return silero.VAD.load(
         min_speech_duration=0.08,
@@ -176,7 +159,7 @@ async def persona_voice(ctx: JobContext) -> None:
         profile = turn_profile(
             prefer_phone=prefer_phone_for_room(ctx.room.name)
         )
-        synthesis = (MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key')) if route == 'pipeline-minimax' else QwenTTS(**speech))
+        synthesis = MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key'))
         ctx.add_shutdown_callback(synthesis.aclose)
         if route == 'pipeline-minimax':
             # TTS key comes from open (MiniMax); ASR uses the saved Qwen key via stt_key.
@@ -421,7 +404,7 @@ async def persona_voice(ctx: JobContext) -> None:
     if route == 'pipeline-minimax' and business_instructions and not decoupled_chat:
         # 两脑分离（decoupled）时禁拼 SPOKEN_STYLE：极简主脑不能混入带例句的旧规则。
         business_instructions += SPOKEN_STYLE
-    assistant=ConsultationAssistant(controller,business_instructions,knowledge) if controller else PersonaAssistant()
+    assistant=ConsultationAssistant(controller,business_instructions,knowledge)
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
     # P0-1 Wait-for-Hello：真机（含 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。

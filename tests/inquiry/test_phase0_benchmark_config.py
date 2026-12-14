@@ -31,11 +31,6 @@ EXISTING_KEYS = {
     "clock",
     "endpoint",
     "template",
-    "tts_provider",
-    "tts_model",
-    "tts_voice",
-    "tts_sample_rate",
-    "tts_mode",
     "turn_profile",
     "transcription_timeout",
     "preemptive_generation",
@@ -80,14 +75,6 @@ class BenchmarkConfigExistingBehaviorTests(unittest.TestCase):
             cfg = _controller().benchmark_config()
         self.assertEqual(cfg["stage"], "custom-stage")
 
-    def test_tts_env_overrides(self) -> None:
-        with patch.dict(os.environ, {
-            "QWEN_TTS_MODEL": "test-tts-model",
-            "QWEN_TTS_VOICE": "test-tts-voice",
-        }):
-            cfg = _controller().benchmark_config()
-        self.assertEqual(cfg["tts_model"], "test-tts-model")
-        self.assertEqual(cfg["tts_voice"], "test-tts-voice")
 
     def test_vad_silence_override_changes_turn_profile(self) -> None:
         with patch.dict(os.environ, {"VOICE_VAD_SILENCE_MS": "900"}):
@@ -99,9 +86,6 @@ class BenchmarkConfigExistingBehaviorTests(unittest.TestCase):
         self.assertEqual(_controller("pipeline").benchmark_config()["voice_route"], "pipeline")
         self.assertEqual(_controller("pipeline-minimax").benchmark_config()["voice_route"], "pipeline-minimax")
 
-    def test_pipeline_minimax_route_keeps_qwen_provider(self) -> None:
-        cfg = _controller("pipeline-minimax").benchmark_config()
-        self.assertEqual(cfg["tts_provider"], "DashScope/Qwen")
 
 
 if __name__ == "__main__":

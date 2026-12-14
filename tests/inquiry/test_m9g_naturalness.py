@@ -58,10 +58,6 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
         self.assertIn("语气词", source)
         self.assertIn("好，我记一下", source)
 
-    def test_free_chat_instructions_drop_prosody_orders(self) -> None:
-        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        self.assertNotIn("关键数字", source)
-        self.assertNotIn("像真人边想边说", source)
 
     def test_profile_question_hints_are_short_spoken_lines(self) -> None:
         raw = json.loads(PROFILE.read_text(encoding="utf-8"))
