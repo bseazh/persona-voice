@@ -69,16 +69,16 @@ for dom in brain orchestrator discovery workbench; do
   fi
   mkdir -p "$WT_PATH/.claude/skills"
   for sk in inquiry-main-commander inquiry-domain-worker; do
-    if [[ -d "$MAIN_DIR/docs/spec/skills/$sk" ]]; then
-      ln -sfn "$MAIN_DIR/docs/spec/skills/$sk" "$WT_PATH/.claude/skills/$sk"
+    if [[ -d "$MAIN_DIR/docs/archive/spec/skills/$sk" ]]; then
+      ln -sfn "$MAIN_DIR/docs/archive/spec/skills/$sk" "$WT_PATH/.claude/skills/$sk"
     fi
   done
 done
 
 mkdir -p "$MAIN_DIR/.claude/skills"
 for sk in inquiry-main-commander inquiry-domain-worker; do
-  if [[ -d "$MAIN_DIR/docs/spec/skills/$sk" ]]; then
-    ln -sfn "$MAIN_DIR/docs/spec/skills/$sk" "$MAIN_DIR/.claude/skills/$sk"
+  if [[ -d "$MAIN_DIR/docs/archive/spec/skills/$sk" ]]; then
+    ln -sfn "$MAIN_DIR/docs/archive/spec/skills/$sk" "$MAIN_DIR/.claude/skills/$sk"
   fi
 done
 
