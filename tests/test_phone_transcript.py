@@ -21,10 +21,7 @@ class Session:
 
 class TranscriptTests(unittest.TestCase):
     def test_phone_only_and_dedup_and_close(self):
-        # Use a test directory under the ignored project artifact directory.
-        base = Path(__file__).resolve().parents[1] / 'BigApple输出'
-        base.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=base) as folder, patch.object(module, 'DIRECTORY', Path(folder)):
+        with tempfile.TemporaryDirectory() as folder, patch.object(module, 'DIRECTORY', Path(folder)):
             web = Session()
             module.attach_phone_transcript(web, 'persona-browser')
             self.assertFalse(web.handlers)

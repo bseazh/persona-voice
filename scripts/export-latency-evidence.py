@@ -43,6 +43,6 @@ output={'session_id':data['id'],'source':'consultation API / SDK timing v1',
         'application_revision':data.get('revision', 'not_recorded'),
         'status':data['session']['status'],
         'reason':data['session'].get('reason'),'events':events}
-target=root/'docs/performance'/f'{source.stem}-timings.json'
+target=root/'docs/reference/performance'/f'{source.stem}-timings.json'
 target.write_text(json.dumps(output,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 print(target)

@@ -5,7 +5,7 @@ import statistics
 import sys
 
 root = Path(__file__).resolve().parents[1]
-directory = root / 'BigApple输出/latency-benchmark'
+directory = root / 'data/latency-benchmark'
 stage = sys.argv[1]
 selected = int(sys.argv[2]) if len(sys.argv) > 2 else None
 lines = [f'# 电话时延测试：{stage}', '', '单位：秒。终点为 Agent 输出，不代表接听手机实际听音；未测手机网络延迟。', '']
