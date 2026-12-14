@@ -185,8 +185,7 @@ class GuidelineMessageTests(unittest.TestCase):
         with brain_led_on():
             situation, guideline = prepare_brain_led_messages(core, policy=policy)
         self.assertIsNotNone(guideline, "开场未说 → opening 准则")
-        self.assertIn("先确认对方是不是要找的那家", guideline)
-        self.assertIn("再说来意", guideline)
+        self.assertIn("先把来意", guideline)
         self.assertIsNotNone(situation)
 
     def test_prepare_interrupted_state_carries_played_text(self) -> None:

@@ -38,8 +38,7 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         self.assertIsNotNone(cfg)
         assert cfg is not None
         self.assertEqual(cfg.decision_mode, "llm_driven")
-        # buyer-talk 3.5：开场选了候选 B（两步：先确认对方做不做这行，再说来意）。
-        self.assertIn("是做工作站出租的吧", cfg.opening_template)
+        self.assertIn("工作站出租吗", cfg.opening_template)
         self.assertGreaterEqual(len(cfg.style_rules), 3)
         self.assertGreaterEqual(len(cfg.contingency_rules), 5)
         ids = {q.id for q in cfg.question_items}
@@ -50,8 +49,8 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
         task = compile_call_tasks(spec)[0]
         # 阶段 6.5：旧版提示词已删除，开场模板经 agent.py v2_opening 注入真机；
-        # 断言默认开场与供应商在编译后的任务里原样可用（buyer-talk 3.5 起为候选 B）。
-        self.assertIn("是做工作站出租的吧", task.prompt_config.opening_template)
+        # 断言默认开场与供应商在编译后的任务里原样可用。
+        self.assertIn("工作站出租吗", task.prompt_config.opening_template)
         self.assertEqual(task.supplier.name, "优易电脑租赁（深圳）有限公司")
         prompt = build_chat_brain_prompt(task)
         self.assertIn("优易电脑租赁", prompt, "供应商短名渲染进 chat brain 提示词")

@@ -47,10 +47,9 @@ class M9BBuyerFactsPromptTests(unittest.TestCase):
         spec = _dual_intake().spec
         self.assertIsNotNone(spec.buyer_facts)
         self.assertEqual(spec.constraints.get("quantity"), 3)
-        # 阶段 6.5：底牌卡断言改指现行唯一提示词 build_chat_brain_prompt；
-        # buyer-talk 3.2：底牌行说明改成「我们要什么（主动说清楚…）」。
+        # 阶段 6.5：底牌卡断言改指现行唯一提示词 build_chat_brain_prompt
         prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("我们要什么", prompt)
+        self.assertIn("我方已知背景", prompt)
         self.assertIn("低配 2 台 + 高配 1 台", prompt)
         self.assertIn("机器人仿真与 AI 模型训练", prompt)
         self.assertIn("13% 增值税专票", prompt)
