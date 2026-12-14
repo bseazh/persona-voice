@@ -172,6 +172,8 @@ export default function PhoneTestPage() {
   const [qaTab, setQaTab] = useState(0);
 
   const chosenTask: CallTaskView | null = callTasks?.[taskIdx] ?? callTasks?.[0] ?? null;
+  // buyer-talk 4.12（D14）：没有开场模板不许拨号——按钮禁用并给提示，接口侧同样拒绝。
+  const openingMissing = !(chosenTask && promptCfg?.opening_template?.trim());
   const rehearsal = useMemo(
     () => (chosenTask ? buildRehearsalScript(chosenTask) : null),
     [chosenTask],
@@ -776,11 +778,23 @@ export default function PhoneTestPage() {
               className="cv2-btn cv2-btn-primary"
               style={{ fontSize: 15, padding: "10px 16px", flex: 1 }}
               data-testid="phone-page-dial"
-              disabled={busy !== null || !consent || !chosenTask || unauth || isLive}
+              disabled={busy !== null || !consent || !chosenTask || unauth || isLive || openingMissing}
+              title={openingMissing ? "档案/话术缺少开场模板（opening_template），禁止拨号" : undefined}
               onClick={() => void handleDial()}
             >
-              {busy === "dial" ? "拨号中…" : isLive ? "📞 通话中…" : "📞 发起真机拨打"}
+              {busy === "dial"
+                ? "拨号中…"
+                : openingMissing
+                  ? "⚠️ 缺开场模板，禁止拨打"
+                  : isLive
+                    ? "📞 通话中…"
+                    : "📞 发起真机拨打"}
             </button>
+            {openingMissing && (
+              <div className="cv2-muted" style={{ fontSize: 12, color: "#f87171" }} data-testid="opening-template-missing-hint">
+                没有开场模板（上方「开场句」为空）时不允许拨号：先在话术区填一句开场。
+              </div>
+            )}
             {isLive && (
               <button
                 className="cv2-btn"

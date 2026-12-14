@@ -429,18 +429,17 @@ async def persona_voice(ctx: JobContext) -> None:
         #（支持 {supplier_name}/{supplier_short}/{buyer_identity} 模板变量）；
         # 无模板时从 buyer_identity 动态提取买方短称呼，零硬编码公司/人名。
         opening_template = ((v2_task.prompt_config.opening_template if v2_task and v2_task.prompt_config else "") or "").strip()
-        if opening_template:
-            opening_text = (
-                opening_template
-                .replace("{supplier_name}", v2_task.supplier.name)
-                .replace("{supplier_short}", supplier_short)
-                .replace("{buyer_identity}", (v2_task.buyer_identity or "").strip())
-            )
-        else:
-            if buyer_short:
-                opening_text = f"喂您好，{buyer_short}，是{supplier_short}这边吧？"
-            else:
-                opening_text = f"喂您好，是{supplier_short}这边吧？"
+        if not opening_template:
+            # buyer-talk 4.12（D14）：档案没有开场模板不许拨号——记事件、直接关房。
+            journal.emit('dial_rejected', {'reason': 'opening_template_missing'}) if journal else None
+            await ctx.room.disconnect()
+            return
+        opening_text = (
+            opening_template
+            .replace("{supplier_name}", v2_task.supplier.name)
+            .replace("{supplier_short}", supplier_short)
+            .replace("{buyer_identity}", (v2_task.buyer_identity or "").strip())
+        )
         if hasattr(assistant, 'turn_policy'):
             assistant.turn_policy.supplier_short = supplier_short
             assistant.turn_policy.buyer_short = buyer_short
@@ -468,10 +467,6 @@ async def persona_voice(ctx: JobContext) -> None:
             assistant.turn_policy.mark_opening_delivered()
         frames = await pre_opening.frames(timeout=1.5)
         session.say(opening_text, audio=frames, allow_interruptions=False)
-    else:
-        session.generate_reply(
-            instructions="按开场三步用一两句口语说来意：先确认对方是不是目标公司，再自报深圳觅拓小陈，再聊租赁需求；控制在 4 秒内，说完就停；不要问『现在是否方便』这类客套话，不主动提 AI 身份，不要直接朗读问题清单。" if business_instructions else "请简短介绍你是AI小禾，可以自由聊天，会保存文字转录和对话摘要，询问是否方便开始。不要提出健康或睡眠调查。只说一两句话。" if consultation else "请用一句自然的中文主动打招呼，介绍你叫小禾，然后问用户今天想聊什么。"
-        )
 
 
 if __name__ == "__main__":
