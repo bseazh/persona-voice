@@ -160,8 +160,8 @@ headers = {
   - **代码回合控制**：`services/conversation/rules.py`（`TurnPolicyEngine` 三级连喂阶梯 + 打断 1 补 2 让 + 截断处显式标注 `（被打断，后半句对方没听到）`）
   - **0ms 去机器人腔**：`services/conversation/de_robotize.py` + `data/phrase-freq.json` 跨通统计
   - **超 500ms 垫音 + Wait-for-Hello**：`services/agent/consultation_voice.py`（整通最多 2 次短垫音）+ `services/agent/wait_for_hello.py`（接通等 0.6s）
-- **线上 `.env` 关键值**（2026-12-14 只读核对）：
-  - `LLM_MODEL=qwen-plus`（真机主脑与记账同读这个；`INQUIRY_L1_LIVE_MODEL=deepseek-v4.1-flash-1017` 仅评测场默认）
+- **线上 `.env` 关键值**（2026-12-16 换模后）：
+  - `LLM_MODEL=deepseek-v4.1-flash-1214`（真机主脑与记账同读这个；12-16 从 qwen-plus 换入，30 题 30/30、矩阵硬项 22/27、对抗 81.44/veto0）
   - `MINIMAX_VOICE="Chinese (Mandarin)_Southern_Young_Man"`（南方小哥，Bidi 长连接 + `continuous_sound=True`）
   - `MINIMAX_TTS_SPEED=1.1`、`MINIMAX_TTS_VOL=1.35`
   - `VOICE_PREFLIGHT=1`、`VOICE_TURN_PROFILE=phone-balanced-v1`（`vad_silence=0.52s`）
