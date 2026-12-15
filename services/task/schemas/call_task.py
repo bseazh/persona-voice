@@ -1,6 +1,8 @@
 """Single-call delegation specification from Agent A to Agent B (M0)."""
 from __future__ import annotations
 
+from services.conversation.rules import WRAPUP_MARGIN_S  # noqa: E402
+
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,7 +28,7 @@ class CallGuardrails(BaseModel):
     allow_alternative_offers: bool = True
     confirm_critical_numbers: bool = True
     max_duration_seconds: int = Field(default=600, ge=60)
-    closing_buffer_seconds: int = Field(default=40, ge=10)
+    closing_buffer_seconds: int = Field(default=WRAPUP_MARGIN_S, ge=10)
 
 
 class CallTaskSpec(BaseModel):

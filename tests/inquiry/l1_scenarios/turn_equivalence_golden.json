@@ -1,0 +1,2374 @@
+{
+ "E10_operator_end_and_wrong_number": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "打错了，我们不是这公司。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "打错了，我们不是这公司。"
+  }
+ ],
+ "E11_opening_first_hello": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "喂，哪位？"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "喂，哪位？"
+  }
+ ],
+ "E1_normal_flow": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "有货，两档都有。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "有货，两档都有。"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "低配一千二，高配两千三。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "高配呢？半年租怎么算？",
+   "skipped": false,
+   "step": "supplier",
+   "user": "低配一千二，高配两千三。"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "半年付便宜一百。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "付款后几天能到深圳？",
+   "skipped": false,
+   "step": "supplier",
+   "user": "半年付便宜一百。"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "可以加，就这号。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "行，那加个微信吧。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "可以加，就这号。"
+  }
+ ],
+ "E2_who_are_you": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "你哪位啊？"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "你哪位啊？"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "你要租几台？"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配 2 台、高配 1 台，先租半年。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "你要租几台？"
+  }
+ ],
+ "E3_out_of_stock": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "两档都暂时没有货。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "两档都暂时没有货。"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "真没有，调不到。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "那行，有货了我再联系您，加个微信可以吗？",
+   "skipped": false,
+   "step": "supplier",
+   "user": "真没有，调不到。"
+  }
+ ],
+ "E4_hello_ladder": [
+  {
+   "brain_system": [],
+   "decision": [
+    {
+     "action": "canned",
+     "hello_streak": 1,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "hello_ladder_1",
+     "user_text": "喂。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 1,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "哎，在的。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "喂。"
+  },
+  {
+   "brain_system": [],
+   "decision": [
+    {
+     "action": "canned",
+     "hello_streak": 2,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "hello_ladder_2_boost_volume",
+     "user_text": "喂！"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 2,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "哎，听得到，您说。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "喂！"
+  },
+  {
+   "brain_system": [],
+   "decision": [
+    {
+     "action": "canned",
+     "hello_streak": 3,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "hello_ladder_3_hangup",
+     "user_text": "喂？"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 3,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "可能信号不太好，我用这个号加您微信聊哈，先挂啦。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "喂？"
+  }
+ ],
+ "E5_pure_backchannel": [
+  {
+   "brain_system": [],
+   "decision": [
+    {
+     "action": "skip",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "pure_backchannel_ack",
+     "user_text": "嗯。"
+    },
+    {
+     "kind": "turn_skipped",
+     "reason": "pure_backchannel_ack",
+     "text": "嗯。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "",
+   "skipped": true,
+   "step": "supplier",
+   "user": "嗯。"
+  }
+ ],
+ "E6_repeated_interrupts": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）\n刚才：你上一句只说到「您好，想跟您咨询下工作站租赁的事。」就被打断",
+    "【本轮准则】\n- 你上一句被打断（你上一句只说到：「您好，想跟您咨询下工作站租赁的事。」）→说短些。先回应插话，再换个说法问完没问的；对方已答就直接往下走；绝不重念开场白或重新自报家门"
+   ],
+   "decision": [
+    {
+     "kind": "postprocess_interrupt_mark",
+     "played_chars": 17,
+     "streak": 1
+    },
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 1,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "你说啥？"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 1,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "你说啥？"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）\n刚才：你上一句只说到「低配月租一千二，含税。」就被打断",
+    "【本轮准则】\n- 你上一句被打断（你上一句只说到：「低配月租一千二，含税。」）→说短些。先回应插话，再换个说法问完没问的；对方已答就直接往下走；绝不重念开场白或重新自报家门"
+   ],
+   "decision": [
+    {
+     "kind": "postprocess_interrupt_mark",
+     "played_chars": 11,
+     "streak": 2
+    },
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 2,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "等一下，我记一下。"
+    },
+    {
+     "kind": "postprocess_repeat_detected",
+     "similarity": 1.0
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 2,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": true,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "等一下，我记一下。"
+  }
+ ],
+ "E7_verbatim_repeat": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "低配多少钱？"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "低配多少钱？"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "再说一遍？"
+    },
+    {
+     "kind": "postprocess_repeat_detected",
+     "similarity": 1.0
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": true,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "再说一遍？"
+  }
+ ],
+ "E8_silence_after_interrupt": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）\n刚才：你上一句只说到「您好，想跟您咨询下工作站租赁的事。」就被打断",
+    "【本轮准则】\n- 你上一句被打断（你上一句只说到：「您好，想跟您咨询下工作站租赁的事。」）→说短些。先回应插话，再换个说法问完没问的；对方已答就直接往下走；绝不重念开场白或重新自报家门"
+   ],
+   "decision": [
+    {
+     "kind": "postprocess_interrupt_mark",
+     "played_chars": 17,
+     "streak": 1
+    },
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 1,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "你刚才说啥？"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 1,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "你刚才说啥？"
+  },
+  {
+   "decision": [],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "said": [],
+   "step": "silence"
+  },
+  {
+   "decision": [],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "said": [],
+   "step": "silence"
+  }
+ ],
+ "E9_time_limit": [
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "有现货。"
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": false,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "有现货。"
+  },
+  {
+   "brain_system": [
+    "主脑提示词",
+    "【通话情况】\n还没聊到：实体工作站租赁能力；两档现货情况；月租；半年租；年租；供货时间；售后服务（记账可能滞后，以对话为准）"
+   ],
+   "decision": [
+    {
+     "action": "llm",
+     "hello_streak": 0,
+     "interruption_streak": 0,
+     "kind": "turn_policy_decision",
+     "reason": "normal",
+     "user_text": "行。"
+    },
+    {
+     "kind": "postprocess_repeat_detected",
+     "similarity": 1.0
+    }
+   ],
+   "ledger": [
+    {
+     "k": "high_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "high_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:after_sales",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:annual_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:delivery_time",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:half_year_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:monthly_rent",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "low_spec:stock_status",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:brand_agent_info",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:rental_available",
+     "s": "pending",
+     "v": null
+    },
+    {
+     "k": "supplier:written_quote_contact",
+     "s": "pending",
+     "v": null
+    }
+   ],
+   "policy": {
+    "hello_streak": 0,
+    "interruption_streak": 0,
+    "opening_delivered": true
+   },
+   "repeat_guard_next": true,
+   "reply": "低配月租一千二，含税。",
+   "skipped": false,
+   "step": "supplier",
+   "user": "行。"
+  }
+ ]
+}

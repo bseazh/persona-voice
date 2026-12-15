@@ -398,6 +398,19 @@ class ConsultationAssistant(Agent):
         return value if isinstance(value, int) else None
 
     async def llm_node(self, chat_ctx, tools, model_settings):
+        """buyer-talk 5.6（M1）：按总开关分派——unified 走三段组装的新入口，
+        legacy 走今天的整段（改名保留，内容不改；第 7 步删）。"""
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        settings = getattr(getattr(core, 'call_state', None), 'settings', None)
+        engine = getattr(settings, 'engine', None) or os.getenv('VOICE_TURN_ENGINE', 'unified').strip().lower()
+        if engine == 'legacy':
+            async for piece in self.llm_node_legacy(chat_ctx, tools, model_settings):
+                yield piece
+            return
+        async for piece in self.llm_node_unified(chat_ctx, tools, model_settings):
+            yield piece
+
+    async def llm_node_legacy(self, chat_ctx, tools, model_settings):
         if getattr(self.controller, 'finishing', False) or getattr(self.controller, 'closed', False):
             return
         decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
@@ -429,6 +442,9 @@ class ConsultationAssistant(Agent):
                 # R4 改动 1：滑动窗口裁剪（保留最近约 8 轮 = HISTORY_MAX_ITEMS 条）；
                 # truncate 自动保留首条 system 指令。
                 chat_ctx.truncate(max_items=int(os.getenv("VOICE_HISTORY_MAX_ITEMS", str(HISTORY_MAX_ITEMS))))
+        # 两脑分离：把「纯事实」只读快照注入主脑（含线索状态、我方对接人、完整底牌）。
+        # brain-led（1.3）：开关打开时这条旧事实快照不再注入，改由下方准备段的
+        # 「通话情况」（spec D4）接替——旧路径按 A13 保留。
 
         # 统计紧邻本轮之前连续被打断的 assistant 消息数，并记录最后实际播出的半句
         interruption_streak = 0
@@ -713,6 +729,328 @@ class ConsultationAssistant(Agent):
                             'turn_id': self._turn_id(),
                             'similarity': similarity,
                         })
+            # R7：缓存本轮生成正文（供 turn_played_summary）。
+            self._last_generated_text = raw_text
+            if raw_text:
+                self.note_ai_played(raw_text)
+            user_ids=[item.id for item in chat_ctx.items if getattr(item,'role',None)=='user']
+            self.controller.journal.emit('generated',{'text':raw_text,
+                'elapsed_ms':round((time.monotonic()-started)*1000),'template':'free-chat-v1',
+                'source_message_id':user_ids[-1] if user_ids else None,
+                'cancelled':cancelled, 'at':time.time(), 'status':'generated_not_playback_confirmation'})
+
+    async def llm_node_unified(self, chat_ctx, tools, model_settings):
+        if getattr(self.controller, 'finishing', False) or getattr(self.controller, 'closed', False):
+            return
+        _core_u = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        _cs_u = getattr(_core_u, 'call_state', None)
+        _settings_u = getattr(_cs_u, 'settings', None)
+        decoupled = getattr(_settings_u, 'decoupled', True)
+        brain_led = getattr(_settings_u, 'brain_led', True)
+        # unified（恒 decoupled）：旧编排器 progress 永不注入。
+        # unified（恒 brain_led）：旧事实快照永不注入；「通话情况」由下方准备段接替。
+        # 两脑分离：把「纯事实」只读快照注入主脑（含线索状态、我方对接人、完整底牌）。
+        # brain-led（1.3）：开关打开时这条旧事实快照不再注入，改由下方准备段的
+        # 「通话情况」（spec D4）接替——旧路径按 A13 保留。
+
+        # 统计紧邻本轮之前连续被打断的 assistant 消息数，并记录最后实际播出的半句
+        interruption_streak = 0
+        last_interrupted_played = ""
+        for item in reversed(chat_ctx.items):
+            if getattr(item, 'role', None) != 'assistant':
+                continue
+            if getattr(item, 'interrupted', False):
+                interruption_streak += 1
+                if not last_interrupted_played:
+                    last_interrupted_played = (getattr(item, 'text_content', '') or '').strip()
+            else:
+                break
+        if getattr(self.turn_policy, 'call_state', None) is None:
+            self.turn_policy.call_state = getattr(_core_u, 'call_state', None)
+        self.turn_policy.interruption_streak = interruption_streak
+
+        latest_user = next((item for item in reversed(chat_ctx.items)
+                            if getattr(item, 'role', None) == 'user'), None)
+        latest_text = (getattr(latest_user, 'text_content', '') or '').strip() if latest_user else ''
+        self._turn_filler_eligible = False
+        self._turn_filler_user_text = latest_text
+        self._audio_filler_fired = False
+        self._last_filler_text = ""
+        journal = getattr(self.controller, 'journal', None) if self.controller else None
+        if journal is not None:
+            note_turn = getattr(journal, 'note_turn', None)
+            if callable(note_turn):
+                note_turn(self._turn_id())
+        # FR-011 处理一：上一轮被判为逐字复读 → 本轮先注入「严禁重复」反例（流式无法回滚，
+        # 因此改为下一轮强制换措辞，事件里记录触发，便于复盘）。
+        _repeat_guard = getattr(_cs_u, 'repeat_guard', None)
+        if _repeat_guard:
+            chat_ctx.add_message(role='system', content=_repeat_guard)
+            if journal is not None:
+                journal.emit('postprocess_repeat_guard', {'turn_id': self._turn_id()})
+            if _cs_u is not None:
+                _cs_u.repeat_guard = None
+        # FR-011 处理三：本轮之前 AI 被打断 → 历史半句带标记＋事件可见（真机与评测同口径）。
+        if interruption_streak >= 1 and last_interrupted_played and journal is not None:
+            journal.emit('postprocess_interrupt_mark', {
+                'turn_id': self._turn_id(),
+                'streak': interruption_streak,
+                'played_chars': len(last_interrupted_played),
+            })
+        self._robotic_hits = []
+        # R8 大减法：删除 is_likely_echo 回声字符串猜测与防复读正则注入——
+        # 话轮语义 100% 交给高智商主脑（qwen-plus）。
+        # R5 审查修复：eligibility 不再提前置位——等 LLM 真正产出首个非空文本 piece
+        # 才 arm（下方流循环内）。工具调用轮（finish_consultation/end_call）与空文本
+        # 轮永远不会 arm，杜绝「告别时刻播出幽灵微垫音」。
+        turn_filler_pending = (
+            decoupled
+            and self.filler_pool is not None
+            and getattr(self.filler_pool, 'enabled', False)
+            and len(latest_text) >= TURN_FILLER_MIN_CHARS
+        )
+        # brain-led（2.4 修复）：看门狗、到时限收尾这些「代码请主脑开口」的几轮没有对方的新发言。
+        # 不能拿对方上一句再走一遍回合策略——上一句是「喂」会被当成又连着喂，是「嗯」会被当成
+        # 想事情而整轮不说。直接交给主脑，事件里记明是哪一种原因。
+        proactive = (_cs_u.take_pending_trigger() if _cs_u is not None else None) or (
+            proactive_reply_reason(chat_ctx) if decoupled and brain_led else None
+        )
+        if proactive:
+            emit_turn_policy_decision(
+                journal, turn_id=self._turn_id(), action='llm',
+                reason='proactive_' + proactive, user_text='',
+                hello_streak=self.turn_policy.hello_streak,
+                interruption_streak=interruption_streak,
+            )
+        elif latest_text and decoupled:
+            # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001），
+            # 与评测场/文字演练共用同一份 skip/canned/directive/llm 归一。
+            from services.conversation.turn import begin_turn
+
+            outcome_u = begin_turn(
+                _core_u, policy=self.turn_policy, user_text=latest_text,
+                remaining_seconds=None, interruption_streak=interruption_streak,
+            )
+            plan = outcome_u.plan
+            decision = plan.decision
+            # R7 改动 5（保留）：本轮回合策略决策日志（skip/canned/directive/llm 全覆盖）。
+            policy_action, policy_reason = plan.action, plan.reason
+            emit_turn_policy_decision(
+                journal, turn_id=self._turn_id(), action=policy_action,
+                reason=policy_reason, user_text=latest_text,
+                hello_streak=decision.hello_streak,
+                interruption_streak=decision.interruption_streak,
+            )
+            if outcome_u.skipped:
+                if self.controller is not None:
+                    self.controller.journal.emit('turn_skipped', {
+                        'reason': 'pure_backchannel_ack',
+                        'text': latest_text,
+                    })
+                return
+            if decision.boost_volume and self.controller is not None:
+                # R8：第 2 次喂不再 canned，仅稍微提音量后照常走 LLM。
+                tts_obj = getattr(getattr(self.controller, 'session', None), 'tts', None)
+                if tts_obj is not None and hasattr(tts_obj, 'volume'):
+                    tts_obj.volume = min(2.0, round(float(tts_obj.volume) * 1.25, 2))
+            if outcome_u.action == "canned":
+                decision.canned_reply = outcome_u.reply
+                self._last_generated_text = decision.canned_reply
+                self.note_ai_played(decision.canned_reply)
+                yield decision.canned_reply
+                if decision.should_hangup and self.controller is not None:
+                    asyncio.create_task(
+                        self.controller.force_close_after_farewell(HELLO_HANGUP_FORCE_CLOSE_S, 'hello_streak_wechat_hangup')
+                    )
+                return
+            if outcome_u.action == "directive" and decision.interruption_directive:
+                # REQ-17 收口：让话指令消息的拼装只此一份（context.interruption_message）；
+                # 真机传实际播出的半句，演练/评测传空时退化为指令本身。
+                from services.conversation.context import interruption_message
+
+                chat_ctx.add_message(
+                    role='system',
+                    content=interruption_message(decision.interruption_directive, last_interrupted_played),
+                )
+        elif latest_text:
+            echo = self.hallo_gate.on_turn(latest_text)
+            if echo:
+                yield echo
+                return
+
+        # brain-led（1.3/1.7/1.9）：开关打开时用共用准备段拼「通话情况 + 本轮准则」，
+        # 与统一回合函数逐字同源；两种消息各自只维护一条、有变化原位换新（R4 语义）。
+        # 注入点在 plan_turn 之后：状态类准则要看 opening/interrupted 的当轮判定。
+        if True:
+            from services.conversation.turn import prepare_brain_led_messages
+
+            _core = _core_u
+            _deadline = getattr(self.controller, 'phone_deadline', None) if self.controller else None
+            _remaining = max(0.0, _deadline - time.monotonic()) if _deadline is not None else None
+            _limit = getattr(
+                getattr(getattr(_core, 'call_task', None), 'guardrails', None),
+                'max_duration_seconds', None,
+            )
+            _silent_due = bool(getattr(self.controller, 'silent_due', False))
+            _thinking_due = bool(getattr(self.controller, 'thinking_due', False))
+            situation_message, guideline_message = prepare_brain_led_messages(
+                _core, policy=self.turn_policy,
+                time_low=bool(getattr(self.controller, 'time_low_due', False)),
+                silent_due=_silent_due, thinking_due=_thinking_due,
+                remaining_seconds=_remaining, limit_seconds=_limit,
+            )
+            if self.controller is not None and (_silent_due or _thinking_due):
+                # due 标志只服务这一轮，消费即清。
+                self.controller.silent_due = False
+                self.controller.thinking_due = False
+            for _prefix, _content in (('【通话情况】', situation_message), ('【本轮准则】', guideline_message)):
+                _existing = next(
+                    (item for item in reversed(chat_ctx.items)
+                     if getattr(item, 'role', None) == 'system'
+                     and (getattr(item, 'text_content', '') or '').startswith(_prefix)),
+                    None,
+                )
+                if _content:
+                    if _existing is None:
+                        chat_ctx.add_message(role='system', content=_content)
+                    elif _existing.text_content != _content:
+                        chat_ctx.items.remove(_existing)
+                        chat_ctx.add_message(role='system', content=_content)
+                elif _existing is not None:
+                    chat_ctx.items.remove(_existing)
+            chat_ctx.truncate(max_items=int(os.getenv("VOICE_HISTORY_MAX_ITEMS", str(HISTORY_MAX_ITEMS))))
+
+        import random
+        generated=[]
+        started=time.monotonic()
+        cancelled=False
+        # Phase 1：主脑调用统一经 ChatBrain 接口（FR-002）——LiveKit pipeline 实现内
+        # 部仍是 Agent.default.llm_node，流式输出/工具调用/打断处理不动。
+        stream = self.chat_brain.stream(LiveKitBrainRequest(chat_ctx, tools, model_settings)).__aiter__()
+        # R8 大减法：取消 prefix_buf 攒 5 字阻塞缓冲（token 直通 TTS，压首包延迟），
+        # 仅保留句首叹词去重防与 0ms 微垫音叠词。
+        # R5：0ms 音频级微垫音由 tts_node 竞态播报（eligibility 见上方 turn_filler_pending），
+        # 文字垫音与音频垫音互斥，避免「嗯…哎好嘞」双垫词。
+        filler_budget_ok = (
+            decoupled
+            and (getattr(_cs_u, 'filler_count', 0) or 0) < TEXT_FILLER_MAX_PER_CALL
+            and len(latest_text) >= TEXT_FILLER_MIN_USER_CHARS
+            and os.getenv("VOICE_TIMEOUT_FILLER", "1").strip().lower() not in ("0", "false", "no")
+        )
+        # R2 复盘改动 3：垫音阈值从 0.50s 提到 TEXT_FILLER_TIMEOUT_S（默认 1.0s，可用
+        # VOICE_TIMEOUT_FILLER_S 配置），避免撞上 LLM 正常 0.50~0.65s 首字时间，
+        # 硬拼出「哦对，哎您好」双垫词。
+        filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", str(TEXT_FILLER_TIMEOUT_S)))
+        strip_next_filler = False
+        first_pull = True
+        # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换。
+        from services.conversation.de_robotize import de_robotize_text, holdback_length
+        pending_text = ""
+        try:
+            while True:
+                if first_pull and filler_budget_ok:
+                    first_pull = False
+                    next_task = asyncio.ensure_future(stream.__anext__())
+                    try:
+                        chunk = await asyncio.wait_for(asyncio.shield(next_task), timeout=filler_timeout_s)
+                    except asyncio.TimeoutError:
+                        # 超 VOICE_TIMEOUT_FILLER_S（默认 1.0s）仍未出首字：先垫一句简短口语盖住空白（整通限 2 次）
+                        _cs_u.filler_count = (getattr(_cs_u, 'filler_count', 0) or 0) + 1
+                        # R4 改动 1：垫词精简为单字（避免垫音本身又拖长首包）
+                        filler = random.choice(("嗯，", "哎，"))
+                        yield filler
+                        strip_next_filler = True
+                        try:
+                            chunk = await next_task
+                        except StopAsyncIteration:
+                            break
+                    except StopAsyncIteration:
+                        break
+                else:
+                    first_pull = False
+                    try:
+                        chunk = await stream.__anext__()
+                    except StopAsyncIteration:
+                        break
+
+                piece = ""
+                if isinstance(chunk, str):
+                    piece = chunk
+                elif getattr(chunk, 'delta', None) and chunk.delta.content:
+                    piece = chunk.delta.content
+
+                if not piece:
+                    yield chunk
+                    continue
+
+                generated.append(piece)
+                if turn_filler_pending and piece.strip():
+                    self._turn_filler_eligible = True
+                    self._turn_filler_user_text = latest_text
+                    turn_filler_pending = False
+                # 垫音（文字或 0ms 音频微垫音）已播过 → 对 LLM 首段输出做句首叹词去重，避免拼出「嗯…哎好嘞」。
+                if (strip_next_filler or self._audio_filler_fired) and piece:
+                    piece = strip_leading_filler(piece)
+                    if not piece:
+                        continue  # 整段都是叹词，继续等下一段再判断
+                    strip_next_filler = False
+                    self._audio_filler_fired = False
+                    if not decoupled:
+                        yield piece
+                        continue
+                elif not decoupled:
+                    # 旧单脑分支（Phase 6 删除）保持原样：逐片直通，不做流式替换。
+                    yield chunk
+                    continue
+                # FR-011 处理二：尾部若是半条机器人腔规则就暂扣到下一片，其余立即放出。
+                pending_text += piece
+                hold = holdback_length(pending_text)
+                if len(pending_text) > hold:
+                    flush_text = pending_text[: len(pending_text) - hold]
+                    pending_text = pending_text[len(pending_text) - hold:]
+                    cleaned, hits = de_robotize_text(flush_text)
+                    if hits:
+                        self._robotic_hits.extend(hits)
+                    if cleaned:
+                        yield cleaned
+            # 流正常结束：冲掉暂扣的尾巴。
+            if pending_text:
+                cleaned, hits = de_robotize_text(pending_text)
+                if hits:
+                    self._robotic_hits.extend(hits)
+                if cleaned:
+                    yield cleaned
+        except asyncio.CancelledError:
+            cancelled=True
+            raise
+        finally:
+            raw_text = ''.join(generated)[:TRANSCRIPT_MAX_CHARS]
+            repeat_guard_u = None
+            if decoupled and raw_text:
+                from services.conversation.turn import finish_turn_streaming
+
+                prev_played = [prev for _at, prev in reversed(self._recent_ai_utterances[-2:])]
+                raw_text, repeat_guard_u = finish_turn_streaming(
+                    _core_u, raw_text, freq_tracker=self.freq_tracker,
+                    recent_ai_utterances=prev_played, journal=journal,
+                    turn_id=self._turn_id(), robotic_hits=self._robotic_hits,
+                )
+            # FR-011 处理二：机器腔替换命中记录（真机事件可见，便于复盘话术）。
+            if self._robotic_hits and journal is not None:
+                journal.emit('postprocess_de_robotize', {
+                    'turn_id': self._turn_id(),
+                    'hits': sorted(set(self._robotic_hits)),
+                })
+            # FR-011 处理一：逐字复读检测。流式输出无法回滚重生成，改为给下一轮注入反例，
+            # 事件记录本轮触发（与统一回合函数的重生成语义对齐：不让同一句再出现）。
+            # REQ-17 收口：判定与提示语只此一份（turn.detect_verbatim_repeat /
+            # turn.repeat_guard_text），评测场当场重生成用的是同一对函数。
+
+            if repeat_guard_u:
+                if _cs_u is not None:
+                    _cs_u.repeat_guard = repeat_guard_u
+                else:
+                    self._repeat_guard = repeat_guard_u
             # R7：缓存本轮生成正文（供 turn_played_summary）。
             self._last_generated_text = raw_text
             if raw_text:
@@ -1153,6 +1491,8 @@ class VoiceController:
         if action == 'filler':
             await self._play_watchdog_filler()
             return
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        call_state = getattr(core, 'call_state', None)
         if action == 'resume':
             self.silent_due = True
         elif action == 'check':
@@ -1161,6 +1501,10 @@ class VoiceController:
             self.ending_requested = True
             self.end_deadline = time.monotonic() + WATCHDOG_GIVEUP_CLOSE_S
             wd.note_wrapup()
+        # buyer-talk 5.7（M1.3）：unified 时原因直接写进 pending_trigger，
+        # llm_node_unified 不再从聊天记录里反推；legacy 照旧走聊天标记。
+        if call_state is not None and getattr(call_state.settings, 'engine', 'unified') == 'unified':
+            call_state.pending_trigger = 'watchdog_' + action
         self.session.generate_reply(
             instructions=proactive_instruction('watchdog_' + action),
             allow_interruptions=action != 'giveup',

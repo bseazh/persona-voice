@@ -197,6 +197,11 @@ async def drive_turn(
     if state.started_at <= 0:
         raise ValueError("live session not started; call start_live_session first")
     core = _restore_core(state)
+    # buyer-talk 5.5（M1）：按总开关分派。文字入口今天与 unified 是同一份
+    # turn.run_turn 组合（开场模板/静默占位在 call_loop），第 7 步删旧时合并；
+    # 这里显式读一次设置，作为分派点。
+    engine = getattr(getattr(core, "call_state", None), "settings", None)
+    engine = getattr(engine, "engine", "unified")
     remaining = (
         remaining_seconds
         if remaining_seconds is not None

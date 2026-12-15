@@ -568,3 +568,41 @@ class TextLoopGuardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class SilenceTimeLimitInjectionTests(unittest.TestCase):
+    """buyer-talk 5.7（T07/T08）：模拟器拨快时钟走看门狗与到时限。"""
+
+    def test_silence_and_time_limit_probes(self) -> None:
+        from services.conversation.call_loop import run_text_call
+
+        supplier_lines = iter(["有货。", "低配一千二。", "可以加微信。"])
+
+        async def supplier_fn(_text, _step):
+            try:
+                return next(supplier_lines)
+            except StopIteration:
+                return None
+
+        async def brain_reply(core, directive, snapshot):
+            return "行，那月租大概多少？", None
+
+        async def run():
+            core = PhoneSessionCore(load_default_task(), extractor=HeuristicRuleExtractor())
+            return await run_text_call(
+                core,
+                brain=type("B", (), {"reply": staticmethod(brain_reply)})(),
+                supplier_fn=supplier_fn,
+                silence_steps={1: ["filler", "check"]},
+                time_limit_at={2},
+                max_turns=5,
+            )
+
+        out = asyncio.run(run())
+        probes = [r for r in out["turns"] if r.get("pending_trigger")]
+        triggers = [r["pending_trigger"] for r in probes]
+        self.assertIn("watchdog_filler", " ".join(triggers))
+        self.assertIn("watchdog_check", " ".join(triggers))
+        self.assertTrue(any(r["agent_reply"] == "行，那月租大概多少？" for r in probes),
+                        "主动开口轮由主脑回话")
+        self.assertTrue(len(out["turns"]) >= 3, "到时限后的轮次仍在记录里")
+

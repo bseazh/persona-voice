@@ -88,8 +88,15 @@ async def run_text_call(
     time_budget_seconds: float | None = None,
     mode: str = "live",
     turn_observer: Callable[[dict[str, Any]], None] | None = None,
+    silence_steps: dict[int, list[str]] | None = None,
+    time_limit_at: set[int] | None = None,
 ) -> dict[str, Any]:
     """跑完一通文字电话，返回逐轮记录与结束原因。
+
+    buyer-talk 5.7：``silence_steps`` 在第 N 轮后注入看门狗动作序列（拨快时钟，
+    原因写进 call_state.pending_trigger 后照常请主脑开口）；``time_limit_at`` 在
+    第 N 轮后把剩余秒数压进收尾余量，下一轮走 time_low 准则（T07/T08）。
+    调用方把 run_text_call 返回的 record 里 pending_trigger 记下来即可复盘。
 
     brain 满足 ``AgentBResponder`` 协议（reply(core, directive, snapshot)）；
     supplier_fn 每轮给出对方下一句话（None = 对方直接挂断）；
@@ -147,6 +154,30 @@ async def run_text_call(
             hello_streak=hello_streak,
             interruption_streak=interruption_streak,
         )
+        # buyer-talk 5.7：第 N 轮后的静默/到时限注入（拨快时钟）。
+        if silence_steps and step in silence_steps:
+            call_state = getattr(core, "call_state", None)
+            for action in silence_steps[step]:
+                if call_state is not None:
+                    call_state.pending_trigger = "watchdog_" + action
+                reason = "watchdog_" + action
+                t_reply, _t_hangup = await brain.reply(core, None, None)
+                record_probe = {
+                    "step": step,
+                    "supplier_text": "",
+                    "agent_reply": t_reply or "",
+                    "skipped": False,
+                    "hangup_reason": None,
+                    "can_finish": False,
+                    "ledger_diff": diff_ledger(goal_snapshot(core.ledger), core.ledger),
+                    "pending_trigger": reason,
+                }
+                records.append(record_probe)
+                if turn_observer is not None:
+                    turn_observer(record_probe)
+                last_agent_text = t_reply or last_agent_text
+        if time_limit_at and step in time_limit_at:
+            deadline = time.monotonic() + 20.0
         hello_streak = turn["hello_streak"]
         interruption_streak = turn["interruption_streak"]
         agent_reply = turn["agent_reply"] or ""
