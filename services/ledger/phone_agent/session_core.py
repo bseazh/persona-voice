@@ -31,6 +31,10 @@ class PhoneSessionCore:
         extractor: EventExtractor | None = None,
     ) -> None:
         self.call_task = call_task
+        # buyer-talk 5.2/5.3（M2/M3）：一通电话一个 CallState；设置在接通时读一次。
+        from services.conversation.call_state import CallState
+
+        self.call_state = CallState()
         self.ledger = GoalLedger.from_call_task(call_task)
         self.extractor: EventExtractor = extractor or HeuristicRuleExtractor()
         # 阶段 6.5：旧版单脑提示词 build_agent_b_system_prompt 已删除。这个槽位

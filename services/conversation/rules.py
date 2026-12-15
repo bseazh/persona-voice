@@ -252,6 +252,40 @@ class TurnDecision:
 
 
 class TurnPolicyEngine:
+    # 状态转发（M2）：接了 call_state 就读写那边，没接用本地兜底。
+    @property
+    def opening_delivered(self) -> bool:
+        return self._local_opening_delivered if self.call_state is None else self.call_state.opening_delivered
+
+    @opening_delivered.setter
+    def opening_delivered(self, value: bool) -> None:
+        if self.call_state is None:
+            self._local_opening_delivered = value
+        else:
+            self.call_state.opening_delivered = value
+
+    @property
+    def hello_streak(self) -> int:
+        return self._local_hello_streak if self.call_state is None else self.call_state.hello_streak
+
+    @hello_streak.setter
+    def hello_streak(self, value: int) -> None:
+        if self.call_state is None:
+            self._local_hello_streak = value
+        else:
+            self.call_state.hello_streak = value
+
+    @property
+    def interruption_streak(self) -> int:
+        return self._local_interruption_streak if self.call_state is None else self.call_state.interruption_streak
+
+    @interruption_streak.setter
+    def interruption_streak(self, value: int) -> None:
+        if self.call_state is None:
+            self._local_interruption_streak = value
+        else:
+            self.call_state.interruption_streak = value
+
     """把「三级连喂阶梯」与「打断 1 补 2 让」写死在代码里的回合控制器。"""
 
     def __init__(
@@ -269,9 +303,12 @@ class TurnPolicyEngine:
         # 都必须由我方主动完成「确认对方 + 自报家门 + 一句话来意」。
         # R8：零硬编码人设——buyer_short 由外部从 CallTaskSpec.buyer_identity 注入。
         self.opening_line = opening_line or self._default_opening_line()
-        self.opening_delivered: bool = False
-        self.hello_streak: int = 0
-        self.interruption_streak: int = 0
+        # buyer-talk 5.2（M2）：三个状态字段挪到 CallState（core.call_state）；
+        # 没接 call_state 的旧调用方（含旧 llm_node）走本地兜底，行为不变。
+        self._local_opening_delivered: bool = False
+        self._local_hello_streak: int = 0
+        self._local_interruption_streak: int = 0
+        self.call_state = None
 
     def _default_opening_line(self) -> str:
         if self.supplier_short and self.buyer_short:

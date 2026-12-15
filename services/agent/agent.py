@@ -44,7 +44,7 @@ logger = logging.getLogger("persona-voice-agent")
 
 def _build_turn_detector():
     """R8 Step 5：LiveKit 原生多语言语义判停器（带优雅降级，无权重环境回落 VAD）。"""
-    if os.getenv("VOICE_SEMANTIC_EOU", "1").strip().lower() in ("0", "false", "off", "no"):
+    if os.getenv("VOICE_SEMANTIC_EOU", "0").strip().lower() in ("0", "false", "off", "no"):
         return "vad"
     try:
         from livekit.plugins.turn_detector.multilingual import MultilingualModel
