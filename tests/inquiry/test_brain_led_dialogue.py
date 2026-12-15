@@ -29,8 +29,8 @@ from services.conversation.rules import (  # noqa: E402
     TurnPolicyEngine,
     brain_led_enabled,
 )
+from services.conversation.rules import WRAPUP_MARGIN_S  # noqa: E402
 from services.conversation.turn import (  # noqa: E402
-    TIME_LOW_MARGIN_S,
     prepare_brain_led_messages,
     run_turn,
 )
@@ -213,7 +213,7 @@ class GuidelineMessageTests(unittest.TestCase):
         self.assertIsNone(guideline)
 
     def test_time_low_margin_constant(self) -> None:
-        self.assertEqual(TIME_LOW_MARGIN_S, 40.0)
+        self.assertEqual(WRAPUP_MARGIN_S, 40.0)
 
     def test_turn_context_includes_on_messages(self) -> None:
         """统一侧：准备段写进 core 后，build_turn_context 带出通话情况；

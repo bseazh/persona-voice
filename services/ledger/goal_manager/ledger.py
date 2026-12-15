@@ -1,6 +1,8 @@
 """Goal ledger with multi-Offer isolation and dynamic alternative slots (M1)."""
 from __future__ import annotations
 
+from services.conversation.rules import WRAPUP_MARGIN_S  # noqa: E402
+
 import time
 from itertools import product
 from typing import Iterable, Literal
@@ -75,7 +77,7 @@ class GoalLedger(BaseModel):
     supplier_id: str
     supplier_name: str
     allow_alternative_offers: bool = True
-    closing_buffer_seconds: int = 40
+    closing_buffer_seconds: int = WRAPUP_MARGIN_S
     max_partial_asks: int = 2
     # M9-B: question grouping mode + real-call outcome bookkeeping.
     ask_mode: str = "per_offer"

@@ -115,8 +115,7 @@ def repeat_guard_text(quoted: str) -> str:
 
 # ── brain-led 第 1 步：共用的回合准备段（1.3/1.7/1.9）────────────────────
 
-# 快到时限的判定余量（与真机 R-10 的 WRAPUP_MARGIN_S 同值，40 秒）
-TIME_LOW_MARGIN_S = 40.0
+
 
 # 状态类准则当轮最多带一条；优先级 = time_low（最急）> silent（刚被打断双方静默，2.4）
 # > thinking（对方久不出声，2.4）> opening（来意未说）> interrupted
@@ -392,7 +391,10 @@ async def run_turn(
     # ── brain-led 准备段（1.3/1.7/1.9）：通话情况 + 状态准则，写在本轮 core 上 ──
     # 真机 llm_node 用同一个 prepare 函数拼出逐字相同的消息后注入 chat_ctx。
     if policy is not None:
-        time_low = remaining_seconds is not None and remaining_seconds < TIME_LOW_MARGIN_S
+        # buyer-talk 5.4：40 秒只留一个名字（rules.WRAPUP_MARGIN_S）。
+        from services.conversation.rules import WRAPUP_MARGIN_S as _WRAPUP
+
+        time_low = remaining_seconds is not None and remaining_seconds < _WRAPUP
         limit_seconds = getattr(
             getattr(getattr(core, "call_task", None), "guardrails", None),
             "max_duration_seconds", None,

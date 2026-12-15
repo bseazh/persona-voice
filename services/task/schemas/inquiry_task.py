@@ -1,6 +1,8 @@
 """Global inquiry task specification owned by Agent A (M0)."""
 from __future__ import annotations
 
+from services.conversation.rules import WRAPUP_MARGIN_S  # noqa: E402
+
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -22,7 +24,7 @@ class ExecutionLimits(BaseModel):
     max_suppliers: int = Field(default=14, ge=1)
     max_attempts_per_supplier: int = Field(default=1, ge=1)
     max_call_seconds: int = Field(default=600, ge=60)
-    closing_buffer_seconds: int = Field(default=40, ge=10)
+    closing_buffer_seconds: int = Field(default=WRAPUP_MARGIN_S, ge=10)
     approval_required: bool = True
 
 
