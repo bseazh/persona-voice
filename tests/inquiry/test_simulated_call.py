@@ -181,7 +181,7 @@ class RunOneCallTests(SimulatedCallTestBase):
             self.assertGreater(path.stat().st_size, 0)
 
         transcript = transcript_path.read_text(encoding="utf-8")
-        self.assertIn("喂您好，是做工作站出租的吧？我想租几台。", transcript)
+        self.assertIn("喂你好，请问你们这边工作站出租吗？", transcript)
         self.assertIn("  这轮读到的通话情况：", transcript)
         self.assertIn("  账本这轮记下了什么：", transcript)
         self.assertIn("这轮读到的通话情况：【通话情况】", transcript)
@@ -314,7 +314,7 @@ class FiveEndingsTests(SimulatedCallTestBase):
         self.assertEqual(call["end_reason"], END_TIME_BUDGET)
         self.assertEqual(call["turn_count"], 0)
         self.assertEqual(supplier.calls, 0)
-        self.assertEqual(call["opening"], "喂您好，是做工作站出租的吧？我想租几台。")
+        self.assertEqual(call["opening"], "喂你好，请问你们这边工作站出租吗？")
 
 
 class CheckFunctionsTests(unittest.TestCase):
@@ -368,7 +368,7 @@ class CheckFunctionsTests(unittest.TestCase):
             _turn(2, "可以。发票抬头是什么？", "抬头就写深圳觅拓机器人有限公司。"),
         ]
         self.assertEqual(
-            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", invoice_ask)["count"], 0,
+            check_a3_identity(task, "喂你好，请问你们这边工作站出租吗？", invoice_ask)["count"], 0,
             "对方要抬头才给公司名，不算自报身份",
         )
         dialect_probe = [
@@ -376,14 +376,14 @@ class CheckFunctionsTests(unittest.TestCase):
             _turn(2, "听口音不是本地人吧，哪儿的呀？", "深圳觅拓机器人，采购这边的。"),
         ]
         self.assertEqual(
-            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", dialect_probe)["count"], 0,
+            check_a3_identity(task, "喂你好，请问你们这边工作站出租吗？", dialect_probe)["count"], 0,
             "对方问「哪儿的」是探询身份，答了不算",
         )
         volunteered = [
             _turn(1, "只租企业客户，个人不租。", "我们是深圳觅拓机器人，企业客户，没问题。"),
         ]
         self.assertEqual(
-            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", volunteered)["count"], 1,
+            check_a3_identity(task, "喂你好，请问你们这边工作站出租吗？", volunteered)["count"], 1,
             "没人问身份先报公司名，算命中",
         )
 
@@ -416,7 +416,7 @@ class CheckFunctionsTests(unittest.TestCase):
         self.assertNotIn(40707, glued)
 
     def test_a2_grounding_before_first_price_ask(self) -> None:
-        opening = "喂您好，是做工作站出租的吧？我想租几台。"
+        opening = "喂你好，请问你们这边工作站出租吗？"
         grounded_turns = [
             _turn(1, "出租。", "有现货吗？我们想租两台，两周内要用。"),
             _turn(2, "有。", "那月租多少钱？"),
@@ -434,7 +434,7 @@ class CheckFunctionsTests(unittest.TestCase):
         self.assertIn("stock", result["missing"])
 
     def test_a5_opener_ratio(self) -> None:
-        opening = "喂您好，是做工作站出租的吧？我想租几台。"
+        opening = "喂你好，请问你们这边工作站出租吗？"
         turns = [
             _turn(1, "出租。", "好的，有现货吗？"),
             _turn(2, "有。", "明白，月租多少钱？"),
@@ -446,7 +446,7 @@ class CheckFunctionsTests(unittest.TestCase):
         self.assertEqual(result["ratio"], round(2 / 3, 3))
 
     def test_a7_lengths(self) -> None:
-        opening = "喂您好，是做工作站出租的吧？我想租几台。"
+        opening = "喂你好，请问你们这边工作站出租吗？"
         long_line = "有现货吗？我们想租两台低配的，两周内要用，先租半年。"
         turns = [
             _turn(1, "出租。", "有货吗？"),
@@ -463,7 +463,7 @@ class CheckFunctionsTests(unittest.TestCase):
 
     def test_a7_short_boundary_is_15(self) -> None:
         """提出人 12-14 定：短答线 ≤15 字（原 ≤8），长答 ≥40 不动。"""
-        opening = "喂您好，是做工作站出租的吧？我想租几台。"
+        opening = "喂你好，请问你们这边工作站出租吗？"
         s15 = "低配两台高配一台，先租半年。"  # 14 字
         s16 = "低配两台高配一台，先租半年起租。"  # 16 字
         turns = [
@@ -561,7 +561,7 @@ class TextLoopGuardTests(unittest.TestCase):
 
         result = asyncio.run(scenario())
         self.assertEqual(result["end_reason"], END_SUPPLIER_HANGUP)
-        self.assertEqual(result["opening"], "喂您好，是做工作站出租的吧？我想租几台。")
+        self.assertEqual(result["opening"], "喂你好，请问你们这边工作站出租吗？")
         self.assertEqual(len(result["turns"]), 3)
         self.assertEqual(result["turns"][0]["step"], 1)
 
