@@ -368,7 +368,7 @@ class CheckFunctionsTests(unittest.TestCase):
             _turn(2, "可以。发票抬头是什么？", "抬头就写深圳觅拓机器人有限公司。"),
         ]
         self.assertEqual(
-            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", invoice_ask)["count"], 0,
+            check_a3_identity(task, "喂你好，请问你们这边工作站出租吗？", invoice_ask)["count"], 0,
             "对方要抬头才给公司名，不算自报身份",
         )
         dialect_probe = [
@@ -376,14 +376,14 @@ class CheckFunctionsTests(unittest.TestCase):
             _turn(2, "听口音不是本地人吧，哪儿的呀？", "深圳觅拓机器人，采购这边的。"),
         ]
         self.assertEqual(
-            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", dialect_probe)["count"], 0,
+            check_a3_identity(task, "喂你好，请问你们这边工作站出租吗？", dialect_probe)["count"], 0,
             "对方问「哪儿的」是探询身份，答了不算",
         )
         volunteered = [
             _turn(1, "只租企业客户，个人不租。", "我们是深圳觅拓机器人，企业客户，没问题。"),
         ]
         self.assertEqual(
-            check_a3_identity(task, "喂您好，是做工作站出租的吧？我想租几台。", volunteered)["count"], 1,
+            check_a3_identity(task, "喂你好，请问你们这边工作站出租吗？", volunteered)["count"], 1,
             "没人问身份先报公司名，算命中",
         )
 
