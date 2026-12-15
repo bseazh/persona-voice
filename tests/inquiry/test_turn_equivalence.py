@@ -175,12 +175,24 @@ class TurnEquivalenceTests(unittest.TestCase):
         self.assertTrue(GOLDEN_PATH.exists(), "先跑 TURN_EQUIV_RECORD=1 录基准")
         return read_golden(GOLDEN_PATH)
 
-    def test_real_entry_matches_golden_all_scenarios(self) -> None:
+    def test_unified_entry_matches_golden_all_scenarios(self) -> None:
+        """unified（新入口）必须逐字重现基准。"""
         golden = self._golden()
         self.assertEqual(sorted(golden), sorted(SCENARIOS), "基准剧本与实现一致")
         for name in SCENARIOS:
             with self.subTest(scenario=name):
                 self.assertEqual(_projection_real(_real_records(name)), golden[name])
+
+    def test_legacy_entry_matches_golden_all_scenarios(self) -> None:
+        """5.8（B9 前半）：总开关切回 legacy 也必须逐字重现基准（退路保真）。"""
+        golden = self._golden()
+        for name in SCENARIOS:
+            with self.subTest(scenario=name):
+                steps, replies = SCENARIOS[name]
+                runner = RealRunner(name, engine="legacy")
+                for reply in replies:
+                    runner.script_reply(reply)
+                self.assertEqual(_projection_real(runner.run(steps)), golden[name])
 
     def test_text_entry_matches_golden_projection(self) -> None:
         golden = self._golden()

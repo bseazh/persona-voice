@@ -178,7 +178,7 @@ def run_reply(call, chat_ctx: ChatContext, reply: str):  # noqa: ANN001
         def record_turn(self, *_a, **_k) -> None:
             return None
 
-    with switches(), patch("livekit.agents.Agent.default", SimpleNamespace(llm_node=fake_llm_node)), \
+    with switches(engine=ENGINE.get("v")), patch("livekit.agents.Agent.default", SimpleNamespace(llm_node=fake_llm_node)), \
             patch.object(_dr, "PhraseFrequencyTracker", _FreshTracker):
         text = asyncio.run(collect())
     return text, seen
@@ -192,7 +192,7 @@ def run_watch_actions(call) -> None:  # noqa: ANN001
         await real_sleep(0.001)
 
     async def run():
-        with switches(), patch("asyncio.sleep", new=short_sleep):
+        with switches(engine=ENGINE.get("v")), patch("asyncio.sleep", new=short_sleep):
             others = [asyncio.create_task(call.controller.watch())]
             try:
                 for _ in range(2000):
@@ -240,11 +240,17 @@ def events_digest(journal, since: int) -> list[dict]:  # noqa: ANN001
     return out
 
 
-class RealRunner:
-    """真机入口的剧本驱动器：逐轮喂 ChatContext，记录 plan 里的「四样」。"""
+ENGINE: dict = {"v": "unified"}
 
-    def __init__(self, scenario_name: str) -> None:
+class RealRunner:
+    """真机入口的剧本驱动器：逐轮喂 ChatContext，记录 plan 里的「四样」。
+
+    engine="unified"（默认）走新入口；"legacy" 走改名保留的旧整段（5.8 回归）。"""
+
+    def __init__(self, scenario_name: str, *, engine: str = "unified") -> None:
         self.name = scenario_name
+        self.engine = engine
+        ENGINE["v"] = engine
         self.call = make_call()
         self.records: list[dict] = []
         self.reply_script: list[str] = []
@@ -286,7 +292,10 @@ class RealRunner:
                     "reply": reply,
                     "skipped": skipped,
                     "policy": policy_snapshot(self.call.assistant),
-                    "repeat_guard_next": bool(self.call.assistant._repeat_guard),
+                    "repeat_guard_next": bool(
+                        getattr(self.call.assistant, "_repeat_guard", None)
+                        or getattr(self.call.core.call_state, "repeat_guard", None)
+                    ),
                     "ledger": ledger_digest(self.call.core),
                 }
                 self.records.append(record)

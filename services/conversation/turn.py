@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from services.conversation.rules import (
+    TRANSCRIPT_MAX_CHARS,
     TurnDecision,
     TurnPolicyEngine,
     brain_led_enabled,
@@ -762,3 +763,39 @@ async def advance_turn(
         "hello_streak": hello_streak,
         "interruption_streak": interruption_streak,
     }
+
+def finish_turn_streaming(
+    core,
+    reply: str,
+    *,
+    freq_tracker=None,
+    recent_ai_utterances: list[str] | None = None,
+    journal=None,
+    turn_id=None,
+    robotic_hits: list[str] | None = None,
+) -> tuple[str, str | None]:
+    """buyer-talk 5.6（M1.3）：流式入口的③「说完一轮」——顺序只在 turn.py。
+
+    流式无法回滚重生成：复读只做检测并把反例交给下一轮（与 finish_turn 的
+    重生成语义对齐：不让同一句再出现）。返回 (正文, 下一轮反例或 None)。
+    """
+    from services.conversation.turn import detect_verbatim_repeat, repeat_guard_text
+
+    raw_text = (reply or "")[:TRANSCRIPT_MAX_CHARS]
+    if freq_tracker is not None and raw_text:
+        freq_tracker.record_turn(raw_text)
+    if robotic_hits and journal is not None:
+        journal.emit('postprocess_de_robotize', {
+            'turn_id': turn_id, 'hits': sorted(set(robotic_hits)),
+        })
+    repeat_guard = None
+    if raw_text and recent_ai_utterances:
+        prev_played = list(reversed(recent_ai_utterances[-2:]))
+        quoted_full, similarity = detect_verbatim_repeat(prev_played, raw_text)
+        if quoted_full is not None:
+            repeat_guard = repeat_guard_text(quoted_full[:60])
+            if journal is not None:
+                journal.emit('postprocess_repeat_detected', {
+                    'turn_id': turn_id, 'similarity': similarity,
+                })
+    return raw_text, repeat_guard
