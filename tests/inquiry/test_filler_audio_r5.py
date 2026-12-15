@@ -131,10 +131,9 @@ class R5TurnPolicyAndStripTests(unittest.TestCase):
         )
         tasks = compile_call_tasks(intake.spec)
         prompt = build_chat_brain_prompt(tasks[0])
-        # R8：防编造数字原则收敛为一句话（样本已删）。buyer-talk 3.6：头第四行
-        # 「价格数字只能来自对方亲口原话」与准则 only_reported_numbers 重复、已并入
-        # 准则；防编造口径改钉底牌行说明里的「绝不编造」。
-        self.assertIn("绝不编造", prompt)
+        # R8：防编造数字原则收敛为一句话（样本已删）
+        self.assertIn("只复述对方亲口说过的数字", prompt) if "只复述对方亲口说过的数字" in prompt else self.assertIn("价格数字只能来自对方亲口原话", prompt)
+        self.assertIn("价格数字只能来自对方亲口原话", prompt)
 
 
 class TrimTrailingSilenceTests(unittest.TestCase):

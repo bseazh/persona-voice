@@ -6,49 +6,12 @@ from services.task.schemas import GoalStatus
 from .ledger import GoalLedger
 from .selector import NextDirective
 
-# N2 第一步：机器字换口语（只改显示，不改记账）。
-_STOCK_DISPLAY = {"in_stock": "有货", "out_of_stock": "没货"}
-
-
-def _spoken_value(value) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        return "能" if value else "不能"
-    if isinstance(value, str):
-        stripped = value.strip()
-        if stripped in _STOCK_DISPLAY:
-            return _STOCK_DISPLAY[stripped]
-    return str(value)
-
-
-def _spoken_unit(unit) -> str:
-    if not unit:
-        return ""
-    u = str(unit).strip()
-    if u == "day":
-        return " 天"
-    u = u.replace("CNY", "").replace("元", "").strip()
-    if u.startswith("/月"):
-        u = f"一个月{u[len('/月'):]}".strip()
-    return f" {u}" if u else ""
-
-
-def _brief_offer_label(label: str | None) -> str:
-    """标的的显示简称（N2）：「低配版 · RTX 4070 塔式工作站」→「低配版」。"""
-    text = (label or "").strip()
-    for sep in ("·", "—", "–", "|"):
-        if sep in text:
-            text = text.split(sep)[0].strip()
-            break
-    return text
-
 
 def _format_goal_brief(ledger: GoalLedger, key: str) -> str:
     g = ledger.goals[key]
     offer_name = ledger.offer_labels.get(g.offer_id, g.offer_id)
-    prefix = "" if g.offer_id == "supplier" else f"{_brief_offer_label(offer_name)} "
-    val = f"{_spoken_value(g.value)}{_spoken_unit(g.unit)}" if g.value is not None else ""
+    prefix = "" if g.offer_id == "supplier" else f"{offer_name} "
+    val = f"{g.value}{g.unit or ''}" if g.value is not None else ""
     if g.status == GoalStatus.PARTIAL and g.missing_detail:
         return f"{prefix}{g.label}：{val}（待补：{g.missing_detail}）"
     if g.status == GoalStatus.DEFERRED:
@@ -294,9 +257,6 @@ def render_call_situation(
     （底牌在整通不变的静态头里）、没有「通话状态」这行护栏结论（N6：护栏
     三条判断不再送给主脑）、不出现「建议焦点 / 本轮问 / 必须」，带
     「记账可能滞后，以对话为准」。
-
-    N2 第二步（「还没聊到」按话题归并）做过一遍对比：grouped 的 A8（0.775 vs
-    flat 0.846）不达标，按「先比再换」删掉实现，维持平铺（试过、不换）。
     """
     confirmed: list[str] = []
     missing: list[str] = []

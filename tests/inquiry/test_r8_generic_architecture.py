@@ -66,16 +66,7 @@ class CrossIndustryZeroHardcodeTests(unittest.TestCase):
         self.assertNotIn("有现机", prompt)
         self.assertIn("的「现机」", prompt, "模板明示禁用「现机」")
         self.assertIn("现货", prompt)
-        # 价格溯源句随内容栈换位置：基线在头四行，T3 起在 only_reported_numbers 准则里；
-        # 合成任务没挂准则时退回头四行断言（红线的意图不因栈而丢）。
-        task_ws = _workstation_task()
-        if task_ws.prompt_config is not None and task_ws.prompt_config.guidelines:
-            self.assertTrue(
-                any("亲口" in g_.do for g_ in task_ws.prompt_config.guidelines),
-                "价格溯源必须出现在准则里",
-            )
-        else:
-            self.assertIn("亲口原话", prompt, "基线栈的价格溯源句缺失")
+        self.assertIn("只复述对方亲口说过的数字", prompt) if "只复述对方亲口说过的数字" in prompt else self.assertIn("价格数字只能来自对方亲口原话", prompt)
 
     def test_cross_industry_prompts_fully_differ(self) -> None:
         ws = build_chat_brain_prompt(_workstation_task())
