@@ -335,6 +335,83 @@ async def _apply_postprocess(
     return reply, hangup
 
 
+
+def begin_turn(
+    core,
+    *,
+    policy: TurnPolicyEngine | None = None,
+    user_text: str = "",
+    remaining_seconds: float | None = None,
+    interruption_streak: int = 0,
+    plan: "TurnPlan | None" = None,
+) -> TurnOutcome:
+    """buyer-talk 5.4（B2）：一轮的②「开始一轮」——决策落地与主脑输入拼装。
+
+    skip/canned 的落地（写轨迹、固定句、挂断原因）、上一句被打断的历史标记、
+    「通话情况 + 本轮准则」的拼装全部只在这里；两个入口不再各写一遍。
+    返回的 TurnOutcome.skip / .canned_reply / .should_hangup 由入口落地各自的
+    出声方式（真机流式吐固定句/文字直接返回）。
+    """
+    outcome = TurnOutcome()
+    if policy is not None and (user_text or plan is not None):
+        plan = plan or plan_turn(policy, user_text)
+        outcome.action, outcome.decision, outcome.plan = plan.action, plan.decision, plan
+        if plan.action == "skip":
+            outcome.skipped = True
+            return outcome
+        if plan.action == "canned":
+            outcome.reply = plan.decision.canned_reply
+            outcome.should_hangup = plan.decision.should_hangup
+            if plan.decision.should_hangup and getattr(core, "ledger", None) is not None:
+                from services.task.schemas import HangupReason
+
+                core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
+            return outcome
+        core.interruption_directive = plan.decision.interruption_directive
+    if interruption_streak >= 1:
+        outcome.interrupted_marked = mark_interrupted_history(core, interruption_streak)
+        if outcome.interrupted_marked:
+            outcome.events.append({"step": "interrupted_tag"})
+    if policy is not None:
+        from services.conversation.rules import WRAPUP_MARGIN_S
+
+        time_low = remaining_seconds is not None and remaining_seconds < WRAPUP_MARGIN_S
+        limit_seconds = getattr(
+            getattr(getattr(core, "call_task", None), "guardrails", None),
+            "max_duration_seconds", None,
+        )
+        situation, guideline = prepare_brain_led_messages(
+            core, policy=policy, time_low=time_low,
+            remaining_seconds=remaining_seconds, limit_seconds=limit_seconds,
+        )
+        core.turn_situation, core.turn_guideline = situation, guideline
+    return outcome
+
+
+async def finish_turn(
+    core,
+    brain,
+    directive,
+    snapshot,
+    reply: str,
+    *,
+    interruption_streak: int = 0,
+    outcome: "TurnOutcome | None" = None,
+) -> tuple[str, Any]:
+    """buyer-talk 5.4（B2）：一轮的③「说完一轮」——后处理与轨迹记录。
+
+    打断标记记录 / 软截断 / 去机器腔 / 复读重生成 / 写轨迹只在这里。
+    返回 (说出口的话, 挂断信号)。"""
+    outcome = outcome or TurnOutcome()
+    if reply:
+        core.note_agent_turn(reply)
+    reply, hangup = await _apply_postprocess(
+        core, brain, directive, snapshot, reply,
+        interruption_streak=interruption_streak, outcome=outcome,
+    )
+    return reply, hangup
+
+
 async def run_turn(
     core,
     brain,
@@ -418,15 +495,16 @@ async def run_turn(
         outcome.first_token_ms = round(first * 1000, 1) if first is not None else None
         await extract_task
         outcome.extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
-        core.note_agent_turn(reply)
-        # ── 3. 回复后处理（FR-011：打断标记 / 去机器腔 / 被打断短句 / 复读重生成）──
+        # ── ③「说完一轮」（5.4：只在这里）──
         if postprocess:
-            reply, hangup_after = await _apply_postprocess(
+            reply, hangup_after = await finish_turn(
                 core, brain, directive, None, reply,
                 interruption_streak=interruption_streak, outcome=outcome,
             )
             if hangup_after is not None:
                 hangup = hangup_after
+        else:
+            core.note_agent_turn(reply)
         outcome.reply, outcome.hangup = reply, hangup
         return outcome
 
@@ -443,10 +521,9 @@ async def run_turn(
     outcome.llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
     first = getattr(brain, "last_first_token_seconds", None)
     outcome.first_token_ms = round(first * 1000, 1) if first is not None else None
-    core.note_agent_turn(reply)
-    # ── FR-011：非并发路径同样走后处理（文字演练/桥/离线评测与真机口径一致）──
+    # ── ③「说完一轮」：后处理与轨迹（5.4：只在这里；文字演练/桥/离线与真机口径一致）──
     if postprocess:
-        reply, hangup_after = await _apply_postprocess(
+        reply, hangup_after = await finish_turn(
             core, brain, directive, snapshot, reply,
             interruption_streak=interruption_streak, outcome=outcome,
         )
