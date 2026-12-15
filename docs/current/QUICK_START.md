@@ -13,30 +13,27 @@
 | 服务器 | 已部署 persona-voice（rsync 部署见手册第 5 步），`.env` 已配置 |
 | 测试号码 | `19221659824`（外呼自测）；你自己的手机号（接听自测） |
 
-## 1. 手机侧：装两件套（Voice SIP Agent + Shizuku）
+## 1. 手机侧：装两件套（脚本自动；人只点一次授权弹窗）
 
-AI 的「耳朵和嘴」是一个安卓 App（Voice SIP Agent），它通过 [Shizuku](https://shizuku.rikka.app/zh-hans/)（免 root 的系统 API 授权工具）接管电话功能。
+前提：手机插 USB 连上电脑（或同 Wi-Fi 无线调试），允许 USB 调试，`adb devices` 能看到设备。
 
-1. **装 Shizuku**：手机上从 [Shizuku 官网](https://shizuku.rikka.app/zh-hans/guide/setup/) 或应用商店安装。每次**手机重启后都要重新启动 Shizuku**（无线调试启动最方便）。
-2. **装 Voice SIP Agent**：APK 从 `vendor/android-voice-sip-agent/`（仓库外本机目录，源码与 Releases 见该目录 README）构建/获取（arm64-v8a，minSdk 30），安装到手机。
-3. **授权**：打开 App → **Health** → **Grant Shizuku**，允许弹窗。App 自动完成 setup。
-4. **核对 Health 全绿**：`ready=true`、`shizuku=CONNECTED`、`sip=ready`、`audioReady=true`。
-
-电脑连上手机验证（USB 或无线调试）：
+AI 的「耳朵和嘴」是安卓 App（Voice SIP Agent），经 [Shizuku](https://shizuku.rikka.app/zh-hans/)（免 root 系统授权）接管电话。**一条命令全自动**：下载/构建两个 APK → adb 安装 → adb 直启 Shizuku → 从服务器读取 SIP 凭据自动 provision → 下发白名单（拨出 `prefixes`）→ 开启来电接管（接入方向）→ 检测服务器 API-key（已配则跳过，缺则打印可粘贴的写入命令）。
 
 ```bash
-adb devices                        # 手机必须出现在列表里且为 device
-adb -s <序列号> shell am broadcast \
-  -n io.github.sparkcyf.voicesipagent/io.github.sparkcyf.voicesipagent.app.AdbControlReceiver \
-  --es op status
-# 期望：ready=true、shizuku=CONNECTED、sip=ready、audioReady=true、calls=No cellular call
+bash scripts/quickstart-setup.sh --serial <序列号> --gateway-number <网关手机号>
 ```
+
+**唯一需要人动手的**：脚本暂停时，拿起手机在 Voice SIP Agent 的 Health 页点 **Grant Shizuku** 允许弹窗（安全设计无法绕过），然后回车继续。
+
+手动路径（不用脚本时）：装 [Shizuku](https://shizuku.rikka.app/zh-hans/) 与 Agent APK → 手机上 Grant Shizuku → ADB `--es op status` 核对 `ready=true / shizuku=CONNECTED / sip=ready / audioReady=true`；provision 与白名单见下方第 2 节。
 
 ## 2. 白名单：拨出去的号 + 接进来的电话
 
 白名单有 **两个方向**，别只配一半：
 
 ### 2.1 拨出方向（AI 打给谁）——三层，全部要配
+
+> 用脚本时本节自动完成（provision + prefixes + 服务器侧已配则跳过）。手动配置时按下表逐层核对。
 
 | 层 | 在哪 | 配什么 |
 |---|---|---|
@@ -52,7 +49,7 @@ adb -s <序列号> shell am broadcast \
   --es op provision --es prefixes "19221659824,<其他已授权号码>"
 ```
 
-### 2.3 接入方向（谁打来 AI 接听）——来电接管，按卡槽
+### 2.3 接入方向（谁打来 AI 接听）——来电接管，按卡槽（setup 脚本已自动开启）
 
 App 的机制是「来电接管」：开启后，**打到这张 SIM 卡的所有来电**都会转给 AI 接听（蜂窝来电 → PBX → LiveKit → AI）。它按**卡槽**控制，不支持按来电号码过滤（已知限制：号码级接听过滤当前没有，需要就另提）。
 
@@ -83,17 +80,17 @@ ssh -i ~/.ssh/persona_voice_tunnel ubuntu@134.175.154.244 \
 # 期望四个 active；手机 SIP 注册以 sudo asterisk -rx "pjsip show contacts" 里 k60-test Avail 为准
 ```
 
-## 4. 一键体检 + 第一通电话
+## 4. 体检、拨打验证、接听验证
 
 ```bash
-# 一键体检（本机 ADB + 服务器服务 + readiness，不拨号）
-bash scripts/quickstart-check.sh
-# 全 [ok] 后，拨白名单自测电话（在服务器上）：
-ssh -i ~/.ssh/persona_voice_tunnel ubuntu@134.175.154.244 \
-  'cd /home/ubuntu/Project/persona-voice && .venv-agent/bin/python scripts/dial-v2-selftest.py --call-task <任务文件>'
+bash scripts/quickstart-check.sh     # 体检（ADB + 服务器 + readiness，不拨号）
+bash scripts/quickstart-dial.sh      # 拨自测号 19221659824：自动轮询通话与录音，打印「接通 ✓」+ 录音路径
+bash scripts/quickstart-dial.sh --listen-incoming <网关手机号>
+                                     # 接听验证：按提示用你自己的手机拨网关号，
+                                     # 脚本检测到入呼通话后报 ✓（人只需拨一下）
 ```
 
-也可以在工作台 `/consult-v2/phone` 页面拨（勾选确认 → 发起真机拨打）。**接听自测**：用你自己的手机拨网关号码即可。
+也可以在工作台 `/consult-v2/phone` 页面拨（勾选确认 → 发起真机拨打）。
 
 ## 5. 常见故障速查
 
