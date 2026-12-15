@@ -6,6 +6,27 @@
 
 **🚀 第一次接手？先看 [Quick Start：从零跑通一通 AI 电话](docs/current/QUICK_START.md)**（手机两件套安装 + 白名单〔拨出/接入〕配置 + 一键体检 + 第一通电话）。
 
+## ⚡ 一条命令跑通（复制粘贴即可）
+
+**给 AI Agent 的**（Codex / Claude Code / 豆包 / OpenCode / ZCode 等通用——整段复制发给它）：
+
+```text
+请把 AI 电话系统跑通。手机已用 USB 连接电脑并允许了 USB 调试。按顺序执行 docs/ 仓库里的三步：
+1) bash scripts/quickstart-setup.sh --gateway-number <网关手机号，不知道就先跳过接听验证>
+   （中途唯一需要人的动作：拿起手机在 Voice SIP Agent 的 Health 页点 Grant Shizuku 允许弹窗，然后回车继续）
+2) bash scripts/quickstart-check.sh —— 必须全部 [ok] 才继续；有 [!!] 就按提示修复后重跑
+3) bash scripts/quickstart-dial.sh —— 拨打白名单自测号 19221659824，自动确认接通与录音后汇报录音路径
+完成后逐条汇报三步的结果与失败原因。安全约束：只允许拨打白名单号码 19221659824，绝不拨打任何其他号码；不要修改服务器配置。
+```
+
+**给人的**（自己有终端时，一行串起来；中途手机点一次 Grant Shizuku 弹窗）：
+
+```bash
+bash scripts/quickstart-setup.sh && bash scripts/quickstart-check.sh && bash scripts/quickstart-dial.sh
+```
+
+两步出问题都有处置指引；细节与手动路径见 [docs/current/QUICK_START.md](docs/current/QUICK_START.md)。
+
 ## 当前栈（2026-12-16）
 
 | 件 | 现状 |
