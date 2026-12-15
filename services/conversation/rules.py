@@ -254,6 +254,22 @@ class TurnDecision:
 class TurnPolicyEngine:
     # 状态转发（M2）：接了 call_state 就读写那边，没接用本地兜底。
     @property
+    def call_state(self):
+        return self._call_state
+
+    @call_state.setter
+    def call_state(self, value) -> None:
+        # 绑定时把本地兜底里已有的状态一次性搬过去（绑定常常发生在置位之后）。
+        self._call_state = value
+        if value is not None:
+            if self._local_opening_delivered:
+                value.opening_delivered = True
+            if self._local_hello_streak:
+                value.hello_streak = max(value.hello_streak, self._local_hello_streak)
+            if self._local_interruption_streak:
+                value.interruption_streak = max(value.interruption_streak, self._local_interruption_streak)
+
+    @property
     def opening_delivered(self) -> bool:
         return self._local_opening_delivered if self.call_state is None else self.call_state.opening_delivered
 
@@ -308,7 +324,7 @@ class TurnPolicyEngine:
         self._local_opening_delivered: bool = False
         self._local_hello_streak: int = 0
         self._local_interruption_streak: int = 0
-        self.call_state = None
+        self._call_state = None
 
     def _default_opening_line(self) -> str:
         if self.supplier_short and self.buyer_short:
