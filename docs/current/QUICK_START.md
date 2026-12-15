@@ -18,7 +18,7 @@
 AI 的「耳朵和嘴」是一个安卓 App（Voice SIP Agent），它通过 [Shizuku](https://shizuku.rikka.app/zh-hans/)（免 root 的系统 API 授权工具）接管电话功能。
 
 1. **装 Shizuku**：手机上从 [Shizuku 官网](https://shizuku.rikka.app/zh-hans/guide/setup/) 或应用商店安装。每次**手机重启后都要重新启动 Shizuku**（无线调试启动最方便）。
-2. **装 Voice SIP Agent**：APK 从 [vendor/android-voice-sip-agent 的 Releases](../../../vendor/android-voice-sip-agent/) 构建/获取（arm64-v8a，minSdk 30），安装到手机。
+2. **装 Voice SIP Agent**：APK 从 `vendor/android-voice-sip-agent/`（仓库外本机目录，源码与 Releases 见该目录 README）构建/获取（arm64-v8a，minSdk 30），安装到手机。
 3. **授权**：打开 App → **Health** → **Grant Shizuku**，允许弹窗。App 自动完成 setup。
 4. **核对 Health 全绿**：`ready=true`、`shizuku=CONNECTED`、`sip=ready`、`audioReady=true`。
 
@@ -109,4 +109,4 @@ ssh -i ~/.ssh/persona_voice_tunnel ubuntu@134.175.154.244 \
 
 - 深入排障/录音复盘/部署门禁：[AGENT_PHONE_RUNBOOK.md](AGENT_PHONE_RUNBOOK.md)
 - 运维（路由/SIM/换号）：[OPERATIONS.md](OPERATIONS.md)
-- 网关 App 全部能力（provision 参数/回声测试/日志）：[vendor/android-voice-sip-agent/README.zh.md](../../vendor/android-voice-sip-agent/README.zh.md)
+- 网关 App 全部能力（provision 参数/回声测试/日志）：`vendor/android-voice-sip-agent/README.zh.md`（仓库外本机目录）
