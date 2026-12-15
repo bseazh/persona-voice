@@ -208,15 +208,28 @@ Status: 底稿（「改之前」已填；「改之后」等执行时逐步回填
 
 发布：**2026-12-14 13:17 ✅**（`70e87cf`，流水线 success，体检 6/7 持平基线，无需开场预热）。
 
-### 第 5 步 回合逻辑合并（第三次发布）（plan 5.11）
+### 第 5 步 回合逻辑合并（第三次发布，已发布 ✅）（plan 5.11）
 
-**案例通过数**【待回填】：等价测试过了几个（共 11 个剧本）、模拟重跑、30 题、对抗评测、翻车探针、全量门禁。
+**案例通过数**（2026-12-15，qwen-plus 口径，`data/reports/buyer-talk/5-after/`）：
+等价测试 **11 剧本 × 双引擎（unified+legacy）逐字重现基准 5/5**；门禁全过（干净检出复核 690）；30 题 **28/30 回基线**；对抗 **82.66 / 74.1% / veto 1 带内**；探针 **5/6**（升）；模拟矩阵硬项全过 **10/27**（带内）；回归 **629** 过。
 
-**目录树，改之前 → 之后**【待回填】：`services/conversation/`、`services/agent/`。
+**目录树，改之前 → 之后**：`services/conversation/` +`call_state.py`、turn.py +三段（begin/finish/streaming）；`services/agent/` consultation_voice.py = 分派器 + llm_node_unified + llm_node_legacy（待第 7 步删）；+`tests/inquiry/turn_harness.py`、`test_turn_equivalence.py`、`l1_scenarios/turn_equivalence_golden.json`。
 
-**效果**：「三份 → 一份」那张表的右列在这里填。再贴三个剧本，同一个剧本走真机入口和文字入口，逐轮的记录并排。
+**效果**（「三份 → 一份」右列）：
 
-发布：【待回填】
+| 看什么 | 改之前 | 改之后 |
+|---|---|---|
+| 一轮对话怎么走 | 3 份 | **1 份**（turn.py 三段 hear/begin/finish(+streaming)；真机/文字/模拟/网页对练全部经它；legacy 旧段保留待第 7 步删） |
+| `brain_led_enabled()` | 9 文件 20 处 | **15 处**（unified 入口不再读） |
+| `INQUIRY_DECOUPLED_CHAT` | 7 处读取 | **7 处读取 + 1 行 P13 setdefault**（unified 不读） |
+| 40 秒收尾余量 | 3 个名字 18 行 | **1 个名字**（WRAPUP_MARGIN_S；closing_buffer_seconds 字段保留） |
+| `llm_node` | 325 行单段 | **分派器 + unified + legacy 双段 665 行**（第 7 步删 legacy 后大降） |
+| 代码请主脑开口 | 聊天记录反推 | **pending_trigger 直达**（watch 写入 → begin 消费，模拟器拨快时钟可走） |
+| 等价测试 | 无 | **11 剧本双引擎逐字**（B1/B9 前半） |
+
+剧本并排样例（E5 对方只「嗯」：两入口都整轮不说 skip；E4 三级连喂：两入口同一阶梯文案与挂断）见 `l1_scenarios/turn_equivalence_golden.json` 与等价测试输出。
+
+发布：**2026-12-15 21:21 ✅**（`f005afe`，run 49549219253 success，体检 6/7 持平）。
 
 ### 第 6 步 看效果（不发布，至少 3 天）（plan 6.4）
 
@@ -273,7 +286,7 @@ node --test web/tests/*.test.mjs
 |---|---|---|---|---|---|
 | 第 3 步 对话内容 | — | — | — | — | **未执行**；内容经定向调优后按提出人止损条款回滚（见第 3 步小节） |
 | 第 4 步 仓库卫生 | 2026-12-14 13:17 | `70e87cf`（merge，含分支上 24 个提交） | ✅ success（run 49214859109） | ✅ 6/7 与基线持平（手机 SIP 线路未过＝网关手机离线既有状态） | 开场模板未变→无需预热；干净检出门禁复核过（690 tests） |
-| 第 5 步 回合合并 | | | | | |
+| 第 5 步 回合合并 | 2026-12-15 21:21 | `f005afe`（merge，分支上 9 个提交） | ✅ success（run 49549219253） | ✅ 6/7 持平基线 | 总开关退路：服务器 `.env` 加 `VOICE_TURN_ENGINE=legacy` 重启即回今天代码 |
 | 第 7 步 删旧路 | | | | | |
 | 第 8 步 跨行业残余 | | | | | |
 
