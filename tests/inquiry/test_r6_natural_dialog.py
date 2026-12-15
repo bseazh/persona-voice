@@ -30,9 +30,10 @@ class R8PromptContractTests(unittest.TestCase):
 
     def test_no_fabrication_principle_kept(self) -> None:
         prompt = _prompt()
-        # R6 根治的「编造价格」病灶：原则句必须在（一句话，无样本）
-        self.assertIn("只复述对方亲口说过的数字", prompt) if "只复述对方亲口说过的数字" in prompt else self.assertIn("价格数字只能来自对方亲口原话", prompt)
-        self.assertIn("价格数字只能来自对方亲口原话", prompt)
+        # R6 根治的「编造价格」病灶：原则句必须在（一句话，无样本）。
+        # buyer-talk 3.6：头第四行「价格数字只能来自对方亲口原话」与准则
+        # only_reported_numbers 重复、已并入准则；改钉底牌行的「绝不编造」。
+        self.assertIn("绝不编造", prompt)
 
     def test_spot_word_unification(self) -> None:
         # R7 真机「现机/现金」听感混淆 → R8 统一说「现货」并在模板中明示

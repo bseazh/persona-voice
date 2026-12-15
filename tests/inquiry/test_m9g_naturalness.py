@@ -204,7 +204,7 @@ class M9GQuickScreenModeTests(unittest.TestCase):
         self.assertEqual(core.quick_screen_core, set())
         self.assertEqual(select_next(core.ledger).action, "ask_goal")
         note = core.pop_context_injection(force=True)
-        self.assertIn("两档现货", note)
+        self.assertIn("有没有货", note)  # T3 标签：两档现货→有没有货
         self.assertIn("按真人聊天节奏", note)
 
     def test_note_does_not_claim_deferred_items_as_obtained(self) -> None:

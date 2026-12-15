@@ -219,7 +219,10 @@ class M9EOpeningIdentityTests(unittest.TestCase):
         task = compile_call_tasks(spec)[0]
         # 阶段 6.5：开场句不再由旧版提示词渲染，来自 prompt_config.opening_template
         # （agent.py v2_opening 注入真机）；M9-E 先核实身份由 HelloGate/wait_for_hello 负责。
-        self.assertIn("工作站出租吗", task.prompt_config.opening_template)
+        # buyer-talk 3.5：开场按 N1.5 两步（先确认对方是不是做这行的，再说来意），
+        # 三候选小样本选 B（A2 与评审分与 C 打平、17 字最短）。
+        self.assertIn("是做工作站出租的吧", task.prompt_config.opening_template)
+        self.assertIn("我想租几台", task.prompt_config.opening_template)
         # 非工作站场景零行业硬编码（R8 通用参数化）
         other = parse_requirement_universal("铝合金CNC精密零件加工打样报价", mode="offline")
         other_prompt = build_chat_brain_prompt(compile_call_tasks(other.spec)[0])

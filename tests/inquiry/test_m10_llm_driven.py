@@ -37,14 +37,14 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         self.assertIsNotNone(cfg)
         assert cfg is not None
         self.assertEqual(cfg.decision_mode, "llm_driven")
-        self.assertIn("工作站出租吗", cfg.opening_template)
+        self.assertIn("工作站出租的吧", cfg.opening_template)
 
     def test_prompt_config_overrides_default_opening(self) -> None:
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
         task = compile_call_tasks(spec)[0]
         # 阶段 6.5：旧版提示词已删除，开场模板经 agent.py v2_opening 注入真机；
         # 断言默认开场与供应商在编译后的任务里原样可用。
-        self.assertIn("工作站出租吗", task.prompt_config.opening_template)
+        self.assertIn("工作站出租的吧", task.prompt_config.opening_template)
         self.assertEqual(task.supplier.name, "优易电脑租赁（深圳）有限公司")
         prompt = build_chat_brain_prompt(task)
         self.assertIn("优易电脑租赁", prompt, "供应商短名渲染进 chat brain 提示词")
@@ -90,7 +90,7 @@ class M10LlmDrivenNoteTests(unittest.TestCase):
         self.assertIn("已获取：", got_line)
         self.assertIn("月租", got_line)
         self.assertTrue(note.splitlines()[1].startswith("还缺："))
-        self.assertIn("供货时间", note.splitlines()[1])
+        self.assertIn("什么时候到", note.splitlines()[1])
 
     def test_strict_selector_mode_keeps_legacy_directive_rendering(self) -> None:
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec

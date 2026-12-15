@@ -195,12 +195,12 @@ class M85VadProfileTests(unittest.TestCase):
 class M85AntiLeadingPromptTests(unittest.TestCase):
     def test_prompt_forbids_leading_questions_with_internal_reference_values(self) -> None:
         intake = parse_requirement("深圳4070和4090工作站租赁，半年和一年")
-        # 阶段 6.5：防诱导断言改指 chat brain 提示词——价格只复述对方亲口原话，
-        # 内部参考值（参考机型/默认交期）不再渲染进提示词。
+        # 阶段 6.5：防诱导断言改指 chat brain 提示词；内部参考值（参考机型/默认交期）
+        # 不再渲染进提示词。buyer-talk 3.6：头第四行「价格数字只能来自对方亲口原话，
+        # 绝不主动报价或脑补数字」与准则 only_reported_numbers 重复、已并入准则；
+        # 防编造口径改钉底牌行说明里的「绝不编造」。
         prompt = build_chat_brain_prompt(compile_call_tasks(intake.spec)[0])
-        self.assertIn("亲口", prompt)
-        self.assertIn("绝不主动报价", prompt)
-        self.assertIn("脑补", prompt)
+        self.assertIn("绝不编造", prompt)
         self.assertNotIn("内部参考", prompt)
 
 

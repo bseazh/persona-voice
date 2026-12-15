@@ -43,7 +43,7 @@ def render_always_guidelines(config: PromptConfig) -> str:
 
 def render_preferences(preferences: PromptPreferences) -> str:
     return (
-        "偏好：闲聊点到为止，先接一句再说事；"
+        "偏好：闲聊点到为止，顺着对方的话往下说；"
         f"同一问题最多追问 {preferences.follow_up_limit} 次；"
         "自然和问全冲突时自然优先；不主动说是哪家，问了如实答"
     )
