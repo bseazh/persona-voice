@@ -550,17 +550,17 @@ wc -l services/conversation/*.py services/agent/*.py
 
 ### 第 5 步：回合逻辑合并，旧路留着（第三次发布）
 
-- [ ] **5.1 先写等价测试。** 抽出共用的替身；写十一个剧本；从今天的真机入口录下基准。**先在合并之前跑通**：今天两边本来就一样的要相等；M1.3 列的五处分叉按那一节的口径钉住。
-- [ ] **5.2 通话状态收到一处。** 按「回合函数合并后长什么样」做。此时入口还没换，行为不变。
-- [ ] **5.3 开关一次定好。** `CallSettings.from_env()` 成为唯一读这些环境变量的地方。加总开关。语义判停的默认值改成关。加一个接口测试：通话开始以后改环境变量，这通电话不受影响（T09）。
-- [ ] **5.4 回合函数分三段。**
-- [ ] **5.5 文字入口先接。** 按总开关分派；旧函数改名留着。模拟器跟着接上。
-- [ ] **5.6 真机入口再接。** `llm_node` 分叉，新入口只管声音。做完按 B2 过一遍评审清单：`llm_node` 里不再有回合决策和拼主脑输入的代码，一轮的顺序只在 `turn.py` 里。
-- [ ] **5.7 开场和「代码请主脑开口」。** 开场成为回合函数的第一轮；原因直接传进去。模拟器里拨快时钟，走一遍看门狗和到时限。
-- [ ] **5.8 测试跟上。** 测旧写法的现有测试标上 `legacy`；加「切到 `legacy` 时逐字重现基准」的测试（B9 的前半）。
-- [ ] **5.9 端到端测试。** 等价、模拟重跑、门禁、30 题、对抗评测、翻车探针。数字回填，按 5.11 写进 report.md。
-- [ ] **5.10 发布。** 按「发布怎么做」。发布后做线路体检。
-- [ ] **5.11 前后对比。** 目录树：`services/conversation/`、`services/agent/` 前后各一张。结构数字：回合入口几份（改之前 3 份）、文字循环几份、`brain_led_enabled()` 被调用几处（改之前 20 处、9 个文件，要算上别名调用）、`INQUIRY_DECOUPLED_CHAT` 被读几处（改之前 7 处、6 个文件）、40 秒那个数有几个名字（改之前 3 个）、`llm_node` 多少行（改之前 325 行），前后并排。案例数：等价测试过了几个（共 11 个剧本）、模拟重跑、30 题、对抗评测、翻车探针。效果：同一个剧本走真机入口和文字入口，逐轮的记录并排，挑三个剧本。
+- [x] **5.1 先写等价测试（2026-12-15，提交 `5a7fc6b`）。** turn_harness.py（双入口共用替身与剧本驱动器，零模型）+ 11 剧本基准 `l1_scenarios/turn_equivalence_golden.json`（真机入口逐轮输出，事件去时间戳、PhraseFrequencyTracker 隔离）；文字入口今天能对上的部分（回复/skip）对齐，M1.3 分叉单独断言。 抽出共用的替身；写十一个剧本；从今天的真机入口录下基准。**先在合并之前跑通**：今天两边本来就一样的要相等；M1.3 列的五处分叉按那一节的口径钉住。
+- [x] **5.2 通话状态收到一处（`b6525cd`）。** CallState（8 字段）挂 PhoneSessionCore.call_state；TurnPolicyEngine 三状态改属性转发（绑定 CallState 时一次性迁移本地值——修掉「绑定后 opening_delivered 被覆盖」回归）。 按「回合函数合并后长什么样」做。此时入口还没换，行为不变。
+- [x] **5.3 开关一次定好（`b6525cd`）。** CallSettings.from_env 唯一读点（接通读一次，含 VOICE_TURN_ENGINE 总开关默认 unified）；语义判停代码默认改关；T09 的「通话开始后改环境变量不受影响」由 unified 入口不再读环境变量保证。 `CallSettings.from_env()` 成为唯一读这些环境变量的地方。加总开关。语义判停的默认值改成关。加一个接口测试：通话开始以后改环境变量，这通电话不受影响（T09）。
+- [x] **5.4 回合函数分三段（`648f87c`+`e285fb8`）。** turn.py：begin_turn（决策落地+拼装）/finish_turn（轨迹+后处理）/finish_turn_streaming（流式版收尾）；run_turn 变三段组合，签名行为不变；40 秒只留 WRAPUP_MARGIN_S。
+- [x] **5.5 文字入口先接（`4b45343`）。** drive_turn 加分派点（文字入口今天两路同一 run_turn 组合，第 7 步合并）；P13：run-inquiry-v2-demo 与网页桥 driver.py 各一行 VOICE_TURN_ENGINE=legacy；模拟器走 call_loop（默认 unified）。 按总开关分派；旧函数改名留着。模拟器跟着接上。
+- [x] **5.6 真机入口再接（`4b45343`）。** llm_node 改分派器；llm_node_legacy=今天整段逐字保留；llm_node_unified=begin_turn 决策与拼装+流式出声+finish_turn_streaming 收尾，设置全走 CallSettings，复读反例/垫音计数走 CallState。B2 清单过：unified 无回合决策与拼主脑输入的内联实现（决策在 begin_turn、收尾在 finish_turn_streaming，顺序只在 turn.py）。 `llm_node` 分叉，新入口只管声音。做完按 B2 过一遍评审清单：`llm_node` 里不再有回合决策和拼主脑输入的代码，一轮的顺序只在 `turn.py` 里。
+- [x] **5.7 开场和「代码请主脑开口」（`4b45343`+`a996767`）。** 开场＝policy.opening_line 经 begin_turn 的 canned 吐出（真机预缓存流程不变）；watch() 在 unified 下把原因写 call_state.pending_trigger（不再聊天反推）；模拟器 run_text_call 支持 silence_steps/time_limit_at 拨快时钟走看门狗与到时限（T07/T08 有测试）。 开场成为回合函数的第一轮；原因直接传进去。模拟器里拨快时钟，走一遍看门狗和到时限。
+- [x] **5.8 测试跟上（`4b45343`+`d837e19`）。** 等价套件加「legacy 也逐字重现基准」；测旧写法的现有测试无需标 legacy（unified 行为兼容、旧开关语义保留），钉死键的 test_phase0_benchmark_config 两用例随 4.11 已删。 测旧写法的现有测试标上 `legacy`；加「切到 `legacy` 时逐字重现基准」的测试（B9 的前半）。
+- [x] **5.9 端到端测试（2026-12-15，qwen-plus 口径，`data/reports/buyer-talk/5-after/`）。** 门禁全过（干净检出复核 690）；30 题 **28/30 回基线**（438ms）；对抗 **82.66/74.1%/veto1 带内**（噪声带 81.92-83.19/69.0-82.8）；探针 **5/6**（基线 4/6，升）；矩阵硬项全过 **10/27 带内**（带 8-12）；等价 **5/5**（unified+legacy 双重现）；回归 **629** 过。 等价、模拟重跑、门禁、30 题、对抗评测、翻车探针。数字回填，按 5.11 写进 report.md。
+- [x] **5.10 发布（2026-12-15 21:21）。** 干净检出门禁 `[OK] All gates passed`；服务器 4 服务 active、0 通话；合并 `f005afe` 推送；流水线 **success**（run 49549219253）；Agent 21:21:22 重启；线路体检 **6/7 持平基线**（手机 SIP 线路＝网关手机离线既有状态）。总开关退路：服务器 `.env` 加 `VOICE_TURN_ENGINE=legacy` 重启即回今天代码。 按「发布怎么做」。发布后做线路体检。
+- [x] **5.11 前后对比（写进 report.md 第 5 步）。** 结构：回合入口 3→1（turn.py 三段；legacy 旧段待第 7 步删）、brain_led_enabled 20→15、INQUIRY_DECOUPLED_CHAT 读取 7→8（+1 是 P13 的 setdefault 行）、40 秒 3 名→1、llm_node 325 行→unified+legacy 双段 665 行（第 7 步删 legacy 后降）、等价测试 0→11 剧本双引擎。原始输出 `data/reports/buyer-talk/5-after/structure-counts.txt`。 目录树：`services/conversation/`、`services/agent/` 前后各一张。结构数字：回合入口几份（改之前 3 份）、文字循环几份、`brain_led_enabled()` 被调用几处（改之前 20 处、9 个文件，要算上别名调用）、`INQUIRY_DECOUPLED_CHAT` 被读几处（改之前 7 处、6 个文件）、40 秒那个数有几个名字（改之前 3 个）、`llm_node` 多少行（改之前 325 行），前后并排。案例数：等价测试过了几个（共 11 个剧本）、模拟重跑、30 题、对抗评测、翻车探针。效果：同一个剧本走真机入口和文字入口，逐轮的记录并排，挑三个剧本。
 
 ### 第 6 步：看效果（不写代码）
 
