@@ -356,19 +356,29 @@ export default function PhoneConsolePage() {
       const res = await fetch("/api/inquiry-v2/intake", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: text }),
+        body: JSON.stringify({ request: text, mode: "live" }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         spec?: ProfileSpec;
+        result?: { spec?: ProfileSpec; matched_profile?: string | null };
+        mode_effective?: string;
+        degraded_reason?: string;
         error?: string;
       };
-      if (!res.ok || !data.ok || !data.spec) {
+      const parsedSpec = data.result?.spec || data.spec;
+      if (!res.ok || !data.ok || !parsedSpec) {
         setParseMessage(data.error || "需求解析失败，请稍后重试");
         return;
       }
-      applySpec(data.spec);
-      setParseMessage(`已识别为模板「${data.spec.profile_id}」，共展开 ${data.spec.target_fields.length} 个 Goal 目标字段。`);
+      applySpec(parsedSpec);
+      const modeHint =
+        data.mode_effective === "live"
+          ? "DeepSeek 实时解析"
+          : `离线规则解析${data.degraded_reason ? `（${data.degraded_reason}）` : ""}`;
+      setParseMessage(
+        `已识别为模板「${parsedSpec.profile_id}」，共展开 ${parsedSpec.target_fields.length} 个 Goal 目标字段（${modeHint}）。`,
+      );
     } catch {
       setParseMessage("网络请求失败，解析未完成");
     } finally {

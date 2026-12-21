@@ -126,7 +126,7 @@
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
-    "opening_template": "您好，我们是深圳市觅拓机器人科技有限公司，目前在做智能分选设备，想了解下西门子 S7-1200 G2 的国产 PLC 替代方案，方便聊几句吗？",
+    "opening_template": "喂您好，深圳觅拓这边，想问下国产 PLC 替代方案。",
     "guidelines": [
       {
         "id": "ack_then_ask",
