@@ -602,7 +602,7 @@ export default function PhoneConsolePage() {
                           type="text"
                           value={rawRequirement}
                           onChange={(e) => setRawRequirement(e.target.value)}
-                          placeholder="例如：西门子 S7-1200 G2（6ES7214-1AH50-0XB0）国产 PLC 替代，问价格、现货、专票…"
+                          placeholder="例如：西门子 S7-1200 G2 国产 PLC 替代，问型号、价格、现货、专票…"
                           className={`${styles.input} ${styles.rowGrow}`}
                         />
                         <button

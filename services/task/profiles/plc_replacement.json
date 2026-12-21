@@ -1,9 +1,9 @@
 {
   "schema_version": "2.0",
   "task_id": "plc_replacement_sz_001",
-  "task_revision": 1,
+  "task_revision": 2,
   "profile_id": "plc_replacement",
-  "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备测试单元寻找西门子 S7-1200 G2（6ES7214-1AH50-0XB0）的国产 PLC 替代方案，确认推荐替代型号、含税单价/价格区间、现货与交期、是否可开 13% 增值税专票，必要时约加微信发参数与报价单",
+  "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备寻找西门子 S7-1200 G2 的国产 PLC 替代方案，先确认对方身份，再依次确认有没有国产替代、推荐哪款型号、含税价格多少、是否有现货或交期多久、能否开 13% 增值税专票，最后约加微信发参数和报价单",
   "transaction_type": "purchase",
   "buyer_identity": "深圳市觅拓机器人科技有限公司",
   "subjects": [
@@ -12,11 +12,11 @@
       "label": "国产 PLC 替代方案（对标西门子 S7-1200 G2）",
       "requirements": {
         "benchmark_brand": "西门子 S7-1200 G2",
-        "benchmark_model": "6ES7214-1AH50-0XB0",
-        "application": "智能分选设备测试单元"
+        "application": "智能分选设备测试单元",
+        "note": "具体订货号不口播，加微信发文字资料核对"
       },
       "reference_models": [
-        "西门子 S7-1200 G2 6ES7214-1AH50-0XB0"
+        "西门子 S7-1200 G2"
       ]
     }
   ],
@@ -41,8 +41,8 @@
       "priority": "required",
       "value_type": "boolean",
       "depends_on": [],
-      "completion_hint": "确认贵司是否有可替代西门子 S7-1200 G2（6ES7214-1AH50-0XB0）的国产 PLC",
-      "question_hint": "我们测试单元现在用西门子 S7-1200 G2，型号 6ES7214-1AH50-0XB0，想问下贵司有对应的国产 PLC 替代推荐吗？",
+      "completion_hint": "确认对方是否有可替代西门子 S7-1200 G2 的国产 PLC",
+      "question_hint": "我们做智能分选设备，现在用西门子 S7-1200 G2，你们有国产替代款吗？",
       "order": 10,
       "topic_group": "qualify"
     },
@@ -55,14 +55,14 @@
       "depends_on": [
         "has_replacement"
       ],
-      "completion_hint": "记录对方口头推荐的具体国产 PLC 型号或系列名",
-      "question_hint": "您这边具体推荐哪款型号呢？",
+      "completion_hint": "记录对方口头推荐的具体国产 PLC 系列或型号名称",
+      "question_hint": "那您这边具体推荐哪一款系列？",
       "order": 20,
       "topic_group": "model"
     },
     {
       "id": "unit_price",
-      "label": "价格（含税单价或区间）",
+      "label": "含税价格",
       "scope": "offer",
       "priority": "required",
       "value_type": "currency",
@@ -71,7 +71,7 @@
         "has_replacement"
       ],
       "completion_hint": "记录对方给出的单价或参考价格区间，以及是否含税",
-      "question_hint": "这款大概多少钱一台，是含税价吗？",
+      "question_hint": "这款含税大概多少钱一台？",
       "order": 30,
       "topic_group": "price"
     },
@@ -84,14 +84,14 @@
       "depends_on": [
         "has_replacement"
       ],
-      "completion_hint": "明确目前是否有现货；如果没有现货，需要问清预计交期几天或几周",
-      "question_hint": "现在有现货吗？要是没现货的话交期大概多久？",
+      "completion_hint": "明确目前是否有现货；如果没有现货，问清大概几天能发货",
+      "question_hint": "现在有现货吗？没有的话大概多久能发？",
       "order": 40,
       "topic_group": "stock"
     },
     {
       "id": "invoice_support",
-      "label": "能否开具 13% 增值税专票",
+      "label": "能否开 13% 增值税专票",
       "scope": "supplier",
       "priority": "required",
       "value_type": "boolean",
@@ -99,21 +99,21 @@
         "has_replacement"
       ],
       "completion_hint": "确认是否可以开具 13% 增值税专用发票",
-      "question_hint": "咱们可以开 13% 的增值税专票吧？",
+      "question_hint": "可以开 13% 增值税专票吧？",
       "order": 50,
       "topic_group": "invoice"
     },
     {
       "id": "written_quote_contact",
-      "label": "微信/报价资料联系人",
+      "label": "加微信发参数和报价单",
       "scope": "supplier",
       "priority": "preferred",
       "value_type": "string",
       "depends_on": [
         "has_replacement"
       ],
-      "completion_hint": "如对方需要查库存、核对选型或发报价单，顺手约加微信或留邮箱/销售联系方式",
-      "question_hint": "方便加个微信把参数表和报价单发我一份吗？",
+      "completion_hint": "顺手约加微信发具体参数和正式报价单",
+      "question_hint": "方便加个微信吗？我把具体参数发您核对，您也发份报价给我。",
       "order": 60,
       "topic_group": "contact"
     }
@@ -121,40 +121,47 @@
   "alternative_policy": "record_separately",
   "buyer_facts": {
     "company": "深圳市觅拓机器人科技有限公司",
-    "usage": "智能分选设备测试单元，评估西门子 S7-1200 G2（型号 6ES7214-1AH50-0XB0）的国产 PLC 替代方案",
-    "delivery_invoice": "需要开具 13% 增值税专票"
+    "usage": "智能分选设备测试单元，想找西门子 S7-1200 G2 的国产 PLC 替代方案",
+    "delivery_invoice": "需要开具 13% 增值税专票，具体参数和订货号加微信发文字确认"
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
     "opening_template": "喂您好，请问是{supplier_short}这边吗？",
     "guidelines": [
       {
+        "id": "identity_first",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "还没确认对方是不是目标厂家（哪怕对方第一句含糊或有杂音）",
+        "do": "先只问一句「喂您好，请问是你们这边做工控的吗？」确认对方身份，没确认前不要先报公司或业务"
+      },
+      {
         "id": "confirm_then_intro",
         "on": "always",
         "from": "plc_replacement",
-        "when": "对方确认身份后（如说是、喂、您说）",
-        "do": "先简短自报「我深圳觅拓这边，想问下西门子 S7-1200 G2 的国产 PLC 替代」，再按对方反应推进后续问题"
+        "when": "对方确认身份后（如说是、喂、您说、对的）",
+        "do": "简短自报「我深圳觅拓这边，想问下西门子 S7-1200 G2 的国产替代，你们有对应款吗？」"
+      },
+      {
+        "id": "no_order_codes",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "任何时候提到型号或参数",
+        "do": "严禁念任何长编码、订货号或字母数字串，只说「西门子 S7-1200 G2」；对方要具体编码时统一说「加微信我把文字发您」"
+      },
+      {
+        "id": "one_short_question",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "推进询价",
+        "do": "按顺序一轮只问1个短问题（25字以内）：替代型号→含税价→现货和交期→13%专票→加微信发报价，已答过的不重复问"
       },
       {
         "id": "ack_then_ask",
         "on": "always",
         "from": "plc_replacement",
         "when": "对方刚说了话",
-        "do": "先顺口接一句再往下问，保持自然口语，别像念问卷"
-      },
-      {
-        "id": "state_model_clearly",
-        "on": "always",
-        "from": "plc_replacement",
-        "when": "提到对标产品",
-        "do": "说清对标西门子 S7-1200 G2，型号 6ES7214-1AH50-0XB0，用于智能分选设备测试单元"
-      },
-      {
-        "id": "plain_short",
-        "on": "always",
-        "from": "plc_replacement",
-        "when": "轮到自己说话",
-        "do": "每句简短自然，一轮尽量不超过35字，说完就停，不念字段名、不重复问已经回答过的问题"
+        "do": "先顺口接一句（如「好的了解」）再问下一项，保持自然口语"
       },
       {
         "id": "only_reported_numbers",
@@ -162,13 +169,6 @@
         "from": "plc_replacement",
         "when": "型号价格与交期",
         "do": "只复述对方亲口说的型号、价格、现货、交期和发票信息，绝不编造或猜测"
-      },
-      {
-        "id": "wechat_fallback",
-        "on": "always",
-        "from": "plc_replacement",
-        "when": "对方需要查资料、转销售或电话不便报具体价",
-        "do": "顺势问能否加微信发参数和报价单，或确认转接方式后礼貌收尾"
       },
       {
         "id": "resume_after_interrupt",

@@ -41,6 +41,10 @@ class PlcProfileIntakeTests(unittest.TestCase):
         self.assertIn("{supplier_short}", call_task.prompt_config.opening_template)
         triggers = {g.on for g in call_task.prompt_config.guidelines}
         self.assertTrue({"always", "interrupted", "silent"}.issubset(triggers))
+        # 禁止在模板/话术中出现长订货号，避免 TTS 逐字符播报。
+        serialized = call_task.model_dump_json()
+        self.assertNotIn("6ES7214", serialized)
+        self.assertNotIn("0XB0", serialized)
 
 
 if __name__ == "__main__":
