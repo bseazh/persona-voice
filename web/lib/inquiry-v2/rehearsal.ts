@@ -274,3 +274,30 @@ export function goalStatusBadge(goal: {
       return { icon: "🔵", label: "待问", style: BADGE_STYLES.asking };
   }
 }
+
+export interface DynamicGoalRow {
+  id: string;
+  label: string;
+  priority: string;
+  question: string;
+  completionHint: string;
+}
+
+/** Generate clean rehearsal / Goal preview rows from any template's target_fields. */
+export function buildDynamicRehearsalRows(
+  targetFields: Array<{
+    id: string;
+    label: string;
+    priority?: string;
+    question_hint?: string | null;
+    completion_hint?: string | null;
+  }>,
+): DynamicGoalRow[] {
+  return (targetFields || []).map((f) => ({
+    id: f.id,
+    label: f.label || f.id,
+    priority: f.priority === "preferred" ? "preferred" : "required",
+    question: (f.question_hint || "").trim() || `请确认「${f.label || f.id}」`,
+    completionHint: (f.completion_hint || "").trim() || "记录对方口头明确答复与原话证据",
+  }));
+}

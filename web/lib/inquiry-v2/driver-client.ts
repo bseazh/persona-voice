@@ -28,6 +28,7 @@ import type {
 } from "./types";
 
 export type DriverCommand =
+  | "profiles"
   | "prompt-preview"
   | "intake"
   | "clarify"

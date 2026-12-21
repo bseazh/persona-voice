@@ -1,69 +1,54 @@
 "use client";
 
-/**
- * M9-C · 真机测试与演练专页（/consult-v2/phone）
- *
- * 一屏三栏、全部常驻展开、零折叠：
- *  - 左：拨号控制 + 买方底牌卡（可编辑，随 call_task.buyer_facts 提交）
- *  - 中：问答演练卡（标准双档答词 / 三套难缠销售剧本，点击即切）+ 实时逐字稿
- *  - 右：Goal 目标实时面板 + call_outcome 状态 + 留痕与交付四按钮
- *
- * 默认干净启动：绝不读取 SQLite 历史任务，加载后自动 intake+plan 当前预设场景；
- * 4 个按钮在挂断拿到 call_result 后可用，并先把结果自动保存到 SQLite 历史任务。
- * 复用 /api/inquiry-v2/phone/*、rehearsal.ts、report-export.ts，不重复造轮子。
- */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  buildRehearsalScript,
-  buildRehearsalScripts,
-  goalStatusBadge,
-  REHEARSAL_PHONE,
-} from "@/lib/inquiry-v2/rehearsal";
-import {
-  buildInquiryReportMarkdown,
-  buildSummaryText,
-  buildTranscriptMarkdown,
-  downloadTextFile,
-} from "@/lib/inquiry-v2/report-export";
-import { SCENARIO_PRESETS, WORKSTATION_DUAL_SCENARIO } from "@/lib/inquiry-v2/scenarios";
 import type { PromptPreviewOut } from "@/lib/inquiry-v2/driver-client";
 import {
+  buyerFactEntriesForTemplate,
+  describeWhitelistNumber,
+  lineTypeBadge,
+} from "@/lib/inquiry-v2/phone-presets";
+import {
   checkCallTaskSize,
-  defaultPromptConfigForTask,
-  loadStoredPromptConfig,
-  PROMPT_CFG_STORAGE_KEY,
-  serializePromptConfig,
+  PROMPT_CALL_TASK_LIMIT_BYTES,
 } from "@/lib/inquiry-v2/prompt-preview";
-import type {
-  BuyerFactsView,
-  CallResultView,
-  CallTaskView,
-  CompareOut,
-  IntakeResultView,
-  PromptConfigView,
-} from "@/lib/inquiry-v2/types";
+import { buildDynamicRehearsalRows, REHEARSAL_PHONE } from "@/lib/inquiry-v2/rehearsal";
+import type { CallTaskView, FieldSpecView, PromptConfigView } from "@/lib/inquiry-v2/types";
 
-const BUYER_FACTS_FIELDS: { key: keyof BuyerFactsView; label: string; placeholder: string }[] = [
-  { key: "quantity", label: "数量", placeholder: "低配 2 台 + 高配 1 台" },
-  { key: "rental_plan", label: "租期计划", placeholder: "先租半年，效果好续租一年" },
-  { key: "need_by", label: "到位时间", placeholder: "2 周内到位" },
-  { key: "usage", label: "用途", placeholder: "机器人仿真与 AI 模型训练" },
-  { key: "spec_floor", label: "配置下限", placeholder: "低配 64G/2T；高配 128G/4T，可接受准新机" },
-  { key: "delivery_invoice", label: "交付开票", placeholder: "深圳南山，13% 专票" },
-];
+type StepId = "setup" | "dial" | "review";
 
-const DEFAULT_BUYER_FACTS: BuyerFactsView = {
-  quantity: "低配 2 台 + 高配 1 台",
-  rental_plan: "计划先租半年，效果好续租一年",
-  need_by: "2 周内到位",
-  usage: "机器人仿真与 AI 模型训练",
-  spec_floor:
-    "低配 i7/i9 或至强 + 64G 内存 + 2TB 固态；高配至强/线程撕裂者 + 128G 内存 + 4TB 固态；可接受准新机",
-  delivery_invoice: "送货深圳南山，需要 13% 增值税专票",
-  notes: "",
-};
+interface ProfileSpec {
+  schema_version?: string;
+  task_id: string;
+  task_revision?: number;
+  profile_id: string;
+  objective: string;
+  transaction_type?: string;
+  buyer_identity?: string;
+  subjects: Array<{
+    id: string;
+    label: string;
+    requirements?: Record<string, unknown>;
+    reference_models?: string[];
+  }>;
+  constraints?: Record<string, unknown>;
+  target_fields: Array<
+    FieldSpecView & {
+      completion_hint?: string | null;
+      question_hint?: string | null;
+    }
+  >;
+  buyer_facts?: Record<string, unknown> | null;
+  prompt_config?: PromptConfigView | null;
+  execution_limits?: Record<string, unknown>;
+}
+
+interface ProfileOption {
+  profile_id: string;
+  label: string;
+  spec: ProfileSpec;
+}
 
 interface PhoneReadinessState {
   dial_enabled?: boolean;
@@ -73,1159 +58,1079 @@ interface PhoneReadinessState {
   whitelist?: string[];
 }
 
+interface LiveGoalItem {
+  goal_id?: string;
+  field_id?: string;
+  label?: string;
+  status?: string;
+  value?: unknown;
+  evidence_quote?: string | null;
+}
+
 interface PhoneStatusPayload {
   ok: boolean;
   session_id: string;
   status: string;
   voice_state: string | null;
   phone_state: string | null;
-  phone_number: string;
-  reason: string | null;
-  transcript: Array<{ turn_id: number; speaker: "agent" | "supplier"; text: string }>;
-  goal_state: {
-    done?: number;
-    total?: number;
-    goals?: Array<{
-      key: string;
-      offer_id: string;
-      label: string;
-      status: string;
-      value: unknown;
-      is_dynamic?: boolean;
-      evidence?: string | null;
-    }>;
-  } | null;
-  call_result: CallResultView | null;
+  reason?: string | null;
+  messages: Array<{ id?: string; role: string; text: string; interrupted?: boolean }>;
+  events?: Array<{ seq?: number; kind: string; payload?: Record<string, unknown> }>;
 }
 
-const OUTCOME_LABEL: Record<string, { text: string; color: string }> = {
-  completed: { text: "✅ 已完成", color: "#4ade80" },
-  pending_callback: { text: "⏳ 待回电", color: "#fbbf24" },
-  pending_written_quote: { text: "📄 待书面报价", color: "#fbbf24" },
-  not_matched: { text: "⛔ 不匹配", color: "#f87171" },
-  contact_only: { text: "☎ 仅拿到联系方式", color: "#fbbf24" },
-};
-
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await res.json()) as T & { ok?: boolean; error?: string; detail?: string };
-  if (!res.ok || data.ok === false) {
-    throw new Error(data.error || data.detail || `HTTP ${res.status}`);
+function buildCallTaskFromSpec(
+  spec: ProfileSpec,
+  selectedFieldIds: Set<string>,
+  buyerFacts: Record<string, string>,
+  openingTemplate: string,
+  phoneNumber: string,
+  quickScreen: boolean,
+): CallTaskView {
+  const entry = describeWhitelistNumber(phoneNumber);
+  const filteredFields = spec.target_fields.filter((f) => selectedFieldIds.has(f.id));
+  const cleanFacts: Record<string, string> = {};
+  for (const [k, v] of Object.entries(buyerFacts)) {
+    if (v.trim()) cleanFacts[k] = v.trim();
   }
-  return data;
+  return {
+    call_task_id: `${spec.task_id}__${phoneNumber.replace(/\D+/g, "") || "target"}`,
+    parent_task_id: spec.task_id,
+    profile_id: spec.profile_id,
+    objective: spec.objective,
+    buyer_identity: spec.buyer_identity || "深圳市觅拓机器人科技有限公司",
+    supplier: {
+      supplier_id: `wl_${phoneNumber.replace(/\D+/g, "") || "target"}`,
+      name: entry.name,
+      phone: phoneNumber,
+      source_url: null,
+      notes: entry.contact || null,
+    },
+    subjects: spec.subjects,
+    constraints: spec.constraints || {},
+    target_fields: filteredFields,
+    buyer_facts: cleanFacts,
+    prompt_config: {
+      ...(spec.prompt_config || {}),
+      decision_mode: "llm_driven",
+      opening_template: openingTemplate.trim(),
+    },
+    call_mode: quickScreen ? "quick_screen" : "full",
+    guardrails: {
+      allow_order_commitment: false,
+      allow_budget_disclosure: false,
+    },
+  } as unknown as CallTaskView;
 }
 
-export default function PhoneTestPage() {
-  // ------------------------------------------------------------------
-  // 场景与任务（默认干净启动：绝不自动恢复 SQLite 历史任务）
-  // ------------------------------------------------------------------
-  const [requestText, setRequestText] = useState(WORKSTATION_DUAL_SCENARIO);
-  const [presetIdx, setPresetIdx] = useState(0);
-  const [intake, setIntake] = useState<IntakeResultView | null>(null);
-  const [callTasks, setCallTasks] = useState<CallTaskView[] | null>(null);
-  const [taskIdx, setTaskIdx] = useState(0);
-  const [prepBusy, setPrepBusy] = useState(false);
-  const [prepError, setPrepError] = useState<string | null>(null);
+function goalStatusText(status: string): { label: string; cls: string } {
+  switch (status) {
+    case "answered":
+      return { label: "已获取", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" };
+    case "partial":
+      return { label: "部分获取", cls: "bg-amber-50 text-amber-700 ring-amber-200" };
+    case "declined":
+      return { label: "未答复", cls: "bg-slate-100 text-slate-600 ring-slate-200" };
+    default:
+      return { label: "待问", cls: "bg-blue-50 text-blue-700 ring-blue-200" };
+  }
+}
 
-  // ------------------------------------------------------------------
-  // 拨号状态
-  // ------------------------------------------------------------------
-  const [number, setNumber] = useState(REHEARSAL_PHONE);
-  const [consent, setConsent] = useState(false);
+export default function PhoneConsolePage() {
+  const [step, setStep] = useState<StepId>("setup");
+  const [profiles, setProfiles] = useState<ProfileOption[]>([]);
+  const [profilesLoading, setProfilesLoading] = useState(true);
+  const [profilesError, setProfilesError] = useState<string | null>(null);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>("");
+  const [activeSpec, setActiveSpec] = useState<ProfileSpec | null>(null);
+
+  // Editable Step 1 state (single source of truth sent to dial API)
+  const [rawRequirement, setRawRequirement] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [parseMessage, setParseMessage] = useState<string | null>(null);
+  const [openingTemplate, setOpeningTemplate] = useState("");
+  const [buyerFacts, setBuyerFacts] = useState<Record<string, string>>({});
+  const [selectedFieldIds, setSelectedFieldIds] = useState<Set<string>>(new Set());
+  const [confirmed, setConfirmed] = useState(false);
+
+  // Read-only prompt preview (rendered by backend build_chat_brain_prompt)
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewData, setPreviewData] = useState<PromptPreviewOut | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // Step 2 dial & live call state
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [readiness, setReadiness] = useState<PhoneReadinessState | null>(null);
-  const [unauth, setUnauth] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [copiedSession, setCopiedSession] = useState(false);
-  const [liveStatus, setLiveStatus] = useState<PhoneStatusPayload | null>(null);
-  const [buyerFacts, setBuyerFacts] = useState<BuyerFactsView>({ ...DEFAULT_BUYER_FACTS });
-  // M10：话术与问题配置台（所见即所得，拨号时随 call_task.prompt_config 提交）。
-  const [promptCfg, setPromptCfg] = useState<PromptConfigView | null>(null);
-  const [promptCfgNotice, setPromptCfgNotice] = useState<string | null>(null);
-  const [showPromptPreview, setShowPromptPreview] = useState(false);
-  // M9-G：⚡ 30 秒初筛 + 导流微信模式（call_task.call_mode="quick_screen"）。
+  const [readinessLoading, setReadinessLoading] = useState(false);
+  const [targetNumber, setTargetNumber] = useState(REHEARSAL_PHONE);
+  const [consent, setConsent] = useState(false);
   const [quickScreen, setQuickScreen] = useState(false);
+  const [dialing, setDialing] = useState(false);
+  const [dialError, setDialError] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [callStatus, setCallStatus] = useState<PhoneStatusPayload | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
 
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const finishedRef = useRef<string | null>(null);
-  const pollFailRef = useRef(0);
-  const transcriptRef = useRef<HTMLDivElement | null>(null);
-
-  // 结单与交付
-  const [callResult, setCallResult] = useState<CallResultView | null>(null);
-  const [compareOut, setCompareOut] = useState<CompareOut | null>(null);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [publishOut, setPublishOut] = useState<{
-    ok: boolean;
-    mode: string;
-    message?: string;
-    wiki_url?: string | null;
-    docx?: { ok: boolean; url?: string | null; message?: string };
-    memo_path?: string | null;
-  } | null>(null);
-  const [summaryCopied, setSummaryCopied] = useState(false);
-  const [qaTab, setQaTab] = useState(0);
-
-  const chosenTask: CallTaskView | null = callTasks?.[taskIdx] ?? callTasks?.[0] ?? null;
-  // buyer-talk 4.12（D14）：没有开场模板不许拨号——按钮禁用并给提示，接口侧同样拒绝。
-  const openingMissing = !(chosenTask && promptCfg?.opening_template?.trim());
-  const rehearsal = useMemo(
-    () => (chosenTask ? buildRehearsalScript(chosenTask) : null),
-    [chosenTask],
-  );
-  const scripts = useMemo(() => buildRehearsalScripts(), []);
-  const qaTabs = useMemo(
-    () => [
-      {
-        id: "standard",
-        label: "标准双档答词",
-        render: () =>
-          rehearsal ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {rehearsal.qas.map((qa, i) => (
-                <div key={i} style={{ fontSize: 13 }}>
-                  <b style={{ color: "#60a5fa" }}>Q{i + 1}（{qa.field}）</b> AI 可能问：{qa.question}
-                  <div style={{ color: "#86efac", marginTop: 2 }}>🗣 参考答词：{qa.answer}</div>
-                </div>
-              ))}
-              <div
-                style={{
-                  border: "1px dashed #f59e0b",
-                  borderRadius: 8,
-                  padding: 8,
-                  fontSize: 12.5,
-                  color: "#fbbf24",
-                }}
-              >
-                🎯 隐性条款测试钩子（照念这句应触发 ⚡ 动态追问）：{rehearsal.hook}
-              </div>
-            </div>
-          ) : (
-            <div className="cv2-muted">先生成供应商计划…</div>
-          ),
-      },
-      ...scripts.map((sc) => ({
-        id: sc.id,
-        label: `🎭 ${sc.label}`,
-        render: () => (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid="scenario-scripts">
-            <div style={{ fontSize: 12.5, color: "#93c5fd" }}>预期 AI 表现：{sc.expected}</div>
-            {sc.lines.map((ln, i) => (
-              <div key={i} style={{ fontSize: 13, borderLeft: "2px solid #2b4d6f", paddingLeft: 8 }}>
-                <b style={{ color: ln.speaker === "frontdesk" ? "#fbbf24" : "#60a5fa" }}>
-                  {ln.speaker === "frontdesk" ? "前台" : "销售"}：
-                </b>
-                {ln.text}
-                <div style={{ color: "#86efac", fontSize: 12 }}>✓ 预期：{ln.expect}</div>
-              </div>
-            ))}
-          </div>
-        ),
-      })),
-    ],
-    [rehearsal, scripts],
-  );
-
-  // ------------------------------------------------------------------
-  // 准备任务：intake + plan（自动；顶部可切预设或改一句话后重新生成）
-  // ------------------------------------------------------------------
-  const prepareTask = useCallback(async (text: string) => {
-    setPrepBusy(true);
-    setPrepError(null);
-    setCallTasks(null);
-    try {
-      const intakeOut = await postJson<{ result: IntakeResultView }>("/api/inquiry-v2/intake", {
-        request: text,
-        mode: "offline",
-      });
-      setIntake(intakeOut.result);
-      const planOut = await postJson<{ call_tasks: CallTaskView[] }>("/api/inquiry-v2/plan", {
-        result: intakeOut.result,
-      });
-      setCallTasks(planOut.call_tasks);
-      setTaskIdx(0);
-    } catch (err) {
-      setPrepError(String(err));
-    } finally {
-      setPrepBusy(false);
+  const applySpec = useCallback((spec: ProfileSpec) => {
+    setActiveSpec(spec);
+    setSelectedProfileId(spec.profile_id);
+    setOpeningTemplate((spec.prompt_config?.opening_template || "").trim());
+    const nextFacts: Record<string, string> = {};
+    if (spec.buyer_facts && typeof spec.buyer_facts === "object") {
+      for (const [k, v] of Object.entries(spec.buyer_facts)) {
+        nextFacts[k] = typeof v === "string" ? v : v == null ? "" : String(v);
+      }
     }
+    setBuyerFacts(nextFacts);
+    setSelectedFieldIds(new Set((spec.target_fields || []).map((f) => f.id)));
+    setConfirmed(false);
+    setPreviewData(null);
+    setPreviewError(null);
   }, []);
 
-  // 页面加载：自动准备默认场景（干净启动，不读历史任务）
-  useEffect(() => {
-    void prepareTask(WORKSTATION_DUAL_SCENARIO);
-  }, [prepareTask]);
-
-  // 切换任务 → 底牌卡回填任务默认值
-  useEffect(() => {
-    if (chosenTask?.buyer_facts) {
-      setBuyerFacts({ ...chosenTask.buyer_facts });
-    }
-  }, [chosenTask]);
-
-  // M10：话术配置 = 任务自带 → localStorage 覆盖（带基线指纹）→ 任务默认生成。
-  // M9-G：浏览器里保存的话术只在「任务默认话术没变」时生效；profile 话术更新或
-  // 旧格式存储一律视为过期，回退任务默认并提示一次，避免旧话术悄悄盖住新话术。
-  useEffect(() => {
-    if (!chosenTask) return;
-    let raw: string | null = null;
+  const loadProfiles = useCallback(async () => {
+    setProfilesLoading(true);
+    setProfilesError(null);
     try {
-      raw = window.localStorage.getItem(PROMPT_CFG_STORAGE_KEY);
-    } catch {
-      raw = null;
-    }
-    const resolved = loadStoredPromptConfig(chosenTask, raw);
-    if (resolved.stale) {
-      try {
-        window.localStorage.removeItem(PROMPT_CFG_STORAGE_KEY);
-      } catch {
-        // ignore
+      const res = await fetch("/api/inquiry-v2/profiles", { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        profiles?: ProfileOption[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !Array.isArray(data.profiles) || data.profiles.length === 0) {
+        setProfilesError(data.error || "加载模板失败，请稍后重试");
+        return;
       }
-      setPromptCfgNotice("本地保存的旧话术已失效（任务默认话术已更新），已加载任务默认话术。");
-    } else {
-      setPromptCfgNotice(null);
-    }
-    setPromptCfg(resolved.cfg);
-  }, [chosenTask]);
-
-  const updatePromptCfg = useCallback(
-    (updater: (prev: PromptConfigView) => PromptConfigView) => {
-      setPromptCfg((prev) => {
-        const base = prev;
-        if (!base || !chosenTask) return prev;
-        const next = updater(base);
-        try {
-          window.localStorage.setItem(PROMPT_CFG_STORAGE_KEY, serializePromptConfig(chosenTask, next));
-        } catch {
-          // storage unavailable
-        }
-        return next;
-      });
-    },
-    [chosenTask],
-  );
-
-  const resetPromptCfg = useCallback(() => {
-    if (!chosenTask) return;
-    setPromptCfg(chosenTask.prompt_config ?? defaultPromptConfigForTask(chosenTask));
-    setPromptCfgNotice(null);
-    try {
-      window.localStorage.removeItem(PROMPT_CFG_STORAGE_KEY);
+      setProfiles(data.profiles);
+      applySpec(data.profiles[0].spec);
     } catch {
-      // ignore
+      setProfilesError("网络请求失败，无法读取后端模板");
+    } finally {
+      setProfilesLoading(false);
     }
-  }, [chosenTask]);
+  }, [applySpec]);
 
-  // ------------------------------------------------------------------
-  // 线路状态
-  // ------------------------------------------------------------------
   const checkReadiness = useCallback(async () => {
-    setBusy("check");
-    setError(null);
+    setReadinessLoading(true);
     try {
       const res = await fetch("/api/inquiry-v2/phone/readiness", { cache: "no-store" });
       if (res.status === 401) {
-        setUnauth(true);
+        setNeedsLogin(true);
         setReadiness(null);
         return;
       }
-      setUnauth(false);
-      const data = (await res.json()) as PhoneReadinessState & { ok?: boolean };
+      const data = (await res.json().catch(() => ({}))) as PhoneReadinessState;
+      setNeedsLogin(false);
       setReadiness(data);
-      if (data.whitelist?.length && !data.whitelist.includes(number)) {
-        setNumber(data.whitelist[0]);
+      if (Array.isArray(data.whitelist) && data.whitelist.length > 0) {
+        setTargetNumber((prev) =>
+          data.whitelist!.includes(prev) ? prev : data.whitelist!.includes(REHEARSAL_PHONE) ? REHEARSAL_PHONE : data.whitelist![0],
+        );
       }
-    } catch (err) {
-      setError(String(err));
+    } catch {
+      setReadiness({ dial_enabled: false, gateway_online: false, reason: "无法连接线路检测接口" });
     } finally {
-      setBusy(null);
+      setReadinessLoading(false);
     }
-  }, [number]);
+  }, []);
 
   useEffect(() => {
+    void loadProfiles();
     void checkReadiness();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => {
+      if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
+    };
+  }, [loadProfiles, checkReadiness]);
 
-  // ------------------------------------------------------------------
-  // 轮询通话状态（2s），挂断拿 call_result → 自动比价 + 自动存 SQLite
-  // ------------------------------------------------------------------
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  }, []);
-
-  const pollStatus = useCallback(
-    async (sid: string) => {
-      let res: Response;
-      try {
-        res = await fetch(`/api/inquiry-v2/phone/status?session_id=${encodeURIComponent(sid)}`, {
-          cache: "no-store",
-        });
-      } catch {
-        pollFailRef.current += 1;
-        if (pollFailRef.current >= 3) {
-          stopPolling();
-          setError("连续 3 次状态轮询失败，已暂停；请点「重新自检」或重新拨打。");
-        }
-        return;
-      }
+  const pollStatus = useCallback(async (id: string) => {
+    try {
+      const res = await fetch(`/api/inquiry-v2/phone/status?session_id=${encodeURIComponent(id)}`, {
+        cache: "no-store",
+      });
       if (res.status === 401) {
-        stopPolling();
-        setUnauth(true);
+        setNeedsLogin(true);
         return;
       }
-      if (!res.ok) {
-        pollFailRef.current += 1;
-        return;
-      }
-      pollFailRef.current = 0;
-      const data = (await res.json()) as PhoneStatusPayload;
-      if (!data.ok) return;
-      setLiveStatus(data);
-      const isEnded =
-        data.status === "closed" || data.voice_state === "ended" || data.phone_state === "ended";
-      if (isEnded && data.call_result && finishedRef.current !== sid) {
-        finishedRef.current = sid;
-        stopPolling();
-        setCallResult(data.call_result);
-        // 自动保存到 SQLite 历史任务 + 现场比价，为四个交付按钮备料
-        try {
-          if (intake?.spec) {
-            await postJson("/api/inquiry-v2/tasks", {
-              spec: intake.spec,
-              session: {
-                session_id: `realphone:${data.call_result.call_task_id}`,
-                task_id: intake.spec.task_id,
-                supplier_id: data.call_result.supplier_id,
-                status: "completed",
-                state: { channel: "l3_sip_phone", source: "phone_test_page" },
-                result: data.call_result,
-              },
-              change_summary: `真机专页通话：${data.call_result.supplier_name}（${data.call_result.call_outcome ?? "completed"}）`,
-            });
-            setSavedNotice("✅ 本次真机结果已自动保存到 SQLite 历史任务（刷新不丢）。");
+      const data = (await res.json().catch(() => ({}))) as PhoneStatusPayload;
+      if (res.ok && data.ok) {
+        setCallStatus(data);
+        if (data.status === "closed" || data.voice_state === "ended") {
+          if (pollTimerRef.current) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
           }
-          const cmp = await postJson<CompareOut>("/api/inquiry-v2/compare", {
-            spec: intake?.spec,
-            results: [data.call_result],
-          });
-          setCompareOut(cmp);
-        } catch {
-          setSavedNotice("⚠ 自动保存/比价失败（可手动重试按钮）。");
         }
-      } else if (isEnded && !data.call_result && data.phone_state === "failed") {
-        stopPolling();
-        setError("通话异常结束（phone_state=failed），请「重新自检」后重试。");
       }
-    },
-    [intake?.spec, stopPolling],
-  );
-
-  useEffect(() => {
-    return () => stopPolling();
-  }, [stopPolling]);
-
-  // 逐字稿自动滚到底部
-  useEffect(() => {
-    if (transcriptRef.current) {
-      transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+    } catch {
+      // Keep polling softly on transient errors.
     }
-  }, [liveStatus?.transcript.length]);
+  }, []);
 
-  const restartPolling = useCallback(
-    (sid: string) => {
-      setError(null);
-      pollFailRef.current = 0;
-      stopPolling();
-      void pollStatus(sid);
-      pollRef.current = setInterval(() => void pollStatus(sid), 2000);
-    },
-    [pollStatus, stopPolling],
+  useEffect(() => {
+    if (!sessionId) return;
+    void pollStatus(sessionId);
+    if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
+    pollTimerRef.current = window.setInterval(() => void pollStatus(sessionId), 2000);
+    return () => {
+      if (pollTimerRef.current) {
+        window.clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [sessionId, pollStatus]);
+
+  const whitelistOptions = useMemo(() => {
+    const raw =
+      Array.isArray(readiness?.whitelist) && readiness.whitelist.length > 0
+        ? readiness.whitelist
+        : [REHEARSAL_PHONE];
+    return raw.map((num) => describeWhitelistNumber(num));
+  }, [readiness]);
+
+  const draftCallTask = useMemo(() => {
+    if (!activeSpec) return null;
+    return buildCallTaskFromSpec(
+      activeSpec,
+      selectedFieldIds,
+      buyerFacts,
+      openingTemplate,
+      targetNumber,
+      quickScreen,
+    );
+  }, [activeSpec, selectedFieldIds, buyerFacts, openingTemplate, targetNumber, quickScreen]);
+
+  const taskSizeBytes = useMemo(
+    () => (draftCallTask ? JSON.stringify(draftCallTask).length : 0),
+    [draftCallTask],
+  );
+  const taskSizeError = useMemo(
+    () => (draftCallTask ? checkCallTaskSize(draftCallTask) : null),
+    [draftCallTask],
   );
 
-  // buyer-talk 4.10：拨号与预览共用同一份 task 组装（预览由此走后端渲染）
-  const composeCallTask = useCallback(
+  const selectedGoalRows = useMemo(
     () =>
-      chosenTask
-        ? {
-            ...chosenTask,
-            buyer_facts: buyerFacts,
-            prompt_config: promptCfg,
-            call_mode: (quickScreen ? "quick_screen" : "full") as "quick_screen" | "full",
-          }
-        : null,
-    [chosenTask, buyerFacts, promptCfg, quickScreen],
+      activeSpec
+        ? buildDynamicRehearsalRows(activeSpec.target_fields.filter((f) => selectedFieldIds.has(f.id)))
+        : [],
+    [activeSpec, selectedFieldIds],
   );
 
-  // buyer-talk 4.10（B8）：预览改由电话同一份代码渲染——后端 0-token 接口
-  const [promptPreviewData, setPromptPreviewData] = useState<PromptPreviewOut | null>(null);
-  const [promptPreviewErr, setPromptPreviewErr] = useState<string | null>(null);
-  const fetchPromptPreview = useCallback(async () => {
-    const task = composeCallTask();
-    if (!task) return;
-    setPromptPreviewErr(null);
+  const buyerFactRows = useMemo(() => buyerFactEntriesForTemplate(buyerFacts), [buyerFacts]);
+
+  // Extract latest live goal states from goal_manager_updated events if present.
+  const liveGoalsMap = useMemo(() => {
+    const map = new Map<string, LiveGoalItem>();
+    const events = callStatus?.events || [];
+    for (const ev of events) {
+      if (ev.kind === "goal_manager_updated" && Array.isArray(ev.payload?.goals)) {
+        for (const g of ev.payload.goals as LiveGoalItem[]) {
+          if (g.field_id) map.set(g.field_id, g);
+        }
+      }
+    }
+    return map;
+  }, [callStatus]);
+
+  const answeredCount = useMemo(() => {
+    let count = 0;
+    for (const row of selectedGoalRows) {
+      const live = liveGoalsMap.get(row.id);
+      if (live?.status === "answered") count += 1;
+    }
+    return count;
+  }, [selectedGoalRows, liveGoalsMap]);
+
+  const handleSelectProfile = (profileId: string) => {
+    const found = profiles.find((p) => p.profile_id === profileId);
+    if (found) applySpec(found.spec);
+  };
+
+  const handleParseRequirement = async () => {
+    const text = rawRequirement.trim();
+    if (!text) return;
+    setParsing(true);
+    setParseMessage(null);
+    try {
+      const res = await fetch("/api/inquiry-v2/intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request: text }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        spec?: ProfileSpec;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.spec) {
+        setParseMessage(data.error || "需求解析失败，请稍后重试");
+        return;
+      }
+      applySpec(data.spec);
+      setParseMessage(`已识别为模板「${data.spec.profile_id}」，共展开 ${data.spec.target_fields.length} 个 Goal 目标字段。`);
+    } catch {
+      setParseMessage("网络请求失败，解析未完成");
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const handleToggleField = (fieldId: string) => {
+    setSelectedFieldIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(fieldId)) next.delete(fieldId);
+      else next.add(fieldId);
+      return next;
+    });
+    setConfirmed(false);
+  };
+
+  const handleLoadPromptPreview = async () => {
+    if (!draftCallTask) return;
+    const nextOpen = !previewOpen;
+    setPreviewOpen(nextOpen);
+    if (!nextOpen) return;
+    setPreviewLoading(true);
+    setPreviewError(null);
     try {
       const res = await fetch("/api/inquiry-v2/prompt-preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task }),
+        body: JSON.stringify({ task: draftCallTask }),
       });
-      const out = await res.json();
-      if (!res.ok || !out?.ok) throw new Error(out?.error ?? res.statusText);
-      setPromptPreviewData(out as PromptPreviewOut);
-    } catch (err) {
-      setPromptPreviewErr(String(err));
+      const data = (await res.json().catch(() => ({}))) as PromptPreviewOut & {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setPreviewError(data.error || "生成预览失败");
+        return;
+      }
+      setPreviewData(data);
+    } catch {
+      setPreviewError("网络请求失败，无法加载完整指令预览");
+    } finally {
+      setPreviewLoading(false);
     }
-  }, [composeCallTask]);
+  };
 
-  const handleDial = useCallback(async () => {
-    if (!chosenTask) {
-      setError("请先等场景任务准备完成（或切换预设重新生成）。");
-      return;
-    }
-    const callTask = composeCallTask();
-    const sizeErr = checkCallTaskSize(callTask);
-    if (sizeErr) {
-      setError(sizeErr);
-      return;
-    }
-    setBusy("dial");
-    setError(null);
-    setLiveStatus(null);
-    setCallResult(null);
-    setCompareOut(null);
-    setPublishOut(null);
-    setSavedNotice(null);
-    finishedRef.current = null;
-    pollFailRef.current = 0;
+  const handleConfirmSetup = () => {
+    if (!openingTemplate.trim() || selectedFieldIds.size === 0 || taskSizeError) return;
+    setConfirmed(true);
+    setStep("dial");
+    void checkReadiness();
+  };
+
+  const handleDial = async () => {
+    if (!draftCallTask || !confirmed || !consent) return;
+    setDialing(true);
+    setDialError(null);
+    setCallStatus(null);
     try {
       const res = await fetch("/api/inquiry-v2/phone/dial", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          number: number.trim(),
-          consent,
-          call_task: callTask,
-          title: `真机专页试拨 · ${chosenTask.supplier.name}${quickScreen ? "（30秒初筛）" : ""}`,
+          number: targetNumber,
+          consent: true,
+          title: `${describeWhitelistNumber(targetNumber).name} · ${activeSpec?.profile_id || "inquiry"}`,
+          call_task: draftCallTask,
         }),
       });
       if (res.status === 401) {
-        setUnauth(true);
+        setNeedsLogin(true);
         return;
       }
-      const data = (await res.json()) as { ok?: boolean; session_id?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        session_id?: string;
+        error?: string;
+      };
       if (!res.ok || !data.ok || !data.session_id) {
-        throw new Error(data.error || `HTTP ${res.status}`);
+        setDialError(data.error || "发起拨号失败");
+        return;
       }
-      setActiveSessionId(data.session_id);
-      restartPolling(data.session_id);
-    } catch (err) {
-      setError(String(err));
+      setSessionId(data.session_id);
+    } catch {
+      setDialError("网络请求失败，拨号未确认");
     } finally {
-      setBusy(null);
+      setDialing(false);
     }
-  }, [buyerFacts, chosenTask, consent, number, promptCfg, quickScreen, restartPolling]);
+  };
 
-  const handleHangup = useCallback(async () => {
-    if (!activeSessionId) return;
-    setBusy("hangup");
-    setError(null);
+  const handleHangup = async () => {
+    if (!sessionId) return;
     try {
-      const res = await fetch("/api/inquiry-v2/phone/hangup", {
+      await fetch("/api/inquiry-v2/phone/hangup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: activeSessionId }),
+        body: JSON.stringify({ session_id: sessionId }),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      void pollStatus(activeSessionId);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(null);
-    }
-  }, [activeSessionId, pollStatus]);
-
-  // ------------------------------------------------------------------
-  // 留痕与交付四按钮
-  // ------------------------------------------------------------------
-  const handlePublish = useCallback(async () => {
-    if (!intake?.spec || !callResult) return;
-    setBusy("publish");
-    setError(null);
-    try {
-      const out = await postJson<{
-        publish: {
-          ok: boolean;
-          mode: string;
-          message?: string;
-          wiki_url?: string | null;
-          docx?: { ok: boolean; url?: string | null; message?: string };
-          memo_path?: string | null;
-        };
-      }>("/api/inquiry-v2/publish-feishu", {
-        spec: intake.spec,
-        results: [callResult],
-        ranked_rows: compareOut?.ranked_rows,
-      });
-      setPublishOut(out.publish);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(null);
-    }
-  }, [callResult, compareOut?.ranked_rows, intake?.spec]);
-
-  const handleExportReport = useCallback(() => {
-    if (!intake) return;
-    downloadTextFile(
-      `真机询价报告_${intake.spec.task_id}.md`,
-      buildInquiryReportMarkdown({
-        request: requestText,
-        intake,
-        compareOut,
-        results: callResult ? [callResult] : [],
-        generatedAt: new Date().toLocaleString("zh-CN"),
-      }),
-    );
-  }, [callResult, compareOut, intake, requestText]);
-
-  const handleExportTranscript = useCallback(() => {
-    if (!callResult) return;
-    downloadTextFile(
-      `真机逐字稿_${activeSessionId ?? callResult.call_task_id}.md`,
-      buildTranscriptMarkdown([callResult], activeSessionId ?? callResult.call_task_id),
-    );
-  }, [activeSessionId, callResult]);
-
-  const handleCopySummary = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(
-        buildSummaryText({
-          request: requestText,
-          compareOut,
-          results: callResult ? [callResult] : [],
-          docxUrl: publishOut?.docx?.url ?? null,
-        }),
-      );
-      setSummaryCopied(true);
-      setTimeout(() => setSummaryCopied(false), 1500);
+      void pollStatus(sessionId);
     } catch {
-      // 剪贴板不可用时静默
+      setDialError("挂断请求失败，请检查线路状态");
     }
-  }, [callResult, compareOut, publishOut?.docx?.url, requestText]);
+  };
 
-  const copySessionId = useCallback(async () => {
-    if (!activeSessionId) return;
-    try {
-      await navigator.clipboard.writeText(activeSessionId);
-      setCopiedSession(true);
-      setTimeout(() => setCopiedSession(false), 1500);
-    } catch {
-      // insecure context: id remains visible
-    }
-  }, [activeSessionId]);
-
-  const outcome = callResult?.call_outcome
-    ? OUTCOME_LABEL[callResult.call_outcome]
-    : null;
-  const goals = liveStatus?.goal_state?.goals ?? [];
-  const isLive =
-    activeSessionId !== null && liveStatus?.status !== "closed" && liveStatus?.phone_state !== "ended";
+  const callEnded = callStatus?.status === "closed" || callStatus?.voice_state === "ended";
+  const selectedEntry = describeWhitelistNumber(targetNumber);
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background: "#0b1622",
-        color: "#dbe7f3",
-        padding: "18px 22px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
-    >
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-        <h1 style={{ fontSize: 20, color: "#fff" }}>
-          📞 真机测试与演练专页
-          <span style={{ fontSize: 12.5, color: "#7fa3c4", marginLeft: 10 }}>
-            默认干净启动 · 白名单硬锁 {readiness?.whitelist?.join(" / ") || "19221659824"} · 全程留痕
-          </span>
-        </h1>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <select
-            className="cv2-input"
-            style={{ maxWidth: 420 }}
-            value={presetIdx}
-            onChange={(e) => {
-              const idx = Number(e.target.value);
-              setPresetIdx(idx);
-              setRequestText(SCENARIO_PRESETS[idx].text);
-              void prepareTask(SCENARIO_PRESETS[idx].text);
-            }}
-          >
-            {SCENARIO_PRESETS.map((p, i) => (
-              <option key={p.id} value={i}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          <Link
-            href="/consult-v2"
-            className="cv2-btn"
-            style={{ textDecoration: "none", display: "inline-flex" }}
-          >
-            ← 返回工作台
-          </Link>
-        </div>
-      </header>
-
-      {unauth && (
-        <div className="cv2-error" data-testid="phone-page-unauth">
-          🔒 真机拨号需先登录管理员（API 返回 401）。请在新标签页打开{" "}
-          <Link href="/consult-v2/login" target="_blank" rel="noreferrer" style={{ color: "#93c5fd", textDecoration: "underline" }}>
-            /consult-v2/login 登录 ↗
-          </Link>
-          ，登录后回来点「↻ 刷新线路状态」。
-        </div>
-      )}
-      {(prepError || error) && <div className="cv2-error">⚠ {prepError || error}</div>}
-
-      <div style={{ display: "grid", gridTemplateColumns: "360px 1fr 400px", gap: 14, alignItems: "start" }}>
-        {/* ================= 左栏 · 拨号控制与买方底牌 ================= */}
-        <section
-          style={{
-            background: "#101f30",
-            border: "1px solid #23405e",
-            borderRadius: 12,
-            padding: 14,
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-          }}
-        >
-          <h2 style={{ fontSize: 15, color: "#93c5fd" }}>① 拨号控制与买方底牌</h2>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, flexWrap: "wrap" }}>
-            <span>
-              线路：
-              {readiness ? (
-                readiness.dial_enabled ? (
-                  <b style={{ color: "#22c55e" }}>● 可拨打</b>
-                ) : (
-                  <b style={{ color: "#f59e0b" }}>● 未就绪（{readiness.reason || "检查网关 Avail"}）</b>
-                )
-              ) : (
-                <span style={{ opacity: 0.7 }}>未检测</span>
-              )}
-            </span>
-            <button className="cv2-btn" onClick={() => void checkReadiness()} disabled={busy === "check"}>
-              {busy === "check" ? "检测中…" : "↻ 刷新"}
-            </button>
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <div className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
+        {/* Header */}
+        <header className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-medium tracking-wider text-slate-500 uppercase">
+              Persona Voice · 模板驱动外呼
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
+              外呼准备与拨号控制台
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              先确认模板与 Goal 目标字段，再拨号并跟踪实时进度；前端预览与真机执行共用同一份数据。
+            </p>
           </div>
+          <nav className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/consult-v2"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+            >
+              任务工作台
+            </Link>
+            <Link
+              href="/consult-v2/calls"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+            >
+              通话记录与汇总
+            </Link>
+          </nav>
+        </header>
 
+        {/* Unauthenticated guard */}
+        {needsLogin && (
           <div
-            data-testid="dial-target-card"
-            style={{
-              background: "rgba(37,99,235,.12)",
-              border: "1px solid #2563eb",
-              borderRadius: 10,
-              padding: 10,
-              fontSize: 13,
-            }}
+            data-testid="phone-page-unauth"
+            className="mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm"
           >
-            <div>
-              📞 即将拨打：<b style={{ color: "#93c5fd" }}>{chosenTask?.supplier.name ?? "…"}</b>
-            </div>
-            <div style={{ marginTop: 3 }}>
-              标的：<b>{chosenTask?.subjects.map((s) => s.label).join(" / ") || "…"}</b>
-            </div>
-            <div style={{ marginTop: 3 }}>
-              号码：<code>{number}</code>
-              {chosenTask?.supplier.supplier_id === "rehearsal_default" && (
-                <span style={{ marginLeft: 6, color: "#fbbf24" }}>（白名单演练供应商）</span>
-              )}
-            </div>
-          </div>
-
-          {callTasks && callTasks.length > 1 && (
-            <select
-              className="cv2-input"
-              value={taskIdx}
-              onChange={(e) => setTaskIdx(Number(e.target.value))}
+            <h2 className="text-lg font-semibold text-slate-900">请先登录工作台</h2>
+            <p className="mt-2 text-sm text-slate-500">
+              真机拨号与线路检测受管理员会话保护，登录后即可使用。
+            </p>
+            <Link
+              href="/consult-v2/login?next=/consult-v2/phone"
+              className="mt-5 inline-flex items-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
             >
-              {callTasks.map((t, i) => (
-                <option key={t.call_task_id} value={i}>
-                  标的 {i + 1}：{t.supplier.name}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
-            <span style={{ width: 64, flexShrink: 0, opacity: 0.8 }}>白名单号</span>
-            <input
-              className="cv2-input"
-              style={{ flex: 1 }}
-              value={number}
-              onChange={(e) => setNumber(e.target.value)}
-              placeholder="19221659824"
-            />
-          </label>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            我确认经 SIM 2 真机拨打白名单号码（走 V2 Goal Manager）
-          </label>
-          <label
-            style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12.5 }}
-            data-testid="quick-screen-toggle"
-            title="只影响记账侧（30 秒初筛模式），不改主脑话术"
-          >
-            <input
-              type="checkbox"
-              style={{ marginTop: 2 }}
-              checked={quickScreen}
-              onChange={(e) => setQuickScreen(e.target.checked)}
-            />
-            <span>
-              ⚡ 30 秒初筛 + 导流微信
-              <span className="cv2-muted" style={{ fontSize: 11.5 }}>
-                （只影响记账：45 秒兜底挂断；主脑话术不变）
-              </span>
-            </span>
-          </label>
-
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              className="cv2-btn cv2-btn-primary"
-              style={{ fontSize: 15, padding: "10px 16px", flex: 1 }}
-              data-testid="phone-page-dial"
-              disabled={busy !== null || !consent || !chosenTask || unauth || isLive || openingMissing}
-              title={openingMissing ? "档案/话术缺少开场模板（opening_template），禁止拨号" : undefined}
-              onClick={() => void handleDial()}
-            >
-              {busy === "dial"
-                ? "拨号中…"
-                : openingMissing
-                  ? "⚠️ 缺开场模板，禁止拨打"
-                  : isLive
-                    ? "📞 通话中…"
-                    : "📞 发起真机拨打"}
-            </button>
-            {openingMissing && (
-              <div className="cv2-muted" style={{ fontSize: 12, color: "#f87171" }} data-testid="opening-template-missing-hint">
-                没有开场模板（上方「开场句」为空）时不允许拨号：先在话术区填一句开场。
-              </div>
-            )}
-            {isLive && (
-              <button
-                className="cv2-btn"
-                style={{ background: "#7f1d1d", borderColor: "#ef4444", color: "#fff", fontSize: 14 }}
-                disabled={busy === "hangup"}
-                onClick={() => void handleHangup()}
-              >
-                {busy === "hangup" ? "挂断中…" : "🔴 立即挂断"}
-              </button>
-            )}
+              前往登录
+            </Link>
           </div>
+        )}
 
-          {activeSessionId && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-              <span style={{ opacity: 0.75 }}>session_id：</span>
-              <code data-testid="phone-page-session-id">{activeSessionId}</code>
-              <button className="cv2-btn" style={{ fontSize: 11, padding: "1px 8px" }} onClick={() => void copySessionId()}>
-                {copiedSession ? "✅ 已复制" : "⧉ 复制"}
-              </button>
-            </div>
-          )}
+        {!needsLogin && (
+          <>
+            {/* 3-step tabs */}
+            <nav className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="外呼流程步骤">
+              {(
+                [
+                  ["setup", "1", "模板与字段解析", "选模板、核对开场白与 Goal 问题表"],
+                  ["dial", "2", "拨号与实时通话", confirmed ? `已锁定 ${selectedFieldIds.size} 项，可拨号` : "请先在步骤 1 确认字段"],
+                  ["review", "3", "录音与汇总交付", "回听录音、查看逐字稿与对比表"],
+                ] as const
+              ).map(([id, num, title, desc]) => {
+                const isActive = step === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setStep(id)}
+                    className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
+                      isActive
+                        ? "border-slate-900 bg-white shadow-sm ring-1 ring-slate-900"
+                        : "border-slate-200 bg-white/70 hover:bg-white"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                        isActive ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {num}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900">{title}</div>
+                      <div className="mt-0.5 text-xs text-slate-500">{desc}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
 
-          {/* M10 · 话术与问题配置台（所见即所得） */}
-          <details open className="cv2-details" data-testid="phone-page-prompt-config">
-            <summary>🎛️ 话术与问题配置台（所见即所得，改完拨号即生效）</summary>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "8px 2px" }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
-                <span style={{ opacity: 0.8 }}>开场白（支持 {"{supplier_name}"} / {"{buyer_identity}"} 占位符）</span>
-                <textarea
-                  className="cv2-textarea"
-                  rows={3}
-                  data-testid="prompt-cfg-opening"
-                  value={promptCfg?.opening_template ?? ""}
-                  onChange={(e) =>
-                    updatePromptCfg((prev) => ({ ...prev, opening_template: e.target.value }))
-                  }
-                />
-              </label>
+            {/* STEP 1: Template & Goal Field Parsing */}
+            {step === "setup" && (
+              <div className="mt-6 space-y-5">
+                {profilesLoading && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
+                    正在加载后端模板…
+                  </div>
+                )}
 
+                {profilesError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    {profilesError}
+                  </div>
+                )}
 
-
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button className="cv2-btn" style={{ fontSize: 11.5 }} onClick={resetPromptCfg}>
-                  ↩ 恢复默认
-                </button>
-                <button
-                  className="cv2-btn"
-                  style={{ fontSize: 11.5 }}
-                  data-testid="prompt-cfg-preview-toggle"
-                  onClick={() => {
-                    setShowPromptPreview((v) => {
-                      if (!v) void fetchPromptPreview();
-                      return !v;
-                    });
-                  }}
-                >
-                  👁 预览发给 AI 的完整指令
-                </button>
-                <span className="cv2-muted" style={{ fontSize: 11.5 }}>
-                  {quickScreen ? "⚡30秒初筛 · " : ""}自动存本地，刷新不丢
-                </span>
-              </div>
-              {promptCfgNotice && (
-                <div
-                  role="status"
-                  data-testid="prompt-cfg-notice"
-                  style={{ fontSize: 11.5, color: "#fbbf24" }}
-                >
-                  ℹ️ {promptCfgNotice}
-                </div>
-              )}
-              {showPromptPreview && (
-                <div data-testid="prompt-cfg-preview">
-                  {promptPreviewErr && (
-                    <div style={{ fontSize: 11.5, color: "#f87171" }}>预览失败：{promptPreviewErr}</div>
-                  )}
-                  {promptPreviewData && (
-                    <>
-                      <div className="cv2-muted" style={{ fontSize: 11.5 }}>
-                        整通不变块（D1 口径）{promptPreviewData.budget_chars}/{promptPreviewData.static_budget} 字 ·
-                        {" "}每轮变动 ≤{promptPreviewData.turn_variable_budget} 字 ·
-                        {" "}与电话逐字一致（同一份代码渲染）
+                {!profilesLoading && activeSpec && (
+                  <>
+                    {/* Template selector & paste parser */}
+                    <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+                        <div className="flex-1">
+                          <label
+                            htmlFor="profile-select"
+                            className="block text-xs font-medium text-slate-500"
+                          >
+                            当前询价模板（单一数据源 · 默认加载 backend profile）
+                          </label>
+                          <select
+                            id="profile-select"
+                            value={selectedProfileId}
+                            onChange={(e) => handleSelectProfile(e.target.value)}
+                            className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:outline-none md:max-w-md"
+                          >
+                            {profiles.map((p) => (
+                              <option key={p.profile_id} value={p.profile_id}>
+                                {p.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          模板 ID：<span className="font-mono text-slate-600">{activeSpec.profile_id}</span>
+                        </div>
                       </div>
-                      <pre
-                        style={{
-                          background: "#0b1622",
-                          border: "1px solid #1e3a5f",
-                          borderRadius: 8,
-                          padding: 8,
-                          fontSize: 11.5,
-                          maxHeight: 260,
-                          overflowY: "auto",
-                          whiteSpace: "pre-wrap",
-                        }}
+
+                      <div className="mt-5 border-t border-slate-100 pt-4">
+                        <label
+                          htmlFor="requirement-paste"
+                          className="block text-xs font-medium text-slate-500"
+                        >
+                          或者粘贴一段新话术，由后端自动匹配模板并解析字段
+                        </label>
+                        <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                          <input
+                            id="requirement-paste"
+                            type="text"
+                            value={rawRequirement}
+                            onChange={(e) => setRawRequirement(e.target.value)}
+                            placeholder="例如：西门子 S7-1200 G2（6ES7214-1AH50-0XB0）国产 PLC 替代，问价格、现货、专票…"
+                            className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={parsing || !rawRequirement.trim()}
+                            onClick={() => void handleParseRequirement()}
+                            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {parsing ? "解析中…" : "解析话术"}
+                          </button>
+                        </div>
+                        {parseMessage && (
+                          <p className="mt-2 text-xs text-emerald-700">{parseMessage}</p>
+                        )}
+                      </div>
+                    </section>
+
+                    {/* Opening line & dynamic buyer facts */}
+                    <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-sm font-semibold text-slate-900">开场白</h2>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpeningTemplate((activeSpec.prompt_config?.opening_template || "").trim());
+                              setConfirmed(false);
+                            }}
+                            className="text-xs text-slate-500 hover:text-slate-900"
+                          >
+                            恢复模板默认
+                          </button>
+                        </div>
+                        <textarea
+                          rows={4}
+                          value={openingTemplate}
+                          onChange={(e) => {
+                            setOpeningTemplate(e.target.value);
+                            setConfirmed(false);
+                          }}
+                          placeholder="接通后 AI 第一句说的话"
+                          className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-sm leading-relaxed text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                        />
+                        <p className="mt-2 text-xs text-slate-400">
+                          接通后将按此文本预缓存开场音频，拨号后立即生效。
+                        </p>
+                      </div>
+
+                      <div
+                        data-testid="phone-page-buyer-facts"
+                        className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
                       >
-                        {promptPreviewData.static_prompt}
-                      </pre>
-                      <details className="cv2-details" data-testid="prompt-cfg-guidelines">
-                        <summary>
-                          📋 说话准则（只读，来自档案；共 {promptPreviewData.guidelines.length} 条，拨号生效）
-                        </summary>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 3, padding: "6px 0", fontSize: 11.5 }}>
-                          {promptPreviewData.guidelines.map((g) => (
-                            <div key={g.id}>
-                              <span className="cv2-muted">[{g.on}]</span> {g.when} → {g.do}
+                        <h2 className="text-sm font-semibold text-slate-900">买方事实卡（随模板动态生成）</h2>
+                        <div className="mt-3 space-y-3">
+                          {buyerFactRows.map((entry) => (
+                            <div key={entry.key}>
+                              <label className="block text-xs font-medium text-slate-500">
+                                {entry.label}
+                              </label>
+                              <input
+                                type="text"
+                                value={buyerFacts[entry.key] ?? ""}
+                                onChange={(e) => {
+                                  setBuyerFacts((prev) => ({ ...prev, [entry.key]: e.target.value }));
+                                  setConfirmed(false);
+                                }}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                              />
                             </div>
                           ))}
                         </div>
-                      </details>
-                    </>
-                  )}
-                  {!promptPreviewData && !promptPreviewErr && (
-                    <div className="cv2-muted" style={{ fontSize: 11.5 }}>加载预览…</div>
-                  )}
-                </div>
-              )}
-            </div>
-          </details>
+                      </div>
+                    </section>
 
-          {/* 买方底牌卡 */}
-          <details open className="cv2-details" data-testid="phone-page-buyer-facts">
-            <summary>🃏 买方底牌卡（拨号前可编辑，AI 只按卡如实回答）</summary>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 2px" }}>
-              {BUYER_FACTS_FIELDS.map((f) => (
-                <label key={f.key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
-                  <span style={{ width: 62, flexShrink: 0, opacity: 0.8 }}>{f.label}</span>
-                  <input
-                    className="cv2-input"
-                    style={{ flex: 1 }}
-                    value={(buyerFacts[f.key] as string | undefined) ?? ""}
-                    placeholder={f.placeholder}
-                    onChange={(e) => setBuyerFacts((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                  />
-                </label>
-              ))}
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
-                <span style={{ width: 62, flexShrink: 0, opacity: 0.8 }}>备注</span>
-                <input
-                  className="cv2-input"
-                  style={{ flex: 1 }}
-                  value={buyerFacts.notes ?? ""}
-                  placeholder="其他可如实告知的备注（可选）"
-                  onChange={(e) => setBuyerFacts((prev) => ({ ...prev, notes: e.target.value }))}
-                />
-              </label>
-              <div className="cv2-muted cv2-note">卡上没有的信息，AI 统一回答「这个我确认后回您」；绝不编造、绝不主动透露预算。</div>
-            </div>
-          </details>
+                    {/* Goal Manager field parsing table */}
+                    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                      <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h2 className="text-sm font-semibold text-slate-900">
+                            Goal Manager 目标字段解析（已勾选 {selectedFieldIds.size} / {activeSpec.target_fields.length}）
+                          </h2>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            通话中 AI 将只围绕勾选的字段提问并提取原话证据；取消勾选的字段不会发往真机。
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleLoadPromptPreview()}
+                          className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                        >
+                          {previewOpen ? "收起完整 AI 指令" : "预览完整 AI 指令"}
+                        </button>
+                      </div>
 
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-            <input
-              type="checkbox"
-              checked={requestText === SCENARIO_PRESETS[presetIdx].text}
-              readOnly
-            />
-            当前场景：{SCENARIO_PRESETS[presetIdx].label}（改左侧一句话后点「重新生成」可自定义）
-          </label>
-          <button
-            className="cv2-btn"
-            onClick={() => void prepareTask(requestText)}
-            disabled={prepBusy || !requestText.trim()}
-            title="按当前一句话需求重新 intake+plan"
-          >
-            {prepBusy ? "生成中…" : "↻ 按当前需求重新生成计划"}
-          </button>
-        </section>
+                      <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                          <thead className="bg-slate-50/80 text-xs font-medium text-slate-500">
+                            <tr>
+                              <th className="w-12 px-4 py-3 text-center">启用</th>
+                              <th className="px-4 py-3">目标字段</th>
+                              <th className="px-4 py-3">优先级</th>
+                              <th className="px-4 py-3">AI 大概会怎么问</th>
+                              <th className="px-4 py-3">完成判定标准</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {activeSpec.target_fields.map((field) => {
+                              const checked = selectedFieldIds.has(field.id);
+                              const isRequired = field.priority !== "preferred";
+                              return (
+                                <tr
+                                  key={field.id}
+                                  className={checked ? "bg-white" : "bg-slate-50/60 opacity-60"}
+                                >
+                                  <td className="px-4 py-3 text-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => handleToggleField(field.id)}
+                                      className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                                    />
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <div className="font-medium text-slate-900">{field.label}</div>
+                                    <div className="font-mono text-[11px] text-slate-400">{field.id}</div>
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <span
+                                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                                        isRequired
+                                          ? "bg-slate-900 text-white ring-slate-900"
+                                          : "bg-slate-100 text-slate-600 ring-slate-200"
+                                      }`}
+                                    >
+                                      {isRequired ? "必问" : "选问"}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-slate-700">
+                                    {field.question_hint || `请确认「${field.label}」`}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs leading-relaxed text-slate-500">
+                                    {field.completion_hint || "记录对方明确答复与原话"}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
 
-        {/* ================= 中栏 · 问答演练卡 + 实时逐字稿 ================= */}
-        <section
-          style={{
-            background: "#101f30",
-            border: "1px solid #23405e",
-            borderRadius: 12,
-            padding: 14,
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-            minHeight: "72vh",
-          }}
-        >
-          <h2 style={{ fontSize: 15, color: "#93c5fd" }}>② 问答演练卡 + 实时逐字稿</h2>
+                      {previewOpen && (
+                        <div className="border-t border-slate-200 bg-slate-50 px-6 py-4">
+                          {previewLoading && (
+                            <p className="text-xs text-slate-400">正在调用后端渲染完整指令…</p>
+                          )}
+                          {previewError && (
+                            <p className="text-xs text-rose-600">{previewError}</p>
+                          )}
+                          {!previewLoading && !previewError && previewData && (
+                            <>
+                              <div className="mb-2 flex items-center justify-between text-xs text-slate-500">
+                                <span>由后端 `build_chat_brain_prompt` 实时渲染（只读）</span>
+                                <span className="tabular-nums">
+                                  {previewData.static_chars} 字
+                                </span>
+                              </div>
+                              <pre className="max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed whitespace-pre-wrap text-slate-700">
+                                {previewData.static_prompt}
+                              </pre>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </section>
 
-          {/* 上半区：问答演练卡（4 tab 常驻） */}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {qaTabs.map((tab, i) => (
-              <button
-                key={tab.id}
-                className="cv2-btn"
-                style={{
-                  fontSize: 12.5,
-                  background: qaTab === i ? "#1d4ed8" : undefined,
-                  color: qaTab === i ? "#fff" : undefined,
-                }}
-                data-testid={`qa-tab-${tab.id}`}
-                onClick={() => setQaTab(i)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          <div
-            style={{
-              background: "#0b1622",
-              border: "1px solid #1e3a5f",
-              borderRadius: 10,
-              padding: 10,
-              maxHeight: "34vh",
-              overflowY: "auto",
-            }}
-          >
-            {qaTabs[qaTab]?.render()}
-          </div>
-
-          {/* 下半区：实时逐字稿 */}
-          <div style={{ fontSize: 13.5, color: "#93c5fd" }}>
-            🎙 实时通话逐字稿（2 秒刷新）
-            {liveStatus && (
-              <span style={{ marginLeft: 8, color: "#34d399" }}>
-                GoalState {liveStatus.goal_state?.done ?? 0}/{liveStatus.goal_state?.total ?? 0}
-              </span>
-            )}
-          </div>
-          <div
-            ref={transcriptRef}
-            data-testid="phone-page-transcript"
-            style={{
-              flex: 1,
-              background: "#0b1622",
-              border: "1px solid #1e3a5f",
-              borderRadius: 10,
-              padding: 10,
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-              minHeight: 220,
-            }}
-          >
-            {!liveStatus && (
-              <div className="cv2-muted" style={{ fontSize: 12.5 }}>
-                拨号后此处实时显示 AI / 供应商对话（区分气泡，自动滚到底部）。
+                    {/* Footer confirm bar */}
+                    <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-sm sm:flex-row sm:items-center">
+                      <div className="text-xs text-slate-500">
+                        {taskSizeError ? (
+                          <span className="text-rose-600">{taskSizeError}</span>
+                        ) : (
+                          <span>
+                            任务体积 <span className="font-mono tabular-nums">{taskSizeBytes}</span> /{" "}
+                            <span className="font-mono tabular-nums">{PROMPT_CALL_TASK_LIMIT_BYTES}</span> B ·
+                            已选 <span className="font-medium text-slate-900">{selectedFieldIds.size}</span> 个目标字段
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!openingTemplate.trim() || selectedFieldIds.size === 0 || Boolean(taskSizeError)}
+                        onClick={handleConfirmSetup}
+                        className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        确认字段并进入拨号 →
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
-            {liveStatus?.transcript.map((t) => (
-              <div
-                key={t.turn_id}
-                style={{
-                  alignSelf: t.speaker === "agent" ? "flex-end" : "flex-start",
-                  maxWidth: "82%",
-                  background: t.speaker === "agent" ? "rgba(37,99,235,.16)" : "rgba(34,197,94,.12)",
-                  border: `1px solid ${t.speaker === "agent" ? "#2563eb" : "#22c55e"}`,
-                  borderRadius: 10,
-                  padding: "6px 10px",
-                  fontSize: 13,
-                }}
-              >
-                <b style={{ color: t.speaker === "agent" ? "#93c5fd" : "#86efac" }}>
-                  {t.speaker === "agent" ? "AI" : "供应商"}：
-                </b>
-                {t.text}
-              </div>
-            ))}
-          </div>
-        </section>
 
-        {/* ================= 右栏 · Goal 面板 + 结单留痕与交付 ================= */}
-        <section
-          style={{
-            background: "#101f30",
-            border: "1px solid #23405e",
-            borderRadius: 12,
-            padding: 14,
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-          }}
-        >
-          <h2 style={{ fontSize: 15, color: "#93c5fd" }}>③ Goal 目标面板 + 结单留痕与交付</h2>
-
-          <div data-testid="phone-page-goals" style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-            <div style={{ fontSize: 12.5, opacity: 0.8 }}>
-              目标进度：{liveStatus?.goal_state?.done ?? 0}/{liveStatus?.goal_state?.total ?? 0} 已完成
-            </div>
-            <div style={{ maxHeight: "32vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 5 }}>
-              {goals.length === 0 && (
-                <div className="cv2-muted" style={{ fontSize: 12.5 }}>拨号后此处实时显示每组目标状态与提取值。</div>
-              )}
-              {goals.slice(0, 40).map((g) => {
-                const badge = goalStatusBadge(g);
-                return (
-                  <div key={g.key} style={{ display: "flex", gap: 6, alignItems: "flex-start", flexWrap: "wrap" }}>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        padding: "1px 8px",
-                        borderRadius: 9999,
-                        whiteSpace: "nowrap",
-                        ...badge.style,
-                      }}
+            {/* STEP 2: Dial & Live Call */}
+            {step === "dial" && (
+              <div className="mt-6 space-y-5">
+                {!confirmed && (
+                  <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center">
+                    <span>尚未在步骤 1 确认本次字段表，拨号按钮暂已锁定。</span>
+                    <button
+                      type="button"
+                      onClick={() => setStep("setup")}
+                      className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800"
                     >
-                      {badge.icon} {badge.label}
-                    </span>
-                    <span style={{ fontSize: 12.5, opacity: 0.92 }}>{g.label}</span>
-                    {g.status === "answered" && g.value !== null && g.value !== undefined && (
-                      <code style={{ color: "#4ade80", fontSize: 12 }}>{String(g.value)}</code>
-                    )}
-                    {g.evidence && (
-                      <span style={{ fontSize: 11, opacity: 0.55 }}>「{g.evidence}」</span>
+                      返回步骤 1 确认
+                    </button>
+                  </div>
+                )}
+
+                {/* Dial control card */}
+                <section
+                  data-testid="dial-target-card"
+                  className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div className="flex items-center gap-2 text-sm">
+                      <span
+                        className={`inline-block h-2.5 w-2.5 rounded-full ${
+                          readiness?.dial_enabled && readiness?.gateway_online
+                            ? "bg-emerald-500"
+                            : "bg-rose-500"
+                        }`}
+                      />
+                      <span className="font-medium text-slate-900">
+                        {readiness?.dial_enabled && readiness?.gateway_online
+                          ? "线路就绪，可拨号"
+                          : readiness?.reason || "正在检测线路…"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void checkReadiness()}
+                      className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      {readinessLoading ? "刷新中…" : "刷新线路"}
+                    </button>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div>
+                      <label htmlFor="target-number" className="block text-xs font-medium text-slate-500">
+                        选择白名单号码
+                      </label>
+                      <select
+                        id="target-number"
+                        value={targetNumber}
+                        onChange={(e) => setTargetNumber(e.target.value)}
+                        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:outline-none"
+                      >
+                        {whitelistOptions.map((item) => (
+                          <option key={item.number} value={item.number}>
+                            {item.name} · {item.number}（{lineTypeBadge(item.lineType)}）
+                          </option>
+                        ))}
+                      </select>
+                      {selectedEntry.note && (
+                        <p className="mt-1.5 text-xs text-slate-500">{selectedEntry.note}</p>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600">
+                      <div className="font-medium text-slate-900">本次将下发的任务快照</div>
+                      <div className="mt-1">模板：{activeSpec?.profile_id || "—"}</div>
+                      <div className="mt-0.5">
+                        已锁定目标：{selectedFieldIds.size} 项（与步骤 1 预览一致）
+                      </div>
+                      <div className="mt-0.5 line-clamp-1">
+                        开场白：{openingTemplate || "未填写"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-2">
+                      <label className="flex items-center gap-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={consent}
+                          onChange={(e) => setConsent(e.target.checked)}
+                          className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                        />
+                        <span>确认通过 SIM 网关拨打 {targetNumber}</span>
+                      </label>
+                      <label
+                        data-testid="quick-screen-toggle"
+                        className="flex items-center gap-2 text-xs text-slate-500"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={quickScreen}
+                          onChange={(e) => setQuickScreen(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                        />
+                        <span>30 秒初筛模式（快速确认后约加微信，45 秒兜底收尾）</span>
+                      </label>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {sessionId && !callEnded && (
+                        <button
+                          type="button"
+                          onClick={() => void handleHangup()}
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-100"
+                        >
+                          挂断当前通话
+                        </button>
+                      )}
+                      <button
+                        data-testid="phone-page-dial"
+                        type="button"
+                        disabled={
+                          !confirmed ||
+                          !consent ||
+                          dialing ||
+                          !readiness?.dial_enabled ||
+                          !readiness?.gateway_online
+                        }
+                        onClick={() => void handleDial()}
+                        className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {dialing ? "正在拨号…" : "发起真机拨号"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {dialError && (
+                    <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+                      {dialError}
+                    </div>
+                  )}
+
+                  {sessionId && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
+                      <span data-testid="phone-page-session-id" className="font-mono">
+                        通话编号：{sessionId}
+                      </span>
+                      <span className="font-medium text-slate-900">
+                        状态：{callStatus?.phone_state || callStatus?.status || "拨号中"}
+                        {callEnded ? "（已结束）" : ""}
+                      </span>
+                      {callEnded && (
+                        <button
+                          type="button"
+                          onClick={() => setStep("review")}
+                          className="font-medium text-blue-600 hover:text-blue-700"
+                        >
+                          前往步骤 3 听录音与看总结 →
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                {/* Two-column live view: Transcript + Goal ledger */}
+                <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                  <div
+                    data-testid="phone-page-transcript"
+                    className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
+                  >
+                    <h2 className="text-sm font-semibold text-slate-900">实时通话逐字稿</h2>
+                    {!callStatus || callStatus.messages.length === 0 ? (
+                      <p className="mt-6 text-center text-sm text-slate-400">
+                        拨号接通后，这里将每 2 秒同步一次双边对话。
+                      </p>
+                    ) : (
+                      <div className="mt-4 max-h-96 space-y-3 overflow-y-auto pr-1">
+                        {callStatus.messages.map((m, idx) => {
+                          const isAgent = m.role !== "user";
+                          return (
+                            <div
+                              key={m.id || idx}
+                              className={`flex flex-col ${isAgent ? "items-end" : "items-start"}`}
+                            >
+                              <span className="mb-1 text-[11px] text-slate-400">
+                                {isAgent ? "AI 采购" : "对方"}
+                                {m.interrupted ? " · 被打断" : ""}
+                              </span>
+                              <div
+                                className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+                                  isAgent
+                                    ? "bg-slate-900 text-white"
+                                    : "border border-slate-200 bg-slate-50 text-slate-800"
+                                }`}
+                              >
+                                {m.text}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
-                );
-              })}
-            </div>
-          </div>
 
-          {callResult && (
-            <div
-              data-testid="phone-page-outcome"
-              style={{
-                border: "1px solid #2b4d6f",
-                borderRadius: 10,
-                padding: 10,
-                fontSize: 13,
-                display: "flex",
-                flexDirection: "column",
-                gap: 4,
-              }}
-            >
-              <span style={{ color: outcome?.color ?? "#4ade80", fontWeight: 700 }}>
-                结果状态：{outcome?.text ?? "已完成"}
-              </span>
-              {callResult.callback_time && (
-                <span className="cv2-muted">约定回电时间：{callResult.callback_time}</span>
-              )}
-              {callResult.sales_contact && (
-                <span className="cv2-muted">销售联系方式：{callResult.sales_contact}</span>
-              )}
-              <span className="cv2-muted">
-                提取报价 {callResult.offers.length} 条 · {callResult.turn_count} 轮 ·{" "}
-                {callResult.business_match === "matched" ? "匹配" : "不匹配"}
-              </span>
-            </div>
-          )}
-
-          {/* 留痕与交付四按钮 */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <h3 style={{ fontSize: 13.5, color: "#93c5fd", margin: 0 }}>留痕与交付</h3>
-            <button
-              className="cv2-btn cv2-btn-accent"
-              data-testid="phone-page-publish"
-              disabled={!callResult || busy === "publish"}
-              onClick={() => void handlePublish()}
-            >
-              {busy === "publish" ? "写入中…" : "⬆ 写入飞书（多维表格 + 云文档纪要）"}
-            </button>
-            <button className="cv2-btn" data-testid="phone-page-export-report" disabled={!callResult} onClick={handleExportReport}>
-              📄 导出完整报告 (.md)
-            </button>
-            <button className="cv2-btn" data-testid="phone-page-export-transcript" disabled={!callResult} onClick={handleExportTranscript}>
-              📝 导出通话逐字稿 (.md)
-            </button>
-            <button
-              className="cv2-btn"
-              data-testid="phone-page-copy-summary"
-              disabled={!callResult}
-              onClick={() => void handleCopySummary()}
-            >
-              {summaryCopied ? "✅ 已复制" : "⧉ 一键复制摘要"}
-            </button>
-          </div>
-
-          {savedNotice && (
-            <div className="cv2-notice" data-testid="phone-page-saved" style={{ fontSize: 12.5 }}>
-              {savedNotice}
-            </div>
-          )}
-          {publishOut && (
-            <div className={`cv2-pub ${publishOut.ok ? "cv2-pub-ok" : "cv2-pub-dry"}`} style={{ fontSize: 12.5 }}>
-              {publishOut.ok
-                ? `已写入飞书（mode=${publishOut.mode}）`
-                : `dry-run（未配置飞书凭证）：已组装，未写表`}
-              <div className="cv2-muted cv2-note">{publishOut.message}</div>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
-                {publishOut.wiki_url && (
-                  <a href={publishOut.wiki_url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>
-                    📊 多维表格 ↗
-                  </a>
-                )}
-                {publishOut.docx?.url && (
-                  <a href={publishOut.docx.url} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>
-                    📄 云文档纪要 ↗
-                  </a>
-                )}
-                {publishOut.memo_path && !publishOut.docx?.ok && (
-                  <span className="cv2-muted">本地 Markdown：{publishOut.memo_path}</span>
-                )}
+                  <div
+                    data-testid="phone-page-goals"
+                    className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-semibold text-slate-900">Goal 目标实时进度</h2>
+                      <span className="text-xs font-medium tabular-nums text-slate-500">
+                        {answeredCount} / {selectedGoalRows.length} 已完成
+                      </span>
+                    </div>
+                    <div className="mt-4 max-h-96 space-y-2.5 overflow-y-auto pr-1">
+                      {selectedGoalRows.map((row) => {
+                        const live = liveGoalsMap.get(row.id);
+                        const st = goalStatusText(live?.status || "pending");
+                        return (
+                          <div
+                            key={row.id}
+                            className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-slate-900">{row.label}</span>
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${st.cls}`}
+                              >
+                                {st.label}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {live?.value != null && String(live.value).trim()
+                                ? `提取值：${String(live.value)}`
+                                : `参考问法：${row.question}`}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
               </div>
-            </div>
-          )}
-        </section>
+            )}
+
+            {/* STEP 3: Review & Export */}
+            {step === "review" && (
+              <div className="mt-6 space-y-5">
+                <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-900">本通录音与复盘</h2>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {sessionId ? `通话编号：${sessionId}` : "当前会话尚未拨号；你可直接前往全部通话汇总页查看历史记录。"}
+                      </p>
+                    </div>
+                    <Link
+                      href="/consult-v2/calls"
+                      className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+                    >
+                      打开全部通话汇总表 →
+                    </Link>
+                  </div>
+
+                  {sessionId && (
+                    <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium text-slate-900">通话录音</span>
+                        <a
+                          href={`/api/inquiry-v2/calls/${encodeURIComponent(sessionId)}/recording?download=1`}
+                          className="text-xs font-medium text-blue-600 hover:text-blue-700"
+                        >
+                          下载 WAV
+                        </a>
+                      </div>
+                      <audio
+                        controls
+                        preload="none"
+                        src={`/api/inquiry-v2/calls/${encodeURIComponent(sessionId)}/recording`}
+                        className="mt-3 w-full"
+                      />
+                    </div>
+                  )}
+
+                  {callStatus && callStatus.messages.length > 0 && (
+                    <div className="mt-5">
+                      <h3 className="text-sm font-medium text-slate-900">对话逐字稿</h3>
+                      <div className="mt-3 space-y-2.5">
+                        {callStatus.messages.map((m, idx) => (
+                          <div
+                            key={m.id || idx}
+                            className="rounded-lg border border-slate-100 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-700"
+                          >
+                            <span className="mr-2 text-xs font-medium text-slate-400">
+                              {m.role === "user" ? "对方" : "AI"}
+                            </span>
+                            {m.text}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+          </>
+        )}
       </div>
-    </main>
+    </div>
   );
 }

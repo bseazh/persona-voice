@@ -903,6 +903,29 @@ def _cmd_publish_feishu(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 
+def _cmd_profiles(_payload: dict[str, Any]) -> dict[str, Any]:
+    """List available inquiry profiles from services/task/profiles/*.json (single source of truth)."""
+    from services.task.main_agent.intake import list_profiles
+
+    labels = {
+        "plc_replacement": "国产 PLC 替代询价（对标西门子 S7-1200 G2）",
+        "workstation_rental_dual": "工作站租赁 · 低配/高配双档询价",
+        "workstation_rental": "工作站租赁 · 通用询价",
+    }
+    specs = list_profiles()
+    return {
+        "ok": True,
+        "profiles": [
+            {
+                "profile_id": spec.profile_id,
+                "label": labels.get(spec.profile_id, spec.objective[:28]),
+                "spec": spec.model_dump(mode="json"),
+            }
+            for spec in specs
+        ],
+    }
+
+
 def _cmd_prompt_preview(payload: dict[str, Any]) -> dict[str, Any]:
     """buyer-talk 4.10（B8）：配置台预览＝电话给主脑的同一份代码渲染。
 
@@ -941,10 +964,21 @@ def _cmd_prompt_preview(payload: dict[str, Any]) -> dict[str, Any]:
         "guidelines": guidelines,
         "preferences": preferences,
         "turn_variable_budget": 400,
+        "target_fields": [
+            {
+                "id": f.id,
+                "label": f.label,
+                "priority": f.priority,
+                "question_hint": f.question_hint,
+                "completion_hint": f.completion_hint,
+            }
+            for f in task.target_fields
+        ],
     }
 
 
 COMMANDS = {
+    "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
     "intake": _cmd_intake,
     "clarify": _cmd_clarify,

@@ -99,6 +99,7 @@ KNOWN_PROFILE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # M9-A：低配/高配双档主链条更具体，必须排在泛工作站关键词之前优先命中。
     # 阶段 6.6：equipment_purchase（跨行业设备采购）关键词与 profile 已删除，
     # 未知行业仍走下方通用动态编译模板。
+    ("plc_replacement", ("PLC", "plc", "S7-1200", "s7-1200", "6ES7214", "6es7214", "西门子", "国产替代", "分选设备")),
     ("workstation_rental_dual", ("低配版", "高配版", "低配高配", "两档配置")),
     ("workstation_rental", ("工作站", "4070", "4090", "5080")),
 )
@@ -926,6 +927,27 @@ def load_profile(profile_id: str) -> InquiryTaskSpec:
         raise FileNotFoundError(f"Unknown inquiry profile: {profile_id}")
     raw = json.loads(path.read_text(encoding="utf-8"))
     return InquiryTaskSpec.model_validate(raw)
+
+
+PROFILE_DISPLAY_ORDER = ("plc_replacement", "workstation_rental_dual", "workstation_rental")
+
+
+def list_profiles() -> list[InquiryTaskSpec]:
+    """Load all inquiry profiles from services/task/profiles/, PLC first."""
+    found: dict[str, InquiryTaskSpec] = {}
+    for path in sorted(PROFILES_DIR.glob("*.json")):
+        try:
+            spec = InquiryTaskSpec.model_validate(json.loads(path.read_text(encoding="utf-8")))
+            found[spec.profile_id] = spec
+        except Exception:  # noqa: BLE001 — skip malformed extra profile files
+            continue
+    ordered: list[InquiryTaskSpec] = []
+    for pid in PROFILE_DISPLAY_ORDER:
+        if pid in found:
+            ordered.append(found.pop(pid))
+    for pid in sorted(found):
+        ordered.append(found[pid])
+    return ordered
 
 
 def _apply_internal_overrides(spec: InquiryTaskSpec, overrides: dict[str, Any]) -> None:

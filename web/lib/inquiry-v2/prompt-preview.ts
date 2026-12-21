@@ -12,12 +12,17 @@ export const PROMPT_CFG_STORAGE_KEY = "m10-phone-prompt-config";
 export const DEFAULT_OPENING_TEMPLATE =
   "喂你好，请问你们这边工作站出租吗？";
 
-export function defaultPromptConfigForTask(_task: CallTaskView): PromptConfigView {
+export function defaultPromptConfigForTask(task: CallTaskView): PromptConfigView {
   // buyer-talk 4.10：问题清单/风格/边界编辑器已删——电话不读这些字段；
-  // 可配置的只剩开场句；准则与偏好来自档案，预览接口只读展示。
+  // 可配置的只剩开场句；优先取当前任务模板自带的 opening_template，不再强行覆盖为工作站文案。
+  const templateOpening =
+    typeof task?.prompt_config?.opening_template === "string" &&
+    task.prompt_config.opening_template.trim()
+      ? task.prompt_config.opening_template.trim()
+      : DEFAULT_OPENING_TEMPLATE;
   return {
     decision_mode: "llm_driven",
-    opening_template: DEFAULT_OPENING_TEMPLATE,
+    opening_template: templateOpening,
   };
 }
 
