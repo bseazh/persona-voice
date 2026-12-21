@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0",
   "task_id": "plc_replacement_sz_001",
-  "task_revision": 2,
+  "task_revision": 3,
   "profile_id": "plc_replacement",
   "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备寻找西门子 S7-1200 G2 的国产 PLC 替代方案，先确认对方身份，再依次确认有没有国产替代、推荐哪款型号、含税价格多少、是否有现货或交期多久、能否开 13% 增值税专票，最后约加微信发参数和报价单",
   "transaction_type": "purchase",
@@ -42,7 +42,7 @@
       "value_type": "boolean",
       "depends_on": [],
       "completion_hint": "确认对方是否有可替代西门子 S7-1200 G2 的国产 PLC",
-      "question_hint": "我们做智能分选设备，现在用西门子 S7-1200 G2，你们有国产替代款吗？",
+      "question_hint": "咱们现在在做智能分选设备，用着西门子 S7-1200 G2，想问下你们有国产能平替的款吗？",
       "order": 10,
       "topic_group": "qualify"
     },
@@ -56,7 +56,7 @@
         "has_replacement"
       ],
       "completion_hint": "记录对方口头推荐的具体国产 PLC 系列或型号名称",
-      "question_hint": "那您这边具体推荐哪一款系列？",
+      "question_hint": "要能平替的话，你们这边一般推哪款比较合适？",
       "order": 20,
       "topic_group": "model"
     },
@@ -71,7 +71,7 @@
         "has_replacement"
       ],
       "completion_hint": "记录对方给出的单价或参考价格区间，以及是否含税",
-      "question_hint": "这款含税大概多少钱一台？",
+      "question_hint": "这款大概什么价位，含税吗？",
       "order": 30,
       "topic_group": "price"
     },
@@ -85,7 +85,7 @@
         "has_replacement"
       ],
       "completion_hint": "明确目前是否有现货；如果没有现货，问清大概几天能发货",
-      "question_hint": "现在有现货吗？没有的话大概多久能发？",
+      "question_hint": "手里现在有现货吧？要是没货大概得等多久？",
       "order": 40,
       "topic_group": "stock"
     },
@@ -99,7 +99,7 @@
         "has_replacement"
       ],
       "completion_hint": "确认是否可以开具 13% 增值税专用发票",
-      "question_hint": "可以开 13% 增值税专票吧？",
+      "question_hint": "对了，这边 13% 专票都能开吧？",
       "order": 50,
       "topic_group": "invoice"
     },
@@ -113,7 +113,7 @@
         "has_replacement"
       ],
       "completion_hint": "顺手约加微信发具体参数和正式报价单",
-      "question_hint": "方便加个微信吗？我把具体参数发您核对，您也发份报价给我。",
+      "question_hint": "方便加个微信吗？我把需求简单发您，您帮我拉份报价单看看。",
       "order": 60,
       "topic_group": "contact"
     }
@@ -154,7 +154,7 @@
         "on": "always",
         "from": "plc_replacement",
         "when": "推进询价",
-        "do": "按顺序一轮只问1个短问题（25字以内）：替代型号→含税价→现货和交期→13%专票→加微信发报价，已答过的不重复问"
+        "do": "像真人同行聊天一样灵活顺着对方接话，不要照着固定顺序死板念；每次只聊1个点、句子短自然（25字内），对方主动提到的价格/现货/专票直接记住别重复问"
       },
       {
         "id": "ack_then_ask",
