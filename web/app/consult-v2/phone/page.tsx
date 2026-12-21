@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import styles from "../console.module.css";
 import type { PromptPreviewOut } from "@/lib/inquiry-v2/driver-client";
 import {
   buyerFactEntriesForTemplate,
@@ -122,16 +123,16 @@ function buildCallTaskFromSpec(
   } as unknown as CallTaskView;
 }
 
-function goalStatusText(status: string): { label: string; cls: string } {
+function goalBadge(status: string): { label: string; className: string } {
   switch (status) {
     case "answered":
-      return { label: "已获取", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" };
+      return { label: "已获取", className: styles.badgeGreen };
     case "partial":
-      return { label: "部分获取", cls: "bg-amber-50 text-amber-700 ring-amber-200" };
+      return { label: "部分获取", className: styles.badgeAmber };
     case "declined":
-      return { label: "未答复", cls: "bg-slate-100 text-slate-600 ring-slate-200" };
+      return { label: "未答复", className: styles.badge };
     default:
-      return { label: "待问", cls: "bg-blue-50 text-blue-700 ring-blue-200" };
+      return { label: "待问", className: styles.badgeBlue };
   }
 }
 
@@ -143,7 +144,6 @@ export default function PhoneConsolePage() {
   const [selectedProfileId, setSelectedProfileId] = useState<string>("");
   const [activeSpec, setActiveSpec] = useState<ProfileSpec | null>(null);
 
-  // Editable Step 1 state (single source of truth sent to dial API)
   const [rawRequirement, setRawRequirement] = useState("");
   const [parsing, setParsing] = useState(false);
   const [parseMessage, setParseMessage] = useState<string | null>(null);
@@ -152,13 +152,11 @@ export default function PhoneConsolePage() {
   const [selectedFieldIds, setSelectedFieldIds] = useState<Set<string>>(new Set());
   const [confirmed, setConfirmed] = useState(false);
 
-  // Read-only prompt preview (rendered by backend build_chat_brain_prompt)
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewData, setPreviewData] = useState<PromptPreviewOut | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
-  // Step 2 dial & live call state
   const [needsLogin, setNeedsLogin] = useState(false);
   const [readiness, setReadiness] = useState<PhoneReadinessState | null>(null);
   const [readinessLoading, setReadinessLoading] = useState(false);
@@ -225,7 +223,11 @@ export default function PhoneConsolePage() {
       setReadiness(data);
       if (Array.isArray(data.whitelist) && data.whitelist.length > 0) {
         setTargetNumber((prev) =>
-          data.whitelist!.includes(prev) ? prev : data.whitelist!.includes(REHEARSAL_PHONE) ? REHEARSAL_PHONE : data.whitelist![0],
+          data.whitelist!.includes(prev)
+            ? prev
+            : data.whitelist!.includes(REHEARSAL_PHONE)
+              ? REHEARSAL_PHONE
+              : data.whitelist![0],
         );
       }
     } catch {
@@ -263,7 +265,7 @@ export default function PhoneConsolePage() {
         }
       }
     } catch {
-      // Keep polling softly on transient errors.
+      // Soft retry on transient errors.
     }
   }, []);
 
@@ -319,7 +321,6 @@ export default function PhoneConsolePage() {
 
   const buyerFactRows = useMemo(() => buyerFactEntriesForTemplate(buyerFacts), [buyerFacts]);
 
-  // Extract latest live goal states from goal_manager_updated events if present.
   const liveGoalsMap = useMemo(() => {
     const map = new Map<string, LiveGoalItem>();
     const events = callStatus?.events || [];
@@ -336,8 +337,7 @@ export default function PhoneConsolePage() {
   const answeredCount = useMemo(() => {
     let count = 0;
     for (const row of selectedGoalRows) {
-      const live = liveGoalsMap.get(row.id);
-      if (live?.status === "answered") count += 1;
+      if (liveGoalsMap.get(row.id)?.status === "answered") count += 1;
     }
     return count;
   }, [selectedGoalRows, liveGoalsMap]);
@@ -477,127 +477,96 @@ export default function PhoneConsolePage() {
   const selectedEntry = describeWhitelistNumber(targetNumber);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <div className="mx-auto max-w-6xl px-6 py-8 lg:px-8">
-        {/* Header */}
-        <header className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className={styles.page}>
+      <div className={styles.container}>
+        <header className={styles.header}>
           <div>
-            <p className="text-xs font-medium tracking-wider text-slate-500 uppercase">
-              Persona Voice · 模板驱动外呼
-            </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">
-              外呼准备与拨号控制台
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className={styles.eyebrow}>Persona Voice · 模板驱动外呼</p>
+            <h1 className={styles.title}>外呼准备与拨号控制台</h1>
+            <p className={styles.subtitle}>
               先确认模板与 Goal 目标字段，再拨号并跟踪实时进度；前端预览与真机执行共用同一份数据。
             </p>
           </div>
-          <nav className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/consult-v2"
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-            >
+          <nav className={styles.nav} aria-label="页面导航">
+            <Link href="/consult-v2" className={styles.btn}>
               任务工作台
             </Link>
-            <Link
-              href="/consult-v2/calls"
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-            >
+            <Link href="/consult-v2/calls" className={styles.btn}>
               通话记录与汇总
             </Link>
           </nav>
         </header>
 
-        {/* Unauthenticated guard */}
         {needsLogin && (
-          <div
-            data-testid="phone-page-unauth"
-            className="mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm"
-          >
-            <h2 className="text-lg font-semibold text-slate-900">请先登录工作台</h2>
-            <p className="mt-2 text-sm text-slate-500">
-              真机拨号与线路检测受管理员会话保护，登录后即可使用。
-            </p>
-            <Link
-              href="/consult-v2/login?next=/consult-v2/phone"
-              className="mt-5 inline-flex items-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
-            >
-              前往登录
-            </Link>
+          <div data-testid="phone-page-unauth" className={styles.authCard}>
+            <h2 className={styles.cardTitle}>请先登录工作台</h2>
+            <p className={styles.cardHint}>真机拨号与线路检测受管理员会话保护，登录后即可使用。</p>
+            <div style={{ marginTop: 20 }}>
+              <Link href="/consult-v2/login?next=/consult-v2/phone" className={styles.btnPrimary}>
+                前往登录
+              </Link>
+            </div>
           </div>
         )}
 
         {!needsLogin && (
           <>
-            {/* 3-step tabs */}
-            <nav className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="外呼流程步骤">
+            <div role="tablist" aria-label="外呼流程步骤" className={styles.tablist}>
               {(
                 [
                   ["setup", "1", "模板与字段解析", "选模板、核对开场白与 Goal 问题表"],
-                  ["dial", "2", "拨号与实时通话", confirmed ? `已锁定 ${selectedFieldIds.size} 项，可拨号` : "请先在步骤 1 确认字段"],
+                  [
+                    "dial",
+                    "2",
+                    "拨号与实时通话",
+                    confirmed ? `已锁定 ${selectedFieldIds.size} 项，可拨号` : "请先在步骤 1 确认字段",
+                  ],
                   ["review", "3", "录音与汇总交付", "回听录音、查看逐字稿与对比表"],
                 ] as const
-              ).map(([id, num, title, desc]) => {
-                const isActive = step === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setStep(id)}
-                    className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
-                      isActive
-                        ? "border-slate-900 bg-white shadow-sm ring-1 ring-slate-900"
-                        : "border-slate-200 bg-white/70 hover:bg-white"
-                    }`}
-                  >
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                        isActive ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {num}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900">{title}</div>
-                      <div className="mt-0.5 text-xs text-slate-500">{desc}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
+              ).map(([id, num, title, desc]) => (
+                <button
+                  key={id}
+                  id={`tab-${id}`}
+                  role="tab"
+                  type="button"
+                  aria-selected={step === id}
+                  onClick={() => setStep(id)}
+                  className={styles.tab}
+                >
+                  <span className={styles.tabNum}>{num}</span>
+                  <span className={styles.tabMeta}>
+                    <span className={styles.tabTitle}>{title}</span>
+                    <span className={styles.tabDesc}>{desc}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
 
-            {/* STEP 1: Template & Goal Field Parsing */}
-            {step === "setup" && (
-              <div className="mt-6 space-y-5">
+            {/* STEP 1 */}
+            <div role="tabpanel" aria-labelledby="tab-setup" hidden={step !== "setup"}>
+              <div className={styles.stack}>
                 {profilesLoading && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
-                    正在加载后端模板…
+                  <div className={styles.card}>
+                    <p className={styles.emptyCell}>正在加载后端模板…</p>
                   </div>
                 )}
 
-                {profilesError && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-                    {profilesError}
-                  </div>
-                )}
+                {profilesError && <div className={styles.bannerError}>{profilesError}</div>}
 
                 {!profilesLoading && activeSpec && (
                   <>
-                    {/* Template selector & paste parser */}
-                    <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                        <div className="flex-1">
-                          <label
-                            htmlFor="profile-select"
-                            className="block text-xs font-medium text-slate-500"
-                          >
-                            当前询价模板（单一数据源 · 默认加载 backend profile）
+                    <section className={styles.card}>
+                      <div className={styles.rowBetween}>
+                        <div className={styles.rowGrow}>
+                          <label htmlFor="profile-select" className={styles.label}>
+                            当前询价模板（单一数据源 · 来自后端 profiles）
                           </label>
                           <select
                             id="profile-select"
                             value={selectedProfileId}
                             onChange={(e) => handleSelectProfile(e.target.value)}
-                            className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:outline-none md:max-w-md"
+                            className={styles.select}
+                            style={{ maxWidth: 420 }}
                           >
                             {profiles.map((p) => (
                               <option key={p.profile_id} value={p.profile_id}>
@@ -606,84 +575,71 @@ export default function PhoneConsolePage() {
                             ))}
                           </select>
                         </div>
-                        <div className="text-xs text-slate-400">
-                          模板 ID：<span className="font-mono text-slate-600">{activeSpec.profile_id}</span>
-                        </div>
+                        <span className={styles.badge}>
+                          模板 ID：<span className={styles.mono}>{activeSpec.profile_id}</span>
+                        </span>
                       </div>
 
-                      <div className="mt-5 border-t border-slate-100 pt-4">
-                        <label
-                          htmlFor="requirement-paste"
-                          className="block text-xs font-medium text-slate-500"
+                      <hr className={styles.divider} />
+
+                      <label htmlFor="requirement-paste" className={styles.label}>
+                        或粘贴一段新话术，由后端自动匹配模板并解析字段
+                      </label>
+                      <div className={styles.row}>
+                        <input
+                          id="requirement-paste"
+                          type="text"
+                          value={rawRequirement}
+                          onChange={(e) => setRawRequirement(e.target.value)}
+                          placeholder="例如：西门子 S7-1200 G2（6ES7214-1AH50-0XB0）国产 PLC 替代，问价格、现货、专票…"
+                          className={`${styles.input} ${styles.rowGrow}`}
+                        />
+                        <button
+                          type="button"
+                          disabled={parsing || !rawRequirement.trim()}
+                          onClick={() => void handleParseRequirement()}
+                          className={styles.btn}
                         >
-                          或者粘贴一段新话术，由后端自动匹配模板并解析字段
-                        </label>
-                        <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-                          <input
-                            id="requirement-paste"
-                            type="text"
-                            value={rawRequirement}
-                            onChange={(e) => setRawRequirement(e.target.value)}
-                            placeholder="例如：西门子 S7-1200 G2（6ES7214-1AH50-0XB0）国产 PLC 替代，问价格、现货、专票…"
-                            className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            disabled={parsing || !rawRequirement.trim()}
-                            onClick={() => void handleParseRequirement()}
-                            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {parsing ? "解析中…" : "解析话术"}
-                          </button>
-                        </div>
-                        {parseMessage && (
-                          <p className="mt-2 text-xs text-emerald-700">{parseMessage}</p>
-                        )}
+                          {parsing ? "解析中…" : "解析话术"}
+                        </button>
                       </div>
+                      {parseMessage && <p className={styles.bannerSuccess}>{parseMessage}</p>}
                     </section>
 
-                    {/* Opening line & dynamic buyer facts */}
-                    <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                        <div className="flex items-center justify-between">
-                          <h2 className="text-sm font-semibold text-slate-900">开场白</h2>
+                    <section className={styles.grid2}>
+                      <div className={styles.card}>
+                        <div className={styles.rowBetween}>
+                          <h2 className={styles.cardTitle}>开场白</h2>
                           <button
                             type="button"
                             onClick={() => {
                               setOpeningTemplate((activeSpec.prompt_config?.opening_template || "").trim());
                               setConfirmed(false);
                             }}
-                            className="text-xs text-slate-500 hover:text-slate-900"
+                            className={styles.btnGhost}
                           >
                             恢复模板默认
                           </button>
                         </div>
                         <textarea
-                          rows={4}
                           value={openingTemplate}
                           onChange={(e) => {
                             setOpeningTemplate(e.target.value);
                             setConfirmed(false);
                           }}
                           placeholder="接通后 AI 第一句说的话"
-                          className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-sm leading-relaxed text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                          className={styles.textarea}
+                          style={{ marginTop: 10 }}
                         />
-                        <p className="mt-2 text-xs text-slate-400">
-                          接通后将按此文本预缓存开场音频，拨号后立即生效。
-                        </p>
+                        <p className={styles.cardHint}>接通后将按此文本预缓存开场音频，拨号后立即生效。</p>
                       </div>
 
-                      <div
-                        data-testid="phone-page-buyer-facts"
-                        className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
-                      >
-                        <h2 className="text-sm font-semibold text-slate-900">买方事实卡（随模板动态生成）</h2>
-                        <div className="mt-3 space-y-3">
+                      <div data-testid="phone-page-buyer-facts" className={styles.card}>
+                        <h2 className={styles.cardTitle}>买方事实卡（随模板动态生成）</h2>
+                        <div className={styles.fieldList}>
                           {buyerFactRows.map((entry) => (
                             <div key={entry.key}>
-                              <label className="block text-xs font-medium text-slate-500">
-                                {entry.label}
-                              </label>
+                              <label className={styles.label}>{entry.label}</label>
                               <input
                                 type="text"
                                 value={buyerFacts[entry.key] ?? ""}
@@ -691,7 +647,7 @@ export default function PhoneConsolePage() {
                                   setBuyerFacts((prev) => ({ ...prev, [entry.key]: e.target.value }));
                                   setConfirmed(false);
                                 }}
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                                className={styles.input}
                               />
                             </div>
                           ))}
@@ -699,73 +655,69 @@ export default function PhoneConsolePage() {
                       </div>
                     </section>
 
-                    {/* Goal Manager field parsing table */}
-                    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-                      <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <section className={styles.cardFlush}>
+                      <div className={styles.cardHeader}>
                         <div>
-                          <h2 className="text-sm font-semibold text-slate-900">
+                          <h2 id="goal-fields-heading" className={styles.cardTitle}>
                             Goal Manager 目标字段解析（已勾选 {selectedFieldIds.size} / {activeSpec.target_fields.length}）
                           </h2>
-                          <p className="mt-0.5 text-xs text-slate-500">
+                          <p className={styles.cardHint}>
                             通话中 AI 将只围绕勾选的字段提问并提取原话证据；取消勾选的字段不会发往真机。
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => void handleLoadPromptPreview()}
-                          className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                          className={styles.btn}
                         >
                           {previewOpen ? "收起完整 AI 指令" : "预览完整 AI 指令"}
                         </button>
                       </div>
 
-                      <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                          <thead className="bg-slate-50/80 text-xs font-medium text-slate-500">
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-labelledby="goal-fields-heading"
+                        className={styles.tableWrapper}
+                      >
+                        <table className={styles.table}>
+                          <thead>
                             <tr>
-                              <th className="w-12 px-4 py-3 text-center">启用</th>
-                              <th className="px-4 py-3">目标字段</th>
-                              <th className="px-4 py-3">优先级</th>
-                              <th className="px-4 py-3">AI 大概会怎么问</th>
-                              <th className="px-4 py-3">完成判定标准</th>
+                              <th className={styles.textCenter} style={{ width: 64 }}>
+                                启用
+                              </th>
+                              <th>目标字段</th>
+                              <th style={{ width: 76 }}>优先级</th>
+                              <th>AI 大概会怎么问</th>
+                              <th>完成判定标准</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody>
                             {activeSpec.target_fields.map((field) => {
                               const checked = selectedFieldIds.has(field.id);
                               const isRequired = field.priority !== "preferred";
                               return (
-                                <tr
-                                  key={field.id}
-                                  className={checked ? "bg-white" : "bg-slate-50/60 opacity-60"}
-                                >
-                                  <td className="px-4 py-3 text-center">
+                                <tr key={field.id} className={checked ? undefined : styles.tableRowMuted}>
+                                  <td className={styles.textCenter}>
                                     <input
                                       type="checkbox"
                                       checked={checked}
+                                      aria-label={`启用 ${field.label}`}
                                       onChange={() => handleToggleField(field.id)}
-                                      className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                                      className={styles.checkbox}
                                     />
                                   </td>
-                                  <td className="px-4 py-3">
-                                    <div className="font-medium text-slate-900">{field.label}</div>
-                                    <div className="font-mono text-[11px] text-slate-400">{field.id}</div>
+                                  <td>
+                                    <div className={styles.cellMain}>{field.label}</div>
+                                    <div className={styles.cellSub}>{field.id}</div>
                                   </td>
-                                  <td className="px-4 py-3">
-                                    <span
-                                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
-                                        isRequired
-                                          ? "bg-slate-900 text-white ring-slate-900"
-                                          : "bg-slate-100 text-slate-600 ring-slate-200"
-                                      }`}
-                                    >
+                                  <td>
+                                    <span className={isRequired ? styles.badgeRequired : styles.badgePreferred}>
                                       {isRequired ? "必问" : "选问"}
                                     </span>
                                   </td>
-                                  <td className="px-4 py-3 text-slate-700">
-                                    {field.question_hint || `请确认「${field.label}」`}
-                                  </td>
-                                  <td className="px-4 py-3 text-xs leading-relaxed text-slate-500">
+                                  <td>{field.question_hint || `请确认「${field.label}」`}</td>
+                                  <td style={{ fontSize: 12, color: "var(--ink-muted)" }}>
                                     {field.completion_hint || "记录对方明确答复与原话"}
                                   </td>
                                 </tr>
@@ -776,48 +728,46 @@ export default function PhoneConsolePage() {
                       </div>
 
                       {previewOpen && (
-                        <div className="border-t border-slate-200 bg-slate-50 px-6 py-4">
-                          {previewLoading && (
-                            <p className="text-xs text-slate-400">正在调用后端渲染完整指令…</p>
-                          )}
-                          {previewError && (
-                            <p className="text-xs text-rose-600">{previewError}</p>
-                          )}
+                        <div className={styles.previewBox}>
+                          {previewLoading && <p className={styles.cardHint}>正在调用后端渲染完整指令…</p>}
+                          {previewError && <div className={styles.bannerError}>{previewError}</div>}
                           {!previewLoading && !previewError && previewData && (
                             <>
-                              <div className="mb-2 flex items-center justify-between text-xs text-slate-500">
-                                <span>由后端 `build_chat_brain_prompt` 实时渲染（只读）</span>
-                                <span className="tabular-nums">
+                              <div className={styles.rowBetween}>
+                                <span className={styles.cardHint}>
+                                  由后端 build_chat_brain_prompt 实时渲染（只读）
+                                </span>
+                                <span className={`${styles.badge} ${styles.tabular}`}>
                                   {previewData.static_chars} 字
                                 </span>
                               </div>
-                              <pre className="max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed whitespace-pre-wrap text-slate-700">
-                                {previewData.static_prompt}
-                              </pre>
+                              <pre className={styles.previewPre}>{previewData.static_prompt}</pre>
                             </>
                           )}
                         </div>
                       )}
                     </section>
 
-                    {/* Footer confirm bar */}
-                    <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-sm sm:flex-row sm:items-center">
-                      <div className="text-xs text-slate-500">
+                    <div className={styles.footerBar}>
+                      <span className={styles.cardHint}>
                         {taskSizeError ? (
-                          <span className="text-rose-600">{taskSizeError}</span>
+                          <span style={{ color: "var(--red)" }}>{taskSizeError}</span>
                         ) : (
-                          <span>
-                            任务体积 <span className="font-mono tabular-nums">{taskSizeBytes}</span> /{" "}
-                            <span className="font-mono tabular-nums">{PROMPT_CALL_TASK_LIMIT_BYTES}</span> B ·
-                            已选 <span className="font-medium text-slate-900">{selectedFieldIds.size}</span> 个目标字段
-                          </span>
+                          <>
+                            任务体积{" "}
+                            <span className={`${styles.mono} ${styles.tabular}`}>{taskSizeBytes}</span> /{" "}
+                            <span className={`${styles.mono} ${styles.tabular}`}>
+                              {PROMPT_CALL_TASK_LIMIT_BYTES}
+                            </span>{" "}
+                            B · 已选 <strong>{selectedFieldIds.size}</strong> 个目标字段
+                          </>
                         )}
-                      </div>
+                      </span>
                       <button
                         type="button"
                         disabled={!openingTemplate.trim() || selectedFieldIds.size === 0 || Boolean(taskSizeError)}
                         onClick={handleConfirmSetup}
-                        className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className={styles.btnPrimary}
                       >
                         确认字段并进入拨号 →
                       </button>
@@ -825,39 +775,31 @@ export default function PhoneConsolePage() {
                   </>
                 )}
               </div>
-            )}
+            </div>
 
-            {/* STEP 2: Dial & Live Call */}
-            {step === "dial" && (
-              <div className="mt-6 space-y-5">
+            {/* STEP 2 */}
+            <div role="tabpanel" aria-labelledby="tab-dial" hidden={step !== "dial"}>
+              <div className={styles.stack}>
                 {!confirmed && (
-                  <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center">
+                  <div className={styles.bannerAmber}>
                     <span>尚未在步骤 1 确认本次字段表，拨号按钮暂已锁定。</span>
-                    <button
-                      type="button"
-                      onClick={() => setStep("setup")}
-                      className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800"
-                    >
+                    <button type="button" onClick={() => setStep("setup")} className={styles.btn}>
                       返回步骤 1 确认
                     </button>
                   </div>
                 )}
 
-                {/* Dial control card */}
-                <section
-                  data-testid="dial-target-card"
-                  className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                    <div className="flex items-center gap-2 text-sm">
+                <section data-testid="dial-target-card" className={styles.card}>
+                  <div className={styles.rowBetween}>
+                    <div className={styles.row}>
                       <span
-                        className={`inline-block h-2.5 w-2.5 rounded-full ${
+                        className={`${styles.statusDot} ${
                           readiness?.dial_enabled && readiness?.gateway_online
-                            ? "bg-emerald-500"
-                            : "bg-rose-500"
+                            ? styles.dotOnline
+                            : styles.dotOffline
                         }`}
                       />
-                      <span className="font-medium text-slate-900">
+                      <span className={styles.cardTitle}>
                         {readiness?.dial_enabled && readiness?.gateway_online
                           ? "线路就绪，可拨号"
                           : readiness?.reason || "正在检测线路…"}
@@ -866,22 +808,24 @@ export default function PhoneConsolePage() {
                     <button
                       type="button"
                       onClick={() => void checkReadiness()}
-                      className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      className={styles.btn}
                     >
                       {readinessLoading ? "刷新中…" : "刷新线路"}
                     </button>
                   </div>
 
-                  <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <hr className={styles.divider} />
+
+                  <div className={styles.grid2}>
                     <div>
-                      <label htmlFor="target-number" className="block text-xs font-medium text-slate-500">
+                      <label htmlFor="target-number" className={styles.label}>
                         选择白名单号码
                       </label>
                       <select
                         id="target-number"
                         value={targetNumber}
                         onChange={(e) => setTargetNumber(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:outline-none"
+                        className={styles.select}
                       >
                         {whitelistOptions.map((item) => (
                           <option key={item.number} value={item.number}>
@@ -889,54 +833,47 @@ export default function PhoneConsolePage() {
                           </option>
                         ))}
                       </select>
-                      {selectedEntry.note && (
-                        <p className="mt-1.5 text-xs text-slate-500">{selectedEntry.note}</p>
-                      )}
+                      {selectedEntry.note && <p className={styles.cardHint}>{selectedEntry.note}</p>}
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600">
-                      <div className="font-medium text-slate-900">本次将下发的任务快照</div>
-                      <div className="mt-1">模板：{activeSpec?.profile_id || "—"}</div>
-                      <div className="mt-0.5">
-                        已锁定目标：{selectedFieldIds.size} 项（与步骤 1 预览一致）
-                      </div>
-                      <div className="mt-0.5 line-clamp-1">
-                        开场白：{openingTemplate || "未填写"}
-                      </div>
+                    <div className={styles.infoBox}>
+                      <div className={styles.infoBoxTitle}>本次将下发的任务快照</div>
+                      <div>模板：{activeSpec?.profile_id || "—"}</div>
+                      <div>已锁定目标：{selectedFieldIds.size} 项（与步骤 1 预览一致）</div>
+                      <div className={styles.lineClamp1}>开场白：{openingTemplate || "未填写"}</div>
                     </div>
                   </div>
 
-                  <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-2">
-                      <label className="flex items-center gap-2 text-sm text-slate-700">
+                  <hr className={styles.divider} />
+
+                  <div className={styles.rowBetween}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      <label className={styles.checkLabel}>
                         <input
                           type="checkbox"
                           checked={consent}
                           onChange={(e) => setConsent(e.target.checked)}
-                          className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                          className={styles.checkbox}
                         />
                         <span>确认通过 SIM 网关拨打 {targetNumber}</span>
                       </label>
-                      <label
-                        data-testid="quick-screen-toggle"
-                        className="flex items-center gap-2 text-xs text-slate-500"
-                      >
+                      <label data-testid="quick-screen-toggle" className={styles.checkLabelSmall}>
                         <input
                           type="checkbox"
                           checked={quickScreen}
                           onChange={(e) => setQuickScreen(e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                          className={styles.checkbox}
                         />
                         <span>30 秒初筛模式（快速确认后约加微信，45 秒兜底收尾）</span>
                       </label>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className={styles.row}>
                       {sessionId && !callEnded && (
                         <button
                           type="button"
                           onClick={() => void handleHangup()}
-                          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-100"
+                          className={styles.btnDanger}
                         >
                           挂断当前通话
                         </button>
@@ -952,33 +889,30 @@ export default function PhoneConsolePage() {
                           !readiness?.gateway_online
                         }
                         onClick={() => void handleDial()}
-                        className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className={styles.btnPrimary}
                       >
                         {dialing ? "正在拨号…" : "发起真机拨号"}
                       </button>
                     </div>
                   </div>
 
-                  {dialError && (
-                    <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
-                      {dialError}
-                    </div>
-                  )}
+                  {dialError && <div className={styles.bannerError}>{dialError}</div>}
 
                   {sessionId && (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
-                      <span data-testid="phone-page-session-id" className="font-mono">
+                    <div className={styles.sessionStrip}>
+                      <span data-testid="phone-page-session-id" className={styles.mono}>
                         通话编号：{sessionId}
                       </span>
-                      <span className="font-medium text-slate-900">
+                      <strong>
                         状态：{callStatus?.phone_state || callStatus?.status || "拨号中"}
                         {callEnded ? "（已结束）" : ""}
-                      </span>
+                      </strong>
                       {callEnded && (
                         <button
                           type="button"
                           onClick={() => setStep("review")}
-                          className="font-medium text-blue-600 hover:text-blue-700"
+                          className={styles.btnGhost}
+                          style={{ color: "var(--blue)" }}
                         >
                           前往步骤 3 听录音与看总结 →
                         </button>
@@ -987,37 +921,25 @@ export default function PhoneConsolePage() {
                   )}
                 </section>
 
-                {/* Two-column live view: Transcript + Goal ledger */}
-                <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                  <div
-                    data-testid="phone-page-transcript"
-                    className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
-                  >
-                    <h2 className="text-sm font-semibold text-slate-900">实时通话逐字稿</h2>
+                <section className={styles.grid2}>
+                  <div data-testid="phone-page-transcript" className={styles.card}>
+                    <h2 className={styles.cardTitle}>实时通话逐字稿</h2>
                     {!callStatus || callStatus.messages.length === 0 ? (
-                      <p className="mt-6 text-center text-sm text-slate-400">
-                        拨号接通后，这里将每 2 秒同步一次双边对话。
-                      </p>
+                      <p className={styles.emptyCell}>拨号接通后，这里将每 2 秒同步一次双边对话。</p>
                     ) : (
-                      <div className="mt-4 max-h-96 space-y-3 overflow-y-auto pr-1">
+                      <div className={styles.bubbles}>
                         {callStatus.messages.map((m, idx) => {
                           const isAgent = m.role !== "user";
                           return (
                             <div
                               key={m.id || idx}
-                              className={`flex flex-col ${isAgent ? "items-end" : "items-start"}`}
+                              className={isAgent ? styles.bubbleGroupAgent : styles.bubbleGroupUser}
                             >
-                              <span className="mb-1 text-[11px] text-slate-400">
+                              <span className={styles.bubbleMeta}>
                                 {isAgent ? "AI 采购" : "对方"}
                                 {m.interrupted ? " · 被打断" : ""}
                               </span>
-                              <div
-                                className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
-                                  isAgent
-                                    ? "bg-slate-900 text-white"
-                                    : "border border-slate-200 bg-slate-50 text-slate-800"
-                                }`}
-                              >
+                              <div className={isAgent ? styles.bubbleAgent : styles.bubbleUser}>
                                 {m.text}
                               </div>
                             </div>
@@ -1027,34 +949,24 @@ export default function PhoneConsolePage() {
                     )}
                   </div>
 
-                  <div
-                    data-testid="phone-page-goals"
-                    className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
-                  >
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-semibold text-slate-900">Goal 目标实时进度</h2>
-                      <span className="text-xs font-medium tabular-nums text-slate-500">
+                  <div data-testid="phone-page-goals" className={styles.card}>
+                    <div className={styles.rowBetween}>
+                      <h2 className={styles.cardTitle}>Goal 目标实时进度</h2>
+                      <span className={`${styles.badge} ${styles.tabular}`}>
                         {answeredCount} / {selectedGoalRows.length} 已完成
                       </span>
                     </div>
-                    <div className="mt-4 max-h-96 space-y-2.5 overflow-y-auto pr-1">
+                    <div className={styles.goalList}>
                       {selectedGoalRows.map((row) => {
                         const live = liveGoalsMap.get(row.id);
-                        const st = goalStatusText(live?.status || "pending");
+                        const st = goalBadge(live?.status || "pending");
                         return (
-                          <div
-                            key={row.id}
-                            className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-medium text-slate-900">{row.label}</span>
-                              <span
-                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${st.cls}`}
-                              >
-                                {st.label}
-                              </span>
+                          <div key={row.id} className={styles.goalItem}>
+                            <div className={styles.rowBetween}>
+                              <span className={styles.cellMain}>{row.label}</span>
+                              <span className={st.className}>{st.label}</span>
                             </div>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className={styles.goalItemHint}>
                               {live?.value != null && String(live.value).trim()
                                 ? `提取值：${String(live.value)}`
                                 : `参考问法：${row.question}`}
@@ -1066,34 +978,34 @@ export default function PhoneConsolePage() {
                   </div>
                 </section>
               </div>
-            )}
+            </div>
 
-            {/* STEP 3: Review & Export */}
-            {step === "review" && (
-              <div className="mt-6 space-y-5">
-                <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* STEP 3 */}
+            <div role="tabpanel" aria-labelledby="tab-review" hidden={step !== "review"}>
+              <div className={styles.stack}>
+                <section className={styles.card}>
+                  <div className={styles.rowBetween}>
                     <div>
-                      <h2 className="text-base font-semibold text-slate-900">本通录音与复盘</h2>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {sessionId ? `通话编号：${sessionId}` : "当前会话尚未拨号；你可直接前往全部通话汇总页查看历史记录。"}
+                      <h2 className={styles.cardTitle}>本通录音与复盘</h2>
+                      <p className={styles.cardHint}>
+                        {sessionId
+                          ? `通话编号：${sessionId}`
+                          : "当前会话尚未拨号；你可直接前往全部通话汇总页查看历史记录。"}
                       </p>
                     </div>
-                    <Link
-                      href="/consult-v2/calls"
-                      className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
-                    >
+                    <Link href="/consult-v2/calls" className={styles.btnPrimary}>
                       打开全部通话汇总表 →
                     </Link>
                   </div>
 
                   {sessionId && (
-                    <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-slate-900">通话录音</span>
+                    <div className={styles.audioCard} style={{ marginTop: 18 }}>
+                      <div className={styles.rowBetween}>
+                        <span className={styles.cellMain}>通话录音</span>
                         <a
                           href={`/api/inquiry-v2/calls/${encodeURIComponent(sessionId)}/recording?download=1`}
-                          className="text-xs font-medium text-blue-600 hover:text-blue-700"
+                          className={styles.btnGhost}
+                          style={{ color: "var(--blue)" }}
                         >
                           下载 WAV
                         </a>
@@ -1102,32 +1014,35 @@ export default function PhoneConsolePage() {
                         controls
                         preload="none"
                         src={`/api/inquiry-v2/calls/${encodeURIComponent(sessionId)}/recording`}
-                        className="mt-3 w-full"
+                        className={styles.audio}
                       />
                     </div>
                   )}
 
                   {callStatus && callStatus.messages.length > 0 && (
-                    <div className="mt-5">
-                      <h3 className="text-sm font-medium text-slate-900">对话逐字稿</h3>
-                      <div className="mt-3 space-y-2.5">
-                        {callStatus.messages.map((m, idx) => (
-                          <div
-                            key={m.id || idx}
-                            className="rounded-lg border border-slate-100 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-700"
-                          >
-                            <span className="mr-2 text-xs font-medium text-slate-400">
-                              {m.role === "user" ? "对方" : "AI"}
-                            </span>
-                            {m.text}
-                          </div>
-                        ))}
+                    <div style={{ marginTop: 20 }}>
+                      <h3 className={styles.cardTitle}>对话逐字稿</h3>
+                      <div className={styles.bubbles}>
+                        {callStatus.messages.map((m, idx) => {
+                          const isAgent = m.role !== "user";
+                          return (
+                            <div
+                              key={m.id || idx}
+                              className={isAgent ? styles.bubbleGroupAgent : styles.bubbleGroupUser}
+                            >
+                              <span className={styles.bubbleMeta}>{isAgent ? "AI 采购" : "对方"}</span>
+                              <div className={isAgent ? styles.bubbleAgent : styles.bubbleUser}>
+                                {m.text}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                 </section>
               </div>
-            )}
+            </div>
           </>
         )}
       </div>
