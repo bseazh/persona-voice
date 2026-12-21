@@ -34,7 +34,7 @@ CONTEXT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 STATIC_TAIL = """[persona-sim-headers]
 exten => s,1,Set(PJSIP_HEADER(add,X-VSA-Dial)=${ARG1})
- same => n,Set(PJSIP_HEADER(add,X-VSA-SIMSLOT)=1)
+ same => n,Set(PJSIP_HEADER(add,X-VSA-SIMSLOT)=0)
  same => n,Return()
 
 ; Used after the allowlisted SIM recipient answers.
