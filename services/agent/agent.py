@@ -409,7 +409,18 @@ async def persona_voice(ctx: JobContext) -> None:
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
     # P0-1 Wait-for-Hello：真机（含 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
     # FR-010: sim-ai-* 是真机，接通后等对方先开口在真机上生效。
+    from services.conversation.ivr import should_listen_for_ivr
     hello_window_s = float(os.getenv('HELLO_WINDOW_SECONDS', str(WAIT_FOR_HELLO_WINDOW_S)))
+    if (
+        hello_window_s <= 0
+        and v2_task is not None
+        and should_listen_for_ivr(
+            getattr(v2_task.supplier, 'phone', None),
+            getattr(v2_task.supplier, 'extension', None),
+        )
+    ):
+        # 400/座机/分机号保留短暂静听窗防抢话 IVR；1xx 手机直拨仍保持 0s 接通即说。
+        hello_window_s = float(os.getenv('IVR_LISTEN_WINDOW_S', '1.5'))
     hello_gate = None
     if hello_window_s > 0 and should_wait_for_hello(route, v2_opening):
         from wait_for_hello import HelloGate
@@ -456,7 +467,7 @@ async def persona_voice(ctx: JobContext) -> None:
             filler_pool = FillerAudioPool(session.tts, audit=journal.emit if journal else None)
             assistant.filler_pool = filler_pool
             filler_pool.start()
-        if hello_gate is not None and await hello_gate.callee_spoke_first(float(os.getenv('HELLO_WINDOW_SECONDS', str(WAIT_FOR_HELLO_WINDOW_S)))):
+        if hello_gate is not None and await hello_gate.callee_spoke_first(hello_window_s):
             # 对方先喊了「喂」：不在 agent.py 抢播，交给 llm_node → TurnPolicyEngine
             #（opening_delivered=False → 立刻 0ms 吐出 opening_text 主动完成开场）。
             journal.emit('hello_gate', {'callee_first': True}) if journal else None

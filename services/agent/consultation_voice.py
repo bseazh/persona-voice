@@ -366,10 +366,13 @@ class ConsultationAssistant(Agent):
         # Phase 1：主脑调用统一走 ChatBrain 接口（FR-002）；策略逻辑来自 rules（FR-006）。
         from services.conversation.rules import HalloEchoGate, TurnPolicyEngine
         from services.conversation.de_robotize import PhraseFrequencyTracker
+        from services.conversation.ivr import IvrNavigator
         self.chat_brain = LiveKitPipelineBrain(self)
         self.hallo_gate = HalloEchoGate()
         self.turn_policy = TurnPolicyEngine()
         self.freq_tracker = PhraseFrequencyTracker()
+        self.ivr = IvrNavigator()
+        self._last_ivr_text = ""
         self.filler_count = 0
         self.filler_pool = None
         self._turn_filler_eligible = False
@@ -396,6 +399,67 @@ class ConsultationAssistant(Agent):
         core = getattr(getattr(self, 'orchestrator', None), 'core', None)
         value = getattr(core, 'turn_id', None)
         return value if isinstance(value, int) else None
+
+    async def _handle_ivr_before_llm(self, chat_ctx, latest_text: str, journal) -> tuple[bool, bool]:
+        """IVR 按键菜单统一拦截段（legacy 与 unified 共用）。
+
+        返回 (handled_immediately, is_ivr_llm_turn)：
+        - handled_immediately=True：已完成规则直拨或熔断挂断，本轮不再调 LLM；
+        - is_ivr_llm_turn=True：已注入 IVR 静默选键系统提示，交由 LLM 调 send_dtmf。
+        """
+        from services.conversation.ivr import is_ivr_prompt
+
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        sup = getattr(getattr(core, 'call_task', None), 'supplier', None)
+        ext = getattr(sup, 'extension', None) if sup is not None else None
+        if ext and not self.ivr.known_extension:
+            self.ivr.known_extension = ext
+
+        if latest_text and is_ivr_prompt(latest_text):
+            self._last_ivr_text = latest_text
+            ok, err = self.ivr.note_menu_heard(latest_text)
+            if not ok:
+                if journal is not None:
+                    journal.emit('ivr_abort', {'reason': err, 'press_count': self.ivr.press_count})
+                if self.controller is not None:
+                    asyncio.create_task(self.controller.force_close_after_farewell(0.5, f'ivr_no_human:{err}'))
+                return True, False
+
+            rule = self.ivr.rule_digits(latest_text)
+            if rule is not None:
+                raw_digits, reason = rule
+                v_ok, val = self.ivr.validate_and_record(raw_digits, latest_text, reason=reason)
+                if v_ok:
+                    room = getattr(getattr(self.controller, 'ctx', None), 'room', None)
+                    if room is not None:
+                        from services.agent.dtmf import send_dtmf_digits
+                        res = await send_dtmf_digits(room, val)
+                        if journal is not None:
+                            journal.emit('dtmf_sent', {
+                                'digits': val, 'reason': reason,
+                                'mode': res.get('mode'), 'press_count': self.ivr.press_count,
+                            })
+                    return True, False
+
+            msg = self.ivr.ivr_system_message(latest_text)
+            existing = next(
+                (item for item in reversed(chat_ctx.items)
+                 if getattr(item, 'role', None) == 'system'
+                 and (getattr(item, 'text_content', '') or '').startswith('【通话情况】')),
+                None,
+            )
+            if existing is None:
+                chat_ctx.add_message(role='system', content=msg)
+            else:
+                existing.content = [msg]
+            return False, True
+
+        if latest_text and self.ivr.on_human_turn(latest_text):
+            if journal is not None:
+                journal.emit('ivr_exited_to_human', {
+                    'press_count': self.ivr.press_count, 'text': latest_text[:60],
+                })
+        return False, False
 
     async def llm_node(self, chat_ctx, tools, model_settings):
         """buyer-talk 5.6（M1）：按总开关分派——unified 走三段组装的新入口，
@@ -502,6 +566,11 @@ class ConsultationAssistant(Agent):
         # 不能拿对方上一句再走一遍回合策略——上一句是「喂」会被当成又连着喂，是「嗯」会被当成
         # 想事情而整轮不说。直接交给主脑，事件里记明是哪一种原因。
         proactive = proactive_reply_reason(chat_ctx) if decoupled and _brain_led_on() else None
+        ivr_llm_turn = False
+        if not proactive and latest_text:
+            ivr_done, ivr_llm_turn = await self._handle_ivr_before_llm(chat_ctx, latest_text, journal)
+            if ivr_done:
+                return
         if proactive:
             emit_turn_policy_decision(
                 journal, turn_id=self._turn_id(), action='llm',
@@ -509,6 +578,8 @@ class ConsultationAssistant(Agent):
                 hello_streak=self.turn_policy.hello_streak,
                 interruption_streak=interruption_streak,
             )
+        elif ivr_llm_turn:
+            pass
         elif latest_text and decoupled:
             # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001），
             # 与评测场/文字演练共用同一份 skip/canned/directive/llm 归一。
@@ -561,7 +632,7 @@ class ConsultationAssistant(Agent):
         # brain-led（1.3/1.7/1.9）：开关打开时用共用准备段拼「通话情况 + 本轮准则」，
         # 与统一回合函数逐字同源；两种消息各自只维护一条、有变化原位换新（R4 语义）。
         # 注入点在 plan_turn 之后：状态类准则要看 opening/interrupted 的当轮判定。
-        if decoupled and self.orchestrator is not None and _brain_led_on():
+        if decoupled and self.orchestrator is not None and _brain_led_on() and not ivr_llm_turn:
             from services.conversation.turn import prepare_brain_led_messages
 
             _core = getattr(self.orchestrator, 'core', None)
@@ -624,8 +695,15 @@ class ConsultationAssistant(Agent):
         filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", str(TEXT_FILLER_TIMEOUT_S)))
         strip_next_filler = False
         first_pull = True
-        # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换。
-        from services.conversation.de_robotize import de_robotize_text, holdback_length
+        # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换；
+        # R7：流式剥离句首 `<r>...</r>` 隐藏判读段，只把口语正文送入 TTS。
+        from services.conversation.de_robotize import (
+            TurnReadStreamFilter,
+            de_robotize_text,
+            holdback_length,
+            strip_turn_read_tag,
+        )
+        read_filter = TurnReadStreamFilter()
         pending_text = ""
         try:
             while True:
@@ -665,6 +743,9 @@ class ConsultationAssistant(Agent):
                     continue
 
                 generated.append(piece)
+                piece = read_filter.feed(piece)
+                if not piece:
+                    continue
                 if turn_filler_pending and piece.strip():
                     self._turn_filler_eligible = True
                     self._turn_filler_user_text = latest_text
@@ -694,7 +775,10 @@ class ConsultationAssistant(Agent):
                         self._robotic_hits.extend(hits)
                     if cleaned:
                         yield cleaned
-            # 流正常结束：冲掉暂扣的尾巴。
+            # 流正常结束：冲掉隐藏判读缓冲与暂扣的尾巴。
+            tail_after_filter = read_filter.flush()
+            if tail_after_filter:
+                pending_text += tail_after_filter
             if pending_text:
                 cleaned, hits = de_robotize_text(pending_text)
                 if hits:
@@ -705,7 +789,14 @@ class ConsultationAssistant(Agent):
             cancelled=True
             raise
         finally:
-            raw_text = ''.join(generated)[:TRANSCRIPT_MAX_CHARS]
+            cleaned_gen, parsed_read_note = strip_turn_read_tag(''.join(generated))
+            raw_text = cleaned_gen[:TRANSCRIPT_MAX_CHARS]
+            final_read_note = read_filter.read_note or parsed_read_note
+            if final_read_note and journal is not None:
+                journal.emit('voice.turn_read', {
+                    'turn_id': self._turn_id(),
+                    'note': final_read_note,
+                })
             if decoupled and raw_text:
                 self.freq_tracker.record_turn(raw_text)
             # FR-011 处理二：机器腔替换命中记录（真机事件可见，便于复盘话术）。
@@ -816,6 +907,11 @@ class ConsultationAssistant(Agent):
         proactive = (_cs_u.take_pending_trigger() if _cs_u is not None else None) or (
             proactive_reply_reason(chat_ctx) if decoupled and brain_led else None
         )
+        ivr_llm_turn = False
+        if not proactive and latest_text:
+            ivr_done, ivr_llm_turn = await self._handle_ivr_before_llm(chat_ctx, latest_text, journal)
+            if ivr_done:
+                return
         if proactive:
             emit_turn_policy_decision(
                 journal, turn_id=self._turn_id(), action='llm',
@@ -823,6 +919,8 @@ class ConsultationAssistant(Agent):
                 hello_streak=self.turn_policy.hello_streak,
                 interruption_streak=interruption_streak,
             )
+        elif ivr_llm_turn:
+            pass
         elif latest_text and decoupled:
             # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001），
             # 与评测场/文字演练共用同一份 skip/canned/directive/llm 归一。
@@ -882,7 +980,7 @@ class ConsultationAssistant(Agent):
         # brain-led（1.3/1.7/1.9）：开关打开时用共用准备段拼「通话情况 + 本轮准则」，
         # 与统一回合函数逐字同源；两种消息各自只维护一条、有变化原位换新（R4 语义）。
         # 注入点在 plan_turn 之后：状态类准则要看 opening/interrupted 的当轮判定。
-        if True:
+        if True and not ivr_llm_turn:
             from services.conversation.turn import prepare_brain_led_messages
 
             _core = _core_u
@@ -945,8 +1043,15 @@ class ConsultationAssistant(Agent):
         filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", str(TEXT_FILLER_TIMEOUT_S)))
         strip_next_filler = False
         first_pull = True
-        # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换。
-        from services.conversation.de_robotize import de_robotize_text, holdback_length
+        # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换；
+        # R7：流式剥离句首 `<r>...</r>` 隐藏判读段，只把口语正文送入 TTS。
+        from services.conversation.de_robotize import (
+            TurnReadStreamFilter,
+            de_robotize_text,
+            holdback_length,
+            strip_turn_read_tag,
+        )
+        read_filter = TurnReadStreamFilter()
         pending_text = ""
         try:
             while True:
@@ -986,6 +1091,9 @@ class ConsultationAssistant(Agent):
                     continue
 
                 generated.append(piece)
+                piece = read_filter.feed(piece)
+                if not piece:
+                    continue
                 if turn_filler_pending and piece.strip():
                     self._turn_filler_eligible = True
                     self._turn_filler_user_text = latest_text
@@ -1015,7 +1123,10 @@ class ConsultationAssistant(Agent):
                         self._robotic_hits.extend(hits)
                     if cleaned:
                         yield cleaned
-            # 流正常结束：冲掉暂扣的尾巴。
+            # 流正常结束：冲掉隐藏判读缓冲与暂扣的尾巴。
+            tail_after_filter = read_filter.flush()
+            if tail_after_filter:
+                pending_text += tail_after_filter
             if pending_text:
                 cleaned, hits = de_robotize_text(pending_text)
                 if hits:
@@ -1026,14 +1137,15 @@ class ConsultationAssistant(Agent):
             cancelled=True
             raise
         finally:
-            raw_text = ''.join(generated)[:TRANSCRIPT_MAX_CHARS]
+            raw_joined = ''.join(generated)
+            raw_text = strip_turn_read_tag(raw_joined)[0][:TRANSCRIPT_MAX_CHARS]
             repeat_guard_u = None
-            if decoupled and raw_text:
+            if decoupled and raw_joined:
                 from services.conversation.turn import finish_turn_streaming
 
                 prev_played = [prev for _at, prev in reversed(self._recent_ai_utterances[-2:])]
                 raw_text, repeat_guard_u = finish_turn_streaming(
-                    _core_u, raw_text, freq_tracker=self.freq_tracker,
+                    _core_u, raw_joined, freq_tracker=self.freq_tracker,
                     recent_ai_utterances=prev_played, journal=journal,
                     turn_id=self._turn_id(), robotic_hits=self._robotic_hits,
                 )
@@ -1167,6 +1279,38 @@ class ConsultationAssistant(Agent):
         asyncio.create_task(controller.force_close_after_farewell(0.5, f'llm_end_call:{reason[:60]}'))
         await asyncio.sleep(0)
         return '正在挂断电话'
+
+    @function_tool
+    async def send_dtmf(self, context: RunContext, digits: str, reason: str = "") -> str:
+        """向企业总机或 400 语音菜单发送 DTMF 按键（仅允许 0-9、*、#，如 '2' 或 '8001#'）。
+        发送期间不要开口说话，静默等待下一段语音或人工接听。
+
+        Args:
+            digits: 要按的数字或分机号，如 '2'、'0'、'8001#'。
+            reason: 选择该按键的原因简述，如 '商务询价'、'人工总机'。
+        """
+        controller = getattr(self, 'controller', None)
+        journal = getattr(controller, 'journal', None) if controller else None
+        ok, val = self.ivr.validate_and_record(digits, self._last_ivr_text, reason=reason)
+        if not ok:
+            if journal is not None:
+                journal.emit('ivr_abort', {'reason': val, 'digits': digits, 'press_count': self.ivr.press_count})
+            if controller is not None and val.startswith('ivr_'):
+                asyncio.create_task(controller.force_close_after_farewell(0.5, f'ivr_no_human:{val}'))
+                await asyncio.sleep(0)
+            return f'按键被安全守卫拦截（{val}），不再继续按键'
+
+        room = getattr(getattr(controller, 'ctx', None), 'room', None) if controller else None
+        if room is None:
+            return '非实时通话房间，跳过发键'
+        from services.agent.dtmf import send_dtmf_digits
+        res = await send_dtmf_digits(room, val)
+        if journal is not None:
+            journal.emit('dtmf_sent', {
+                'digits': val, 'reason': reason[:40],
+                'mode': res.get('mode'), 'press_count': self.ivr.press_count,
+            })
+        return f'已发送按键 {val}（{res.get("mode")}）。请保持完全静默等待对端转接，不要输出任何语音。'
 
 
 class VoiceController:

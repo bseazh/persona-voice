@@ -17,6 +17,7 @@ class SupplierRef(BaseModel):
     supplier_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
+    extension: str | None = Field(default=None, description="可选总机分机号，如 8001#")
     source_url: str | None = None
     notes: str | None = None
 
