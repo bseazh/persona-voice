@@ -37,6 +37,10 @@ class PlcProfileIntakeTests(unittest.TestCase):
                 labels
             )
         )
+        self.assertIsNotNone(call_task.prompt_config)
+        self.assertIn("{supplier_short}", call_task.prompt_config.opening_template)
+        triggers = {g.on for g in call_task.prompt_config.guidelines}
+        self.assertTrue({"always", "interrupted", "silent"}.issubset(triggers))
 
 
 if __name__ == "__main__":

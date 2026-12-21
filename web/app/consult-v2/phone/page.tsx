@@ -666,6 +666,49 @@ export default function PhoneConsolePage() {
                       </div>
                     </section>
 
+                    <section className={styles.card}>
+                      <div className={styles.rowBetween}>
+                        <div>
+                          <h2 className={styles.cardTitle}>预期对话 3 拍预览</h2>
+                          <p className={styles.cardHint}>
+                            按当前所选号码（{selectedEntry.name}）实时替换 {"{supplier_short}"}，先确认身份再自报家门。
+                          </p>
+                        </div>
+                        <span className={styles.badgeBlue}>已开启打断接回与静音看门狗</span>
+                      </div>
+                      <div className={styles.goalList} style={{ maxHeight: "none" }}>
+                        <div className={styles.goalItem}>
+                          <div className={styles.rowBetween}>
+                            <span className={styles.cellMain}>第 1 拍 · 确认对方身份</span>
+                            <span className={styles.badge}>接通即播</span>
+                          </div>
+                          <p className={styles.goalItemHint}>
+                            {(openingTemplate || "喂您好，请问是{supplier_short}这边吗？")
+                              .replaceAll("{supplier_name}", selectedEntry.name)
+                              .replaceAll("{supplier_short}", selectedEntry.name.replace(/[（(][^）)]*[）)]/g, ""))}
+                          </p>
+                        </div>
+                        <div className={styles.goalItem}>
+                          <div className={styles.rowBetween}>
+                            <span className={styles.cellMain}>第 2 拍 · 简短自报家门与来意</span>
+                            <span className={styles.badge}>对方确认后</span>
+                          </div>
+                          <p className={styles.goalItemHint}>
+                            我深圳觅拓这边，想问下西门子 S7-1200 G2 的国产 PLC 替代。
+                          </p>
+                        </div>
+                        <div className={styles.goalItem}>
+                          <div className={styles.rowBetween}>
+                            <span className={styles.cellMain}>第 3 拍 · 逐项询问已勾选 Goal 目标</span>
+                            <span className={styles.badge}>{selectedGoalRows.length} 项</span>
+                          </div>
+                          <p className={styles.goalItemHint}>
+                            {selectedGoalRows.map((r) => r.label).join(" → ") || "请至少勾选 1 个目标字段"}
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+
                     <section className={styles.cardFlush}>
                       <div className={styles.cardHeader}>
                         <div>

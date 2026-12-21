@@ -126,8 +126,15 @@
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
-    "opening_template": "喂您好，深圳觅拓这边，想问下国产 PLC 替代方案。",
+    "opening_template": "喂您好，请问是{supplier_short}这边吗？",
     "guidelines": [
+      {
+        "id": "confirm_then_intro",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "对方确认身份后（如说是、喂、您说）",
+        "do": "先简短自报「我深圳觅拓这边，想问下西门子 S7-1200 G2 的国产 PLC 替代」，再按对方反应推进后续问题"
+      },
       {
         "id": "ack_then_ask",
         "on": "always",
@@ -162,6 +169,20 @@
         "from": "plc_replacement",
         "when": "对方需要查资料、转销售或电话不便报具体价",
         "do": "顺势问能否加微信发参数和报价单，或确认转接方式后礼貌收尾"
+      },
+      {
+        "id": "resume_after_interrupt",
+        "on": "interrupted",
+        "from": "plc_replacement",
+        "when": "对方中途插话打断",
+        "do": "先简短接住对方的话，再用一句话补完刚才没说完的半句，不要从头复述"
+      },
+      {
+        "id": "recover_after_silence",
+        "on": "silent",
+        "from": "plc_replacement",
+        "when": "电话突然安静触发看门狗",
+        "do": "轻声问一句「不好意思刚信号有点断，您这边能听到吗？」后自然拉回当前缺项"
       }
     ]
   },
