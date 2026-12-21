@@ -73,6 +73,8 @@ test("buildDynamicRehearsalRows derives questions from any template fields", () 
   ]);
   assert.equal(rows.length, 2);
   assert.equal(rows[0].question, "您这边具体推荐哪款型号呢？");
+  assert.match(rows[0].sampleAnswer, /UH-1214C/);
   assert.equal(rows[1].priority, "preferred");
   assert.match(rows[1].question, /微信联系人/);
+  assert.ok(rows[1].sampleAnswer.length > 0);
 });

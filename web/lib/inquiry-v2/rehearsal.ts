@@ -281,6 +281,25 @@ export interface DynamicGoalRow {
   priority: string;
   question: string;
   completionHint: string;
+  sampleAnswer: string;
+}
+
+const SAMPLE_ANSWERS_BY_FIELD: Record<string, string> = {
+  has_replacement: "有的，我们有国产替代款，引脚和基本功能都能对标西门子 S7-1200。",
+  recommended_model: "推荐用我们自研的 UH-1200 系列，比如 UH-1214C 这款，24 点 IO 的。",
+  unit_price: "含税单价大概 880 元一台，量多的话还可以再优惠一点。",
+  stock_status: "目前这款有现货，今天下单明天就能发；如果大批量调货大概 3 到 5 个工作日。",
+  invoice_support: "可以的，我们支持开 13% 的增值税专用发票。",
+  written_quote_contact: "好呀，你加我这个手机号微信就行，我把选型手册和正式报价单发给你。",
+  rental_available: "可以的，我们专做深圳企业实体塔式工作站租赁。",
+};
+
+function defaultSampleAnswer(id: string, label: string, valueType?: string | null): string {
+  if (SAMPLE_ANSWERS_BY_FIELD[id]) return SAMPLE_ANSWERS_BY_FIELD[id];
+  if (valueType === "boolean") return `可以的，${label}这边没问题。`;
+  if (valueType === "currency") return `含税大概 1000 元左右，具体看配置和数量。`;
+  if (valueType === "duration") return `有现货的话 2 天内到，需要调货大概 3 到 5 个工作日。`;
+  return `关于「${label}」这边没问题，具体细节我发资料给你确认。`;
 }
 
 /** Generate clean rehearsal / Goal preview rows from any template's target_fields. */
@@ -289,6 +308,7 @@ export function buildDynamicRehearsalRows(
     id: string;
     label: string;
     priority?: string;
+    value_type?: string | null;
     question_hint?: string | null;
     completion_hint?: string | null;
   }>,
@@ -299,5 +319,6 @@ export function buildDynamicRehearsalRows(
     priority: f.priority === "preferred" ? "preferred" : "required",
     question: (f.question_hint || "").trim() || `请确认「${f.label || f.id}」`,
     completionHint: (f.completion_hint || "").trim() || "记录对方口头明确答复与原话证据",
+    sampleAnswer: defaultSampleAnswer(f.id, f.label || f.id, f.value_type),
   }));
 }

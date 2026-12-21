@@ -167,6 +167,7 @@ export default function PhoneConsolePage() {
   const [dialError, setDialError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [callStatus, setCallStatus] = useState<PhoneStatusPayload | null>(null);
+  const [showSampleAnswers, setShowSampleAnswers] = useState(true);
   const pollTimerRef = useRef<number | null>(null);
 
   const applySpec = useCallback((spec: ProfileSpec) => {
@@ -962,14 +963,24 @@ export default function PhoneConsolePage() {
                   <div data-testid="phone-page-goals" className={styles.card}>
                     <div className={styles.rowBetween}>
                       <h2 className={styles.cardTitle}>Goal 目标实时进度</h2>
-                      <span className={`${styles.badge} ${styles.tabular}`}>
-                        {answeredCount} / {selectedGoalRows.length} 已完成
-                      </span>
+                      <div className={styles.row}>
+                        <button
+                          type="button"
+                          onClick={() => setShowSampleAnswers((v) => !v)}
+                          className={styles.btnGhost}
+                        >
+                          {showSampleAnswers ? "隐藏测试答词" : "显示测试答词"}
+                        </button>
+                        <span className={`${styles.badge} ${styles.tabular}`}>
+                          {answeredCount} / {selectedGoalRows.length} 已完成
+                        </span>
+                      </div>
                     </div>
                     <div className={styles.goalList}>
                       {selectedGoalRows.map((row) => {
                         const live = liveGoalsMap.get(row.id);
                         const st = goalBadge(live?.status || "pending");
+                        const hasValue = live?.value != null && String(live.value).trim();
                         return (
                           <div key={row.id} className={styles.goalItem}>
                             <div className={styles.rowBetween}>
@@ -977,10 +988,18 @@ export default function PhoneConsolePage() {
                               <span className={st.className}>{st.label}</span>
                             </div>
                             <p className={styles.goalItemHint}>
-                              {live?.value != null && String(live.value).trim()
-                                ? `提取值：${String(live.value)}`
+                              {hasValue
+                                ? `提取值：${String(live?.value)}`
                                 : `参考问法：${row.question}`}
                             </p>
+                            {showSampleAnswers && !hasValue && (
+                              <p
+                                className={styles.goalItemHint}
+                                style={{ color: "var(--blue)", marginTop: 4 }}
+                              >
+                                测试答词：{row.sampleAnswer}
+                              </p>
+                            )}
                           </div>
                         );
                       })}
