@@ -409,8 +409,9 @@ async def persona_voice(ctx: JobContext) -> None:
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
     # P0-1 Wait-for-Hello：真机（含 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
     # FR-010: sim-ai-* 是真机，接通后等对方先开口在真机上生效。
+    hello_window_s = float(os.getenv('HELLO_WINDOW_SECONDS', str(WAIT_FOR_HELLO_WINDOW_S)))
     hello_gate = None
-    if should_wait_for_hello(route, v2_opening):
+    if hello_window_s > 0 and should_wait_for_hello(route, v2_opening):
         from wait_for_hello import HelloGate
         hello_gate = HelloGate()
 
