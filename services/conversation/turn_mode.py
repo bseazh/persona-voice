@@ -25,8 +25,11 @@ _ADVANCE_CUE_RE = re.compile(
 )
 
 # 纯回应信号：对方在确认信号、抱怨复读、问我方是谁/哪家、追问编号/参数。
+_HEAR_FAIL_RE = re.compile(
+    r"(没听清|听不清|听不见|没听到|再说一遍|刚说啥|刚才说什么|刚才说啥|什么什么)"
+)
 _SIGNAL_OR_REPEAT_RE = re.compile(
-    r"(能听到吗|听得到吗|听不清|听不见|信号|卡了|卡顿|断断续续|怎么.{0,6}重复|"
+    r"(能听到吗|听得到吗|信号|卡了|卡顿|断断续续|怎么.{0,6}重复|"
     r"来来回回|刚说过|说过一遍|问过)"
 )
 _IDENTITY_OR_SIDE_Q_RE = re.compile(
@@ -48,6 +51,9 @@ def classify_turn_mode(user_text: str | None) -> TurnModeDecision:
     clean = (user_text or "").strip()
     if not clean:
         return TurnModeDecision(mode="advance_goal", reason="no_user_text")
+
+    if _HEAR_FAIL_RE.search(clean):
+        return TurnModeDecision(mode="respond_only", reason="callee_did_not_hear")
 
     if _SIGNAL_OR_REPEAT_RE.search(clean):
         return TurnModeDecision(mode="respond_only", reason="signal_or_repeat_complaint")
@@ -71,6 +77,7 @@ def classify_turn_mode(user_text: str | None) -> TurnModeDecision:
 def respond_only_message(reason: str) -> str:
     """纯回应模式下的极简 1 行提示（替代 Goal 缺项清单注入）。"""
     reason_zh = {
+        "callee_did_not_hear": "对方没听清你刚才的话——用一句话简短清楚重说你上一句的核心意思，绝不要反问对方再说一遍",
         "signal_or_repeat_complaint": "对方反馈信号或觉得重复",
         "short_hello_or_ack": "对方在确认听得到",
         "identity_or_side_question": "对方在问我方身份或细节",
