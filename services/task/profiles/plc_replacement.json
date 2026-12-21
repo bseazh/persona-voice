@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0",
   "task_id": "plc_replacement_sz_001",
-  "task_revision": 3,
+  "task_revision": 4,
   "profile_id": "plc_replacement",
   "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备寻找西门子 S7-1200 G2 的国产 PLC 替代方案，先确认对方身份，再依次确认有没有国产替代、推荐哪款型号、含税价格多少、是否有现货或交期多久、能否开 13% 增值税专票，最后约加微信发参数和报价单",
   "transaction_type": "purchase",
@@ -113,7 +113,7 @@
         "has_replacement"
       ],
       "completion_hint": "顺手约加微信发具体参数和正式报价单",
-      "question_hint": "方便加个微信吗？我把需求简单发您，您帮我拉份报价单看看。",
+      "question_hint": "方便的话加个微信吧？我稍后把需求发您，您帮我拉份报价单。",
       "order": 60,
       "topic_group": "contact"
     }
@@ -169,6 +169,13 @@
         "from": "plc_replacement",
         "when": "型号价格与交期",
         "do": "只复述对方亲口说的型号、价格、现货、交期和发票信息，绝不编造或猜测"
+      },
+      {
+        "id": "single_farewell_wechat",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "对方同意加微信并准备结束",
+        "do": "只用一句简短收尾「好的，我稍后用这个号加您微信，资料和报价咱们微信聊，先不打扰您了，再见！」并立刻调用 finish_consultation，严禁连说两句告别"
       },
       {
         "id": "resume_after_interrupt",
