@@ -87,22 +87,41 @@ _POST_INTERRUPT_CUT_MAX = 24
 _POST_INTERRUPT_CUT_SOFT_END = 26
 # R9：逐字复读兜底相似度阈值（char bigram Jaccard）。
 REPEAT_JACCARD_THRESHOLD = 0.80
+# P1：句尾/子句复读阈值——专门拦住「前半句换词、后半句照抄同一个问句」。
+REPEAT_CLAUSE_JACCARD_THRESHOLD = 0.68
+_REPEAT_CLAUSE_SPLIT_RE = re.compile(r"[。！？!?；;]+")
+_REPEAT_CLAUSE_MIN_CHARS = 8
+
+
+def _meaningful_clauses(text: str) -> list[str]:
+    return [
+        seg.strip()
+        for seg in _REPEAT_CLAUSE_SPLIT_RE.split(text or "")
+        if len(seg.strip()) >= _REPEAT_CLAUSE_MIN_CHARS
+    ]
 
 
 def detect_verbatim_repeat(previous_ai_texts, reply: str) -> tuple[str | None, float]:
     """逐字复读判定（唯一一份，真机与评测共用）。
 
-    previous_ai_texts 是最近的 AI 消息文本（调用方各自提供来源：真机是
-    播出缓存，评测是 core.turns）；命中时返回 (去标记后的上一句原文, 相似度)。
+    既检查整句 bigram 相似度，也检查句尾/问句子句相似度（≥8 字），防止
+    「前半句换词、后半句照抄同一个问句」绕过防复读守卫。
     """
     from services.conversation.de_robotize import char_bigram_jaccard
 
+    reply_clauses = _meaningful_clauses(reply)
     for prev in previous_ai_texts:
         clean = strip_interrupt_tag(prev or "")
-        if clean:
-            similarity = char_bigram_jaccard(clean, reply)
-            if similarity > REPEAT_JACCARD_THRESHOLD:
-                return clean, similarity
+        if not clean:
+            continue
+        similarity = char_bigram_jaccard(clean, reply)
+        if similarity > REPEAT_JACCARD_THRESHOLD:
+            return clean, similarity
+        for prev_clause in _meaningful_clauses(clean):
+            for curr_clause in reply_clauses:
+                clause_sim = char_bigram_jaccard(prev_clause, curr_clause)
+                if clause_sim > REPEAT_CLAUSE_JACCARD_THRESHOLD:
+                    return prev_clause, clause_sim
     return None, 0.0
 
 

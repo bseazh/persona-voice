@@ -46,6 +46,21 @@ class PlcProfileIntakeTests(unittest.TestCase):
         self.assertNotIn("6ES7214", serialized)
         self.assertNotIn("0XB0", serialized)
 
+    def test_detect_verbatim_repeat_catches_repeated_tail_question(self) -> None:
+        from services.conversation.turn import detect_verbatim_repeat
+
+        prev = ["好的，我深圳觅拓这边，想问下西门子 S7-1200G2 的国产替代，你们有对应款吗？"]
+        curr = "具体的订货号我加微信把文字发您核对。先问下，西门子 S7-1200G2 的国产替代，你们有对应款吗？"
+        quoted, sim = detect_verbatim_repeat(prev, curr)
+        self.assertIsNotNone(quoted)
+        self.assertGreater(sim, 0.68)
+
+        # 正常的下一轮不同问题不应误判。
+        next_q = "好的了解。那这款含税价格大概多少呢？"
+        quoted2, sim2 = detect_verbatim_repeat(prev, next_q)
+        self.assertIsNone(quoted2)
+        self.assertEqual(sim2, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
