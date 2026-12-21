@@ -1,0 +1,179 @@
+{
+  "schema_version": "2.0",
+  "task_id": "plc_replacement_sz_001",
+  "task_revision": 1,
+  "profile_id": "plc_replacement",
+  "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备测试单元寻找西门子 S7-1200 G2（6ES7214-1AH50-0XB0）的国产 PLC 替代方案，确认推荐替代型号、含税单价/价格区间、现货与交期、是否可开 13% 增值税专票，必要时约加微信发参数与报价单",
+  "transaction_type": "purchase",
+  "buyer_identity": "深圳市觅拓机器人科技有限公司",
+  "subjects": [
+    {
+      "id": "plc_s7_1200_g2",
+      "label": "国产 PLC 替代方案（对标西门子 S7-1200 G2）",
+      "requirements": {
+        "benchmark_brand": "西门子 S7-1200 G2",
+        "benchmark_model": "6ES7214-1AH50-0XB0",
+        "application": "智能分选设备测试单元"
+      },
+      "reference_models": [
+        "西门子 S7-1200 G2 6ES7214-1AH50-0XB0"
+      ]
+    }
+  ],
+  "constraints": {
+    "delivery_city": "深圳",
+    "quantity": 1,
+    "invoice_type": "13% 增值税专用发票",
+    "stock_policy": "preferred",
+    "brand_scope": [
+      "亿维自动化",
+      "合信技术",
+      "显控科技",
+      "雷赛智能",
+      "英威腾"
+    ]
+  },
+  "target_fields": [
+    {
+      "id": "has_replacement",
+      "label": "是否有国产替代方案",
+      "scope": "supplier",
+      "priority": "required",
+      "value_type": "boolean",
+      "depends_on": [],
+      "completion_hint": "确认贵司是否有可替代西门子 S7-1200 G2（6ES7214-1AH50-0XB0）的国产 PLC",
+      "question_hint": "我们测试单元现在用西门子 S7-1200 G2，型号 6ES7214-1AH50-0XB0，想问下贵司有对应的国产 PLC 替代推荐吗？",
+      "order": 10,
+      "topic_group": "qualify"
+    },
+    {
+      "id": "recommended_model",
+      "label": "推荐替代型号",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": [
+        "has_replacement"
+      ],
+      "completion_hint": "记录对方口头推荐的具体国产 PLC 型号或系列名",
+      "question_hint": "您这边具体推荐哪款型号呢？",
+      "order": 20,
+      "topic_group": "model"
+    },
+    {
+      "id": "unit_price",
+      "label": "价格（含税单价或区间）",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "currency",
+      "unit": "CNY",
+      "depends_on": [
+        "has_replacement"
+      ],
+      "completion_hint": "记录对方给出的单价或参考价格区间，以及是否含税",
+      "question_hint": "这款大概多少钱一台，是含税价吗？",
+      "order": 30,
+      "topic_group": "price"
+    },
+    {
+      "id": "stock_status",
+      "label": "现货情况与交期",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "string",
+      "depends_on": [
+        "has_replacement"
+      ],
+      "completion_hint": "明确目前是否有现货；如果没有现货，需要问清预计交期几天或几周",
+      "question_hint": "现在有现货吗？要是没现货的话交期大概多久？",
+      "order": 40,
+      "topic_group": "stock"
+    },
+    {
+      "id": "invoice_support",
+      "label": "能否开具 13% 增值税专票",
+      "scope": "supplier",
+      "priority": "required",
+      "value_type": "boolean",
+      "depends_on": [
+        "has_replacement"
+      ],
+      "completion_hint": "确认是否可以开具 13% 增值税专用发票",
+      "question_hint": "咱们可以开 13% 的增值税专票吧？",
+      "order": 50,
+      "topic_group": "invoice"
+    },
+    {
+      "id": "written_quote_contact",
+      "label": "微信/报价资料联系人",
+      "scope": "supplier",
+      "priority": "preferred",
+      "value_type": "string",
+      "depends_on": [
+        "has_replacement"
+      ],
+      "completion_hint": "如对方需要查库存、核对选型或发报价单，顺手约加微信或留邮箱/销售联系方式",
+      "question_hint": "方便加个微信把参数表和报价单发我一份吗？",
+      "order": 60,
+      "topic_group": "contact"
+    }
+  ],
+  "alternative_policy": "record_separately",
+  "buyer_facts": {
+    "company": "深圳市觅拓机器人科技有限公司",
+    "usage": "智能分选设备测试单元，评估西门子 S7-1200 G2（型号 6ES7214-1AH50-0XB0）的国产 PLC 替代方案",
+    "delivery_invoice": "需要开具 13% 增值税专票"
+  },
+  "prompt_config": {
+    "decision_mode": "llm_driven",
+    "opening_template": "您好，我们是深圳市觅拓机器人科技有限公司，目前在做智能分选设备，想了解下西门子 S7-1200 G2 的国产 PLC 替代方案，方便聊几句吗？",
+    "guidelines": [
+      {
+        "id": "ack_then_ask",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "对方刚说了话",
+        "do": "先顺口接一句再往下问，保持自然口语，别像念问卷"
+      },
+      {
+        "id": "state_model_clearly",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "提到对标产品",
+        "do": "说清对标西门子 S7-1200 G2，型号 6ES7214-1AH50-0XB0，用于智能分选设备测试单元"
+      },
+      {
+        "id": "plain_short",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "轮到自己说话",
+        "do": "每句简短自然，一轮尽量不超过35字，说完就停，不念字段名、不重复问已经回答过的问题"
+      },
+      {
+        "id": "only_reported_numbers",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "型号价格与交期",
+        "do": "只复述对方亲口说的型号、价格、现货、交期和发票信息，绝不编造或猜测"
+      },
+      {
+        "id": "wechat_fallback",
+        "on": "always",
+        "from": "plc_replacement",
+        "when": "对方需要查资料、转销售或电话不便报具体价",
+        "do": "顺势问能否加微信发参数和报价单，或确认转接方式后礼貌收尾"
+      }
+    ]
+  },
+  "execution_limits": {
+    "max_suppliers": 10,
+    "max_attempts_per_supplier": 1,
+    "max_call_seconds": 300,
+    "closing_buffer_seconds": 30,
+    "approval_required": true
+  },
+  "internal_scoring": {
+    "price_weight": 60.0,
+    "delivery_weight": 40.0
+  }
+}

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   authenticate,
   checkOrigin,
+  initDB,
   LLM_LABEL,
   login,
   UserError,
@@ -35,6 +36,7 @@ function failure(e: unknown) {
 /** GET /api/inquiry-v2/login → 当前登录状态（原 /api/consult/me 的鉴权部分）。 */
 export async function GET(req: NextRequest) {
   try {
+    await initDB();
     await authenticate(req);
     return json({ authenticated: true, role: "operator", llm: LLM_LABEL });
   } catch (e) {
@@ -47,6 +49,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/inquiry-v2/login → 登录（密码换 12 小时会话 cookie）。 */
 export async function POST(req: NextRequest) {
   try {
+    await initDB();
     checkOrigin(req);
     if (Number(req.headers.get("content-length")) > 4096)
       throw new UserError("请求过大");

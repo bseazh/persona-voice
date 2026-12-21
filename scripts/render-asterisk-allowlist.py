@@ -29,7 +29,7 @@ DEFAULT_OUTPUT = ROOT / "ops" / "asterisk-livekit-extensions.conf"
 DEFAULT_MONITOR_DIR = "/var/spool/asterisk/monitor"
 DEFAULT_PROFILE = "persona-sim-headers"
 
-NUMBER_RE = re.compile(r"^(?:1[0-9]{10}|0[0-9]{10,11})$")
+NUMBER_RE = re.compile(r"^(?:1[0-9]{10}|0[0-9]{10,11}|400[0-9]{7})$")
 CONTEXT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 STATIC_TAIL = """[persona-sim-headers]
