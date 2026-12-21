@@ -578,6 +578,7 @@ class ConsultationAssistant(Agent):
                 time_low=bool(getattr(self.controller, 'time_low_due', False)),
                 silent_due=_silent_due, thinking_due=_thinking_due,
                 remaining_seconds=_remaining, limit_seconds=_limit,
+                user_text=latest_text,
             )
             if self.controller is not None and (_silent_due or _thinking_due):
                 # due 标志只服务这一轮，消费即清。
@@ -898,6 +899,7 @@ class ConsultationAssistant(Agent):
                 time_low=bool(getattr(self.controller, 'time_low_due', False)),
                 silent_due=_silent_due, thinking_due=_thinking_due,
                 remaining_seconds=_remaining, limit_seconds=_limit,
+                user_text=latest_text,
             )
             if self.controller is not None and (_silent_due or _thinking_due):
                 # due 标志只服务这一轮，消费即清。

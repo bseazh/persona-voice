@@ -204,6 +204,7 @@ def prepare_brain_led_messages(
     thinking_due: bool = False,
     remaining_seconds: float | None = None,
     limit_seconds: float | None = None,
+    user_text: str | None = None,
 ) -> tuple[str | None, str | None]:
     """开关打开时的回合准备段（真机与统一函数共用）：通话情况 + 状态准则。
 
@@ -213,6 +214,7 @@ def prepare_brain_led_messages(
     """
     from services.conversation.context import render_situation_message
     from services.conversation.rules import brain_led_enabled
+    from services.conversation.turn_mode import classify_turn_mode, respond_only_message
 
     if not brain_led_enabled():
         return None, None
@@ -225,6 +227,18 @@ def prepare_brain_led_messages(
         played_text = last_interrupted_played_from_core(core)
         if played_text:
             just_now = f"你上一句只说到「{played_text[:40]}」就被打断"
+
+    # P2：分离「对话反应」与「目标推进」——对方在喊喂、问身份/号段、质疑复读时
+    # 进入 respond_only 纯回应模式，本轮不把 Goal 缺项清单塞进主脑上下文。
+    # 只判当轮明确传入的 user_text（避免误读 core.turns 里上一轮残留的「喂」）；
+    # 看门狗静音/思考催问和快到时限收尾始终保留准则。
+    if user_text is not None and state not in ("time_low", "silent", "thinking"):
+        turn_mode = classify_turn_mode(user_text)
+        if turn_mode.mode == "respond_only":
+            situation = respond_only_message(turn_mode.reason)
+            guideline = None
+            return situation, guideline
+
     situation = render_situation_message(
         core,
         remaining_seconds=remaining_seconds,
@@ -403,6 +417,7 @@ def begin_turn(
         situation, guideline = prepare_brain_led_messages(
             core, policy=policy, time_low=time_low,
             remaining_seconds=remaining_seconds, limit_seconds=limit_seconds,
+            user_text=user_text,
         )
         core.turn_situation, core.turn_guideline = situation, guideline
     return outcome
@@ -499,6 +514,7 @@ async def run_turn(
         situation, guideline = prepare_brain_led_messages(
             core, policy=policy, time_low=time_low,
             remaining_seconds=remaining_seconds, limit_seconds=limit_seconds,
+            user_text=user_text,
         )
         core.turn_situation, core.turn_guideline = situation, guideline
 
