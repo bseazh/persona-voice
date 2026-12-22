@@ -137,8 +137,10 @@ def make_call(*, actions=(), failing_replies=(), brain_led=True):  # noqa: ANN00
         controller.silence_watchdog = ScriptedWatchdog(
             actions, on_done=lambda: setattr(journal, "watchdog_done", True),
         )
-    task = compile_call_tasks(load_profile("workstation_rental_dual"))[0]
-    core = PhoneSessionCore(task, extractor=HeuristicRuleExtractor())
+    # 设置（CallSettings）是接通时读一次的：core 必须和 controller 在同一段开关里构造。
+    with switches(brain_led=brain_led):
+        task = compile_call_tasks(load_profile("workstation_rental_dual"))[0]
+        core = PhoneSessionCore(task, extractor=HeuristicRuleExtractor())
     core.apply_instant_turn("喂？")
     core.note_agent_turn("您好，想跟您咨询下工作站租赁的事。")
     controller.orchestrator = SimpleNamespace(core=core)

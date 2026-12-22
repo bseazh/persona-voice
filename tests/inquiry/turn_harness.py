@@ -46,7 +46,7 @@ from services.task.main_agent import compile_call_tasks, load_profile  # noqa: E
 
 
 @contextmanager
-def switches(*, brain_led: bool = True, engine: str | None = None):
+def switches(*, brain_led: bool = True):
     """回合开关给明确值：旧三开关（今天的行为）+ 总开关（第 5 步引入后生效）。"""
     values = {
         "VOICE_BRAIN_LED": "1" if brain_led else "0",
@@ -54,8 +54,6 @@ def switches(*, brain_led: bool = True, engine: str | None = None):
         "VOICE_AUDIO_WATCHDOG": "1",
         "INQUIRY_DECOUPLED_CHAT": "1",
     }
-    if engine is not None:
-        values["VOICE_TURN_ENGINE"] = engine
     with patch.dict(os.environ, values):
         yield
 
@@ -128,11 +126,12 @@ def make_call(*, actions=(), mark_opening_delivered=True):  # noqa: ANN001
     )
     with switches():
         controller = VoiceController(ctx, session, journal)
-    controller.silence_watchdog = ScriptedWatchdog(
-        list(actions), on_done=lambda: setattr(journal, "watchdog_done", True),
-    )
-    task = dual_task()
-    core = PhoneSessionCore(task, extractor=HeuristicRuleExtractor())
+        controller.silence_watchdog = ScriptedWatchdog(
+            list(actions), on_done=lambda: setattr(journal, "watchdog_done", True),
+        )
+        # 设置（CallSettings）是接通时读一次的：core 必须和 controller 在同一段开关里构造。
+        task = dual_task()
+        core = PhoneSessionCore(task, extractor=HeuristicRuleExtractor())
     core.apply_instant_turn("喂？")
     core.note_agent_turn("您好，想跟您咨询下工作站租赁的事。")
     controller.orchestrator = SimpleNamespace(core=core)
@@ -178,7 +177,7 @@ def run_reply(call, chat_ctx: ChatContext, reply: str):  # noqa: ANN001
         def record_turn(self, *_a, **_k) -> None:
             return None
 
-    with switches(engine=ENGINE.get("v")), patch("livekit.agents.Agent.default", SimpleNamespace(llm_node=fake_llm_node)), \
+    with switches(), patch("livekit.agents.Agent.default", SimpleNamespace(llm_node=fake_llm_node)), \
             patch.object(_dr, "PhraseFrequencyTracker", _FreshTracker):
         text = asyncio.run(collect())
     return text, seen
@@ -192,7 +191,7 @@ def run_watch_actions(call) -> None:  # noqa: ANN001
         await real_sleep(0.001)
 
     async def run():
-        with switches(engine=ENGINE.get("v")), patch("asyncio.sleep", new=short_sleep):
+        with switches(), patch("asyncio.sleep", new=short_sleep):
             others = [asyncio.create_task(call.controller.watch())]
             try:
                 for _ in range(2000):
@@ -240,17 +239,13 @@ def events_digest(journal, since: int) -> list[dict]:  # noqa: ANN001
     return out
 
 
-ENGINE: dict = {"v": "unified"}
-
 class RealRunner:
     """真机入口的剧本驱动器：逐轮喂 ChatContext，记录 plan 里的「四样」。
 
-    engine="unified"（默认）走新入口；"legacy" 走改名保留的旧整段（5.8 回归）。"""
+    """
 
-    def __init__(self, scenario_name: str, *, engine: str = "unified") -> None:
+    def __init__(self, scenario_name: str) -> None:
         self.name = scenario_name
-        self.engine = engine
-        ENGINE["v"] = engine
         self.call = make_call()
         self.records: list[dict] = []
         self.reply_script: list[str] = []

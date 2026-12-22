@@ -3,7 +3,7 @@
 本模块是真机（consultation_voice.llm_node）、评测场（live_session）与
 文字演练（text_sim）三处共享的唯一策略来源：
 
-1. TurnPolicyEngine / HalloEchoGate / 文本判定函数：从
+1. TurnPolicyEngine / 文本判定函数：从
    ``services/inquiry/phone_agent/turn_policy.py`` 原样迁入（R8 语义不变）；
 2. ``RULES``：20 条回合规则清单，每条带编号、说明、阈值、来源文件与测试；
 3. 阈值常量：agent.py / turn_profile.py / filler_audio.py / wait_for_hello.py /
@@ -213,29 +213,6 @@ def should_skip_extraction(text: str) -> bool:
     """≤4 字且不含数字 → 本轮没有任何可记账的事实，跳过 LLM 提取。"""
     t = (text or "").strip()
     return bool(t) and len(t) <= 4 and not any(ch.isdigit() for ch in t)
-
-
-class HalloEchoGate:
-    """兼容旧单测的轻量「喂喂喂」合并器。"""
-
-    def __init__(self, quiet_window_s: float = 60.0, clock=time.monotonic):
-        self._quiet = quiet_window_s
-        self._clock = clock
-        self._last_echo: float | None = None
-        self._streak = 0
-
-    def on_turn(self, text: str) -> str | None:
-        if is_pure_backchannel(text):
-            self._streak += 1
-            now = self._clock()
-            if self._streak > 1 and self._last_echo is not None and now - self._last_echo < self._quiet:
-                self._last_echo = now
-                return HELLO_ECHO_REPLY
-            self._last_echo = now
-            return None
-        self._streak = 0
-        self._last_echo = None
-        return None
 
 
 @dataclass

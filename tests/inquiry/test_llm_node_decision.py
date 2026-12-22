@@ -1,10 +1,13 @@
 """Behavior tests for the real-device turn decision path: ConsultationAssistant.llm_node.
 
-These tests lock the CURRENT behavior of the decision half of llm_node (skip /
-canned / directive / llm routing, history window, decision journaling) BEFORE
-the Phase-1 refactor extracts it into services/conversation. The audio layer
-(filler timing, tts_node) is intentionally not covered here — it stays in the
-real-device entry and is verified by the whitelist phone call.
+Lock the decision half of llm_node (skip / canned / directive / llm routing,
+history window, decision journaling). The audio layer (filler timing, tts_node)
+is intentionally not covered here — it stays in the real-device entry and is
+verified by the whitelist phone call.
+
+2026-12-22：旧 `llm_node_legacy` 已删除，只剩唯一入口。此前这批测试是在
+`web/lib/inquiry-v2/python_bridge/driver.py` 泄漏的 `VOICE_TURN_ENGINE=legacy` 下
+才通过的；现在按唯一入口的实际行为断言。
 
 Zero-token / zero-network: the LiveKit default brain is stubbed with a fake
 stream; the controller and journal are plain recording stubs.
@@ -26,14 +29,14 @@ if str(AGENT_DIR) not in sys.path:
 
 from consultation_voice import ConsultationAssistant  # noqa: E402
 from services.conversation.rules import (  # noqa: E402
-    HELLO_ECHO_REPLY,
     HELLO_STEP1_REPLY,
     HELLO_STEP2_REPLY,
     HELLO_STEP3_WECHAT_HANGUP,
 )
 
 DECOUPLED_ENV = {"INQUIRY_DECOUPLED_CHAT": "1"}
-SINGLE_BRAIN_ENV = {"INQUIRY_DECOUPLED_CHAT": "0"}
+# 有编排器（账本）的会话走 brain-led：注入「通话情况」而不是旧事实快照。
+BRAIN_LED_ENV = {"INQUIRY_DECOUPLED_CHAT": "1", "VOICE_BRAIN_LED": "1"}
 
 DEFAULT_OPENING_LINE = "您好，想跟您咨询下业务。"
 
@@ -298,7 +301,9 @@ class LlmNodeDecoupledDecisionTests(unittest.TestCase):
         self.assertEqual(assistant.turn_policy.interruption_streak, 2)
 
     def test_history_window_truncated_to_20_items(self) -> None:
-        """decoupled + 有账本时：注入事实快照并把历史裁剪到最近 20 条（VOICE_HISTORY_MAX_ITEMS 默认）。"""
+        """有账本的会话（brain-led）：注入一条「通话情况」并把历史裁剪到最近 20 条（VOICE_HISTORY_MAX_ITEMS 默认）。
+
+        旧事实快照「当前已确认事实」在唯一入口里永不注入（它只属于已删除的 llm_node_legacy）。"""
         from services.task.main_agent import compile_call_tasks, parse_requirement_universal
         from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 
@@ -312,7 +317,7 @@ class LlmNodeDecoupledDecisionTests(unittest.TestCase):
         ctx = FakeChatCtx([FakeChatItem("user", "月租多少？", id="u9")])
         brain_calls: list[dict] = []
         fake_default = make_fake_brain(["好的。"], brain_calls)
-        with patch.dict(os.environ, DECOUPLED_ENV):
+        with patch.dict(os.environ, BRAIN_LED_ENV):
             from livekit.agents import Agent as _Agent
 
             original_default = _Agent.default
@@ -323,46 +328,31 @@ class LlmNodeDecoupledDecisionTests(unittest.TestCase):
                 _Agent.default = original_default
         self.assertEqual(ctx.truncate_calls, [20], "必须按 20 条窗口裁剪历史")
         facts = [m for m in ctx.system_messages if m.startswith("当前已确认事实")]
-        self.assertEqual(len(facts), 1, "首轮必须注入一条事实快照 system 消息")
+        self.assertEqual(facts, [], "唯一入口不注入旧事实快照")
+        situation = [m for m in ctx.system_messages if m.startswith("【通话情况】")]
+        self.assertEqual(len(situation), 1, "首轮必须注入一条「通话情况」 system 消息")
         self.assertEqual(len(brain_calls), 1)
 
-
-class LlmNodeSingleBrainEchoTests(unittest.TestCase):
-    """非 decoupled（旧路线）下的 HalloEchoGate 合并器行为。"""
-
-    def _collect(self, assistant, ctx):
-        fake_default = make_fake_brain(["好的，我记一下。"])
-        with patch.dict(os.environ, SINGLE_BRAIN_ENV):
+    def test_session_without_orchestrator_still_replies(self) -> None:
+        """没挂编排器（无 call_task_spec）的会话：没有账本与档案，回合决策照做、主脑直答，不崩。"""
+        controller = make_controller()
+        assistant = make_assistant(controller)
+        assistant.orchestrator = None
+        ctx = FakeChatCtx([FakeChatItem("user", "月租多少？", id="u-no-core")])
+        brain_calls: list[dict] = []
+        fake_default = make_fake_brain(["好的。"], brain_calls)
+        with patch.dict(os.environ, BRAIN_LED_ENV):
             from livekit.agents import Agent as _Agent
 
             original_default = _Agent.default
             _Agent.default = fake_default
             try:
-                return asyncio.run(collect(assistant, ctx))
+                chunks = asyncio.run(collect(assistant, ctx))
             finally:
                 _Agent.default = original_default
-
-    def test_second_consecutive_backchannel_within_window_merges(self) -> None:
-        """60s 静默窗内连续第 2 声「喂」→ 固定「哎，在的，您说。」，不调主脑。"""
-        controller = make_controller()
-        assistant = make_assistant(controller)
-        ctx1 = FakeChatCtx([FakeChatItem("user", "喂", id="u1")])
-        first = self._collect(assistant, ctx1)
-        self.assertEqual(first, ["好的，我记一下。"], "第一声喂走主脑")
-        ctx2 = FakeChatCtx([FakeChatItem("user", "喂", id="u2")])
-        second = self._collect(assistant, ctx2)
-        self.assertEqual(second, [HELLO_ECHO_REPLY], "第二声喂被合并器接管")
-
-    def test_substantive_text_resets_echo_gate(self) -> None:
-        controller = make_controller()
-        assistant = make_assistant(controller)
-        ctx1 = FakeChatCtx([FakeChatItem("user", "喂", id="u1")])
-        self._collect(assistant, ctx1)
-        ctx2 = FakeChatCtx([FakeChatItem("user", "月租多少？", id="u2")])
-        self._collect(assistant, ctx2)
-        ctx3 = FakeChatCtx([FakeChatItem("user", "喂", id="u3")])
-        third = self._collect(assistant, ctx3)
-        self.assertEqual(third, ["好的，我记一下。"], "实质内容后回声计数清零，喂不再被合并")
+        self.assertEqual(chunks, ["好的。"])
+        self.assertEqual(len(brain_calls), 1, "没有编排器也必须调一次主脑")
+        self.assertEqual(controller.journal.by_action("turn_policy_decision")[-1]["action"], "llm")
 
 
 class WaitForHelloGateTests(unittest.TestCase):

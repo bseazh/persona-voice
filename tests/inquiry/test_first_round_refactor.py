@@ -1,4 +1,4 @@
-"""第一轮精简改造：喂喂喂连击合并、三步开场跳步、纯事实快照。"""
+"""第一轮精简改造：短话轮跳过提取、三步开场跳步、纯事实快照。"""
 from __future__ import annotations
 
 import unittest
@@ -8,8 +8,6 @@ from services.ledger.goal_manager.reducer import StateReducer
 from services.ledger.goal_manager.snapshot import render_chat_brain_facts
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.conversation.rules import (
-    HELLO_ECHO_REPLY,
-    HalloEchoGate,
     is_pure_backchannel,
     should_skip_extraction,
 )
@@ -33,25 +31,11 @@ def _ledger_with_quoted_rent():
     return ledger, task
 
 
-class HalloEchoGateTests(unittest.TestCase):
-    """验收①：连续 3 次「喂」不触发线路诊断复读。"""
+class ShortTurnRulesTests(unittest.TestCase):
+    """短话轮规则：≤4 字且无数字的口癖不提取；连喂阶梯由 TurnPolicyEngine 承担（见 test_conversation_rules）。
 
-    def test_three_hellos_merge_into_one_llm_turn(self) -> None:
-        gate = HalloEchoGate(clock=lambda: 1000.0)
-        outcomes = [gate.on_turn(t) for t in ("喂喂喂。", "喂喂喂。", "喂喂喂。")]
-        # 第 1 次放行给主脑自然接；第 2/3 次直接固定短句，不进 LLM。
-        self.assertIsNone(outcomes[0])
-        self.assertEqual(outcomes[1], HELLO_ECHO_REPLY)
-        self.assertEqual(outcomes[2], HELLO_ECHO_REPLY)
-        llm_turns = sum(1 for o in outcomes if o is None)
-        self.assertEqual(llm_turns, 1, "连续喂只允许 1 次进 LLM，其余合并为固定短回应")
-
-    def test_real_content_resets_and_goes_to_llm(self) -> None:
-        gate = HalloEchoGate(clock=lambda: 1000.0)
-        self.assertIsNone(gate.on_turn("喂喂喂。"))
-        self.assertEqual(gate.on_turn("喂喂喂。"), HELLO_ECHO_REPLY)
-        # 实质内容：放行给主脑，且计数清零
-        self.assertIsNone(gate.on_turn("多少钱一个月？"))
+    （旧 HalloEchoGate 合并器随 llm_node_legacy 于 2026-12-22 删除。）
+    """
 
     def test_skip_extraction_on_short_backchannel(self) -> None:
         self.assertTrue(should_skip_extraction("喂"))

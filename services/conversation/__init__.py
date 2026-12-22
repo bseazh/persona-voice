@@ -28,7 +28,6 @@ from services.conversation.rules import (  # noqa: F401
     HELLO_STEP3_WECHAT_HANGUP,
     INTERRUPTED_TAG,
     RULES,
-    HalloEchoGate,
     TurnDecision,
     TurnPolicyEngine,
     format_turn_text_with_interruption,

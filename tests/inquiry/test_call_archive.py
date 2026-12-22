@@ -292,13 +292,14 @@ class TurnTraceTests(unittest.TestCase):
 
 
 class RealDeviceSnapshotTests(unittest.TestCase):
-    """真机回合函数真的会写两条快照；unified 与 legacy 两个入口都写（engine 显式钉住，
-    不受 web/lib/inquiry-v2/python_bridge/driver.py 在 import 时把 VOICE_TURN_ENGINE 设成 legacy 的影响）。"""
+    """真机回合函数（唯一入口 llm_node，旧 legacy 已删）每轮写两条快照。
 
-    def _run(self, engine: str, *, user_text: str, chunks: list[str], history: list | None = None):
+    开关显式钉住：过去 web/lib/inquiry-v2/python_bridge/driver.py 在 import 时把
+    VOICE_TURN_ENGINE 设成 legacy，整批测试实际跑在旧入口上；现在开关已删，这里只剩
+    brain-led 开关要给明确值。"""
+
+    def _run(self, *, user_text: str, chunks: list[str], history: list | None = None, with_core: bool = True):
         from services.conversation.context import TURN_CONTEXT_SNAPSHOT, TURN_OUTPUT_SNAPSHOT
-        from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
-        from services.task.main_agent import compile_call_tasks, load_profile
         from tests.inquiry.test_llm_node_decision import (
             FakeChatCtx,
             FakeChatItem,
@@ -307,14 +308,18 @@ class RealDeviceSnapshotTests(unittest.TestCase):
             make_fake_brain,
         )
 
-        env = {"VOICE_TURN_ENGINE": engine, "VOICE_BRAIN_LED": "1", "INQUIRY_DECOUPLED_CHAT": "1"}
-        # engine 在 PhoneSessionCore 构造时由 CallSettings.from_env 读一次，所以整个流程都在 patch 里搭。
+        env = {"VOICE_BRAIN_LED": "1", "INQUIRY_DECOUPLED_CHAT": "1"}
         with patch.dict(os.environ, env):
-            task = compile_call_tasks(load_profile("plc_replacement"))[0]
-            core = PhoneSessionCore(task, extractor=HeuristicRuleExtractor())
+            core = None
+            if with_core:
+                from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
+                from services.task.main_agent import compile_call_tasks, load_profile
+
+                task = compile_call_tasks(load_profile("plc_replacement"))[0]
+                core = PhoneSessionCore(task, extractor=HeuristicRuleExtractor())
             controller = make_controller()
             assistant = make_assistant(controller)
-            assistant.orchestrator = SimpleNamespace(core=core)
+            assistant.orchestrator = SimpleNamespace(core=core) if core is not None else None
             # 与 LiveKit 布局一致：items[0] 是整通不变的静态头。
             items = [FakeChatItem("system", "你是「深圳觅拓」…", id="sys0")]
             items += list(history or []) + [FakeChatItem("user", user_text, id="u-turn")]
@@ -337,15 +342,12 @@ class RealDeviceSnapshotTests(unittest.TestCase):
         outputs = journal.by_action(TURN_OUTPUT_SNAPSHOT)
         return out, contexts, outputs, ctx
 
-    def test_unified_entry_emits_context_then_output_for_same_turn(self) -> None:
-        out, contexts, outputs, _ = self._run(
-            "unified", user_text="哪里？", chunks=["深圳", "觅拓的。"],
-        )
+    def test_context_then_output_snapshots_share_turn_seq(self) -> None:
+        out, contexts, outputs, _ = self._run(user_text="哪里？", chunks=["深圳", "觅拓的。"])
         self.assertEqual(out, ["深圳", "觅拓的。"])
         self.assertEqual(len(contexts), 1, "进 LLM 前恰好一条 context 快照")
         self.assertEqual(len(outputs), 1, "出 LLM 后恰好一条 output 快照")
         ctx, outp = contexts[0], outputs[0]
-        self.assertEqual(ctx["entry"], "unified")
         self.assertEqual((ctx["turn_seq"], outp["turn_seq"]), (1, 1), "两条快照同一 turn_seq")
         self.assertEqual(ctx["user_text"], "哪里？")
         self.assertEqual(ctx["user_message_id"], "u-turn")
@@ -360,20 +362,25 @@ class RealDeviceSnapshotTests(unittest.TestCase):
         self.assertEqual(outp["robotic_hits"], [])
         self.assertGreaterEqual(outp["elapsed_ms"], 0)
 
-    def test_legacy_entry_is_tagged_and_bookish_word_is_recorded(self) -> None:
-        out, contexts, outputs, _ = self._run(
-            "legacy", user_text="你们有对应款吗？", chunks=["好的，贵司", "有对应款吗？"],
-        )
+    def test_bookish_word_replacement_is_recorded_as_raw_vs_tts(self) -> None:
+        out, contexts, outputs, _ = self._run(user_text="你们有对应款吗？", chunks=["好的，贵司", "有对应款吗？"])
         self.assertEqual(out, ["好的，你们", "有替换型号吗？"])
-        self.assertEqual(contexts[0]["entry"], "legacy")
         self.assertEqual(outputs[0]["raw_llm_text"], "好的，贵司有对应款吗？")
         self.assertEqual(outputs[0]["tts_text"], "好的，你们有替换型号吗？")
         self.assertCountEqual(outputs[0]["robotic_hits"], ["贵司", "对应款"])
 
     def test_canned_turn_writes_no_snapshot(self) -> None:
-        out, contexts, outputs, _ = self._run("unified", user_text="喂。", chunks=["不该调用主脑"])
+        out, contexts, outputs, _ = self._run(user_text="喂。", chunks=["不该调用主脑"])
         self.assertEqual(out, ["哎，在的。"])
         self.assertEqual((contexts, outputs), ([], []), "固定句轮不调主脑，只有 turn_policy_decision")
+
+    def test_session_without_orchestrator_still_snapshots_and_replies(self) -> None:
+        """没有账本/档案（无 call_task_spec）的会话不崩：快照里 goal_before 为空、不注入通话情况。"""
+        out, contexts, outputs, _ = self._run(user_text="喂你好，多少钱？", chunks=["一千二。"], with_core=False)
+        self.assertEqual(out, ["一千二。"])
+        self.assertEqual(contexts[0]["goal_before"], {})
+        self.assertIsNone(contexts[0]["ledger_turn_id"])
+        self.assertIsNone(contexts[0]["chat_ctx"]["situation"])
 
 
 class ChatContextSummaryTests(unittest.TestCase):

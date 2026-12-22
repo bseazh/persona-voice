@@ -1,10 +1,10 @@
 """buyer-talk 5.1/5.8：回合入口等价测试（B1）与基准（golden）。
 
-基准：真机入口（今天的 `llm_node`，合并后改名 `llm_node_legacy`）在十一个剧本上的
+基准：真机入口 `llm_node` 在十一个剧本上的
 逐轮输出，存 `l1_scenarios/turn_equivalence_golden.json`（随仓库提交）。
 
 约定（plan「等价测试的剧本」与 M1.3）：
-- 真机入口每次运行必须逐字重现基准（5.8：legacy 与 unified 都要过）；
+- 真机入口每次运行必须逐字重现基准（旧 llm_node_legacy 已于 2026-12-22 删除，只剩一个入口）；
 - 文字入口今天只对得上其中一部分——每轮的回复（同一份台本）、账本摘要、
   skip/canned/挂断语义；五处已知分叉按 M1.3 口径单独断言：
     ①主脑收到的 system 单子格式不同（占位指令 vs 真实渲染）
@@ -182,17 +182,6 @@ class TurnEquivalenceTests(unittest.TestCase):
         for name in SCENARIOS:
             with self.subTest(scenario=name):
                 self.assertEqual(_projection_real(_real_records(name)), golden[name])
-
-    def test_legacy_entry_matches_golden_all_scenarios(self) -> None:
-        """5.8（B9 前半）：总开关切回 legacy 也必须逐字重现基准（退路保真）。"""
-        golden = self._golden()
-        for name in SCENARIOS:
-            with self.subTest(scenario=name):
-                steps, replies = SCENARIOS[name]
-                runner = RealRunner(name, engine="legacy")
-                for reply in replies:
-                    runner.script_reply(reply)
-                self.assertEqual(_projection_real(runner.run(steps)), golden[name])
 
     def test_text_entry_matches_golden_projection(self) -> None:
         golden = self._golden()

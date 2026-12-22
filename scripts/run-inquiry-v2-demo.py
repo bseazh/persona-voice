@@ -32,8 +32,6 @@ from services.ledger.phone_agent import HeuristicRuleExtractor, OpenAICompatible
 from services.task.schemas import CallResult
 import os
 
-# buyer-talk P13：CI 冒烟在第 7 步换路之前显式走 legacy 回合入口。
-os.environ.setdefault('VOICE_TURN_ENGINE', 'legacy')
 
 # Realistic scripted responses for the 4 first-round suppliers from the client docx
 DEMO_SUPPLIER_SCRIPTS: dict[str, list[str]] = {

@@ -416,6 +416,7 @@ def begin_turn(
     「通话情况 + 本轮准则」的拼装全部只在这里；两个入口不再各写一遍。
     返回的 TurnOutcome.skip / .canned_reply / .should_hangup 由入口落地各自的
     出声方式（真机流式吐固定句/文字直接返回）。
+    ``core`` 为 None（没挂编排器的会话）时只做回合决策，不写轨迹、不拼准备段。
     """
     outcome = TurnOutcome()
     if policy is not None and (user_text or plan is not None):
@@ -432,12 +433,13 @@ def begin_turn(
 
                 core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
             return outcome
-        core.interruption_directive = plan.decision.interruption_directive
-    if interruption_streak >= 1:
+        if core is not None:
+            core.interruption_directive = plan.decision.interruption_directive
+    if interruption_streak >= 1 and core is not None:
         outcome.interrupted_marked = mark_interrupted_history(core, interruption_streak)
         if outcome.interrupted_marked:
             outcome.events.append({"step": "interrupted_tag"})
-    if policy is not None:
+    if policy is not None and core is not None:
         from services.conversation.rules import WRAPUP_MARGIN_S
 
         time_low = remaining_seconds is not None and remaining_seconds < WRAPUP_MARGIN_S

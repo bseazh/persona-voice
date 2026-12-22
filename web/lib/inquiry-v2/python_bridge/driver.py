@@ -39,8 +39,6 @@ import os
 import sys
 from dataclasses import asdict
 import os
-# buyer-talk P13：网页对练桥在第 7 步换路之前显式走 legacy 回合入口。
-os.environ.setdefault('VOICE_TURN_ENGINE', 'legacy')
 from pathlib import Path
 from typing import Any
 

@@ -166,10 +166,11 @@ class ScriptParityTests(unittest.TestCase):
 
     def test_inputs_match_turn_by_turn(self) -> None:
         """REQ-17 第 0 步：同一剧本两条路径逐轮决策一致，给主脑的 system
-        消息逐字相同（事实快照、让话指令都来自同一份拼装）。
+        消息逐字相同（「通话情况」、让话指令都来自同一份拼装）。两侧都在线上
+        开关（VOICE_BRAIN_LED=1）下跑；旧「当前已确认事实」快照随 llm_node_legacy 删除。
 
         两处已知的放置差异（plan REQ-17 表，收口保留）：
-        - 事实快照真机全通只维护一条、有变化才原位换新；统一侧每轮重拼。
+        - 「通话情况」真机全通只维护一条、有变化才原位换新；统一侧每轮重拼。
           所以断言「累计上下文等效」，不是每轮新增逐字相等。
         - 复读反例真机下一轮注入、评测当场重生成——含「严禁重复」的消息
           单独断言，不进逐字对比。
@@ -191,14 +192,14 @@ class ScriptParityTests(unittest.TestCase):
                     message in d_msgs or message in d["ctx_system_msgs"],
                     f"第 {k + 1} 轮统一侧消息未进真机上下文：{message[:30]}…",
                 )
-        # 事实快照全通只维护一条（R4 语义：有变化原位换新）——数 chat_ctx 的
+        # 「通话情况」全通只维护一条（R4 语义：有变化原位换新）——数 chat_ctx 的
         # 实际 items 而不是追加日志，快照中途变化时替换也不会算成两条。
-        facts_count = sum(
+        situation_count = sum(
             1 for item in device[-1]["ctx_items"]
             if getattr(item, "role", None) == "system"
-            and (getattr(item, "text_content", "") or "").startswith("当前已确认事实")
+            and (getattr(item, "text_content", "") or "").startswith("【通话情况】")
         )
-        self.assertEqual(facts_count, 1, "真机全通只维护一条事实快照")
+        self.assertEqual(situation_count, 1, "真机全通只维护一条「通话情况」")
         # 复读反例两侧都注入了，只是轮次错开（真机 t+1 / 评测当轮）。
         self.assertTrue(
             any("严禁重复" in m for t in device for m in t["system_msgs"]),
@@ -275,7 +276,7 @@ def unified_turn_trace(script: list[str], reply: str) -> list[dict]:
     brain = ContextRecordingBrain(reply)
     policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
     per_turn: list[dict] = []
-    with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1"}):
+    with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1", "VOICE_BRAIN_LED": "1"}):
         for user_text in script:
             snapshot = copy.deepcopy(core)
             directive = core.next_directive(remaining_seconds=600)
@@ -325,8 +326,15 @@ def real_device_turn_trace(script: list[str], reply: str) -> tuple[list[dict], "
 
     async def drive():
         per_turn: list[dict] = []
+        # 一通电话一个 CallState（生产语义）：每轮换成统一侧的 core 快照时状态对象不换，
+        # 否则上一轮写在 CallState 里的复读反例会跟着旧快照一起丢掉。
+        shared_state = None
         for k, user_text in enumerate(script):
             orchestrator.core = copy.deepcopy(unified[k]["core_snapshot"])
+            if shared_state is None:
+                shared_state = orchestrator.core.call_state
+            else:
+                orchestrator.core.call_state = shared_state
             before = len(ctx.system_messages)
             ctx.items.append(FakeChatItem("user", user_text, id=f"u{k}"))
             _ = [c async for c in assistant.llm_node(ctx, [], {})]
@@ -342,7 +350,7 @@ def real_device_turn_trace(script: list[str], reply: str) -> tuple[list[dict], "
     original_default = Agent.default
     Agent.default = SimpleNamespace(llm_node=fake_llm_node)
     try:
-        with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1"}):
+        with patch.dict(os.environ, {"INQUIRY_DECOUPLED_CHAT": "1", "VOICE_BRAIN_LED": "1"}):
             return asyncio.run(drive()), journal
     finally:
         Agent.default = original_default

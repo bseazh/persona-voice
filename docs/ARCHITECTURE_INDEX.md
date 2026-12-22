@@ -41,7 +41,7 @@
 | `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams` |
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
 | `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量与 `TurnPolicyEngine`（线路保护/连喂阶梯） |
-| `services/conversation/call_state.py` | 一通电话的 `CallState`（同一事实一个字段）与 `CallSettings.from_env`（接通时读一次环境变量） |
+| `services/conversation/call_state.py` | 一通电话的 `CallState`（同一事实一个字段）与 `CallSettings.from_env`（接通时读一次环境变量；**测试夹具必须在同一段开关里构造 `PhoneSessionCore`**，否则 `CallSettings` 读到的是环境默认值） |
 | `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（把快照事件拼成「一轮一卡」） |
 | `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams`；**白盒快照** `summarize_chat_context`（把发给主脑的消息序列压成可落库摘要） |
 | `services/conversation/brain.py` | LLM 主脑调用抽象（LiveKit 与 OpenAI 兼容 SSE 共用接口） |
@@ -56,7 +56,7 @@
 | `services/ledger/phone_agent/event_extractor.py` | 并发记账提取器（从对方原话抽取报价/现货/专票等事实） |
 | `services/ledger/goal_manager/ledger.py` / `snapshot.py` | 目标账本状态机与 `render_call_situation` 纯事实快照 |
 | `services/agent/agent.py` | LiveKit 房间入口、ASR/TTS/VAD/Wait-for-Hello 装配 |
-| `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
+| `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，旧 `llm_node_legacy` 已于 2026-12-22 删除；流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
 | `services/delivery/verifier/grounded_verifier.py` | 防幻觉终检（逐字稿证据校验） |
 
 ### 3.1 自测与回放脚本（`scripts/`）
@@ -71,7 +71,7 @@
 | `web/app/consult-v2/phone/page.tsx` | 真机测试专页（选模板/改人设/预览话术/白名单拨号/看逐字稿） |
 | `web/lib/inquiry-v2/phone-presets.ts` | 白名单标签与动态买方事实卡字段映射 |
 | `web/lib/inquiry-v2/types.ts` | 前后端共享契约类型镜像 |
-| `web/lib/inquiry-v2/python_bridge/driver.py` | Next.js 与 Python `intake` / `live_session` 的桥接入口（⚠️ import 时把 `VOICE_TURN_ENGINE` 设为 legacy——网页对练走旧入口，测试里导入它会污染整个进程） |
+| `web/lib/inquiry-v2/python_bridge/driver.py` | Next.js 与 Python `intake` / `live_session` 的桥接入口 |
 | `web/lib/inquiry-v2/call-archive.ts` | 通话档案拼装（六类记录 + 溢出读回）与白盒回放 `buildTurnTrace`（规则与 `archive.py` 一致，共用夹具 `tests/inquiry/l1_scenarios/turn_trace_fixture.json`） |
 | `web/app/consult-v2/calls/page.tsx` | 通话记录页 + 抽屉（录音 / 结论 / **白盒逐轮账单** / 逐字稿） |
 
