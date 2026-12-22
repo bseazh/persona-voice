@@ -29,6 +29,12 @@ _IVR_PROMPT_RE = re.compile(
 
 _EXTENSION_PROMPT_RE = re.compile(r"(播分机|拨分机|分机号|输入分机|直拨分机)")
 
+# 企业总机转接/排队过渡播报：处于 IVR 静默态时收到此类语音应继续静默等待，不得开口与播报对话。
+_IVR_HOLD_RE = re.compile(
+    r"(请稍候|请稍等|正在为您转接|正在转接|为您转接中|由总机为您服务|总机为您服务|"
+    r"人工坐席忙|坐席全忙|电话正在接通)"
+)
+
 MAX_PRESSES = 5
 MAX_STUCK_ROUNDS = 2
 MAX_IVR_SECONDS = 45.0
@@ -56,6 +62,14 @@ def is_ivr_prompt(text: str | None) -> bool:
     if not clean:
         return False
     return bool(_IVR_PROMPT_RE.search(clean))
+
+
+def is_ivr_hold_announcement(text: str | None) -> bool:
+    """判定对方本段语音是否属于总机转接/排队过渡播报（应继续静默等待）。"""
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    return bool(_IVR_HOLD_RE.search(clean))
 
 
 def should_listen_for_ivr(phone: str | None, extension: str | None = None) -> bool:
@@ -161,7 +175,7 @@ class IvrNavigator:
         """非 IVR 语音到达时退出 IVR 静默态，返回是否刚刚完成切换。"""
         if not self.active:
             return False
-        if is_ivr_prompt(text):
+        if is_ivr_prompt(text) or is_ivr_hold_announcement(text):
             return False
         self.active = False
         return True

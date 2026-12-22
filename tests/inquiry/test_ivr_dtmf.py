@@ -136,6 +136,151 @@ class DtmfSenderTests(unittest.TestCase):
         with patch.dict(os.environ, {"VOICE_DTMF_MODE": "both"}):
             self.assertEqual(resolve_dtmf_mode(), "rfc4733")
 
+    def test_inband_sender_publishes_and_unpublishes_pcm_track(self) -> None:
+        """验证 Android SIM 网关备用方案（inband）能推送 16kHz PCM 双音多频帧并自动反发布音轨。"""
+        captured_frames: list[object] = []
+
+        class _FakeAudioSource:
+            def __init__(self, sample_rate: int, num_channels: int) -> None:
+                self.sample_rate = sample_rate
+                self.num_channels = num_channels
+
+            async def capture_frame(self, frame) -> None:
+                captured_frames.append(frame)
+
+        class _FakeLocalAudioTrack:
+            @staticmethod
+            def create_audio_track(name: str, source) -> SimpleNamespace:
+                return SimpleNamespace(name=name, source=source)
+
+        class _FakeAudioFrame:
+            def __init__(self, *, data: bytes, sample_rate: int, num_channels: int, samples_per_channel: int) -> None:
+                self.data = data
+                self.sample_rate = sample_rate
+
+        fake_rtc = SimpleNamespace(
+            AudioSource=_FakeAudioSource,
+            LocalAudioTrack=_FakeLocalAudioTrack,
+            AudioFrame=_FakeAudioFrame,
+        )
+        participant = SimpleNamespace(
+            publish_track=AsyncMock(return_value=SimpleNamespace(sid="TR_DTMF_1")),
+            unpublish_track=AsyncMock(),
+        )
+        room = SimpleNamespace(local_participant=participant)
+
+        with patch.dict("sys.modules", {"livekit": SimpleNamespace(rtc=fake_rtc), "livekit.rtc": fake_rtc}):
+            res = asyncio.run(send_dtmf_digits(room, "801", mode="inband"))
+
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["mode"], "inband")
+        self.assertGreater(len(captured_frames), 20, "3 位分机号应推送超过 20 个 20ms PCM 帧")
+        participant.publish_track.assert_awaited_once()
+        participant.unpublish_track.assert_awaited_once_with("TR_DTMF_1")
+
+
+class IvrHoldAndLlmNodeE2ETests(unittest.TestCase):
+    """TDD：真机 llm_node 转分机完整闭环（直拨分机 → 过渡播报静默 → 人工接听恢复对话）。"""
+
+    def test_hold_transfer_announcement_stays_silent_in_ivr(self) -> None:
+        from services.conversation.ivr import is_ivr_hold_announcement
+
+        nav = IvrNavigator(known_extension="801")
+        nav.note_menu_heard("您好，请拨分机号码，查号请拨零。")
+        self.assertTrue(nav.active)
+        for hold_text in ("请稍候。", "正在为您转接，请稍候。", "由总机为您服务。"):
+            self.assertTrue(is_ivr_hold_announcement(hold_text), hold_text)
+            self.assertFalse(nav.on_human_turn(hold_text), f"过渡播报不得误判为人工接通：{hold_text}")
+            self.assertTrue(nav.active, f"过渡播报后应保持 IVR 静默态：{hold_text}")
+        self.assertTrue(nav.on_human_turn("喂你好，销售部王经理。"))
+        self.assertFalse(nav.active)
+
+    def test_llm_node_full_ivr_extension_flow(self) -> None:
+        """驱动真实 ConsultationAssistant.llm_node 完整跑通：分机直拨 → 过渡静默 → 人工恢复对话。"""
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        agent_dir = str(root / "services" / "agent")
+        if agent_dir not in sys.path:
+            sys.path.insert(0, agent_dir)
+
+        from services.agent.consultation_voice import ConsultationAssistant
+
+        class _FakeItem:
+            def __init__(self, role: str, text_content: str) -> None:
+                self.role = role
+                self.text_content = text_content
+                self.content = [text_content]
+                self.id = f"id-{role}-{len(text_content)}"
+                self.interrupted = False
+
+        class _FakeChatCtx:
+            def __init__(self) -> None:
+                self.items: list[_FakeItem] = [_FakeItem("system", "STATIC_HEAD")]
+
+            def add_message(self, *, role: str, content: str) -> None:
+                self.items.append(_FakeItem(role, content))
+
+            def truncate(self, *, max_items: int) -> None:
+                if len(self.items) > max_items:
+                    self.items = [self.items[0]] + self.items[-(max_items - 1):]
+
+        class _FakeBrain:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def stream(self, _req):
+                self.calls += 1
+                yield "王经理您好，我是觅拓机器人姓何。"
+
+        events: list[tuple[str, dict]] = []
+        journal = SimpleNamespace(emit=lambda name, payload=None: events.append((name, payload or {})))
+        participant = SimpleNamespace(publish_dtmf=AsyncMock())
+        room = SimpleNamespace(local_participant=participant)
+        ctrl = SimpleNamespace(
+            finishing=False, closed=False, journal=journal, session=None,
+            ctx=SimpleNamespace(room=room),
+            force_close_after_farewell=AsyncMock(),
+        )
+        assistant = ConsultationAssistant(ctrl)
+        assistant.chat_brain = _FakeBrain()
+        assistant.orchestrator = SimpleNamespace(
+            core=SimpleNamespace(
+                call_task=SimpleNamespace(supplier=SimpleNamespace(extension="801"), guardrails=None),
+                call_state=None, ledger=None, turns=[], turn_id=0,
+            )
+        )
+        # 跳过 core 装配（仅验证 IVR 拦截→静默→人工恢复主脑流）
+        assistant.orchestrator.core = SimpleNamespace(
+            call_task=SimpleNamespace(supplier=SimpleNamespace(extension="801")),
+        )
+
+        async def _run_turn(user_text: str) -> list[str]:
+            ctx = _FakeChatCtx()
+            ctx.add_message(role="user", content=user_text)
+            return [c async for c in assistant.llm_node(ctx, tools=[], model_settings=None)]
+
+        # 1) 总机提示拨分机 → 0ms 静默发键 801，不调 LLM、不出声
+        out1 = asyncio.run(_run_turn("您好，请拨分机号码，查号请拨零。"))
+        self.assertEqual(out1, [], "规则直拨分机时必须保持静默，不开口说话")
+        self.assertEqual(assistant.chat_brain.calls, 0)
+        self.assertEqual([c.kwargs["digit"] for c in participant.publish_dtmf.await_args_list], ["8", "0", "1"])
+
+        # 2) 总机过渡播报「请稍候，由总机为您服务」→ 继续静默，不调 LLM、不退出 IVR
+        out2 = asyncio.run(_run_turn("请稍候，由总机为您服务。"))
+        self.assertEqual(out2, [], "总机过渡播报必须保持静默，不得跟播报说话")
+        self.assertEqual(assistant.chat_brain.calls, 0)
+        self.assertTrue(assistant.ivr.active)
+
+        # 3) 真实人工接听 → 自动退出 IVR 静默态并恢复主脑回复
+        assistant.orchestrator = None  # 无完整 core 时主脑直通回复
+        out3 = asyncio.run(_run_turn("喂你好，销售部王经理。"))
+        self.assertFalse(assistant.ivr.active)
+        self.assertEqual(assistant.chat_brain.calls, 1)
+        self.assertIn("王经理您好", "".join(out3))
+        self.assertTrue(any(name == "ivr_exited_to_human" for name, _ in events))
+
 
 if __name__ == "__main__":
     unittest.main()

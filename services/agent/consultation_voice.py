@@ -474,7 +474,7 @@ class ConsultationAssistant(Agent):
         - handled_immediately=True：已完成规则直拨或熔断挂断，本轮不再调 LLM；
         - is_ivr_llm_turn=True：已注入 IVR 静默选键系统提示，交由 LLM 调 send_dtmf。
         """
-        from services.conversation.ivr import is_ivr_prompt
+        from services.conversation.ivr import is_ivr_hold_announcement, is_ivr_prompt
 
         core = getattr(getattr(self, 'orchestrator', None), 'core', None)
         sup = getattr(getattr(core, 'call_task', None), 'supplier', None)
@@ -520,6 +520,13 @@ class ConsultationAssistant(Agent):
             else:
                 existing.content = [msg]
             return False, True
+
+        if latest_text and self.ivr.active and is_ivr_hold_announcement(latest_text):
+            if journal is not None:
+                journal.emit('ivr_hold_silent', {
+                    'press_count': self.ivr.press_count, 'text': latest_text[:60],
+                })
+            return True, False
 
         if latest_text and self.ivr.on_human_turn(latest_text):
             if journal is not None:
