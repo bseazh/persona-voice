@@ -28,6 +28,11 @@ LINK_RE = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 
 SKIP_URL_PREFIXES = ("http://", "https://", "mailto:", "@")
 
+# 本机才有、检出里没有的路径：运行时目录，以及不进 git 的环境文件
+# （.env.example 进 git，不在此列，失效了照样要报）
+LOCAL_ONLY_PREFIXES = ("data/", ".venv", "vendor/")
+LOCAL_ONLY_ENV_FILES = (".env", ".env.local")
+
 
 def doc_files() -> list[Path]:
     """只查现行指引文档：AGENTS、README、docs/README、docs/current。
@@ -66,6 +71,12 @@ def extract_candidates(text: str) -> set[str]:
     return found
 
 
+def is_local_only(candidate: str) -> bool:
+    """这个路径是不是本机才有、检出里可以没有的。"""
+    name = candidate.rsplit("/", 1)[-1]
+    return candidate.startswith(LOCAL_ONLY_PREFIXES) or name in LOCAL_ONLY_ENV_FILES
+
+
 def main() -> int:
     missing: dict[str, list[str]] = {}
     checked = 0
@@ -79,8 +90,8 @@ def main() -> int:
                 target = (rel_doc.parent / candidate).resolve()
                 ok = target.exists()
             elif candidate.startswith(PATH_PREFIXES):
-                if candidate.startswith(("data/", ".venv", "vendor/")):
-                    continue  # 运行时/本机目录，不要求在检出里存在
+                if is_local_only(candidate):
+                    continue  # 运行时/本机才有的，不要求在检出里存在
                 ok = (ROOT / candidate).exists()
             else:
                 continue
