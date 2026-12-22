@@ -1,0 +1,63 @@
+{
+  "_comment": "全链路白盒回放夹具：按显控 1b2e9733 前 3 轮的真实事件序列构造，补上白盒监控上线后会有的两条快照。Python（test_call_archive）与 TS（call-archive.test.mjs）共用，拼装规则两边必须一致。",
+  "events": [
+    {"seq": 100, "kind": "voice.turn_context_snapshot", "turn_id": 0, "payload": {
+      "turn_seq": 1, "turn_id": 0, "entry": "unified", "user_text": "哪里？", "user_message_id": "item_u1",
+      "policy_action": "llm", "policy_reason": "normal", "turn_mode": "respond_only", "turn_mode_reason": "short_question",
+      "state": null, "repeat_guard_fired": false, "ledger_turn_id": 0,
+      "chat_ctx": {"n_items": 4, "n_system": 2, "static_head_chars": 612, "static_head_sha1": "abc123def456",
+        "static_head": "你是「深圳市觅拓机器人科技有限公司」…\n【通话准则】\n- …",
+        "situation": "【通话情况】\n本轮模式：纯回应 · 对方正在反问。只用一句简短大白话直接回应对方刚说的话，说完就停，不要追问其他业务问题。",
+        "guideline": null, "repeat_guard": null, "other_system": [],
+        "last4": [{"role": "user", "chars": 3, "interrupted": false, "head": "哪里？"}]},
+      "goal_before": {"confirmed": [], "missing": ["是否有国产替代方案", "推荐替代型号", "含税价格"], "followup": []}}},
+    {"seq": 101, "kind": "voice.turn_output_snapshot", "turn_id": 1, "payload": {
+      "turn_seq": 1, "turn_id": 1, "user_message_id": "item_u1",
+      "raw_llm_text": "我这边是想找显控科技，请问是贵司吗？", "tts_text": "我这边是想找显控科技，请问是你们吗？",
+      "robotic_hits": ["贵司"], "read_note": null, "repeat_guard_next": null, "cancelled": false, "elapsed_ms": 692}},
+    {"seq": 102, "kind": "voice.turn_played_summary", "turn_id": 1, "payload": {
+      "turn_id": 1, "body_text": "我这边是想找显控科技，请问是你们吗？", "filler_text": "嗯。", "interrupted": false,
+      "actual_played_text": "我这边是想找显控科技，请问是你们吗？", "message_id": "item_a1"}},
+    {"seq": 103, "kind": "voice.turn_latency", "turn_id": 1, "payload": {
+      "turn_id": 1, "e2e_latency": 1.384, "llm_node_ttft": 0.563, "tts_node_ttfb": 0.134, "interrupted": false, "message_id": "item_a1"}},
+    {"seq": 104, "kind": "voice.v2_extract_latency", "turn_id": 1, "payload": {
+      "turn_id": 1, "events_applied": 0, "extract_latency": 0.74, "turn_to_extract_done": 2.54}},
+
+    {"seq": 110, "kind": "voice.turn_context_snapshot", "turn_id": 1, "payload": {
+      "turn_seq": 2, "turn_id": 1, "entry": "unified", "user_text": "是。", "user_message_id": "item_u2",
+      "policy_action": "llm", "policy_reason": "normal", "turn_mode": "advance_goal", "turn_mode_reason": "default_advance",
+      "state": null, "repeat_guard_fired": true, "ledger_turn_id": 1,
+      "chat_ctx": {"n_items": 7, "n_system": 3, "static_head_chars": 612, "static_head_sha1": "abc123def456",
+        "situation": "【通话情况】\n还没聊到：是否有国产替代方案；推荐替代型号；含税价格（记账可能滞后，以对话为准）",
+        "guideline": null, "repeat_guard": "【严禁重复】你刚才说过「…」，这句已作废。",
+        "other_system": [{"head": "（你上一句实际只播", "text": "（你上一句实际只播到：「…」就被打断，后半句对方没听到）\n（提示：…）"}],
+        "last4": [{"role": "user", "chars": 3, "interrupted": false, "head": "哪里？"},
+                  {"role": "assistant", "chars": 18, "interrupted": false, "head": "我这边是想找显控科技，请问是你们吗？"},
+                  {"role": "user", "chars": 9, "interrupted": false, "head": "啊，你们这边是哪里？"},
+                  {"role": "assistant", "chars": 24, "interrupted": true, "head": "哎，我深圳觅拓这边的，想问下你们是不是显控科技？"}]},
+      "goal_before": {"confirmed": [], "missing": ["是否有国产替代方案", "推荐替代型号", "含税价格"], "followup": []}}},
+    {"seq": 111, "kind": "voice.turn_read", "turn_id": 2, "payload": {"turn_id": 2, "note": "确认身份|愿聊|报来意"}},
+    {"seq": 112, "kind": "voice.turn_output_snapshot", "turn_id": 2, "payload": {
+      "turn_seq": 2, "turn_id": 2, "user_message_id": "item_u2",
+      "raw_llm_text": "<r>确认身份|愿聊|报来意</r>好的，我深圳觅拓这边，想问下西门子 S7-1200 G2的国产替代，你们有对应款吗？",
+      "tts_text": "好的，我深圳觅拓这边，想问下西门子 S7-1200 G2的国产替代，你们有替换型号吗？",
+      "robotic_hits": ["对应款"], "read_note": "确认身份|愿聊|报来意", "repeat_guard_next": null, "cancelled": false, "elapsed_ms": 713}},
+    {"seq": 113, "kind": "voice.turn_played_summary", "turn_id": 3, "payload": {
+      "turn_id": 3, "body_text": "好的，我深圳觅拓这边，想问下西门子 S7-1200 G2的国产替代，你们有替换型号吗？", "filler_text": "",
+      "interrupted": false, "actual_played_text": "好的，我深圳觅拓这边，想问下西门子 S7-1200 G2的国产替代，你们有替换型号吗？", "message_id": "item_a2"}},
+    {"seq": 114, "kind": "voice.goal_manager_updated", "turn_id": 2, "payload": {
+      "turn_id": 2, "done": 1, "total": 6,
+      "goals": [{"key": "supplier:has_replacement", "label": "是否有国产替代方案", "status": "pending", "value": null},
+                {"key": "plc:recommended_model", "label": "推荐替代型号", "status": "answered", "value": "TH", "evidence": "我们推 TH 系列"}]}},
+    {"seq": 115, "kind": "voice.v2_extract_latency", "turn_id": 2, "payload": {
+      "turn_id": 2, "events_applied": 1, "extract_latency": 2.74, "turn_to_extract_done": 4.55}},
+
+    {"seq": 120, "kind": "voice.turn_policy_decision", "turn_id": 9, "payload": {
+      "turn_id": 9, "action": "canned", "reason": "hello_ladder_1", "user_text": "喂。 哎，你好。", "hello_streak": 1, "interruption_streak": 1}},
+    {"seq": 121, "kind": "voice.turn_played_summary", "turn_id": 10, "payload": {
+      "turn_id": 10, "body_text": "哎，在的。", "filler_text": "", "interrupted": false, "actual_played_text": "哎，在的。", "message_id": "item_a3"}},
+
+    {"seq": 130, "kind": "voice.turn_policy_decision", "turn_id": 11, "payload": {
+      "turn_id": 11, "action": "skip", "reason": "pure_backchannel_ack", "user_text": "嗯。", "hello_streak": 0, "interruption_streak": 0}}
+  ]
+}

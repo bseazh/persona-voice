@@ -137,6 +137,8 @@ export type CallArchive = {
   };
   config: Record<string, unknown> | null;
   turns: { turn_id: number; events: { kind: string; created_at: string | null; payload: unknown }[] }[];
+  /** 全链路白盒：一轮一卡（喂了什么 → 吐了什么 → 为什么）。上线前的通话为空数组。 */
+  trace: TurnTraceCard[];
   transcript: {
     message_id: string;
     turn_id: number | null;
@@ -149,6 +151,188 @@ export type CallArchive = {
   recording: { file: string; path: string | null } | null;
   result: { call_result: Record<string, unknown> | null; report: unknown; hangup_reason: string | null };
 };
+
+/**
+ * 全链路白盒回放的一张卡。拼装规则与 `services/conversation/archive.py` 的
+ * `build_turn_trace` 一一对应（两边用同一份夹具 tests/inquiry/l1_scenarios/turn_trace_fixture.json 锁住）：
+ * 1. turn_context_snapshot 开一张卡（kind=llm），turn_seq 为主键；
+ * 2. turn_output_snapshot 填同一 turn_seq 的 output，其 turn_id 拿去对账本事件；
+ * 3. turn_policy_decision 里 action 为 canned / skip 的轮没有快照，单开一张卡；
+ * 4. turn_played_summary / turn_latency 按 seq 顺序贴到最近一张「有 output 或 canned」且还没贴过的卡上；
+ * 5. goal_manager_updated / v2_extract_latency 按 payload.turn_id == card.turn_id 贴。
+ */
+export type TurnTraceCard = {
+  kind: "llm" | "canned" | "skip";
+  turn_seq: number | null;
+  turn_id: number | null;
+  user_message_id: string | null;
+  entry: string | null;
+  user_text: string;
+  policy_action: string | null;
+  policy_reason: string | null;
+  turn_mode: string | null;
+  turn_mode_reason: string | null;
+  state: string | null;
+  repeat_guard_fired: boolean;
+  context: TraceContext | null;
+  goal_before: { confirmed?: string[]; missing?: string[]; followup?: string[] } | null;
+  ledger_turn_id: number | null;
+  output: TraceOutput | null;
+  played: { actual_played_text?: string; filler_text?: string; interrupted?: boolean } | null;
+  latency: Record<string, unknown> | null;
+  ledger_after: TraceLedger | null;
+};
+
+export type TraceLedgerGoal = { label?: string; status?: string; value?: unknown };
+export type TraceLedger = {
+  goals?: TraceLedgerGoal[];
+  done?: number;
+  total?: number;
+  extract_latency?: number;
+  turn_to_extract_done?: number;
+};
+
+export type TraceContext = {
+  n_items?: number;
+  n_system?: number;
+  static_head_chars?: number;
+  static_head_sha1?: string;
+  static_head?: string;
+  situation?: string | null;
+  guideline?: string | null;
+  repeat_guard?: string | null;
+  other_system?: { head?: string; text?: string }[];
+  last4?: { role: string; chars: number; interrupted: boolean; head: string }[];
+};
+
+export type TraceOutput = {
+  turn_seq?: number;
+  raw_llm_text?: string;
+  tts_text?: string;
+  robotic_hits?: string[];
+  read_note?: string | null;
+  repeat_guard_next?: string | null;
+  cancelled?: boolean;
+  elapsed_ms?: number;
+};
+
+const TRACE_KINDS = new Set([
+  "voice.turn_context_snapshot",
+  "voice.turn_output_snapshot",
+  "voice.turn_policy_decision",
+  "voice.turn_played_summary",
+  "voice.turn_latency",
+  "voice.goal_manager_updated",
+  "voice.v2_extract_latency",
+]);
+
+const num = (value: unknown): number | null => (typeof value === "number" ? value : null);
+const str = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
+
+/** 把一通电话的事件拼成「一轮一卡」；输入必须已按 seq 排好且 payload 已解析溢出。 */
+export function buildTurnTrace(events: ArchiveEvent[]): TurnTraceCard[] {
+  const cards: TurnTraceCard[] = [];
+  const bySeq = new Map<number, TurnTraceCard>();
+  const latest = (pred: (card: TurnTraceCard) => boolean): TurnTraceCard | undefined => {
+    for (let i = cards.length - 1; i >= 0; i--) if (pred(cards[i])) return cards[i];
+    return undefined;
+  };
+
+  for (const event of events) {
+    if (!TRACE_KINDS.has(event.kind)) continue;
+    const payload = (event.payload ?? {}) as Record<string, unknown>;
+    switch (event.kind) {
+      case "voice.turn_context_snapshot": {
+        const card: TurnTraceCard = {
+          kind: "llm",
+          turn_seq: num(payload.turn_seq),
+          turn_id: num(payload.turn_id),
+          user_message_id: typeof payload.user_message_id === "string" ? payload.user_message_id : null,
+          entry: typeof payload.entry === "string" ? payload.entry : null,
+          user_text: str(payload.user_text),
+          policy_action: typeof payload.policy_action === "string" ? payload.policy_action : null,
+          policy_reason: typeof payload.policy_reason === "string" ? payload.policy_reason : null,
+          turn_mode: typeof payload.turn_mode === "string" ? payload.turn_mode : null,
+          turn_mode_reason: typeof payload.turn_mode_reason === "string" ? payload.turn_mode_reason : null,
+          state: typeof payload.state === "string" ? payload.state : null,
+          repeat_guard_fired: Boolean(payload.repeat_guard_fired),
+          context: (payload.chat_ctx as TraceContext) ?? null,
+          goal_before: (payload.goal_before as TurnTraceCard["goal_before"]) ?? null,
+          ledger_turn_id: num(payload.ledger_turn_id),
+          output: null,
+          played: null,
+          latency: null,
+          ledger_after: null,
+        };
+        cards.push(card);
+        if (card.turn_seq !== null) bySeq.set(card.turn_seq, card);
+        break;
+      }
+      case "voice.turn_output_snapshot": {
+        const seq = num(payload.turn_seq);
+        const card = seq === null ? undefined : bySeq.get(seq);
+        if (!card) break;
+        card.output = payload as unknown as TraceOutput;
+        card.turn_id = num(payload.turn_id) ?? card.turn_id;
+        break;
+      }
+      case "voice.turn_policy_decision": {
+        const action = str(payload.action);
+        if (action !== "canned" && action !== "skip") break;
+        cards.push({
+          kind: action,
+          turn_seq: null,
+          turn_id: num(event.turn_id),
+          user_message_id: null,
+          entry: null,
+          user_text: str(payload.user_text),
+          policy_action: action,
+          policy_reason: typeof payload.reason === "string" ? payload.reason : null,
+          turn_mode: null,
+          turn_mode_reason: null,
+          state: null,
+          repeat_guard_fired: false,
+          context: null,
+          goal_before: null,
+          ledger_turn_id: null,
+          output: null,
+          played: null,
+          latency: null,
+          ledger_after: null,
+        });
+        break;
+      }
+      case "voice.turn_played_summary": {
+        const card = latest((c) => c.played === null && (c.output !== null || c.kind === "canned"));
+        if (card) card.played = payload as TurnTraceCard["played"];
+        break;
+      }
+      case "voice.turn_latency": {
+        const card = latest((c) => c.latency === null && c.output !== null);
+        if (card) card.latency = payload;
+        break;
+      }
+      case "voice.goal_manager_updated":
+      case "voice.v2_extract_latency": {
+        const turnId = num(payload.turn_id);
+        const card = latest((c) => c.turn_id === turnId && c.output !== null);
+        if (!card) break;
+        const slot: NonNullable<TurnTraceCard["ledger_after"]> = card.ledger_after ?? {};
+        card.ledger_after = slot;
+        if ("goals" in payload) {
+          slot.goals = payload.goals as TraceLedgerGoal[];
+          slot.done = num(payload.done) ?? undefined;
+          slot.total = num(payload.total) ?? undefined;
+        } else {
+          slot.extract_latency = num(payload.extract_latency) ?? undefined;
+          slot.turn_to_extract_done = num(payload.turn_to_extract_done) ?? undefined;
+        }
+        break;
+      }
+    }
+  }
+  return cards;
+}
 
 const iso = (value: string | Date | null | undefined): string | null =>
   value == null ? null : value instanceof Date ? value.toISOString() : String(value);
@@ -225,6 +409,7 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
     },
     config: input.config ?? null,
     turns: [...byTurn.values()].sort((a, b) => a.turn_id - b.turn_id),
+    trace: buildTurnTrace(events),
     transcript,
     recording,
     result: {

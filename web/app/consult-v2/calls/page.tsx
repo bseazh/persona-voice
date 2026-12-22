@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import styles from "../console.module.css";
 import {
@@ -12,6 +12,7 @@ import {
   statusLabel,
   type CallSummaryRow,
 } from "@/lib/inquiry-v2/calls-export";
+import type { TurnTraceCard } from "@/lib/inquiry-v2/call-archive";
 
 type ArchiveDetail = {
   call_id: string;
@@ -25,6 +26,8 @@ type ArchiveDetail = {
     ended_at: string | null;
     duration_ms: number | null;
   };
+  /** 全链路白盒：一轮一卡；白盒监控上线前的通话为空数组。 */
+  trace: TurnTraceCard[];
   transcript: {
     message_id: string;
     turn_id: number | null;
@@ -70,6 +73,188 @@ function statusBadgeClass(row: CallSummaryRow): string {
   if (row.status === "active") return styles.badgeAmber;
   if (row.recording.available || row.message_count > 0) return styles.badgeGreen;
   return styles.badge;
+}
+
+/** 去掉【…】标题行，只留正文（标题在行首已经显示）。 */
+function bodyOf(text: string | null | undefined): string {
+  if (!text) return "";
+  const idx = text.indexOf("\n");
+  return idx === -1 ? text : text.slice(idx + 1);
+}
+
+/**
+ * 全链路白盒：一轮一卡，回答「这一句为什么这么说」。
+ * 数据来自真机每轮写的 voice.turn_context_snapshot / voice.turn_output_snapshot，
+ * 由 /api/inquiry-v2/calls/[id] 用 buildTurnTrace 拼好一并返回。
+ */
+function TurnTracePanel({ cards }: { cards: TurnTraceCard[] }) {
+  const visible = cards.filter((c) => c.kind !== "skip");
+  if (visible.length === 0) {
+    return (
+      <p className={styles.cardHint} style={{ marginTop: 8 }}>
+        这通电话没有白盒快照（监控上线前，或没走到主脑）。
+      </p>
+    );
+  }
+  const preStyle: CSSProperties = { margin: "6px 0", fontSize: 12, lineHeight: 1.6 };
+  const row = (label: string, value: ReactNode) => (
+    <div style={{ display: "flex", gap: 8, fontSize: 13, lineHeight: 1.7 }}>
+      <span className={styles.cellSub} style={{ flex: "0 0 72px" }}>
+        {label}
+      </span>
+      <span style={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}>{value}</span>
+    </div>
+  );
+  let n = 0;
+  return (
+    <div className={styles.bubbles}>
+      {visible.map((card, idx) => {
+        n += 1;
+        const ctx = card.context;
+        const out = card.output;
+        const played = card.played;
+        const ledger = card.ledger_after;
+        const missing = card.goal_before?.missing ?? [];
+        const mode =
+          card.kind === "canned"
+            ? "固定句（不调主脑）"
+            : `${card.turn_mode ?? "未按语义分流"}${card.state ? ` · 状态准则 ${card.state}` : ""}`;
+        const changed = (ledger?.goals ?? []).filter((g) => g?.status === "answered");
+        return (
+          <details key={`${card.kind}-${card.turn_seq ?? idx}`} className={styles.audioCard} open={false}>
+            <summary style={{ cursor: "pointer" }}>
+              <span className={styles.badgeBlue}>第 {n} 轮</span>{" "}
+              <span className={styles.cellMain}>
+                对方：{card.user_text || "（无）"}
+              </span>
+              <span className={styles.cellSub}> · {mode}</span>
+              {out?.robotic_hits?.length ? (
+                <span className={styles.badgeAmber}>清洗 {out.robotic_hits.join("、")}</span>
+              ) : null}
+            </summary>
+            <div style={{ marginTop: 8 }}>
+              {row("回合策略", `${card.policy_action ?? "—"} / ${card.policy_reason ?? "—"}`)}
+              {card.kind === "canned" ? (
+                row(
+                  "固定句播出",
+                  <>
+                    {played?.actual_played_text ?? "—"}
+                    {played?.interrupted ? <span className={styles.cellSub}>（被打断）</span> : null}
+                  </>,
+                )
+              ) : (
+                <>
+                  {card.repeat_guard_fired && row("复读守卫", "本轮开头注入了上一轮的反例")}
+                  {card.goal_before && (
+                    row(
+                      "账本·生成前",
+                      <>
+                        还缺 {missing.length} 项
+                        {missing.length ? `：${missing.join("；")}` : ""}
+                        <span className={styles.cellSub}>（账本记到第 {card.ledger_turn_id} 句）</span>
+                      </>,
+                    )
+                  )}
+                  {ctx && (
+                    <>
+                      {row(
+                        "上下文",
+                        <>
+                          共 {ctx.n_items} 条（system {ctx.n_system}）· 静态头 {ctx.static_head_chars} 字
+                          <span className={styles.cellSub}> · 最近：</span>
+                          {(ctx.last4 ?? [])
+                            .map((m) => `${m.role === "user" ? "对方" : "AI"} ${m.chars}字${m.interrupted ? "⁂" : ""}`)
+                            .join(" / ")}
+                        </>,
+                      )}
+                      {ctx.situation && (
+                        <>
+                          {row("通话情况", <span className={styles.cellSub}>本轮注入的 system 消息</span>)}
+                          <pre className={`${styles.previewPre} ${styles.mono}`} style={preStyle}>
+                            {bodyOf(ctx.situation)}
+                          </pre>
+                        </>
+                      )}
+                      {ctx.guideline && (
+                        <>
+                          {row("本轮准则", "")}
+                          <pre className={`${styles.previewPre} ${styles.mono}`} style={preStyle}>
+                            {bodyOf(ctx.guideline)}
+                          </pre>
+                        </>
+                      )}
+                      {(ctx.other_system ?? []).map((m, i) => (
+                        <pre
+                          key={`o${i}`}
+                          className={`${styles.previewPre} ${styles.mono}`}
+                          style={preStyle}
+                        >
+                          {m.text}
+                        </pre>
+                      ))}
+                    </>
+                  )}
+                  {!out
+                    ? row("主脑", "（没有 output 快照：生成被取消或进程中断）")
+                    : (() => {
+                        const raw = out.raw_llm_text ?? "";
+                        const tts = out.tts_text ?? "";
+                        const cleaned = raw !== tts;
+                        return (
+                          <>
+                            {row("主脑原话", <span className={styles.mono}>{raw}</span>)}
+                            {row(
+                              "送 TTS",
+                              <span className={styles.mono} style={{ fontWeight: cleaned ? 600 : 400 }}>
+                                {tts}
+                              </span>,
+                            )}
+                            {row(
+                              "后处理",
+                              <>
+                                命中：{out.robotic_hits?.length ? out.robotic_hits.join("、") : "无"} · 用时{" "}
+                                {out.elapsed_ms}ms
+                                {out.cancelled ? <span className={styles.badgeAmber}>被取消</span> : null}
+                                {out.read_note ? (
+                                  <span className={styles.cellSub}> · 隐藏判读「{out.read_note}」</span>
+                                ) : null}
+                                {out.repeat_guard_next ? (
+                                  <span className={styles.cellSub}> · 给下一轮留了复读反例</span>
+                                ) : null}
+                              </>,
+                            )}
+                          </>
+                        );
+                      })()}
+                  {played && (
+                    row(
+                      "实际播出",
+                      <>
+                        {played.actual_played_text ?? "—"}
+                        {played.filler_text ? <span className={styles.cellSub}> 垫音「{played.filler_text}」</span> : null}
+                        {played.interrupted ? <span className={styles.badgeAmber}>被打断</span> : null}
+                      </>,
+                    )
+                  )}
+                  {ledger?.goals && (
+                    row(
+                      "账本·生成后",
+                      <>
+                        +{(ledger.extract_latency ?? 0).toFixed(2)}s 才记上，已答 {ledger.done}/{ledger.total}
+                        {changed.length
+                          ? `：${changed.map((g) => `${g.label}=${g.value ?? "已确认"}`).join("；")}`
+                          : ""}
+                      </>,
+                    )
+                  )}
+                </>
+              )}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function CallsSummaryPage() {
@@ -465,6 +650,17 @@ export default function CallsSummaryPage() {
                   ))}
                 </div>
               )}
+
+              <div style={{ marginTop: 22 }}>
+                <h3 className={styles.cardTitle}>
+                  白盒逐轮账单
+                  <span className={styles.cellSub} style={{ marginLeft: 8, fontWeight: 400 }}>
+                    每轮喂给主脑什么 → 主脑原话 → 清洗后 → 实际播出 → 账本滞后
+                  </span>
+                </h3>
+                {detailLoading && <p className={styles.emptyCell}>正在读取快照…</p>}
+                {!detailLoading && !detailError && detail && <TurnTracePanel cards={detail.trace ?? []} />}
+              </div>
 
               <div style={{ marginTop: 22 }}>
                 <h3 className={styles.cardTitle}>完整逐字稿</h3>

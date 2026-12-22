@@ -13,10 +13,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
 import os
 from typing import Any
 
-from services.conversation.rules import HISTORY_MAX_ITEMS
+from services.conversation.rules import HISTORY_MAX_ITEMS, TRANSCRIPT_MAX_CHARS
 
 
 def is_decoupled_chat() -> bool:
@@ -183,5 +184,126 @@ def assert_same_context(left: BrainRequest, right: BrainRequest) -> bool:
     return chat_context_signature(left) == chat_context_signature(right)
 
 
-def _unused(*_args: Any) -> None:  # pragma: no cover
-    """占位：保持模块在无 ledger/call_task 的场景可导入。"""
+# ── 全链路白盒：单轮快照（进 LLM 前后各一条，同一 turn_seq）──────────────────
+# 事件名不带 voice. 前缀：入库时 web/app/api/consult-agent/route.ts 统一加，
+# 落库 kind 即 voice.turn_context_snapshot / voice.turn_output_snapshot。
+TURN_CONTEXT_SNAPSHOT = "turn_context_snapshot"
+TURN_OUTPUT_SNAPSHOT = "turn_output_snapshot"
+
+# 每轮变的 system 消息按开头归类（前缀与 turn.py / llm_node 注入时写的一致）
+_PER_TURN_SYSTEM_KINDS: tuple[tuple[str, str], ...] = (
+    ("【通话情况】", "situation"),
+    ("【本轮准则】", "guideline"),
+    ("【严禁重复】", "repeat_guard"),
+)
+
+
+def summarize_chat_context(items, *, include_static_head: bool = False) -> dict:
+    """把这一轮真正发给主脑的消息序列压成可落库的摘要（纯函数，不依赖 LiveKit）。
+
+    ``items`` 是 ``(role, text, interrupted, item_id)`` 四元组。``items[0]`` 若是 system
+    就是整通不变的静态头（LiveKit 把 Agent instructions 放在首位，truncate 也保留它）——
+    只记长度与指纹，``include_static_head`` 时带全文（每通只在第一轮带，避免 20 轮重复
+    20 遍）；其余 system 按开头归到 situation / guideline / repeat_guard，剩下的进
+    ``other_system``；非 system 只记条数与最近 4 条的轮廓。
+    """
+    rows = [tuple(row) for row in items]
+    system_rows = [row for row in rows[1:] if row[0] == "system"]
+    out: dict[str, Any] = {
+        "n_items": len(rows),
+        "n_system": len(system_rows) + (1 if rows and rows[0][0] == "system" else 0),
+        "situation": None,
+        "guideline": None,
+        "repeat_guard": None,
+        "other_system": [],
+        "last4": [
+            {
+                "role": row[0],
+                "chars": len(row[1] or ""),
+                "interrupted": bool(row[2]),
+                "head": (row[1] or "")[:40],
+            }
+            for row in rows
+            if row[0] != "system"
+        ][-4:],
+    }
+    if rows and rows[0][0] == "system":
+        head = rows[0][1] or ""
+        out["static_head_chars"] = len(head)
+        out["static_head_sha1"] = hashlib.sha1(head.encode("utf-8")).hexdigest()[:12]
+        if include_static_head:
+            out["static_head"] = head
+    for row in system_rows:
+        text = row[1] or ""
+        for prefix, kind in _PER_TURN_SYSTEM_KINDS:
+            if text.startswith(prefix):
+                out[kind] = text
+                break
+        else:
+            out["other_system"].append({"head": text[:12], "text": text})
+    return out
+
+
+def turn_context_snapshot_payload(
+    *,
+    turn_seq: int,
+    turn_id: int | None,
+    entry: str,
+    user_text: str,
+    user_message_id: str | None,
+    policy_action: str | None,
+    policy_reason: str | None,
+    turn_mode: str | None,
+    turn_mode_reason: str | None,
+    state: str | None,
+    repeat_guard_fired: bool,
+    chat_summary: dict,
+    goal_brief: dict,
+    ledger_turn_id: int | None,
+) -> dict:
+    """进 LLM 前的白盒快照：这一轮主脑收到了什么、代码为什么这么拼。"""
+    payload = {
+        "turn_seq": turn_seq,
+        "turn_id": turn_id,
+        "entry": entry,
+        "user_text": (user_text or "")[:TRANSCRIPT_MAX_CHARS],
+        "user_message_id": user_message_id,
+        "policy_action": policy_action,
+        "policy_reason": policy_reason,
+        "turn_mode": turn_mode,
+        "turn_mode_reason": turn_mode_reason,
+        "state": state,
+        "repeat_guard_fired": bool(repeat_guard_fired),
+        "chat_ctx": chat_summary,
+        "goal_before": goal_brief,
+        "ledger_turn_id": ledger_turn_id,
+    }
+    return payload
+
+
+def turn_output_snapshot_payload(
+    *,
+    turn_seq: int,
+    turn_id: int | None,
+    user_message_id: str | None,
+    raw_llm_text: str,
+    tts_text: str,
+    robotic_hits: list[str],
+    read_note: str | None,
+    repeat_guard_next: str | None,
+    cancelled: bool,
+    elapsed_ms: int,
+) -> dict:
+    """出 LLM 后的白盒快照：原话 → 清洗后送 TTS 的文本 → 后处理命中。"""
+    return {
+        "turn_seq": turn_seq,
+        "turn_id": turn_id,
+        "user_message_id": user_message_id,
+        "raw_llm_text": (raw_llm_text or "")[:TRANSCRIPT_MAX_CHARS],
+        "tts_text": (tts_text or "")[:TRANSCRIPT_MAX_CHARS],
+        "robotic_hits": sorted(set(robotic_hits or [])),
+        "read_note": read_note,
+        "repeat_guard_next": repeat_guard_next,
+        "cancelled": bool(cancelled),
+        "elapsed_ms": int(elapsed_ms),
+    }

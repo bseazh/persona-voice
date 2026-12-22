@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 import time
+from typing import Any
 import uuid
 
 import aiohttp
@@ -385,6 +386,8 @@ class ConsultationAssistant(Agent):
         # FR-011：三种回复处理的真机侧状态（去机器腔 / 复读重生成 / 打断标记）。
         self._robotic_hits: list[str] = []
         self._repeat_guard: str | None = None
+        # 全链路白盒：本通第几次真正调用主脑（快照的 turn_seq；不依赖 core.turn_id，见 _emit_context_snapshot）。
+        self._turn_seq = 0
 
     def note_ai_played(self, text: str) -> None:
         """R7：由 agent.py 的 conversation_item_added 钩子回填「AI 刚播出的文本」。"""
@@ -399,6 +402,89 @@ class ConsultationAssistant(Agent):
         core = getattr(getattr(self, 'orchestrator', None), 'core', None)
         value = getattr(core, 'turn_id', None)
         return value if isinstance(value, int) else None
+
+    # ── 全链路白盒：进 LLM 前后各记一条快照（只记录，不改任何对话行为）──────────
+    @staticmethod
+    def _chat_items_for_snapshot(chat_ctx) -> list[tuple[str, str, bool, Any]]:
+        return [
+            (
+                getattr(item, 'role', None) or '',
+                getattr(item, 'text_content', '') or '',
+                bool(getattr(item, 'interrupted', False)),
+                getattr(item, 'id', None),
+            )
+            for item in getattr(chat_ctx, 'items', None) or []
+        ]
+
+    def _emit_context_snapshot(
+        self, chat_ctx, *, journal, entry: str, latest_text: str, latest_user,
+        policy_action, policy_reason, trace, repeat_guard_fired: bool,
+    ) -> dict:
+        """进 LLM 前记「这一轮主脑收到了什么、代码为什么这么拼」。
+
+        turn_seq 在这里分配（每次真正调主脑 +1），不用 core.turn_id：后者在
+        on_user_transcript 里递增，而 LiveKit 先把对方的话交给 llm_node、之后才触发
+        conversation_item_added（agent_activity.py 3563 vs 3746），回合函数里读到的
+        core.turn_id 恒晚一轮——这正是旧日志里 turn_policy_decision 与 v2_extract_latency
+        对不上 1 的原因。两条快照靠 turn_seq 配对，账本事件靠 output 里的 turn_id 对齐。
+        """
+        from services.conversation.context import (
+            TURN_CONTEXT_SNAPSHOT,
+            summarize_chat_context,
+            turn_context_snapshot_payload,
+        )
+        from services.ledger.goal_manager.snapshot import ledger_goal_brief
+
+        self._turn_seq += 1
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        ledger = getattr(core, 'ledger', None)
+        trace = trace or {}
+        payload = turn_context_snapshot_payload(
+            turn_seq=self._turn_seq,
+            turn_id=self._turn_id(),
+            entry=entry,
+            user_text=latest_text,
+            user_message_id=getattr(latest_user, 'id', None),
+            policy_action=policy_action,
+            policy_reason=policy_reason,
+            turn_mode=trace.get('turn_mode'),
+            turn_mode_reason=trace.get('turn_mode_reason'),
+            state=trace.get('state'),
+            repeat_guard_fired=repeat_guard_fired,
+            chat_summary=summarize_chat_context(
+                self._chat_items_for_snapshot(chat_ctx),
+                include_static_head=self._turn_seq == 1,
+            ),
+            goal_brief=ledger_goal_brief(ledger) if ledger is not None else {},
+            ledger_turn_id=getattr(core, 'turn_id', None),
+        )
+        if journal is not None:
+            journal.emit(TURN_CONTEXT_SNAPSHOT, payload)
+        return payload
+
+    def _emit_output_snapshot(
+        self, *, journal, snap: dict | None, raw_joined: str, tts_text: str, read_note,
+        repeat_guard_next, cancelled: bool, started: float,
+    ) -> None:
+        """出 LLM 后记「原话 → 送 TTS 的文本 → 后处理命中」，与 context 快照同一 turn_seq。"""
+        from services.conversation.context import TURN_OUTPUT_SNAPSHOT, turn_output_snapshot_payload
+
+        if snap is None:
+            return
+        payload = turn_output_snapshot_payload(
+            turn_seq=snap['turn_seq'],
+            turn_id=self._turn_id(),
+            user_message_id=snap.get('user_message_id'),
+            raw_llm_text=raw_joined,
+            tts_text=tts_text,
+            robotic_hits=self._robotic_hits,
+            read_note=read_note,
+            repeat_guard_next=repeat_guard_next,
+            cancelled=cancelled,
+            elapsed_ms=round((time.monotonic() - started) * 1000),
+        )
+        if journal is not None:
+            journal.emit(TURN_OUTPUT_SNAPSHOT, payload)
 
     async def _handle_ivr_before_llm(self, chat_ctx, latest_text: str, journal) -> tuple[bool, bool]:
         """IVR 按键菜单统一拦截段（legacy 与 unified 共用）。
@@ -536,6 +622,10 @@ class ConsultationAssistant(Agent):
             note_turn = getattr(journal, 'note_turn', None)
             if callable(note_turn):
                 note_turn(self._turn_id())
+        # 全链路白盒：本轮回合策略与准备段的决策，进 LLM 前写进快照（只记录）。
+        policy_action = policy_reason = None
+        _trace: dict = {}
+        _repeat_guard_fired = bool(self._repeat_guard)
         # FR-011 处理一：上一轮被判为逐字复读 → 本轮先注入「严禁重复」反例（流式无法回滚，
         # 因此改为下一轮强制换措辞，事件里记录触发，便于复盘）。
         if self._repeat_guard:
@@ -572,6 +662,7 @@ class ConsultationAssistant(Agent):
             if ivr_done:
                 return
         if proactive:
+            policy_action, policy_reason = 'llm', 'proactive_' + proactive
             emit_turn_policy_decision(
                 journal, turn_id=self._turn_id(), action='llm',
                 reason='proactive_' + proactive, user_text='',
@@ -579,9 +670,9 @@ class ConsultationAssistant(Agent):
                 interruption_streak=interruption_streak,
             )
         elif ivr_llm_turn:
-            pass
+            _trace.update(turn_mode='ivr', turn_mode_reason='ivr_prompt')
         elif latest_text and decoupled:
-            # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001），
+            # Phase 1：决策映射统一走 services.conversation.turn.plan_turn（FR-001），
             # 与评测场/文字演练共用同一份 skip/canned/directive/llm 归一。
             plan = plan_turn(self.turn_policy, latest_text)
             decision = plan.decision
@@ -649,7 +740,7 @@ class ConsultationAssistant(Agent):
                 time_low=bool(getattr(self.controller, 'time_low_due', False)),
                 silent_due=_silent_due, thinking_due=_thinking_due,
                 remaining_seconds=_remaining, limit_seconds=_limit,
-                user_text=latest_text,
+                user_text=latest_text, trace=_trace,
             )
             if self.controller is not None and (_silent_due or _thinking_due):
                 # due 标志只服务这一轮，消费即清。
@@ -676,8 +767,15 @@ class ConsultationAssistant(Agent):
         generated=[]
         started=time.monotonic()
         cancelled=False
+        tts_parts: list[str] = []
         # Phase 1：主脑调用统一经 ChatBrain 接口（FR-002）——LiveKit pipeline 实现内
         # 部仍是 Agent.default.llm_node，流式输出/工具调用/打断处理不动。
+        # 全链路白盒：chat_ctx 此刻的样子就是主脑收到的样子，先记一条快照再调。
+        _snap = self._emit_context_snapshot(
+            chat_ctx, journal=journal, entry='legacy', latest_text=latest_text,
+            latest_user=latest_user, policy_action=policy_action, policy_reason=policy_reason,
+            trace=_trace, repeat_guard_fired=_repeat_guard_fired,
+        )
         stream = self.chat_brain.stream(LiveKitBrainRequest(chat_ctx, tools, model_settings)).__aiter__()
         # R8 大减法：取消 prefix_buf 攒 5 字阻塞缓冲（token 直通 TTS，压首包延迟），
         # 仅保留句首叹词去重防与 0ms 微垫音叠词。
@@ -718,6 +816,7 @@ class ConsultationAssistant(Agent):
                         # R4 改动 1：垫词精简为单字（避免垫音本身又拖长首包）
                         filler = random.choice(("嗯，", "哎，"))
                         yield filler
+                        tts_parts.append(filler)
                         strip_next_filler = True
                         try:
                             chunk = await next_task
@@ -775,6 +874,7 @@ class ConsultationAssistant(Agent):
                         self._robotic_hits.extend(hits)
                     if cleaned:
                         yield cleaned
+                        tts_parts.append(cleaned)
             # 流正常结束：冲掉隐藏判读缓冲与暂扣的尾巴。
             tail_after_filter = read_filter.flush()
             if tail_after_filter:
@@ -785,6 +885,7 @@ class ConsultationAssistant(Agent):
                     self._robotic_hits.extend(hits)
                 if cleaned:
                     yield cleaned
+                    tts_parts.append(cleaned)
         except asyncio.CancelledError:
             cancelled=True
             raise
@@ -793,7 +894,7 @@ class ConsultationAssistant(Agent):
             raw_text = cleaned_gen[:TRANSCRIPT_MAX_CHARS]
             final_read_note = read_filter.read_note or parsed_read_note
             if final_read_note and journal is not None:
-                journal.emit('voice.turn_read', {
+                journal.emit('turn_read', {
                     'turn_id': self._turn_id(),
                     'note': final_read_note,
                 })
@@ -821,6 +922,12 @@ class ConsultationAssistant(Agent):
                             'turn_id': self._turn_id(),
                             'similarity': similarity,
                         })
+            # 全链路白盒：原话 / 送 TTS 的文本 / 后处理命中，与进 LLM 前的快照同一 turn_seq。
+            self._emit_output_snapshot(
+                journal=journal, snap=_snap, raw_joined=''.join(generated),
+                tts_text=''.join(tts_parts), read_note=final_read_note,
+                repeat_guard_next=self._repeat_guard, cancelled=cancelled, started=started,
+            )
             # R7：缓存本轮生成正文（供 turn_played_summary）。
             self._last_generated_text = raw_text
             if raw_text:
@@ -873,9 +980,13 @@ class ConsultationAssistant(Agent):
             note_turn = getattr(journal, 'note_turn', None)
             if callable(note_turn):
                 note_turn(self._turn_id())
+        # 全链路白盒：本轮回合策略与准备段的决策，进 LLM 前写进快照（只记录）。
+        policy_action = policy_reason = None
+        _trace: dict = {}
+        _repeat_guard = getattr(_cs_u, 'repeat_guard', None)
+        _repeat_guard_fired = bool(_repeat_guard)
         # FR-011 处理一：上一轮被判为逐字复读 → 本轮先注入「严禁重复」反例（流式无法回滚，
         # 因此改为下一轮强制换措辞，事件里记录触发，便于复盘）。
-        _repeat_guard = getattr(_cs_u, 'repeat_guard', None)
         if _repeat_guard:
             chat_ctx.add_message(role='system', content=_repeat_guard)
             if journal is not None:
@@ -913,6 +1024,7 @@ class ConsultationAssistant(Agent):
             if ivr_done:
                 return
         if proactive:
+            policy_action, policy_reason = 'llm', 'proactive_' + proactive
             emit_turn_policy_decision(
                 journal, turn_id=self._turn_id(), action='llm',
                 reason='proactive_' + proactive, user_text='',
@@ -920,9 +1032,9 @@ class ConsultationAssistant(Agent):
                 interruption_streak=interruption_streak,
             )
         elif ivr_llm_turn:
-            pass
+            _trace.update(turn_mode='ivr', turn_mode_reason='ivr_prompt')
         elif latest_text and decoupled:
-            # Phase 1：决策映射统一走 services/conversation.turn.plan_turn（FR-001），
+            # Phase 1：决策映射统一走 services.conversation.turn.plan_turn（FR-001），
             # 与评测场/文字演练共用同一份 skip/canned/directive/llm 归一。
             from services.conversation.turn import begin_turn
 
@@ -997,7 +1109,7 @@ class ConsultationAssistant(Agent):
                 time_low=bool(getattr(self.controller, 'time_low_due', False)),
                 silent_due=_silent_due, thinking_due=_thinking_due,
                 remaining_seconds=_remaining, limit_seconds=_limit,
-                user_text=latest_text,
+                user_text=latest_text, trace=_trace,
             )
             if self.controller is not None and (_silent_due or _thinking_due):
                 # due 标志只服务这一轮，消费即清。
@@ -1024,8 +1136,15 @@ class ConsultationAssistant(Agent):
         generated=[]
         started=time.monotonic()
         cancelled=False
+        tts_parts: list[str] = []
         # Phase 1：主脑调用统一经 ChatBrain 接口（FR-002）——LiveKit pipeline 实现内
         # 部仍是 Agent.default.llm_node，流式输出/工具调用/打断处理不动。
+        # 全链路白盒：chat_ctx 此刻的样子就是主脑收到的样子，先记一条快照再调。
+        _snap = self._emit_context_snapshot(
+            chat_ctx, journal=journal, entry='unified', latest_text=latest_text,
+            latest_user=latest_user, policy_action=policy_action, policy_reason=policy_reason,
+            trace=_trace, repeat_guard_fired=_repeat_guard_fired,
+        )
         stream = self.chat_brain.stream(LiveKitBrainRequest(chat_ctx, tools, model_settings)).__aiter__()
         # R8 大减法：取消 prefix_buf 攒 5 字阻塞缓冲（token 直通 TTS，压首包延迟），
         # 仅保留句首叹词去重防与 0ms 微垫音叠词。
@@ -1066,6 +1185,7 @@ class ConsultationAssistant(Agent):
                         # R4 改动 1：垫词精简为单字（避免垫音本身又拖长首包）
                         filler = random.choice(("嗯，", "哎，"))
                         yield filler
+                        tts_parts.append(filler)
                         strip_next_filler = True
                         try:
                             chunk = await next_task
@@ -1123,6 +1243,7 @@ class ConsultationAssistant(Agent):
                         self._robotic_hits.extend(hits)
                     if cleaned:
                         yield cleaned
+                        tts_parts.append(cleaned)
             # 流正常结束：冲掉隐藏判读缓冲与暂扣的尾巴。
             tail_after_filter = read_filter.flush()
             if tail_after_filter:
@@ -1133,6 +1254,7 @@ class ConsultationAssistant(Agent):
                     self._robotic_hits.extend(hits)
                 if cleaned:
                     yield cleaned
+                    tts_parts.append(cleaned)
         except asyncio.CancelledError:
             cancelled=True
             raise
@@ -1165,6 +1287,13 @@ class ConsultationAssistant(Agent):
                     _cs_u.repeat_guard = repeat_guard_u
                 else:
                     self._repeat_guard = repeat_guard_u
+            # 全链路白盒：原话 / 送 TTS 的文本 / 后处理命中，与进 LLM 前的快照同一 turn_seq。
+            self._emit_output_snapshot(
+                journal=journal, snap=_snap, raw_joined=raw_joined,
+                tts_text=''.join(tts_parts),
+                read_note=read_filter.read_note or strip_turn_read_tag(raw_joined)[1],
+                repeat_guard_next=repeat_guard_u, cancelled=cancelled, started=started,
+            )
             # R7：缓存本轮生成正文（供 turn_played_summary）。
             self._last_generated_text = raw_text
             if raw_text:

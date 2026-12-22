@@ -241,6 +241,27 @@ def _dedup_labels(items: list[str]) -> list[str]:
     return out
 
 
+def ledger_goal_brief(ledger: GoalLedger) -> dict[str, list[str]]:
+    """账本三类目标（已确认 / 还缺 / 对方说后续确认）的标签。
+
+    ``render_call_situation`` 与全链路白盒快照共用这一份：日志里「生成前账本认为
+    还缺什么」和主脑实际看到的「还没聊到」出自同一函数，不会各算各的。
+    """
+    confirmed: list[str] = []
+    missing: list[str] = []
+    followup: list[str] = []
+    for g in sorted(ledger.goals.values(), key=lambda x: (x.order, x.key)):
+        if g.is_alternative:
+            continue
+        if g.status in (GoalStatus.ANSWERED, GoalStatus.PARTIAL):
+            confirmed.append(_format_goal_brief(ledger, g.key))
+        elif g.status == GoalStatus.PENDING and g.priority.value == "required":
+            missing.append(g.label)
+        elif g.status == GoalStatus.DEFERRED:
+            followup.append(g.label)
+    return {"confirmed": confirmed, "missing": missing, "followup": followup}
+
+
 def render_call_situation(
     ledger: GoalLedger,
     call_task,
@@ -258,18 +279,8 @@ def render_call_situation(
     三条判断不再送给主脑）、不出现「建议焦点 / 本轮问 / 必须」，带
     「记账可能滞后，以对话为准」。
     """
-    confirmed: list[str] = []
-    missing: list[str] = []
-    followup: list[str] = []
-    for g in sorted(ledger.goals.values(), key=lambda x: (x.order, x.key)):
-        if g.is_alternative:
-            continue
-        if g.status in (GoalStatus.ANSWERED, GoalStatus.PARTIAL):
-            confirmed.append(_format_goal_brief(ledger, g.key))
-        elif g.status == GoalStatus.PENDING and g.priority.value == "required":
-            missing.append(g.label)
-        elif g.status == GoalStatus.DEFERRED:
-            followup.append(g.label)
+    brief = ledger_goal_brief(ledger)
+    confirmed, missing, followup = brief["confirmed"], brief["missing"], brief["followup"]
 
     lines: list[str] = []
     if confirmed:

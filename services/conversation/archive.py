@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 # 与 consult-agent 的 20KB 上限留出余量：留够 JSON 包装与并发字段。
 SPILL_LIMIT = 18_000
@@ -89,7 +90,7 @@ def finalize(
     """挂断时写一条归档事件（带录音位置）。journal 为空时什么都不做。"""
     if journal is None:
         return None
-    # 挂断可能经多条路径触发（正常结束 / 对方断开 / 进程退出）：归档只写一次。
+    # 挂断可能经多条路径触发（正常结束 / 对端断开 / 进程退出）：归档只写一次。
     if getattr(journal, "archived", False):
         return None
     journal.archived = True
@@ -104,3 +105,222 @@ def finalize(
         payload["duration_seconds"] = round(max(0.0, duration_seconds), 1)
     journal.emit("call_archive", payload)
     return payload
+
+
+# ── 全链路白盒回放：按轮把「喂了什么 → 吐了什么 → 为什么」拼成一张卡 ─────────────
+# 事件 kind 带 voice. 前缀（入库时 route.ts 统一加）。拼装规则（Python CLI 与
+# web/lib/inquiry-v2/call-archive.ts 的 buildTurnTrace 必须一致，两边各有一份同夹具测试）：
+#   1. turn_context_snapshot 开一张卡（kind=llm），turn_seq 为主键；
+#   2. turn_output_snapshot 填同一 turn_seq 的 output，其 turn_id 是回合函数结束后
+#      读到的 core.turn_id（已含本轮对方发言），拿它去对账本事件；
+#   3. turn_policy_decision 里 action 为 canned / skip 的轮没有快照，单开一张卡；
+#   4. turn_played_summary / turn_latency 按 seq 顺序贴到最近一张「有 output 或 canned」
+#      且还没贴过的卡上（真机一轮只跑一个主脑调用，顺序可靠）；
+#   5. goal_manager_updated / v2_extract_latency 按 payload.turn_id == card.turn_id 贴。
+#      （隐藏判读 turn_read 已并进 output 快照的 read_note，不单独贴。）
+_TRACE_KINDS = frozenset({
+    "voice.turn_context_snapshot", "voice.turn_output_snapshot",
+    "voice.turn_policy_decision", "voice.turn_played_summary", "voice.turn_latency",
+    "voice.goal_manager_updated", "voice.v2_extract_latency",
+})
+_SPILL_REF_RE = re.compile(r"^[0-9a-f-]{36}\.json$")
+
+
+def resolve_payload(payload: Any) -> Any:
+    """事件 payload 若是落盘引用（{spilled, ref}），读回原文；否则原样返回。"""
+    if isinstance(payload, dict) and payload.get("spilled"):
+        ref = payload.get("ref")
+        if isinstance(ref, str) and _SPILL_REF_RE.fullmatch(ref):
+            try:
+                return json.loads((spill_dir() / ref).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return payload
+    return payload
+
+
+def trace_events(events: Iterable[dict]) -> list[dict]:
+    """从一通电话的全部事件里挑出回放要用的，按 seq 排好、payload 读回。"""
+    picked = []
+    for event in events:
+        kind = event.get("kind") or ""
+        if kind in _TRACE_KINDS:
+            picked.append({
+                "seq": event.get("seq"),
+                "kind": kind,
+                "turn_id": event.get("turn_id"),
+                "payload": resolve_payload(event.get("payload")) or {},
+            })
+    picked.sort(key=lambda e: (e["seq"] is None, e["seq"] or 0))
+    return picked
+
+
+def build_turn_trace(events: Iterable[dict]) -> list[dict]:
+    """把事件流拼成「一轮一卡」。返回的卡片按发生顺序排列，字段见模块顶部的拼装规则。"""
+    cards: list[dict] = []
+    by_seq: dict[int, dict] = {}
+
+    def _latest(pred) -> dict | None:
+        for card in reversed(cards):
+            if pred(card):
+                return card
+        return None
+
+    for event in trace_events(events):
+        kind, payload = event["kind"], event["payload"]
+        if kind == "voice.turn_context_snapshot":
+            card = {
+                "kind": "llm", "seq": [event["seq"], event["seq"]],
+                "turn_seq": payload.get("turn_seq"),
+                "turn_id": payload.get("turn_id"),
+                "user_message_id": payload.get("user_message_id"),
+                "entry": payload.get("entry"),
+                "user_text": payload.get("user_text") or "",
+                "policy_action": payload.get("policy_action"),
+                "policy_reason": payload.get("policy_reason"),
+                "turn_mode": payload.get("turn_mode"),
+                "turn_mode_reason": payload.get("turn_mode_reason"),
+                "state": payload.get("state"),
+                "repeat_guard_fired": bool(payload.get("repeat_guard_fired")),
+                "context": payload.get("chat_ctx"),
+                "goal_before": payload.get("goal_before"),
+                "ledger_turn_id": payload.get("ledger_turn_id"),
+                "output": None, "played": None, "latency": None, "ledger_after": None,
+            }
+            cards.append(card)
+            if isinstance(payload.get("turn_seq"), int):
+                by_seq[payload["turn_seq"]] = card
+        elif kind == "voice.turn_output_snapshot":
+            card = by_seq.get(payload.get("turn_seq")) if isinstance(payload.get("turn_seq"), int) else None
+            if card is None:
+                continue
+            card["output"] = payload
+            card["turn_id"] = payload.get("turn_id", card["turn_id"])
+            card["seq"][1] = event["seq"]
+        elif kind == "voice.turn_policy_decision":
+            if payload.get("action") not in ("canned", "skip"):
+                continue
+            card = {
+                "kind": payload["action"], "seq": [event["seq"], event["seq"]],
+                "turn_seq": None, "turn_id": event.get("turn_id"),
+                "user_message_id": None, "entry": None,
+                "user_text": payload.get("user_text") or "",
+                "policy_action": payload.get("action"), "policy_reason": payload.get("reason"),
+                "turn_mode": None, "turn_mode_reason": None, "state": None,
+                "repeat_guard_fired": False, "context": None, "goal_before": None,
+                "ledger_turn_id": None, "output": None, "played": None, "latency": None,
+                "ledger_after": None,
+            }
+            cards.append(card)
+        elif kind == "voice.turn_played_summary":
+            card = _latest(lambda c: c["played"] is None and (c["output"] is not None or c["kind"] == "canned"))
+            if card is not None:
+                card["played"] = payload
+                card["seq"][1] = event["seq"]
+        elif kind == "voice.turn_latency":
+            card = _latest(lambda c: c["latency"] is None and c["output"] is not None)
+            if card is not None:
+                card["latency"] = payload
+                card["seq"][1] = event["seq"]
+        elif kind in ("voice.goal_manager_updated", "voice.v2_extract_latency"):
+            turn_id = payload.get("turn_id")
+            card = _latest(lambda c: c["turn_id"] == turn_id and c["output"] is not None
+                           and (c["ledger_after"] is None or kind not in c["ledger_after"]))
+            if card is not None:
+                slot = card["ledger_after"] or {}
+                card["ledger_after"] = slot
+                if "goals" in payload:
+                    slot["goals"] = payload.get("goals")
+                    slot["done"], slot["total"] = payload.get("done"), payload.get("total")
+                    slot["seq"] = event["seq"]
+                else:
+                    slot.update(extract_latency=payload.get("extract_latency"),
+                                turn_to_extract_done=payload.get("turn_to_extract_done"),
+                                events_applied=payload.get("events_applied"))
+    return cards
+
+
+def _clip(text: Any, limit: int = 60) -> str:
+    text = "" if text is None else str(text)
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _body(text: Any) -> str:
+    """去掉【…】标题行，只留正文（标题在卡片行首已经打印）。"""
+    text = "" if text is None else str(text)
+    return text.split("\n", 1)[1] if "\n" in text else text
+
+
+def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
+    """把一轮一卡渲染成纯文本（CLI 输出；不依赖终端宽度）。"""
+    if not cards:
+        return "（没有可回放的回合：这通电话没有 turn_context_snapshot 事件，或发生在白盒监控上线前）"
+    out: list[str] = []
+    n = 0
+    for card in cards:
+        if card["kind"] == "skip":
+            continue
+        n += 1
+        ctx, outp, played, latency = card["context"], card["output"], card["played"], card["latency"]
+        title = f"━━━━ 第 {n} 轮 · {card['kind']}"
+        if card["kind"] == "llm":
+            title += f" · turn_seq={card['turn_seq']} · turn_id={card['turn_id']} · entry={card['entry']}"
+        out.append(title + " ━━━━")
+        out.append(f"对方      ：{_clip(card['user_text'], 120)}")
+        if card["policy_action"]:
+            out.append(f"回合策略  ：{card['policy_action']} / {card['policy_reason']}")
+        if card["kind"] == "canned":
+            if played:
+                out.append(f"固定句播出：{_clip(played.get('actual_played_text'), 120)}"
+                           + ("（被打断）" if played.get("interrupted") else ""))
+            out.append("")
+            continue
+        mode = card["turn_mode"] or "（未按语义分流）"
+        out.append(f"回合模式  ：{mode} / {card['turn_mode_reason'] or '—'}"
+                   + (f"   状态准则={card['state']}" if card.get("state") else ""))
+        if card["repeat_guard_fired"]:
+            out.append("复读守卫  ：本轮开头注入了上一轮的反例")
+        goal = card.get("goal_before") or {}
+        if goal:
+            out.append(
+                f"账本(前)  ：还缺 {len(goal.get('missing', []))} 项：{'；'.join(_clip(x, 24) for x in goal.get('missing', [])) or '—'}"
+                f" ｜ 已记 {len(goal.get('confirmed', []))} 项 ｜ 账本记到第 {card.get('ledger_turn_id')} 句"
+            )
+        if ctx:
+            recent = " / ".join(f"{r['role']} {r['chars']}字" for r in ctx.get("last4", []))
+            out.append(f"上下文    ：共 {ctx.get('n_items')} 条（system {ctx.get('n_system')}）"
+                       f"｜静态头 {ctx.get('static_head_chars')} 字 #{ctx.get('static_head_sha1')}｜最近：{recent}")
+            if static_head and ctx.get("static_head"):
+                out.append("  ┌ 静态头（整通不变，只在首轮记录）")
+                out.extend("  │ " + line for line in ctx["static_head"].splitlines())
+                out.append("  └")
+            out.append("  【通话情况】" + (_body(ctx.get("situation")) if ctx.get("situation") else "（无）"))
+            out.append("  【本轮准则】" + (_body(ctx.get("guideline")) if ctx.get("guideline") else "（无）"))
+            for other in ctx.get("other_system", []):
+                out.append(f"  其他 system：{other.get('text')}")
+        if not outp:
+            out.append("主脑      ：（没有 output 快照：生成被取消或进程中断）")
+            out.append("")
+            continue
+        out.append(f"主脑原话  ：{_clip(outp.get('raw_llm_text'), 200)}")
+        if outp.get("read_note"):
+            out.append(f"隐藏判读  ：{outp['read_note']}")
+        out.append(f"送 TTS    ：{_clip(outp.get('tts_text'), 200)}")
+        hits = "、".join(outp.get("robotic_hits") or []) or "无"
+        out.append(f"后处理    ：命中 {hits} ｜ 用时 {outp.get('elapsed_ms')}ms"
+                   + (" ｜ 被取消" if outp.get("cancelled") else ""))
+        if outp.get("repeat_guard_next"):
+            out.append(f"复读守卫→下轮：{_clip(outp['repeat_guard_next'], 80)}")
+        if played:
+            out.append(f"实际播出  ：{_clip(played.get('actual_played_text'), 200)}"
+                       + ("（被打断）" if played.get("interrupted") else "")
+                       + (f"  垫音「{played.get('filler_text')}」" if played.get("filler_text") else ""))
+        if latency:
+            out.append("时延      ：" + " / ".join(
+                f"{k} {latency[k]}s" for k in ("e2e_latency", "llm_node_ttft", "tts_node_ttfb") if latency.get(k) is not None))
+        ledger = card.get("ledger_after") or {}
+        if ledger.get("goals"):
+            changed = [g for g in ledger["goals"] if g.get("status") == "answered"]
+            out.append(f"账本(后)  ：+{ledger.get('extract_latency') or 0:.2f}s 提取，已答 {ledger.get('done')}/{ledger.get('total')}"
+                       + ("：" + "；".join(f"{g.get('label')}={g.get('value')}" for g in changed[:4]) if changed else ""))
+        out.append("")
+    return "\n".join(out)

@@ -2,12 +2,14 @@
 // 运行：node --test web/tests/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
   buildCallArchive,
+  buildTurnTrace,
   readMessageText,
   readSpilledPayload,
   resolveEventPayload,
@@ -118,4 +120,51 @@ test("超长逐字稿的正文按 text_ref 读回，缺文件时退回前缀", a
   assert.equal(await readMessageText({ text: "前缀", text_ref: CALL_ID + "-text.txt" }, root), "完整正文");
   assert.equal(await readMessageText({ text: "前缀", text_ref: CALL_ID + "-text.txt" }, path.join(root, "x")), "前缀");
   assert.equal(await readMessageText({ text: "前缀" }, root), "前缀");
+});
+
+// ── 全链路白盒回放：与 services/conversation/archive.py 共用同一夹具，拼装规则两边必须一致 ──
+const TRACE_FIXTURE = JSON.parse(
+  readFileSync(new URL("../../tests/inquiry/l1_scenarios/turn_trace_fixture.json", import.meta.url), "utf8"),
+).events;
+
+test("白盒回放：一轮一卡，两条快照按 turn_seq 配对，turn_id 取 output 的", () => {
+  const cards = buildTurnTrace(TRACE_FIXTURE);
+  assert.deepEqual(
+    cards.map((c) => c.kind),
+    ["llm", "llm", "canned", "skip"],
+  );
+  const [first, second] = cards;
+  assert.equal(first.user_text, "哪里？");
+  assert.equal(first.turn_seq, 1);
+  assert.equal(first.output.turn_seq, 1);
+  assert.equal(first.turn_id, 1, "turn_id 是回合结束后读到的 core.turn_id");
+  assert.equal(first.turn_mode, "respond_only");
+  assert.equal(first.turn_mode_reason, "short_question");
+  assert.match(first.context.situation, /本轮模式：纯回应/);
+  assert.deepEqual(first.goal_before.missing, ["是否有国产替代方案", "推荐替代型号", "含税价格"]);
+  assert.equal(second.repeat_guard_fired, true);
+  assert.equal(second.output.read_note, "确认身份|愿聊|报来意");
+});
+
+test("白盒回放：实际播出、时延、账本贴到对应的轮上；固定句轮不调主脑也有卡", () => {
+  const cards = buildTurnTrace(TRACE_FIXTURE);
+  const [first, second, canned] = cards;
+  assert.equal(first.played.actual_played_text, "我这边是想找显控科技，请问是你们吗？");
+  assert.equal(first.latency.e2e_latency, 1.384);
+  assert.equal(first.ledger_after.goals, undefined, "第 1 轮账本没更新，不能贴第 2 轮的");
+  assert.equal(second.ledger_after.goals[1].value, "TH");
+  assert.equal(second.ledger_after.extract_latency, 2.74);
+  assert.equal(canned.policy_reason, "hello_ladder_1");
+  assert.equal(canned.context, null);
+  assert.equal(canned.played.actual_played_text, "哎，在的。");
+});
+
+test("白盒回放：上线前的电话 trace 为空数组，不编造", () => {
+  const archive = buildCallArchive({
+    session,
+    messages: [],
+    events: [{ seq: 1, kind: "voice.turn_policy_decision", payload: { action: "llm", reason: "normal" } }],
+    result: null,
+  });
+  assert.deepEqual(archive.trace, []);
 });

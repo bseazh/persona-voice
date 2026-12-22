@@ -205,12 +205,15 @@ def prepare_brain_led_messages(
     remaining_seconds: float | None = None,
     limit_seconds: float | None = None,
     user_text: str | None = None,
+    trace: dict | None = None,
 ) -> tuple[str | None, str | None]:
     """开关打开时的回合准备段（真机与统一函数共用）：通话情况 + 状态准则。
 
     返回 (situation, guideline)，调用方各自放到自己的注入点（真机 chat_ctx
     原位换新 / 统一侧 core.turn_situation、core.turn_guideline）。开关关着
     返回 (None, None)，一切照旧。
+    ``trace`` 传入字典时写入本次准备段的决策（state / turn_mode / turn_mode_reason），
+    供白盒快照记录「为什么这么拼」——只记录不改变行为。
     """
     from services.conversation.context import render_situation_message
     from services.conversation.rules import brain_led_enabled
@@ -237,12 +240,17 @@ def prepare_brain_led_messages(
     call_task = getattr(core, "call_task", None)
     read_tag_hint = "先写<r>意图|状态|重点</r>（≤15字，不播报）再说口语正文。"
 
+    def _note(mode: str | None, reason: str | None) -> None:
+        if trace is not None:
+            trace.update(state=state, turn_mode=mode, turn_mode_reason=reason)
+
     # P2 + 真人化改造：分离「纯回应 / 转微信收尾 / 目标推进」——
     # 对方喊喂、问身份、质疑机器人、要求加微信时，本轮不把 Goal 缺项清单塞进主脑上下文。
     # 只判当轮明确传入的 user_text（避免误读 core.turns 里上一轮残留的「喂」）；
     # 看门狗静音/思考催问和快到时限收尾始终保留准则。
     if user_text is not None and state not in ("time_low", "silent", "thinking"):
         turn_mode = classify_turn_mode(user_text)
+        _note(turn_mode.mode, turn_mode.reason)
         if turn_mode.mode == "wechat_handoff":
             situation = wechat_handoff_message(call_task, budget_hint=budget_hint)
             return f"{situation}\n{read_tag_hint}", None
@@ -252,6 +260,7 @@ def prepare_brain_led_messages(
             )
             return f"{situation}\n{read_tag_hint}", None
 
+    _note(None, None)
     situation = render_situation_message(
         core,
         remaining_seconds=remaining_seconds,
@@ -842,7 +851,7 @@ def finish_turn_streaming(
     cleaned_reply, read_note = strip_turn_read_tag(reply or "")
     raw_text = cleaned_reply[:TRANSCRIPT_MAX_CHARS]
     if read_note and journal is not None:
-        journal.emit("voice.turn_read", {"turn_id": turn_id, "note": read_note})
+        journal.emit("turn_read", {"turn_id": turn_id, "note": read_note})
     if freq_tracker is not None and raw_text:
         freq_tracker.record_turn(raw_text)
     if robotic_hits and journal is not None:
