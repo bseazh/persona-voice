@@ -131,7 +131,8 @@ test("白盒回放：一轮一卡，两条快照按 turn_seq 配对，turn_id �
   const cards = buildTurnTrace(TRACE_FIXTURE);
   assert.deepEqual(
     cards.map((c) => c.kind),
-    ["llm", "llm", "canned", "skip"],
+    // 前 4 张真机（unified）；后 3 张文字侧（text）：复读重生成的那次单独成卡
+    ["llm", "llm", "canned", "skip", "llm", "llm", "canned"],
   );
   const [first, second] = cards;
   assert.equal(first.user_text, "哪里？");
@@ -157,6 +158,25 @@ test("白盒回放：实际播出、时延、账本贴到对应的轮上；固�
   assert.equal(canned.policy_reason, "hello_ladder_1");
   assert.equal(canned.context, null);
   assert.equal(canned.played.actual_played_text, "哎，在的。");
+});
+
+test("白盒回放（文字侧）：被复读守卫丢弃的那次单独成卡，账本结果落在同一张卡，固定句轮靠 policy_action 成卡", () => {
+  const cards = buildTurnTrace(TRACE_FIXTURE);
+  const [, , , , discarded, kept, textCanned] = cards;
+  assert.equal(discarded.entry, "text");
+  assert.equal(discarded.output.final, false);
+  assert.equal(discarded.repeat_guard_fired, false);
+  assert.equal(discarded.goal_after, null, "被丢弃的那次不带账本结果");
+  assert.equal(kept.repeat_guard_fired, true);
+  assert.match(kept.context.repeat_guard, /你上一句刚说过/);
+  assert.equal(kept.output.final, true);
+  assert.equal(kept.output.regenerated, true);
+  assert.deepEqual(kept.goal_after.confirmed, ["同意加微信"]);
+  assert.equal(kept.user_text, discarded.user_text, "同一轮的两次调用，对方是同一句话");
+  assert.equal(textCanned.kind, "canned");
+  assert.equal(textCanned.policy_reason, "hello_ladder_1");
+  assert.equal(textCanned.output.tts_text, "哎，在的。");
+  assert.equal(textCanned.played, null, "文字侧没有播出事件");
 });
 
 test("白盒回放：上线前的电话 trace 为空数组，不编造", () => {

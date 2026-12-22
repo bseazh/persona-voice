@@ -46,6 +46,8 @@ from services.ledger.phone_agent import (
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.task.schemas import HangupReason
 
+ROOT = Path(__file__).resolve().parents[2]
+
 DUAL_REQUEST = (
     "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价："
     "每档分别问有没有现货、供货时间、月租、半年租、年租（含税）和售后服务。"
@@ -247,6 +249,83 @@ class RunOneCallTests(SimulatedCallTestBase):
         transcript = (self.out_dir / "transcript-1-terse-in.md").read_text(encoding="utf-8")
         first_section = transcript.split("## 第 1 轮")[1].split("## 第 2 轮")[0]
         self.assertNotIn("（本轮账本没有新增或变化）", first_section)
+
+
+class WhiteBoxTraceTests(SimulatedCallTestBase):
+    """模拟通话白盒：每通落一份能直接回放的事件文件；固定台词供应商照本念。"""
+
+    # 显控（张经理）那通真机电话里对方的六句原话
+    SCRIPT = ["哪里？", "啊，你们这边是哪里？", "是。", "你这边是机器人吗？", "你加我微信吧。", "你先加我微信吧。"]
+
+    def test_trace_file_replays_with_the_inspect_cli(self) -> None:
+        from services.conversation.simulated_call import ScriptedSupplier, load_task_from_profile_path
+        from tests.inquiry.test_call_archive import _OfflineResponder
+
+        brain = _OfflineResponder([f"第{i}句回复。" for i in range(1, 9)])
+        call = asyncio.run(run_simulated_call(
+            persona_id="terse", stock_id="in", seq=1, out_dir=self.out_dir,
+            task=load_task_from_profile_path(ROOT / "services" / "task" / "profiles" / "plc_replacement.json"),
+            brain=brain, supplier=ScriptedSupplier(self.SCRIPT), judge=None, do_judge=False,
+            ledger_model=None, max_turns=10,
+        ))
+        self.assertEqual(call["end_reason"], END_SUPPLIER_HANGUP, "台词念完、没给接手的人 → 对方挂断")
+        trace_path = Path(call["trace_path"])
+        self.assertEqual(trace_path.name, "trace-1-terse-in.md".replace(".md", ".json"))
+        data = json.loads(trace_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["script"], self.SCRIPT)
+        contexts = [e for e in data["events"] if e["kind"] == "voice.turn_context_snapshot"]
+        self.assertEqual([e["payload"]["user_text"] for e in contexts], self.SCRIPT)
+        self.assertEqual({e["payload"]["entry"] for e in contexts}, {"text"})
+        outputs = [e for e in data["events"] if e["kind"] == "voice.turn_output_snapshot"]
+        self.assertEqual([e["payload"]["turn_seq"] for e in outputs], [e["payload"]["turn_seq"] for e in contexts])
+        self.assertIn("turn_mode", contexts[0]["payload"])
+        self.assertTrue(contexts[0]["payload"]["chat_ctx"]["static_head"], "第一张卡带静态头全文")
+        self.assertNotIn("static_head", contexts[1]["payload"]["chat_ctx"], "后面几张只带指纹")
+        self.assertTrue(contexts[2]["payload"]["chat_ctx"]["situation"].startswith("【通话情况】"))
+
+        text = trace_path.read_text(encoding="utf-8")
+        for pattern in SECRET_PATTERNS:
+            self.assertIsNone(pattern.search(text), f"事件文件出现密钥样式：{pattern.pattern}")
+
+        # 回放：一条命令，一轮一卡，固定句与跳过轮也成卡
+        import io
+        from contextlib import redirect_stdout, redirect_stderr
+
+        buffer = io.StringIO()
+        with redirect_stdout(buffer), redirect_stderr(io.StringIO()):
+            code = _load_inspect_cli().main(["sim-01-terse-in", "--events-file", str(trace_path)])
+        self.assertEqual(code, 0, buffer.getvalue())
+        self.assertIn("entry=text", buffer.getvalue())
+        self.assertIn(f"对方      ：{self.SCRIPT[0]}", buffer.getvalue())
+        self.assertIn("白盒回放：" + str(trace_path), Path(call["transcript_path"]).read_text(encoding="utf-8"))
+
+    def test_scripted_supplier_reads_the_script_then_hands_over_or_hangs_up(self) -> None:
+        from services.conversation.simulated_call import ScriptedSupplier, load_script
+
+        alone = ScriptedSupplier(["哪里？", "  ", "是。"])
+        self.assertEqual(alone.lines, ["哪里？", "是。"], "空行不算台词")
+        self.assertEqual(asyncio.run(alone.next_line("开场", 1)), "哪里？")
+        self.assertEqual(asyncio.run(alone.next_line("我是显控", 2)), "是。")
+        self.assertIsNone(asyncio.run(alone.next_line("好的", 3)), "念完没接手的人 → 挂断")
+
+        handed = ScriptedSupplier(["哪里？"], fallback=StubSupplier(["行，你说。"]))
+        self.assertEqual(asyncio.run(handed.next_line("开场", 1)), "哪里？")
+        self.assertEqual(asyncio.run(handed.next_line("我深圳觅拓", 2)), "行，你说。", "接手的人从它自己的第 1 句开始")
+        self.assertIn("stub-supplier", handed.model)
+
+        script_file = Path(self._tmp.name) / "script.json"
+        script_file.write_text(json.dumps({"lines": ["哪里？", "加微信吧"]}), encoding="utf-8")
+        self.assertEqual(load_script(script_file), ["哪里？", "加微信吧"])
+
+
+def _load_inspect_cli():
+    spec = importlib.util.spec_from_file_location(
+        "inspect_call_trace", ROOT / "scripts" / "inspect_call_trace.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
 
 
 class FiveEndingsTests(SimulatedCallTestBase):

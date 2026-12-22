@@ -281,6 +281,128 @@ def turn_context_snapshot_payload(
     return payload
 
 
+def text_turn_context_payload(core, messages: list[dict[str, str]] | None) -> dict:
+    """文字侧（演练 / 模拟通话 / 评测）进 LLM 前的白盒快照，与真机同一套字段。
+
+    ``messages`` 是 ``build_turn_context`` 真正交给主脑的有序消息（固定句 / 跳过轮没有，
+    传 None）；决策元数据来自 ``core.turn_trace``（run_turn 写）；账本「还缺什么」与
+    主脑看到的出自同一函数 ``ledger_goal_brief``，取的是调用主脑那一刻的账本。
+    """
+    from services.ledger.goal_manager.snapshot import ledger_goal_brief
+
+    trace = getattr(core, "turn_trace", None) or {}
+    ledger = getattr(core, "ledger", None)
+    rows = [(m.get("role", ""), m.get("content", ""), False, None) for m in messages or []]
+    return turn_context_snapshot_payload(
+        turn_seq=getattr(core, "_trace_seq", None),
+        turn_id=getattr(core, "turn_id", None),
+        entry="text",
+        user_text=trace.get("user_text") or "",
+        user_message_id=None,
+        policy_action=trace.get("policy_action"),
+        policy_reason=trace.get("policy_reason"),
+        turn_mode=trace.get("turn_mode"),
+        turn_mode_reason=trace.get("turn_mode_reason"),
+        state=trace.get("state"),
+        repeat_guard_fired=bool(getattr(core, "interruption_directive", None)),
+        chat_summary=summarize_chat_context(
+            rows, include_static_head=not getattr(core, "_trace_head_sent", False)
+        ),
+        goal_brief=ledger_goal_brief(ledger) if ledger is not None else {},
+        ledger_turn_id=trace.get("ledger_turn_id", getattr(core, "turn_id", None)),
+    )
+
+
+def emit_text_turn_context(core, messages: list[dict[str, str]] | None) -> dict | None:
+    """有钩子就发一条文字侧 context 快照并分配 turn_seq；没钩子什么都不做。
+
+    turn_seq 与真机同义：第几次走主脑出口。一轮里若因复读重生成又调了一次主脑，
+    那是第二次调用、单独一张卡——「第一次吐了什么被丢弃」必须看得见。
+    """
+    hook = getattr(core, "trace_hook", None)
+    if hook is None:
+        return None
+    core._trace_seq += 1
+    core.turn_trace["turn_seq"] = core._trace_seq
+    payload = text_turn_context_payload(core, messages)
+    core._trace_head_sent = True
+    hook(TURN_CONTEXT_SNAPSHOT, payload)
+    return payload
+
+
+def record_text_turn_output(
+    core, *, raw_llm_text: str, tts_text: str, robotic_hits, read_note: str | None = None,
+) -> None:
+    """主脑调用处记下「原话 → 清洗后」；run_turn 在本轮结束时连同后处理一起发出。"""
+    if getattr(core, "trace_hook", None) is None:
+        return
+    trace = core.turn_trace
+    trace.setdefault("outputs", []).append({
+        "turn_seq": trace.get("turn_seq"),
+        "raw_llm_text": raw_llm_text,
+        "tts_text": tts_text,
+        "robotic_hits": list(robotic_hits or []),
+        "read_note": read_note,
+    })
+
+
+def flush_text_turn_outputs(core, outcome) -> list[dict]:
+    """一轮结束后，为这一轮的每次主脑调用各发一条 output 快照。
+
+    最后一条是真正说出口的：带后处理命中、隐藏判读、主脑用时，以及 goal_after
+    （文字侧记账在回合内 await 完成，账本结果可以直接落在同一张卡上，不像真机滞后）。
+    前面的都是被复读守卫丢弃的那次，final=False。
+    """
+    from services.ledger.goal_manager.snapshot import ledger_goal_brief
+
+    hook = getattr(core, "trace_hook", None)
+    outputs = list((getattr(core, "turn_trace", None) or {}).get("outputs") or [])
+    if hook is None or not outputs:
+        return []
+    read_note = next(
+        (e.get("note") for e in outcome.events if e.get("step") == "turn_read"), None
+    ) or outputs[-1].get("read_note")
+    sent = []
+    for index, record in enumerate(outputs):
+        final = index == len(outputs) - 1
+        hits = set(record["robotic_hits"]) | (set(outcome.robotic_hits or []) if final else set())
+        payload = turn_output_snapshot_payload(
+            turn_seq=record["turn_seq"],
+            turn_id=getattr(core, "turn_id", None),
+            user_message_id=None,
+            raw_llm_text=record["raw_llm_text"],
+            tts_text=record["tts_text"],
+            robotic_hits=sorted(hits),
+            read_note=read_note if final else None,
+            repeat_guard_next=None,
+            cancelled=False,
+            elapsed_ms=int(outcome.llm_ms) if final and outcome.llm_ms is not None else None,
+        )
+        payload["final"] = final
+        payload["regenerated"] = final and len(outputs) > 1
+        payload["extract_ms"] = outcome.extract_ms if final else None
+        if final and getattr(core, "ledger", None) is not None:
+            payload["goal_after"] = ledger_goal_brief(core.ledger)
+        hook(TURN_OUTPUT_SNAPSHOT, payload)
+        sent.append(payload)
+    return sent
+
+
+def emit_text_canned_turn(core, reply: str | None) -> None:
+    """固定句 / 跳过轮：没有调主脑，也留一张卡，说明这一轮为什么没走主脑。"""
+    if getattr(core, "trace_hook", None) is None:
+        return
+    emit_text_turn_context(core, None)
+    if reply is None:
+        return
+    hook = core.trace_hook
+    hook(TURN_OUTPUT_SNAPSHOT, turn_output_snapshot_payload(
+        turn_seq=core._trace_seq, turn_id=getattr(core, "turn_id", None), user_message_id=None,
+        raw_llm_text=reply, tts_text=reply, robotic_hits=[], read_note=None,
+        repeat_guard_next=None, cancelled=False, elapsed_ms=0,
+    ))
+
+
 def turn_output_snapshot_payload(
     *,
     turn_seq: int,
@@ -305,5 +427,5 @@ def turn_output_snapshot_payload(
         "read_note": read_note,
         "repeat_guard_next": repeat_guard_next,
         "cancelled": bool(cancelled),
-        "elapsed_ms": int(elapsed_ms),
+        "elapsed_ms": int(elapsed_ms) if elapsed_ms is not None else None,
     }

@@ -138,7 +138,7 @@ function TurnTracePanel({ cards }: { cards: TurnTraceCard[] }) {
                 row(
                   "固定句播出",
                   <>
-                    {played?.actual_played_text ?? "—"}
+                    {played?.actual_played_text ?? out?.tts_text ?? "—"}
                     {played?.interrupted ? <span className={styles.cellSub}>（被打断）</span> : null}
                   </>,
                 )
@@ -202,6 +202,12 @@ function TurnTracePanel({ cards }: { cards: TurnTraceCard[] }) {
                         const cleaned = raw !== tts;
                         return (
                           <>
+                            {out.final === false && (
+                              <div style={{ marginBottom: 4 }}>
+                                <span className={styles.badgeAmber}>被复读守卫丢弃</span>
+                                <span className={styles.cellSub}> 这次输出与前面说过的话重复，下一张卡是重新生成的</span>
+                              </div>
+                            )}
                             {row("主脑原话", <span className={styles.mono}>{raw}</span>)}
                             {row(
                               "送 TTS",
@@ -214,6 +220,7 @@ function TurnTracePanel({ cards }: { cards: TurnTraceCard[] }) {
                               <>
                                 命中：{out.robotic_hits?.length ? out.robotic_hits.join("、") : "无"} · 用时{" "}
                                 {out.elapsed_ms}ms
+                                {out.extract_ms != null ? <span className={styles.cellSub}> · 记账 {out.extract_ms}ms</span> : null}
                                 {out.cancelled ? <span className={styles.badgeAmber}>被取消</span> : null}
                                 {out.read_note ? (
                                   <span className={styles.cellSub}> · 隐藏判读「{out.read_note}」</span>
@@ -233,6 +240,19 @@ function TurnTracePanel({ cards }: { cards: TurnTraceCard[] }) {
                         {played.actual_played_text ?? "—"}
                         {played.filler_text ? <span className={styles.cellSub}> 垫音「{played.filler_text}」</span> : null}
                         {played.interrupted ? <span className={styles.badgeAmber}>被打断</span> : null}
+                      </>,
+                    )
+                  )}
+                  {card.goal_after && !ledger?.goals && (
+                    row(
+                      "账本·生成后",
+                      <>
+                        <span className={styles.cellSub}>文字侧，记账在回合内完成 · </span>
+                        已记 {card.goal_after.confirmed?.length ?? 0} 项
+                        {card.goal_after.confirmed?.length ? `：${card.goal_after.confirmed.join("；")}` : ""}
+                        <span className={styles.cellSub}> · 还缺 </span>
+                        {card.goal_after.missing?.length ?? 0} 项
+                        {card.goal_after.missing?.length ? `：${card.goal_after.missing.join("；")}` : ""}
                       </>,
                     )
                   )}

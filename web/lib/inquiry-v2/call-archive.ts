@@ -159,7 +159,10 @@ export type CallArchive = {
  * 2. turn_output_snapshot 填同一 turn_seq 的 output，其 turn_id 拿去对账本事件；
  * 3. turn_policy_decision 里 action 为 canned / skip 的轮没有快照，单开一张卡；
  * 4. turn_played_summary / turn_latency 按 seq 顺序贴到最近一张「有 output 或 canned」且还没贴过的卡上；
- * 5. goal_manager_updated / v2_extract_latency 按 payload.turn_id == card.turn_id 贴。
+ * 5. goal_manager_updated / v2_extract_latency 按 payload.turn_id == card.turn_id 贴；
+ * 6. context 快照的 policy_action 是 canned / skip 时（文字侧没调主脑的轮）kind 就用它们；
+    output 里的 goal_after（文字侧记账在回合内完成）原样放进 card.goal_after，
+    final=false 的 output 是被复读守卫丢弃的那次调用（自己一张卡）。
  */
 export type TurnTraceCard = {
   kind: "llm" | "canned" | "skip";
@@ -181,6 +184,7 @@ export type TurnTraceCard = {
   played: { actual_played_text?: string; filler_text?: string; interrupted?: boolean } | null;
   latency: Record<string, unknown> | null;
   ledger_after: TraceLedger | null;
+  goal_after: { confirmed?: string[]; missing?: string[]; followup?: string[] } | null;
 };
 
 export type TraceLedgerGoal = { label?: string; status?: string; value?: unknown };
@@ -214,6 +218,9 @@ export type TraceOutput = {
   repeat_guard_next?: string | null;
   cancelled?: boolean;
   elapsed_ms?: number;
+  final?: boolean;
+  regenerated?: boolean;
+  extract_ms?: number | null;
 };
 
 const TRACE_KINDS = new Set([
@@ -243,8 +250,9 @@ export function buildTurnTrace(events: ArchiveEvent[]): TurnTraceCard[] {
     const payload = (event.payload ?? {}) as Record<string, unknown>;
     switch (event.kind) {
       case "voice.turn_context_snapshot": {
+        const action = typeof payload.policy_action === "string" ? payload.policy_action : "";
         const card: TurnTraceCard = {
-          kind: "llm",
+          kind: action === "canned" || action === "skip" ? action : "llm",
           turn_seq: num(payload.turn_seq),
           turn_id: num(payload.turn_id),
           user_message_id: typeof payload.user_message_id === "string" ? payload.user_message_id : null,
@@ -263,6 +271,7 @@ export function buildTurnTrace(events: ArchiveEvent[]): TurnTraceCard[] {
           played: null,
           latency: null,
           ledger_after: null,
+          goal_after: null,
         };
         cards.push(card);
         if (card.turn_seq !== null) bySeq.set(card.turn_seq, card);
@@ -273,6 +282,7 @@ export function buildTurnTrace(events: ArchiveEvent[]): TurnTraceCard[] {
         const card = seq === null ? undefined : bySeq.get(seq);
         if (!card) break;
         card.output = payload as unknown as TraceOutput;
+        if (payload.goal_after) card.goal_after = payload.goal_after as TurnTraceCard["goal_after"];
         card.turn_id = num(payload.turn_id) ?? card.turn_id;
         break;
       }
@@ -299,6 +309,7 @@ export function buildTurnTrace(events: ArchiveEvent[]): TurnTraceCard[] {
           played: null,
           latency: null,
           ledger_after: null,
+          goal_after: null,
         });
         break;
       }

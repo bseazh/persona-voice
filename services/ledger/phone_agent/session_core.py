@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, Callable
 
 from services.ledger.goal_manager import (
     GoalLedger,
@@ -51,6 +51,14 @@ class PhoneSessionCore:
         self.transcript: list[dict[str, Any]] = []
         self.turn_id: int = 0
         self.last_caution_note: str | None = None
+        # 全链路白盒（文字侧：演练 / 模拟通话 / 评测）：每轮进 LLM 前后各回调一次
+        # trace_hook(action, payload)，action 与真机同一对事件名；None 表示不记。
+        # turn_trace 是 run_turn 写在本轮 core 上的决策留痕（policy / turn_mode / state），
+        # 由主脑调用处读取后拼进 context 快照。
+        self.trace_hook: Callable[[str, dict[str, Any]], None] | None = None
+        self.turn_trace: dict[str, Any] = {}
+        self._trace_seq = 0  # 第几次走主脑出口（与真机 turn_seq 同义）
+        self._trace_head_sent = False  # 静态头全文只记在第一张卡
         self.budget_probe_count: int = 0
         self.order_push_count: int = 0
         self.dirty: bool = True

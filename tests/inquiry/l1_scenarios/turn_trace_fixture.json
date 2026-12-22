@@ -1,5 +1,5 @@
 {
-  "_comment": "全链路白盒回放夹具：按显控 1b2e9733 前 3 轮的真实事件序列构造，补上白盒监控上线后会有的两条快照。Python（test_call_archive）与 TS（call-archive.test.mjs）共用，拼装规则两边必须一致。",
+  "_comment": "全链路白盒回放夹具：按显控 1b2e9733 前 3 轮的真实事件序列构造，补上白盒监控上线后会有的两条快照。Python（test_call_archive）与 TS（call-archive.test.mjs）共用，拼装规则两边必须一致。seq≥140 是文字侧（模拟通话 / 演练，entry=text）：复读重生成是同一轮第二次调主脑、单独一张卡（final=false 被丢弃），账本结果 goal_after 直接落在卡上；没调主脑的固定句轮靠 context 快照的 policy_action=canned 成卡。",
   "events": [
     {"seq": 100, "kind": "voice.turn_context_snapshot", "turn_id": 0, "payload": {
       "turn_seq": 1, "turn_id": 0, "entry": "unified", "user_text": "哪里？", "user_message_id": "item_u1",
@@ -58,6 +58,49 @@
       "turn_id": 10, "body_text": "哎，在的。", "filler_text": "", "interrupted": false, "actual_played_text": "哎，在的。", "message_id": "item_a3"}},
 
     {"seq": 130, "kind": "voice.turn_policy_decision", "turn_id": 11, "payload": {
-      "turn_id": 11, "action": "skip", "reason": "pure_backchannel_ack", "user_text": "嗯。", "hello_streak": 0, "interruption_streak": 0}}
+      "turn_id": 11, "action": "skip", "reason": "pure_backchannel_ack", "user_text": "嗯。", "hello_streak": 0, "interruption_streak": 0}},
+
+    {"seq": 140, "kind": "voice.turn_context_snapshot", "turn_id": 3, "payload": {
+      "turn_seq": 3, "turn_id": 3, "entry": "text", "user_text": "你加我微信吧。", "user_message_id": null,
+      "policy_action": "llm", "policy_reason": "normal", "turn_mode": "advance_goal", "turn_mode_reason": "default_advance",
+      "state": null, "repeat_guard_fired": false, "ledger_turn_id": 2,
+      "chat_ctx": {"n_items": 6, "n_system": 2, "static_head_chars": 612, "static_head_sha1": "abc123def456",
+        "situation": "【通话情况】\n还没聊到：是否有国产替代方案；推荐替代型号；含税价格（记账可能滞后，以对话为准）",
+        "guideline": null, "repeat_guard": null, "other_system": [],
+        "last4": [{"role": "user", "chars": 7, "interrupted": false, "head": "你加我微信吧。"}]},
+      "goal_before": {"confirmed": [], "missing": ["是否有国产替代方案", "推荐替代型号", "含税价格"], "followup": []}}},
+    {"seq": 141, "kind": "voice.turn_output_snapshot", "turn_id": 3, "payload": {
+      "turn_seq": 3, "turn_id": 3, "user_message_id": null,
+      "raw_llm_text": "好的，我深圳觅拓这边，想问下西门子 S7-1200 G2的国产替代，你们有对应款吗？",
+      "tts_text": "好的，我深圳觅拓这边，想问下西门子 S7-1200 G2的国产替代，你们有对应款吗？",
+      "robotic_hits": [], "read_note": null, "repeat_guard_next": null, "cancelled": false,
+      "elapsed_ms": null, "final": false, "regenerated": false, "extract_ms": null}},
+    {"seq": 142, "kind": "voice.turn_context_snapshot", "turn_id": 3, "payload": {
+      "turn_seq": 4, "turn_id": 3, "entry": "text", "user_text": "你加我微信吧。", "user_message_id": null,
+      "policy_action": "llm", "policy_reason": "normal", "turn_mode": "advance_goal", "turn_mode_reason": "default_advance",
+      "state": null, "repeat_guard_fired": true, "ledger_turn_id": 2,
+      "chat_ctx": {"n_items": 7, "n_system": 3, "static_head_chars": 612, "static_head_sha1": "abc123def456",
+        "situation": "【通话情况】\n还没聊到：是否有国产替代方案；推荐替代型号；含税价格（记账可能滞后，以对话为准）",
+        "guideline": null, "repeat_guard": "你上一句刚说过「好的，我深圳觅拓这边，想问下西门子 S7-1200 G2的国产替代，你们有对应款吗？」……换个说法",
+        "other_system": [], "last4": []},
+      "goal_before": {"confirmed": [], "missing": ["是否有国产替代方案", "推荐替代型号", "含税价格"], "followup": []}}},
+    {"seq": 143, "kind": "voice.turn_output_snapshot", "turn_id": 3, "payload": {
+      "turn_seq": 4, "turn_id": 3, "user_message_id": null,
+      "raw_llm_text": "行的，微信我加。顺便确认一下，S7-1200 G2 这款你们有能替的型号吗？",
+      "tts_text": "行的，微信我加。顺便确认一下，S7-1200 G2 这款你们有能替的型号吗？",
+      "robotic_hits": [], "read_note": null, "repeat_guard_next": null, "cancelled": false,
+      "elapsed_ms": 1204, "final": true, "regenerated": true, "extract_ms": 880,
+      "goal_after": {"confirmed": ["同意加微信"], "missing": ["是否有国产替代方案", "推荐替代型号", "含税价格"], "followup": []}}},
+    {"seq": 144, "kind": "voice.turn_context_snapshot", "turn_id": 4, "payload": {
+      "turn_seq": 5, "turn_id": 4, "entry": "text", "user_text": "喂。", "user_message_id": null,
+      "policy_action": "canned", "policy_reason": "hello_ladder_1", "turn_mode": null, "turn_mode_reason": null,
+      "state": null, "repeat_guard_fired": false, "ledger_turn_id": 3,
+      "chat_ctx": {"n_items": 0, "n_system": 0, "static_head_chars": 0, "static_head_sha1": null,
+        "situation": null, "guideline": null, "repeat_guard": null, "other_system": [], "last4": []},
+      "goal_before": {}}},
+    {"seq": 145, "kind": "voice.turn_output_snapshot", "turn_id": 4, "payload": {
+      "turn_seq": 5, "turn_id": 4, "user_message_id": null, "raw_llm_text": "哎，在的。", "tts_text": "哎，在的。",
+      "robotic_hits": [], "read_note": null, "repeat_guard_next": null, "cancelled": false,
+      "elapsed_ms": 0, "final": true, "regenerated": false, "extract_ms": null}}
   ]
 }

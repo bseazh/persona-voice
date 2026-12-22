@@ -1,0 +1,11 @@
+{
+  "_comment": "2026-12-22 显控（张经理）那通真机电话里对方的六句原话（通话 1b2e9733，17:51 之前）：反问来历 → 只应一声 → 问是不是机器人 → 两次要求加微信。复现用：sim_call.py --profile-path services/task/profiles/plc_replacement.json --script-file 本文件",
+  "lines": [
+    "哪里？",
+    "啊，你们这边是哪里？",
+    "是。",
+    "你这边是机器人吗？",
+    "你加我微信吧。",
+    "你先加我微信吧。"
+  ]
+}

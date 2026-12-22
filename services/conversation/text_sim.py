@@ -101,16 +101,30 @@ class OpenAICompatibleResponder(OpenAICompatibleChatBrain):
         context_snapshot: str | None,
     ) -> tuple[str, HangupReason | None]:
         request = build_turn_context(core, directive, context_snapshot)
+        # 全链路白盒：进 LLM 前记「这次主脑到底收到了什么」（没装 trace_hook 时是空操作）
+        from services.conversation.context import emit_text_turn_context, record_text_turn_output
+
+        emit_text_turn_context(core, request.messages)
         text = await self.generate(request)
         if not text:
             raise RuntimeError("agent_b_llm_failed_after_retry: empty completion")
+        raw = text  # 白盒要的是清洗前的原话
+        # 隐藏判读 <r>…</r> 与真机一样在出口剥掉（真机在流式过滤器里剥）：以前文字侧没剥，
+        # 标签进了主脑历史、稀释了复读判定（带标签 0.73 < 阈值 0.8，剥掉 1.0），逐字稿里全是标签。
+        from services.conversation.de_robotize import strip_turn_read_tag
+
+        text, read_note = strip_turn_read_tag(text)
         decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+        hits: list[str] = []
         if decoupled:
             from services.conversation.de_robotize import PhraseFrequencyTracker, de_robotize_text
 
             cleaned, hits = de_robotize_text(text)
             PhraseFrequencyTracker().record_turn(text, hits=hits)
             text = cleaned
+        record_text_turn_output(
+            core, raw_llm_text=raw, tts_text=text, robotic_hits=hits, read_note=read_note
+        )
         hangup: HangupReason | None = None
         if directive.action in ("hard_hangup", "wrapup_close"):
             hangup = core.ledger.hangup_reason or (

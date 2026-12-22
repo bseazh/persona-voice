@@ -110,7 +110,8 @@ def finalize(
 # ── 全链路白盒回放：按轮把「喂了什么 → 吐了什么 → 为什么」拼成一张卡 ─────────────
 # 事件 kind 带 voice. 前缀（入库时 route.ts 统一加）。拼装规则（Python CLI 与
 # web/lib/inquiry-v2/call-archive.ts 的 buildTurnTrace 必须一致，两边各有一份同夹具测试）：
-#   1. turn_context_snapshot 开一张卡（kind=llm），turn_seq 为主键；
+#   1. turn_context_snapshot 开一张卡（kind=llm；policy_action 是 canned / skip 时——文字侧
+#      没调主脑的轮——kind 就用它们），turn_seq 为主键；
 #   2. turn_output_snapshot 填同一 turn_seq 的 output，其 turn_id 是回合函数结束后
 #      读到的 core.turn_id（已含本轮对方发言），拿它去对账本事件；
 #   3. turn_policy_decision 里 action 为 canned / skip 的轮没有快照，单开一张卡；
@@ -118,6 +119,8 @@ def finalize(
 #      且还没贴过的卡上（真机一轮只跑一个主脑调用，顺序可靠）；
 #   5. goal_manager_updated / v2_extract_latency 按 payload.turn_id == card.turn_id 贴。
 #      （隐藏判读 turn_read 已并进 output 快照的 read_note，不单独贴。）
+#   6. output 快照里的 goal_after（文字侧：记账在回合内完成，账本结果直接落在同一张卡）
+#      原样放进 card.goal_after；final=False 的 output 是被复读守卫丢弃的那次调用。
 _TRACE_KINDS = frozenset({
     "voice.turn_context_snapshot", "voice.turn_output_snapshot",
     "voice.turn_policy_decision", "voice.turn_played_summary", "voice.turn_latency",
@@ -168,8 +171,10 @@ def build_turn_trace(events: Iterable[dict]) -> list[dict]:
     for event in trace_events(events):
         kind, payload = event["kind"], event["payload"]
         if kind == "voice.turn_context_snapshot":
+            action = payload.get("policy_action")
             card = {
-                "kind": "llm", "seq": [event["seq"], event["seq"]],
+                "kind": action if action in ("canned", "skip") else "llm",
+                "seq": [event["seq"], event["seq"]],
                 "turn_seq": payload.get("turn_seq"),
                 "turn_id": payload.get("turn_id"),
                 "user_message_id": payload.get("user_message_id"),
@@ -185,6 +190,7 @@ def build_turn_trace(events: Iterable[dict]) -> list[dict]:
                 "goal_before": payload.get("goal_before"),
                 "ledger_turn_id": payload.get("ledger_turn_id"),
                 "output": None, "played": None, "latency": None, "ledger_after": None,
+                "goal_after": None,
             }
             cards.append(card)
             if isinstance(payload.get("turn_seq"), int):
@@ -194,6 +200,8 @@ def build_turn_trace(events: Iterable[dict]) -> list[dict]:
             if card is None:
                 continue
             card["output"] = payload
+            if payload.get("goal_after"):
+                card["goal_after"] = payload.get("goal_after")
             card["turn_id"] = payload.get("turn_id", card["turn_id"])
             card["seq"][1] = event["seq"]
         elif kind == "voice.turn_policy_decision":
@@ -208,7 +216,7 @@ def build_turn_trace(events: Iterable[dict]) -> list[dict]:
                 "turn_mode": None, "turn_mode_reason": None, "state": None,
                 "repeat_guard_fired": False, "context": None, "goal_before": None,
                 "ledger_turn_id": None, "output": None, "played": None, "latency": None,
-                "ledger_after": None,
+                "ledger_after": None, "goal_after": None,
             }
             cards.append(card)
         elif kind == "voice.turn_played_summary":
@@ -269,9 +277,10 @@ def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
         if card["policy_action"]:
             out.append(f"回合策略  ：{card['policy_action']} / {card['policy_reason']}")
         if card["kind"] == "canned":
-            if played:
-                out.append(f"固定句播出：{_clip(played.get('actual_played_text'), 120)}"
-                           + ("（被打断）" if played.get("interrupted") else ""))
+            fixed = (card.get("output") or {}).get("tts_text")
+            if played or fixed:
+                out.append(f"固定句播出：{_clip((played or {}).get('actual_played_text') or fixed, 120)}"
+                           + ("（被打断）" if (played or {}).get("interrupted") else ""))
             out.append("")
             continue
         mode = card["turn_mode"] or "（未按语义分流）"
@@ -301,12 +310,18 @@ def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
             out.append("主脑      ：（没有 output 快照：生成被取消或进程中断）")
             out.append("")
             continue
+        if outp.get("final") is False:
+            out.append("结果      ：这次输出与前面说过的话重复，已被复读守卫丢弃，下面一张卡是重新生成的")
         out.append(f"主脑原话  ：{_clip(outp.get('raw_llm_text'), 200)}")
         if outp.get("read_note"):
             out.append(f"隐藏判读  ：{outp['read_note']}")
         out.append(f"送 TTS    ：{_clip(outp.get('tts_text'), 200)}")
         hits = "、".join(outp.get("robotic_hits") or []) or "无"
-        out.append(f"后处理    ：命中 {hits} ｜ 用时 {outp.get('elapsed_ms')}ms"
+        timing = f"主脑 {outp.get('elapsed_ms')}ms" if outp.get("elapsed_ms") is not None else ""
+        if outp.get("extract_ms") is not None:
+            timing += f" ｜ 记账 {outp['extract_ms']}ms"
+        timing = timing.strip(" ｜") or "用时未单列"
+        out.append(f"后处理    ：命中 {hits} ｜ {timing}"
                    + (" ｜ 被取消" if outp.get("cancelled") else ""))
         if outp.get("repeat_guard_next"):
             out.append(f"复读守卫→下轮：{_clip(outp['repeat_guard_next'], 80)}")
@@ -317,6 +332,12 @@ def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
         if latency:
             out.append("时延      ：" + " / ".join(
                 f"{k} {latency[k]}s" for k in ("e2e_latency", "llm_node_ttft", "tts_node_ttfb") if latency.get(k) is not None))
+        after = card.get("goal_after") or {}
+        if after:
+            out.append(f"账本(后)  ：已记 {len(after.get('confirmed', []))} 项："
+                       f"{'；'.join(_clip(x, 24) for x in after.get('confirmed', [])) or '—'}"
+                       f" ｜ 还缺 {len(after.get('missing', []))} 项："
+                       f"{'；'.join(_clip(x, 24) for x in after.get('missing', [])) or '—'}")
         ledger = card.get("ledger_after") or {}
         if ledger.get("goals"):
             changed = [g for g in ledger["goals"] if g.get("status") == "answered"]

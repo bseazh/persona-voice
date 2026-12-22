@@ -49,6 +49,27 @@ def _brief_supplier(name: str) -> str:
     return brief or (name or "")
 
 
+def render_opening_template(call_task) -> str:
+    """档案开场模板 → 开场白。真机（agent.py）与文字侧（call_loop）共用这一份。
+
+    支持 {supplier_name} / {supplier_short} / {buyer_identity}；没有模板的任务沿用
+    文字演练的兜底句（真机没有模板不拨号，见 agent.py）。
+    """
+    config = getattr(call_task, "prompt_config", None)
+    template = (getattr(config, "opening_template", "") or "").strip() if config else ""
+    if template:
+        return (
+            template
+            .replace("{supplier_name}", call_task.supplier.name)
+            .replace("{supplier_short}", _brief_supplier(call_task.supplier.name))
+            .replace("{buyer_identity}", (call_task.buyer_identity or "").strip())
+        )
+    return (
+        f"您好，我是{call_task.buyer_identity}。"
+        f"想了解一下你们关于{call_task.objective[:42]}的情况，现在方便沟通吗？"
+    )
+
+
 def _brief_subjects(call_task: CallTaskSpec) -> str:
     """展示用短标的：去 RTX / 塔式工作站 等冗词（RTX 4070 塔式工作站 → 4070）。"""
     parts: list[str] = []

@@ -503,8 +503,18 @@ async def run_turn(
     mode='sequential'：先记账再回复（文字演练与非 decoupled / 跳过提取轮）。
     调用方已有归一决策（plan_turn 只允许跑一次）时经 ``plan`` 传入；
     skip/canned 的落地（写轨迹、固定句、挂断原因）都发生在本函数内。
+    全链路白盒（文字侧）：决策留痕写在 ``core.turn_trace``，主脑调用处据此发
+    context 快照；本轮每次主脑调用的输出来不及当场发（后面还有后处理），
+    先记在 ``outputs`` 里，本轮结束由 ``flush_text_turn_outputs`` 一起发出。
     """
+    from services.conversation.context import emit_text_canned_turn, flush_text_turn_outputs
+
     outcome = TurnOutcome()
+    # 账本记到第几句：并发模式下主脑开工时本轮提取还没开始，主脑看到的是上一轮为止的账本。
+    ledger_turn_id = core.turn_id - (1 if mode == "concurrent" or not extract else 0)
+    core.turn_trace = {
+        "user_text": user_text, "outputs": [], "ledger_turn_id": ledger_turn_id,
+    }
 
     # ── 1. 回合决策（仅 decoupled 提供 policy）──
     # 调用方已传入归一决策（plan）时，即使是空话轮也要落地（drive_turn 收口前
@@ -512,8 +522,10 @@ async def run_turn(
     if policy is not None and (user_text or plan is not None):
         plan = plan or plan_turn(policy, user_text)
         outcome.action, outcome.decision, outcome.plan = plan.action, plan.decision, plan
+        core.turn_trace.update(policy_action=plan.action, policy_reason=plan.reason)
         if plan.action == "skip":
             outcome.skipped = True
+            emit_text_canned_turn(core, None)
             return outcome
         if plan.action == "canned":
             core.note_agent_turn(plan.decision.canned_reply)
@@ -524,6 +536,7 @@ async def run_turn(
                 from services.task.schemas import HangupReason
 
                 core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
+            emit_text_canned_turn(core, plan.decision.canned_reply)
             return outcome
         core.interruption_directive = plan.decision.interruption_directive
 
@@ -535,6 +548,7 @@ async def run_turn(
 
     # ── brain-led 准备段（1.3/1.7/1.9）：通话情况 + 状态准则，写在本轮 core 上 ──
     # 真机 llm_node 用同一个 prepare 函数拼出逐字相同的消息后注入 chat_ctx。
+    trace: dict = {}
     if policy is not None:
         # buyer-talk 5.4：40 秒只留一个名字（rules.WRAPUP_MARGIN_S）。
         from services.conversation.rules import WRAPUP_MARGIN_S as _WRAPUP
@@ -547,23 +561,29 @@ async def run_turn(
         situation, guideline = prepare_brain_led_messages(
             core, policy=policy, time_low=time_low,
             remaining_seconds=remaining_seconds, limit_seconds=limit_seconds,
-            user_text=user_text,
+            user_text=user_text, trace=trace,
         )
         core.turn_situation, core.turn_guideline = situation, guideline
+        core.turn_trace.update(trace)
 
     # ── 2. 记账与主脑调用 ──
     if mode == "concurrent":
         directive = directive if directive is not None else core.next_directive(remaining_seconds=remaining_seconds)
         reply_task = asyncio.create_task(brain.reply(core, directive, None))
-        t_extract = time.monotonic()
-        extract_task = asyncio.create_task(core.extract_and_reduce())
+
+        async def _timed_extract() -> float:
+            # 记账耗时由记账任务自己量：以前量的是「回合结束 − 开始记账」，恒 ≥ 主脑用时。
+            started = time.monotonic()
+            await core.extract_and_reduce()
+            return time.monotonic() - started
+
+        extract_task = asyncio.create_task(_timed_extract())
         t_reply = time.monotonic()
         reply, hangup = await reply_task
         outcome.llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
         first = getattr(brain, "last_first_token_seconds", None)
         outcome.first_token_ms = round(first * 1000, 1) if first is not None else None
-        await extract_task
-        outcome.extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
+        outcome.extract_ms = round((await extract_task) * 1000, 1)
         # ── ③「说完一轮」（5.4：只在这里）──
         if postprocess:
             reply, hangup_after = await finish_turn(
@@ -575,6 +595,7 @@ async def run_turn(
         else:
             core.note_agent_turn(reply)
         outcome.reply, outcome.hangup = reply, hangup
+        flush_text_turn_outputs(core, outcome)
         return outcome
 
     # sequential：先记账（可选）→ 快照 → 指令 → 主脑 → 轨迹。
@@ -599,6 +620,7 @@ async def run_turn(
         if hangup_after is not None:
             hangup = hangup_after
     outcome.reply, outcome.hangup = reply, hangup
+    flush_text_turn_outputs(core, outcome)
     return outcome
 
 

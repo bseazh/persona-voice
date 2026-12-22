@@ -446,12 +446,9 @@ async def persona_voice(ctx: JobContext) -> None:
             journal.emit('dial_rejected', {'reason': 'opening_template_missing'}) if journal else None
             await ctx.room.disconnect()
             return
-        opening_text = (
-            opening_template
-            .replace("{supplier_name}", v2_task.supplier.name)
-            .replace("{supplier_short}", supplier_short)
-            .replace("{buyer_identity}", (v2_task.buyer_identity or "").strip())
-        )
+        from services.conversation.prompt_builder import render_opening_template
+
+        opening_text = render_opening_template(v2_task)  # 与文字侧同一份渲染
         if hasattr(assistant, 'turn_policy'):
             assistant.turn_policy.supplier_short = supplier_short
             assistant.turn_policy.buyer_short = buyer_short

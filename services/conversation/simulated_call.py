@@ -178,6 +178,33 @@ class SupplierClient:
         return line
 
 
+def load_script(path: str | Path) -> list[str]:
+    """读一份对方台词本：JSON 数组，或 ``{"lines": [...]}``。空行忽略。"""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    lines = data.get("lines") if isinstance(data, dict) else data
+    return [str(line).strip() for line in lines or [] if str(line).strip()]
+
+
+class ScriptedSupplier:
+    """按固定台词本演对方：复现某一通真机电话里对方说过的每一句。
+
+    前 N 句照本念（N = 台词数），念完交给 ``fallback``（一般是同性格的 AI 供应商）
+    继续往下聊，看主脑被这一串话打断之后能不能自己回到正题；没给 fallback 就挂断。
+    """
+
+    def __init__(self, lines: list[str], *, fallback=None) -> None:
+        self.lines = [str(line).strip() for line in lines if str(line).strip()]
+        self.fallback = fallback
+        self.model = "script" + (f"+{getattr(fallback, 'model', 'ai')}" if fallback is not None else "")
+
+    async def next_line(self, agent_text: str, step: int) -> str | None:
+        if step <= len(self.lines):
+            return self.lines[step - 1]
+        if self.fallback is None:
+            return None
+        return await self.fallback.next_line(agent_text, step - len(self.lines))
+
+
 # ── 记录器（2.4）：包在主脑外，不改生产代码 ─────────────────────────────────
 
 class RecordingBrain:
@@ -714,6 +741,8 @@ def render_transcript_markdown(call: dict, models: dict) -> str:
         f"供应商模型：{models['supplier']}；评审模型：{models['judge']}",
         f"- 结束原因：{call['end_reason']}；供应商轮数：{call['turn_count']}；"
         f"模拟时长：{call['duration_seconds']}s",
+        f"- 白盒回放：{call.get('trace_path') or '（无）'}"
+        "（python scripts/inspect_call_trace.py <id> --events-file <该文件>）",
         "",
         "## 开场（主脑）",
         call["opening"],
@@ -884,6 +913,22 @@ async def run_simulated_call(
         supplier_fn = supplier
 
     turns: list[dict] = []
+    trace_path = out_dir / f"trace-{seq}-{persona['id']}-{stock_id}.json"
+
+    # 全链路白盒（文字侧）：与真机同一对事件，落成一份可用 inspect_call_trace.py
+    # --events-file 回放的 JSON。注入的 core 上若已有钩子（测试），串在后面不动它。
+    trace_records: list[dict] = []
+    previous_hook = getattr(session, "trace_hook", None)
+
+    def _trace_hook(kind: str, payload: dict) -> None:
+        trace_records.append({
+            "seq": len(trace_records) + 1, "kind": f"voice.{kind}",
+            "turn_id": payload.get("turn_id"), "payload": payload,
+        })
+        if previous_hook is not None:
+            previous_hook(kind, payload)
+
+    session.trace_hook = _trace_hook
 
     def _observe(record: dict) -> None:
         capture = recorder.take_capture() or {}
@@ -959,6 +1004,18 @@ async def run_simulated_call(
     call["max_turn_variable_chars"] = max_turn_variable_chars(call)
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    trace_path.write_text(
+        json.dumps({
+            "session_id": f"sim-{seq:02d}-{persona['id']}-{stock_id}",
+            "entry": "text",
+            "models": call["models"],
+            "script": list(getattr(supplier, "lines", []) or []),
+            "end_reason": call["end_reason"],
+            "events": trace_records,
+        }, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    call["trace_path"] = str(trace_path)
     transcript_path = out_dir / f"transcript-{seq}-{persona['id']}-{stock_id}.md"
     transcript_path.write_text(render_transcript_markdown(call, call["models"]), encoding="utf-8")
     call["transcript_path"] = str(transcript_path)

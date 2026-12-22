@@ -84,6 +84,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--time-budget", type=float, default=600.0,
                         help="单通模拟时长预算秒（默认 600，用完即结束）")
     parser.add_argument("--out-dir", default=None, help="输出目录（默认 data/sim-calls/<日期-时间>/）")
+    parser.add_argument("--supplier-name", default=None,
+                        help="把档案任务绑到这家供应商（开场白、账本门槛都用它的名字），如：显控科技")
+    parser.add_argument("--script-file", default=None,
+                        help="对方台词本（JSON 数组）：前 N 句照本念，念完交给同性格 AI 供应商继续")
     return parser
 
 
@@ -101,6 +105,21 @@ async def main_async(args: argparse.Namespace) -> int:
     )
     lib = sc.load_persona_library()
     persona_ids = [p["id"] for p in lib["personas"]]
+    script_lines = sc.load_script(args.script_file) if args.script_file else None
+    task = None
+    if args.profile_path and args.supplier_name:
+        # 不绑名字的话 compile_call_tasks 会用工作站租赁的默认名单，PLC 档案的开场白就成了别家。
+        base = sc.load_task_from_profile_path(args.profile_path)
+        task = base.model_copy(update={
+            "supplier": base.supplier.model_copy(update={"name": args.supplier_name}),
+        })
+
+    def supplier_factory(persona: dict, stock: dict, seq: int):
+        if script_lines is None:
+            return None
+        fallback = sc.SupplierClient(persona, stock, lib, model=supplier_model,
+                                      temperature=sc.DEFAULT_SUPPLIER_TEMPERATURE)
+        return sc.ScriptedSupplier(script_lines, fallback=fallback)
     if args.matrix:
         combos = [
             {"persona_id": pid, "stock_id": sid}
@@ -128,12 +147,13 @@ async def main_async(args: argparse.Namespace) -> int:
         ledger_model=ledger_model,
         supplier_model=supplier_model,
         judge_model=judge_model,
-        task=None,
+        task=task,
         profile_path=args.profile_path,
         max_turns=args.max_turns,
         time_budget_seconds=args.time_budget,
         judge=judge,
         echo=echo,
+        supplier_factory=supplier_factory if script_lines is not None else None,
     )
 
     calls = batch["calls"]

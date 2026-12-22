@@ -31,23 +31,14 @@ END_TIME_BUDGET = "time_budget_exhausted"
 
 
 def render_opening(call_task) -> str:
-    """档案开场模板渲染（占位符逻辑与 ``text_sim._opening_line`` 相同）。
+    """开场白：与真机 agent.py 同一份渲染（prompt_builder.render_opening_template）。
 
-    有模板用模板；没有模板的任务沿用文字演练今天的兜底句（第 5 步合并时
-    改成「没模板让主脑带着开场准则自己说」）。
+    以前这里是自己写的一份、只认两个占位符，PLC 档案的 {supplier_short} 在模拟里
+    渲染成了字面量——模拟与真机从第一句就不一样。
     """
-    config = getattr(call_task, "prompt_config", None)
-    template = (getattr(config, "opening_template", "") or "").strip() if config else ""
-    if template:
-        return (
-            template
-            .replace("{supplier_name}", call_task.supplier.name)
-            .replace("{buyer_identity}", call_task.buyer_identity)
-        )
-    return (
-        f"您好，我是{call_task.buyer_identity}。"
-        f"想了解一下你们关于{call_task.objective[:42]}的情况，现在方便沟通吗？"
-    )
+    from services.conversation.prompt_builder import render_opening_template
+
+    return render_opening_template(call_task)
 
 
 def goal_snapshot(ledger) -> dict[str, tuple[str, str, str]]:
