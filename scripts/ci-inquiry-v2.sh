@@ -33,16 +33,24 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "=== [1/4] Compile ==="
+echo "=== [1/6] Compile ==="
 "$PYTHON" -m compileall -q services/conversation services/ledger services/task services/delivery services/agent
 
-echo "=== [2/4] Full Python regression (tests/, incl. tests/inquiry) ==="
+echo "=== [2/6] Full Python regression (tests/, incl. tests/inquiry) ==="
 "$PYTHON" -m unittest discover -s tests -p "test_*.py" -v
 
-echo "=== [3/4] Web tests ==="
+echo "=== [3/6] Python bridge regression ==="
+"$PYTHON" -m unittest discover -s web/lib/inquiry-v2/python_bridge/tests -p "test_*.py" -v
+
+echo "=== [4/6] Web tests ==="
 node --test web/tests/*.test.mjs
 
-echo "=== [4/4] Offline E2E Walking Skeleton Smoke Check ==="
+echo "=== [5/6] Repo hygiene (map, test-hygiene, doc-paths) ==="
+"$PYTHON" scripts/check_repo.py map --check
+"$PYTHON" scripts/check_repo.py test-hygiene
+"$PYTHON" scripts/check-doc-paths.py
+
+echo "=== [6/6] Offline E2E Walking Skeleton Smoke Check ==="
 SMOKE_OUT="/tmp/inquiry-ci-smoke"
 rm -rf "$SMOKE_OUT" && mkdir -p "$SMOKE_OUT"
 "$PYTHON" scripts/run-inquiry-v2-demo.py --mode offline --out-dir "$SMOKE_OUT" >/dev/null

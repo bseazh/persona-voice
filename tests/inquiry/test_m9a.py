@@ -1,5 +1,10 @@
 """M9-A tests: ASR homophones, humanized prompt, dual-tier workstation compile→verify→compare."""
 from __future__ import annotations
+import sys
+from pathlib import Path
+_AGENT_DIR = str(Path(__file__).resolve().parents[2] / "services" / "agent")
+if _AGENT_DIR not in sys.path:
+    sys.path.insert(0, _AGENT_DIR)
 
 import asyncio
 import unittest
@@ -58,10 +63,11 @@ class M9AAsrHomophoneTests(unittest.TestCase):
 class M9AHumanizedPromptTests(unittest.TestCase):
 
     def test_spoken_style_drops_filler(self) -> None:
-        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        self.assertNotIn("可以自然地说「嗯……让我想一下」", source)
-        self.assertIn("好，我记一下", source)
-        self.assertIn("语气词", source)
+        from services.agent.consultation_voice import SPOKEN_STYLE
+
+        self.assertNotIn("可以自然地说「嗯……让我想一下」", SPOKEN_STYLE)
+        self.assertIn("好，我记一下", SPOKEN_STYLE)
+        self.assertIn("语气词", SPOKEN_STYLE)
 
 
 class M9ADualTierCompileVerifyCompareTests(unittest.TestCase):

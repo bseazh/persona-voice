@@ -1,5 +1,10 @@
 """M9-G: 外呼语音自然度与前半段留存 — 去AI味 prompt、quick_screen 轻量模式、TTS 边界。"""
 from __future__ import annotations
+import sys
+from pathlib import Path
+_AGENT_DIR = str(Path(__file__).resolve().parents[2] / "services" / "agent")
+if _AGENT_DIR not in sys.path:
+    sys.path.insert(0, _AGENT_DIR)
 
 import json
 import unittest
@@ -47,15 +52,16 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
     """去AI味成果落地：播音腔/逐字强调指令清理 + 短口语参考问法 + few-shot。"""
 
     def test_spoken_style_has_no_prosody_orders_and_has_few_shot(self) -> None:
-        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
+        from services.agent.consultation_voice import SPOKEN_STYLE
+
         # 「关键数字说清楚」「语调上扬」会让 TTS 逐字强调（自然度调优记录实测）
-        self.assertNotIn("关键数字", source)
-        self.assertNotIn("语调上扬", source)
-        self.assertNotIn("每隔一句左右自然带一个口头过渡", source, "机械节奏指令已移除")
-        self.assertIn("示例（只学语气和节奏，内容不照抄）", source, "few-shot 必须进实时路线提示词")
-        self.assertIn("4070 和 4090 的", source)
-        self.assertIn("语气词", source)
-        self.assertIn("好，我记一下", source)
+        self.assertNotIn("关键数字", SPOKEN_STYLE)
+        self.assertNotIn("语调上扬", SPOKEN_STYLE)
+        self.assertNotIn("每隔一句左右自然带一个口头过渡", SPOKEN_STYLE, "机械节奏指令已移除")
+        self.assertIn("示例（只学语气和节奏，内容不照抄）", SPOKEN_STYLE, "few-shot 必须进实时路线提示词")
+        self.assertIn("4070 和 4090 的", SPOKEN_STYLE)
+        self.assertIn("语气词", SPOKEN_STYLE)
+        self.assertIn("好，我记一下", SPOKEN_STYLE)
 
 
     def test_profile_question_hints_are_short_spoken_lines(self) -> None:
@@ -77,19 +83,16 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
         self.assertNotIn("4070 级", prompt)
 
     def test_profile_carries_anti_aiflavor_rules_and_examples(self) -> None:
-        # 阶段 6.5：去AI味规则与 few-shot 示例自旧版单脑提示词迁至 SPOKEN_STYLE
-        # （consultation_voice，阶段 6.4 迁入），在此继续钉住。
-        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        self.assertIn("不用书面腔和客服腔", source)
-        self.assertIn("示例（只学语气和节奏，内容不照抄）", source)
-        self.assertIn("❌「针对两档配置，烦请告知相应月租报价及其含税情况。」", source, "好/坏对照")
-        self.assertIn("不要写成「四千零七十」", source)
-        # ✅ 好例句不得带书面腔禁词（❌ 反例里点名禁词是预期行为，只查 ❌ 之前的好例）
-        good_line = next(l for l in source.splitlines() if "问价 ✅" in l)
+        from services.agent.consultation_voice import SPOKEN_STYLE
+
+        self.assertIn("不用书面腔和客服腔", SPOKEN_STYLE)
+        self.assertIn("示例（只学语气和节奏，内容不照抄）", SPOKEN_STYLE)
+        self.assertIn("❌「针对两档配置，烦请告知相应月租报价及其含税情况。」", SPOKEN_STYLE, "好/坏对照")
+        self.assertIn("不要写成「四千零七十」", SPOKEN_STYLE)
+        good_line = next(l for l in SPOKEN_STYLE.splitlines() if "问价 ✅" in l)
         good_part = good_line.split("❌")[0]
         for word in BOOKISH_WORDS:
             self.assertNotIn(word, good_part)
-        # 体积护栏仍在：chat brain 提示词 ≤1400 字
         prompt = build_chat_brain_prompt(_task())
         self.assertLessEqual(len(prompt), 1400, "chat brain 体积护栏（延迟）")
 

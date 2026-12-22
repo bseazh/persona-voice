@@ -10,8 +10,12 @@ export class UserError extends Error {
 export const TEST_AUTH_TOKEN = "stub-session-token";
 
 export const queries = [];
+export const DURATION_SQL = "0 AS duration_seconds";
 export const stubState = {
   sessionRow: null,
+  callRow: null,
+  callMessages: [],
+  callEvents: [],
 };
 
 export async function initDB() {}
@@ -33,6 +37,15 @@ async function runQuery(sql, params) {
   queries.push({ sql, params });
   if (sql.includes("FROM consult_sessions WHERE room_name=$1") && stubState.sessionRow) {
     return { rows: [stubState.sessionRow], rowCount: 1 };
+  }
+  if (sql.includes("FROM consult_sessions s WHERE s.id=$1") && stubState.callRow) {
+    return { rows: [stubState.callRow], rowCount: 1 };
+  }
+  if (sql.includes("FROM consult_messages WHERE session_id=$1")) {
+    return { rows: stubState.callMessages, rowCount: stubState.callMessages.length };
+  }
+  if (sql.includes("FROM consult_events WHERE session_id=$1")) {
+    return { rows: stubState.callEvents, rowCount: stubState.callEvents.length };
   }
   if (sql.includes("INSERT INTO consult_events")) {
     return { rows: [{ seq: queries.length }], rowCount: 1 };

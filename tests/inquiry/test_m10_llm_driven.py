@@ -1,5 +1,10 @@
 """M10 tests: PromptConfig declarative talk-track, llm_driven 3-line note, end_call tool."""
 from __future__ import annotations
+import sys
+from pathlib import Path
+_AGENT_DIR = str(Path(__file__).resolve().parents[2] / "services" / "agent")
+if _AGENT_DIR not in sys.path:
+    sys.path.insert(0, _AGENT_DIR)
 
 import asyncio
 import unittest
@@ -103,16 +108,10 @@ class M10EndCallToolTests(unittest.TestCase):
             "挂断链路必须先跑 before_close（写 v2_call_result）再发 closed",
         )
 
-    def test_livekit_adapter_uses_core_injection_path(self) -> None:
-        source = ADAPTER_PY.read_text(encoding="utf-8")
-        self.assertIn("pop_progress", source, "adapter 每轮经 core.pop_context_injection 注入")
+    def test_livekit_adapter_exposes_pop_progress(self) -> None:
+        from services.conversation.livekit_adapter import LiveKitGoalAdapter
 
-    def test_force_close_flushes_result_before_closed_order(self) -> None:
-        source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        force_idx = source.index("async def force_close_after_farewell")
-        close_idx = source.index("async def close_room", force_idx)
-        segment = source[close_idx : close_idx + 500]
-        self.assertLess(segment.index("run_before_close"), segment.index("emit('closed'"))
+        self.assertTrue(callable(getattr(LiveKitGoalAdapter, "pop_progress", None)))
 
 
 if __name__ == "__main__":

@@ -438,14 +438,7 @@ def source_sniffing_mjs(text: str) -> list[tuple[int, str]]:
 
 
 # 读源码做断言的旧测试（AGENTS.md 第 5 节禁止新增）。只豁免这些，不再往里加。
-SNIFF_ALLOWLIST = (
-    "tests/inquiry/test_discovery.py",
-    "tests/inquiry/test_m9a.py",
-    "tests/inquiry/test_m9d.py",
-    "tests/inquiry/test_m9g_naturalness.py",
-    "tests/inquiry/test_m10_llm_driven.py",
-    "web/tests/m9c-phone-page.test.mjs",
-)
+SNIFF_ALLOWLIST: tuple[str, ...] = ()
 
 
 def test_hygiene(files: list[str], read) -> int:

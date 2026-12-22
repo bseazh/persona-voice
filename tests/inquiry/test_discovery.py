@@ -156,9 +156,23 @@ class SceneBlindRedLineTests(unittest.TestCase):
     SCENE_WORDS = ("工作站", "空压机", "RTX", "4070", "4090", "螺杆", "37kW", "DDR5", "塔式")
 
     def test_engine_source_contains_no_scene_words(self) -> None:
-        source = inspect.getsource(discovery_module)
+        # 行为级验证：传入任意陌生行业 profile，引擎输出的检索词不得夹带工作站/空压机等场景词。
+        from services.task.schemas.inquiry_task import InquiryTaskSpec
+
+        custom = InquiryTaskSpec.model_validate({
+            "task_id": "scene-blind-test",
+            "profile_id": "pv_inverter",
+            "transaction_type": "purchase",
+            "raw_requirement": "采购工业级光伏逆变器",
+            "objective": "寻找深圳光伏逆变器供应商",
+            "region": "深圳",
+            "subjects": [{"id": "inv", "label": "光伏逆变器"}],
+            "target_fields": [{"id": "price", "label": "价格", "scope": "offer"}],
+        })
+        kws = derive_search_keywords(custom)
+        joined = " ".join(kws)
         for word in self.SCENE_WORDS:
-            self.assertNotIn(word, source, f"scene word '{word}' leaked into the engine")
+            self.assertNotIn(word, joined, f"scene word '{word}' leaked into derived keywords: {kws}")
 
     def test_keywords_derived_per_profile_without_engine_changes(self) -> None:
         rental = derive_search_keywords(load_profile("workstation_rental"))
