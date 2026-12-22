@@ -26,8 +26,9 @@ class CallSettings:
     timeout_filler: bool = True
     timeout_filler_s: float = 1.0
     history_max_items: int = 20
-    # <r> 隐藏判读标签开关：默认开启，可设为 VOICE_TURN_READ_TAG=0 一键关闭做白盒 A/B 对比。
-    enable_turn_read_tag: bool = True
+    # <r> 隐藏判读标签开关：默认关闭（省 ~70ms 延迟并杜绝只吐 <r> 空正文；4 槽位白盒已完整记录决策），
+    # 如需开启可设 VOICE_TURN_READ_TAG=1。
+    enable_turn_read_tag: bool = False
 
     @classmethod
     def from_env(cls) -> "CallSettings":
@@ -47,7 +48,7 @@ class CallSettings:
             timeout_filler=_env_flag("VOICE_TIMEOUT_FILLER", "1"),
             timeout_filler_s=timeout_filler_s,
             history_max_items=history_max_items,
-            enable_turn_read_tag=_env_flag("VOICE_TURN_READ_TAG", "1"),
+            enable_turn_read_tag=_env_flag("VOICE_TURN_READ_TAG", "0"),
         )
 
 

@@ -203,6 +203,17 @@ class UnifiedFourSlotAssemblerTests(unittest.TestCase):
         self.assertNotIn("<r>", cleaned)
         self.assertNotIn("</r>", cleaned)
 
+    def test_call_settings_default_disables_turn_read_tag(self) -> None:
+        """TDD RED：白盒 4 槽位已完整记录决策，默认关闭 <r> 省延迟并防空正文；显式设 1 可开启。"""
+        from unittest.mock import patch
+        from services.conversation.call_state import CallSettings
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("VOICE_TURN_READ_TAG", None)
+            self.assertFalse(CallSettings.from_env().enable_turn_read_tag)
+        with patch.dict(os.environ, {"VOICE_TURN_READ_TAG": "1"}):
+            self.assertTrue(CallSettings.from_env().enable_turn_read_tag)
+
 
 if __name__ == "__main__":
     unittest.main()
