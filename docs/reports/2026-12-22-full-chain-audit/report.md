@@ -2,8 +2,8 @@
 
 > 任务书：同目录 `zcode-brief.md` 第三节「先落地白盒监控」
 > 架构审查与根因：同目录 `zcode-architecture-review.md`
-> 范围：**只加观测，不改任何对话行为**。② 清理等 D1–D5 拍板。
-> 工作区状态：在原有未提交的「真人化」改动（WIP 快照 `f0bebc9`）之上继续，**未提交、未发布**。
+> 范围：**只加观测，不改任何对话行为**。② 清理的边界见 `whitebox-findings.md`（等拍板）。
+> 分支 `feat/whitebox-dialogue`（**未推送、未发布**）：`44ff437` WIP 原样入库 → `bc1c2a1` 真机白盒 → `2c772ad` 删 `llm_node_legacy` 只留一个回合入口 → `222b490` 白盒扩到文字侧。
 
 ## 一、看得见的效果
 
@@ -77,7 +77,7 @@ docs/
   reports/2026-12-22-full-chain-audit/
     zcode-architecture-review.md         新增  架构审查（权责地图 / 僵尸双写 / 根因 / 方案）
     report.md                             本文件
-AGENTS.md                               §3     加白盒回放命令；回归数字 627→673、39→48
+AGENTS.md                               §3     加白盒回放命令；回归数字 627→678、39→49
 ```
 
 ## 四、快照里到底记了什么
@@ -86,7 +86,7 @@ AGENTS.md                               §3     加白盒回放命令；回归�
 
 | 字段 | 内容 |
 |---|---|
-| `turn_seq` / `turn_id` / `entry` | 第几次调主脑 / 回合函数读到的 core.turn_id / `unified`｜`legacy` |
+| `turn_seq` / `turn_id` / `entry` | 第几次调主脑 / 回合函数读到的 core.turn_id / `unified`（真机）｜`text`（文字侧：演练 / 模拟通话 / 评测；`legacy` 已于 `2c772ad` 删除） |
 | `user_text` / `user_message_id` | 对方这句 + LiveKit 消息 id（和 `generated.source_message_id` 对得上） |
 | `policy_action` / `policy_reason` | 来自 `TurnPolicyEngine`（`llm/normal`、`canned/hello_ladder_1`…） |
 | `turn_mode` / `turn_mode_reason` / `state` | `respond_only`｜`wechat_handoff`｜`advance_goal`｜`ivr`，及状态准则（`silent`/`thinking`/`time_low`/`interrupted`） |
@@ -105,11 +105,58 @@ LiveKit 1.8.10 在 `agent_activity.py:3563` 把对方这句话插进 **chat_ctx 
 
 ## 六、落地时坐实的两件事（已写进审查报告 §4.1）
 
-1. **全量回归一直跑在 legacy 入口上**：`web/lib/inquiry-v2/python_bridge/driver.py:43` import 时 `setdefault('VOICE_TURN_ENGINE','legacy')`，`test_prompt_preview_parity.py` 模块级导入它 → 整个测试进程被钉在 legacy。本轮的快照测试显式钉住 `unified`/`legacy` 各测一遍，不受影响。
-2. **`llm_node_unified` 没有编排器时崩**（`begin_turn(None)`），被上面那条掩盖。
+1. **全量回归一直跑在 legacy 入口上**：`web/lib/inquiry-v2/python_bridge/driver.py:43` import 时 `setdefault('VOICE_TURN_ENGINE','legacy')`，`test_prompt_preview_parity.py` 模块级导入它 → 整个测试进程被钉在 legacy。**已修**（`2c772ad`）：泄漏删掉，`llm_node_legacy` 整个删除，回合入口只剩一个，`llm_node` 的测试第一次真的跑在线上入口上。
+2. **`llm_node_unified` 没有编排器时崩**（`begin_turn(None)`），被上面那条掩盖。**已修**；顺带修了无编排器会话里复读守卫永远不消费的问题。
 
-## 七、没做 / 待拍板
+## 八、第二步：白盒扩到文字侧 + 用真实台词回放（`222b490`）
 
-- **没有发布、没有打电话。** 真机验收（白名单 19221659824 一通 + `inspect_call_trace.py` 导出）需要先部署——发布会重启 Agent、掐断通话，等你决定时机。
-- **② 清理未动**，等 D1（档案禁整句台词）、D2（删语义正则）、D3（去「还没聊到」清单）、D4（WIP 怎么提交）、D5（删 legacy 时机）。
-- 三通真实电话发生在白盒上线前，`inspect_call_trace.py` 对它们会提示「没有快照」；审查报告里的逐轮还原是按线上代码 `62c891f` 推的，不是快照。
+文字侧（演练 / 模拟通话 / 评测）以前一条「主脑收到了什么」都不记。现在与真机走同一对事件、同一条回放命令；模拟通话每通落 `trace-*.json`；
+三通真机电话里对方的原话存成台词本，可以用线上同款模型逐轮回放。
+
+| 指标 | 改前 | 改后 |
+|---|---|---|
+| 记录「主脑这轮实际收到了什么」的入口 | 真机 1 处 | 真机 + 文字侧 2 处，经 `PhoneSessionCore.trace_hook` 发同一对事件 |
+| 复读重生成的第二次调用 | 文字侧静默替换，看不到被丢弃的那句 | 单独一张卡，`final=false` 标明「被复读守卫丢弃」 |
+| 固定句 / 跳过轮（文字侧） | 无记录 | 也留卡：为什么这轮没走主脑 |
+| 模拟通话每通产出 | 逐字稿 + calls.json + 汇总 | 多一份 `trace-*.json`，`inspect_call_trace.py --events-file` 一条命令回放 |
+| 回放真机电话里对方的原话 | 做不到（AI 供应商人设写死工作站） | `--script-file` + `scripts/sim-scripts/` 三份台词本；`--supplier-name` 绑真实供应商 |
+| 文字侧主脑历史里的 `<r>隐藏判读</r>` | 留着（真机剥掉），复读判定被稀释到 0.727 | 出口剥掉（1.0 能触发），逐字稿干净 |
+| 开场白渲染 | 真机与文字侧各一份，文字侧不认 `{supplier_short}` | 一份 `prompt_builder.render_opening_template` |
+| 并发模式「记账耗时」 | 量的是回合总时长（恒 ≥ 主脑用时） | 记账任务自己量 |
+| Python 回归 | Ran 670, OK (skipped=5) | **Ran 678, OK (skipped=5)**（+8：文字侧快照 ×5、模拟通话 ×2、共用夹具 ×1） |
+| 网页测试 | # tests 48 / pass 48 | **# tests 49 / pass 49** |
+| lint / build | — | 0 errors（3 条既有 warning）；构建成功，standalone 静态资源已同步 |
+
+```
+services/
+  ledger/phone_agent/session_core.py      +10  trace_hook / turn_trace / 计数器
+  conversation/context.py                +124  文字侧快照：emit_text_turn_context / record_text_turn_output / flush_text_turn_outputs / emit_text_canned_turn
+  conversation/turn.py                   +32  run_turn 写决策留痕、轮末发 output；记账自己计时
+  conversation/text_sim.py               +14  主脑出口：发 context 快照、剥 <r>、记原话
+  conversation/simulated_call.py         +57  ScriptedSupplier / load_script / 每通落 trace
+  conversation/archive.py                +35  拼装与渲染认得文字侧卡（goal_after、final=false、固定句）
+  conversation/prompt_builder.py         +21  render_opening_template（真机与文字侧共用）
+  conversation/call_loop.py              -21  render_opening 改为委托
+  agent/agent.py                         ±9   开场白改调共用函数
+scripts/
+  sim_call.py                            +22  --script-file / --supplier-name
+  sim-scripts/                           新增  三通真机电话的对方原话（显控张 / 显控付 / 合信总机）
+web/
+  lib/inquiry-v2/call-archive.ts         +15  buildTurnTrace 同步新规则
+  app/consult-v2/calls/page.tsx          +22  抽屉显示被丢弃的调用、文字侧账本结果
+tests/
+  inquiry/test_call_archive.py           +173  TextSideSnapshotTests ×5、夹具测试 ×1
+  inquiry/test_simulated_call.py         +79   WhiteBoxTraceTests ×2
+  inquiry/l1_scenarios/turn_trace_fixture.json  +47  文字侧 3 张卡
+  web/tests/call-archive.test.mjs        +22
+docs/
+  ARCHITECTURE_INDEX.md / AGENTS.md        职责与计数同步
+```
+
+用这套尺子看到的问题与边界对照实验在 `whitebox-findings.md`。
+
+## 九、没做 / 待拍板
+
+- **没有推送、没有发布、没有打电话。** 真机验收（白名单 19221659824 一通 + `inspect_call_trace.py` 导出）需要先部署——发布会重启 Agent、掐断通话，等你决定时机。
+- **D1–D5 已答**：D4（WIP 原样提交 `44ff437`）与 D5（删 legacy `2c772ad`）已做；D1/D2/D3 的落地范围按 `whitebox-findings.md` 第五节调整为 K1–K3，等拍板。
+- 三通真实电话发生在白盒上线前，`inspect_call_trace.py` 对它们会提示「没有快照」；本轮是用它们的对方原话在文字侧重放得到的快照。

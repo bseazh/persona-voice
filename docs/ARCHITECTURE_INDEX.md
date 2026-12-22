@@ -35,24 +35,24 @@
 ### 2. 对话循环与回合引擎（`services/conversation/`）
 | 文件 | 一句话职责 |
 |---|---|
-| `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`） |
+| `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`）；文字侧白盒：决策留痕写 `core.turn_trace`，轮末 `flush_text_turn_outputs` 把每次主脑调用的输出发成快照 |
 | `services/conversation/turn_mode.py` | 0ms 对话分流（纯回应 / 转微信收尾 / 推进）+ `DialogueBudget` 提及与语气词去重 |
-| `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装 |
+| `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装；`render_opening_template`（真机 `agent.py` 与文字侧 `call_loop` 共用的开场白渲染，支持 `{supplier_name}/{supplier_short}/{buyer_identity}`） |
 | `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams` |
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
 | `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量与 `TurnPolicyEngine`（线路保护/连喂阶梯） |
 | `services/conversation/call_state.py` | 一通电话的 `CallState`（同一事实一个字段）与 `CallSettings.from_env`（接通时读一次环境变量；**测试夹具必须在同一段开关里构造 `PhoneSessionCore`**，否则 `CallSettings` 读到的是环境默认值） |
 | `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（把快照事件拼成「一轮一卡」） |
-| `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams`；**白盒快照** `summarize_chat_context`（把发给主脑的消息序列压成可落库摘要） |
+| `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams`；**白盒快照** `summarize_chat_context`（把发给主脑的消息序列压成可落库摘要）；文字侧快照 `emit_text_turn_context` / `record_text_turn_output` / `flush_text_turn_outputs`（经 `PhoneSessionCore.trace_hook` 发出，与真机同一对事件） |
 | `services/conversation/brain.py` | LLM 主脑调用抽象（LiveKit 与 OpenAI 兼容 SSE 共用接口） |
 | `services/conversation/live_session.py` | 无状态 Web/评测逐轮会话引擎（委托 `turn.advance_turn`） |
-| `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口 |
-| `services/conversation/simulated_call.py` | 离线模拟通话（AI 演供应商，命令 `scripts/sim_call.py`） |
+| `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口；主脑出口（`OpenAICompatibleResponder.reply`）剥 `<r>` 隐藏判读、去机器腔、埋白盒快照 |
+| `services/conversation/simulated_call.py` | 离线模拟通话（AI 演供应商，命令 `scripts/sim_call.py`）；`ScriptedSupplier` 按台词本演对方，每通落 `trace-*.json`（与真机同构的白盒事件） |
 
 ### 3. 记账脑、语音网关与交付（`services/ledger/`、`services/agent/`、`services/delivery/`）
 | 文件 | 一句话职责 |
 |---|---|
-| `services/ledger/phone_agent/session_core.py` | 会话核心状态与记账提取编排 |
+| `services/ledger/phone_agent/session_core.py` | 会话核心状态与记账提取编排；`trace_hook`（文字侧白盒回调，默认 None 不记）与 `turn_trace`（本轮决策留痕） |
 | `services/ledger/phone_agent/event_extractor.py` | 并发记账提取器（从对方原话抽取报价/现货/专票等事实） |
 | `services/ledger/goal_manager/ledger.py` / `snapshot.py` | 目标账本状态机与 `render_call_situation` 纯事实快照 |
 | `services/agent/agent.py` | LiveKit 房间入口、ASR/TTS/VAD/Wait-for-Hello 装配 |
@@ -63,7 +63,7 @@
 | 脚本 | 一句话职责 |
 |---|---|
 | `scripts/inspect_call_trace.py` | 一通电话的白盒逐轮账单：按轮打印「对方原话 → 回合策略/模式 → 注入的 system 全文 → 主脑原话 → 送 TTS → 实际播出 → 账本滞后」（PG 或 `--events-file`） |
-| `scripts/sim_call.py` / `scripts/eval_hard_scenarios.py` | 模拟通话自测 / 30 题难场景回归（见 AGENTS.md §3） |
+| `scripts/sim_call.py` / `scripts/eval_hard_scenarios.py` | 模拟通话自测 / 30 题难场景回归（见 AGENTS.md §3）；`--script-file` 用 `scripts/sim-scripts/` 里的台词本（三通真机电话中对方的原话）回放，`--supplier-name` 把档案任务绑到真实供应商 |
 
 ### 4. Web 工作台与桥接（`web/`）
 | 文件 | 一句话职责 |

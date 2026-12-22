@@ -16,13 +16,13 @@
 
 | 用途 | 命令 | 通过时的输出 |
 |---|---|---|
-| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 670 tests` / `OK (skipped=5)` |
-| 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# tests 48` / `# pass 48` / `# fail 0` |
+| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 678 tests` / `OK (skipped=5)` |
+| 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# tests 49` / `# pass 49` / `# fail 0` |
 | Lint | `cd web && npm run lint` | 0 errors（现存 3 条 warning，均不在本轮改动文件） |
 | 构建 | `cd web && npm run build && cp -r .next/static .next/standalone/.next/static` | 构建成功且静态资源已同步 |
 | 白盒回放（复盘一通电话每一轮为什么这么说） | `.venv-agent/bin/python scripts/inspect_call_trace.py <session_id>`（`--events-file` 离线、`--static-head` 看静态头） | 一轮一卡：注入的 system 全文 → 主脑原话 → 送 TTS → 实际播出 → 账本滞后 |
 | 30 题难场景回归（改回合逻辑后必跑，需要模型 API Key） | `.venv-agent/bin/python scripts/eval_hard_scenarios.py` | 脚本正常输出通过率 |
-| 模拟通话（自测尺子，AI 演供应商） | `.venv-agent/bin/python scripts/sim_call.py`（`--matrix` 27 通全跑） | 逐字稿与汇总写入 `data/sim-calls/`，硬检查项不过退出码 1 |
+| 模拟通话（自测尺子，AI 演供应商） | `.venv-agent/bin/python scripts/sim_call.py`（`--matrix` 27 通全跑；`--script-file scripts/sim-scripts/<台词本>.json` 让对方照真机原话念） | 逐字稿、白盒 trace（`inspect_call_trace.py --events-file <trace>`）与汇总写入 `data/sim-calls/`，硬检查项不过退出码 1 |
 | 全量门禁 | `bash scripts/ci-inquiry-v2.sh` | 末行 `[OK] All gates passed` |
 | 本地开发 | `cd web && npm run dev` | 开发服务器启动 |
 
