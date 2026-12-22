@@ -276,7 +276,7 @@ def render_map(files: list[str], read) -> str:
         "`python scripts/check_repo.py map --check` 不过就是过期了。",
         ">",
         "> 统计口径：「用例数」是静态数出来的 `test_` 函数 / `test(...)` 调用个数，也就是定义了多少条；"
-        "整个类在 `setUpClass` 里被跳过时 unittest 的 `Ran` 只按类计 1 条，所以两者会差几条。"
+        "整个类在 `setUpClass` 里被跳过时，它里面的用例不计入 unittest 的 `Ran`（只计入 skipped），所以两者会差几条。"
         "「引用它的测试」是静态分析 import 得出的，只说明测试代码引用了这个文件，**不等于执行覆盖**；"
         "从包的出口导入的算在它转发出来的实现文件上；按路径加载的，靠由 `__file__` 拼出来的路径"
         "或 `spec_from_file_location` 的参数认。",
