@@ -1,6 +1,6 @@
 # 文档索引
 
-更新：2026-12-12。`docs/` 按用途分文件夹，每个文件夹只放一类东西，名字说明它放什么。找东西先看这张表。
+更新：2026-12-22。`docs/` 按用途分文件夹，每个文件夹只放一类东西，名字说明它放什么。找东西先看这张表。
 
 ## 想知道什么，去哪找
 
@@ -8,6 +8,7 @@
 |---|---|
 | 现在能不能打电话、怎么打、打不通怎么查 | [AGENT_PHONE_RUNBOOK](current/AGENT_PHONE_RUNBOOK.md) |
 | 系统分几块、每块管什么 | [AGENTS.md](../AGENTS.md) 第 6 节（以此为准）；研究过程见 [architecture/](architecture/) |
+| 某个文件在哪、干什么、被哪些测试引用 | [仓库文件地图](current/REPO_MAP.md)；哪个测试入口能证明什么见 [核心测试](current/CORE_TESTS.md) |
 | 怎么部署、恢复、备份 | [运维手册](current/OPERATIONS.md) |
 | 出问题了怎么查 | [链路 Q&A](current/QA.md) |
 | 怎么验证改动没有弄坏东西 | [核心测试](current/CORE_TESTS.md)；必跑命令见 AGENTS.md 第 3 节 |
@@ -39,7 +40,8 @@ brain-led-dialogue 的执行计划在 [plan.md](intent/brain-led-dialogue/plan.m
 | [AGENT_PHONE_RUNBOOK](current/AGENT_PHONE_RUNBOOK.md) | 打电话的必读手册：五层放行检查、ADB/Asterisk 体检、拨号脚本、拉录音、故障速查 |
 | [OPERATIONS](current/OPERATIONS.md) | 工作台、手机网关、SIP、部署、备份与恢复 |
 | [QA](current/QA.md) | 链路搭建与故障排查问答 |
-| [CORE_TESTS](current/CORE_TESTS.md) | 保留哪些测试入口、各自能证明什么、不能证明什么 |
+| [CORE_TESTS](current/CORE_TESTS.md) | 保留哪些测试入口、各自能证明什么、不能证明什么；测试放在哪里 |
+| [REPO_MAP](current/REPO_MAP.md) | 仓库文件地图（脚本生成，不要手改）：每个源码文件一句话说明、被哪些测试引用、哪些源码没有任何测试引用 |
 | [minimax-pipeline-route](current/minimax-pipeline-route.md) | 默认语音路线：协议要点、限流治理、验收数据 |
 | [更新日志](current/更新日志.md) | 按日期的变更记录 |
 | [架构总览-2026-11-20](current/架构总览-2026-11-20.md) · [文件树导览](current/文件树导览.md) | 重构前的全景快照和文件职责说明。写于 8 模块重构之前，里面的目录和路线以 AGENTS.md 第 6 节为准 |
@@ -88,16 +90,16 @@ AGENTS.md 第 5 节的约定出自这里，留作依据。
 | [performance/](reference/performance/) | 历次实测证据：时延、限流、采购各轮 |
 | [网关手机环境音专项说明](reference/网关手机环境音专项说明.md) | 拨出手机会不会把环境声打进通话 |
 
-## spec/ · 旧的分模块规格（2026-11，重构前）
+## archive/spec/ · 旧的分模块规格（2026-11，重构前）
 
-询价 Agent 按模块拆的规格（M0–M9）、任务拆分和评测报告，描述的是重构前的结构，不再维护。
+询价 Agent 按模块拆的规格（M0–M9）、任务拆分和评测报告，描述的是重构前的结构，不再维护。原先在 `docs/spec/`（已删除，整目录搬走），现在是 [archive/spec/](archive/spec/)。
 
-这个文件夹还在，是因为两处路径被代码写死，搬了会弄坏测试和脚本：
+这个文件夹还整个留着，是因为还有代码指向它：
 
-- `reports/`：测试和演练脚本把评测结果写到这里（`tests/inquiry/test_l1_e2e.py` 等）。
-- `skills/`：`scripts/legion-setup.sh` 从这里建软链。
+- `scripts/legion-setup.sh` 从 `archive/spec/skills/` 建软链。
+- `web/scripts/e2e-m9c-phone-page.mjs` 里还写着一个旧路径 `docs/spec/reports/screenshots/`（已删除的目录），截图会写不出去。
 
-把这两处路径从代码里挪走之后，整个文件夹可以归档。新的规格写在 `intent/<改动>/spec.md`。
+把这两处挪走之后，整个文件夹可以删除。新的规格写在 `intent/<改动>/spec.md`。
 
 ## archive/ · 不再维护，按主题分
 
@@ -111,6 +113,7 @@ AGENTS.md 第 5 节的约定出自这里，留作依据。
 | [pre-refactor/动态问题大纲与ReAct对话接管-调研规划.md](archive/pre-refactor/动态问题大纲与ReAct对话接管-调研规划.md) | 11-20 的调研规划：「模型管聊天、编排层管记账」的方案对比 |
 | [pre-refactor/实时语音自然度调优记录.md](archive/pre-refactor/实时语音自然度调优记录.md) | 克隆音色、语速、口语化指令的调优过程（Qwen 实时路线，已下线） |
 | [pre-refactor/真机外呼测试记录-2026-12-04.md](archive/pre-refactor/真机外呼测试记录-2026-12-04.md) | 首次真机外呼的测试记录 |
+| [spec/](archive/spec/) | 旧的分模块规格（2026-11，重构前），见下面单独一节 |
 
 ## 维护规则
 
@@ -118,4 +121,6 @@ AGENTS.md 第 5 节的约定出自这里，留作依据。
 - 一次改动在 `intent/` 新建文件夹，名字写改什么；先写 `intent.md`，被接受后在同一文件夹写 `spec.md`。
 - 改了代码里的行为，同步改 `current/` 里对应的那一份；不为同一次测试写多份互相矛盾的「当前状态」。
 - 文档里的路径写仓库相对路径；移动文件后检查一遍链接，并搜索有没有代码注释引用了旧路径。
+- 改了本页、`AGENTS.md`、根 `README.md` 或 `current/` 里的路径后，跑 `python scripts/check-doc-paths.py`；失效的路径 CI 会拦。
+- `current/REPO_MAP.md` 由 `python scripts/check_repo.py map` 生成，不要手改；增删文件或改了模块说明后重新生成，过期 CI 会拦。
 - 评测输出、自动生成的报告不该长期放在 `docs/` 里；新增脚本时把输出放到别处。
