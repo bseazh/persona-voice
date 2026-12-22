@@ -12,6 +12,9 @@ export class NextRequest {
     this.#body = init.body ?? null;
     this.nextUrl = { searchParams: new URL(url).searchParams };
   }
+  get headers() {
+    return this.#headers;
+  }
   get cookies() {
     const raw = this.#headers.get("cookie") || "";
     const map = new Map(

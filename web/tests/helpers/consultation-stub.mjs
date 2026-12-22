@@ -10,14 +10,43 @@ export class UserError extends Error {
 export const TEST_AUTH_TOKEN = "stub-session-token";
 
 export const queries = [];
+export const stubState = {
+  sessionRow: null,
+};
 
 export async function initDB() {}
 
+export function sessionTemplate() {
+  return { outline: null };
+}
+export function voiceRoute(v) {
+  return v || "pipeline-minimax";
+}
+export async function routeSpeechSettings() {
+  return { key: "k", stt_key: "sk", workspace: "", voice: "v", speechRate: 1.0 };
+}
+export function speechReady() {
+  return true;
+}
+
+async function runQuery(sql, params) {
+  queries.push({ sql, params });
+  if (sql.includes("FROM consult_sessions WHERE room_name=$1") && stubState.sessionRow) {
+    return { rows: [stubState.sessionRow], rowCount: 1 };
+  }
+  if (sql.includes("INSERT INTO consult_events")) {
+    return { rows: [{ seq: queries.length }], rowCount: 1 };
+  }
+  return { rows: [], rowCount: 0 };
+}
+
 export const db = {
-  async query(sql, params) {
-    queries.push({ sql, params });
-    // 幂等查询 / 其余写入一律按「无既有行」处理，保持拨号主流程可走通。
-    return { rows: [], rowCount: 0 };
+  query: runQuery,
+  async connect() {
+    return {
+      query: runQuery,
+      release() {},
+    };
   },
 };
 

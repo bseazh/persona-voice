@@ -317,6 +317,26 @@ class WhiteBoxTraceTests(SimulatedCallTestBase):
         script_file.write_text(json.dumps({"lines": ["哪里？", "加微信吧"]}), encoding="utf-8")
         self.assertEqual(load_script(script_file), ["哪里？", "加微信吧"])
 
+    def test_whitebox_hard_rules_catches_empty_leak_promise_and_budget(self) -> None:
+        """TDD：白盒硬检查必须拦截空正文、<r> 泄露、5分钟假承诺、超预算静态头与高频复读。"""
+        from services.conversation.simulated_call import check_whitebox_hard_rules
+
+        bad_events = [
+            {"kind": "voice.turn_context_snapshot", "payload": {"turn_seq": 1, "slots": {"task_brief_chars": 1250}}},
+            {"kind": "voice.turn_output_snapshot", "payload": {"turn_seq": 1, "tts_text": "   ", "repeat_guard_next": "x"}},
+            {"kind": "voice.turn_output_snapshot", "payload": {"turn_seq": 2, "tts_text": "<r>泄露</r>5分钟内同事加您", "repeat_guard_next": "y"}},
+        ]
+        violations = check_whitebox_hard_rules(bad_events)
+        joined = " ".join(violations)
+        for tag in ("empty_tts_reply", "leaked_read_tag", "forbidden_promise", "static_head_over_budget", "excessive_repeat_guard"):
+            self.assertIn(tag, joined, f"必须检出 {tag}，实际：{violations}")
+
+        clean_events = [
+            {"kind": "voice.turn_context_snapshot", "payload": {"turn_seq": 1, "slots": {"task_brief_chars": 1034}}},
+            {"kind": "voice.turn_output_snapshot", "payload": {"turn_seq": 1, "tts_text": "我们是觅拓机器人，姓何。", "repeat_guard_next": None}},
+        ]
+        self.assertEqual(check_whitebox_hard_rules(clean_events), [])
+
 
 def _load_inspect_cli():
     spec = importlib.util.spec_from_file_location(

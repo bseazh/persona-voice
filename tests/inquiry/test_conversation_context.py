@@ -133,6 +133,76 @@ class UnifiedFourSlotAssemblerTests(unittest.TestCase):
         livekit_sys = [i.text_content for i in chat_ctx.items if i.role == "system"][1:]
         self.assertEqual(openai_sys, livekit_sys, "两个薄 Adapter 投影的动态系统消息必须逐字一致")
 
+    def test_long_history_truncation_preserves_situation_card_facts(self) -> None:
+        from services.conversation.context import assemble_turn_context
+
+        core = _core()
+        core.note_agent_turn("请问你们深圳觅拓这边需要的4070现货有吗？")
+        for i in range(25):
+            core.note_agent_turn(f"对话填充第{i}句。")
+        assembled = assemble_turn_context(core)
+        self.assertEqual(len(assembled.history), 20, "Slot 2 历史窗口严格裁剪到 20 条")
+        self.assertTrue(assembled.situation_card.asked_questions, "裁剪后 Slot 3 仍保留早期问过的问题")
+        self.assertIn("4070现货有吗", assembled.situation_text)
+
+    def test_slot4_priority_and_single_consumption(self) -> None:
+        from services.conversation.context import assemble_turn_context
+        from services.conversation.rules import TurnPolicyEngine
+
+        core = _core()
+        policy = TurnPolicyEngine(call_state=core.call_state)
+        policy.opening_delivered = True
+        policy.interruption_streak = 2
+        core.call_state.repeat_guard = "【严禁重复】不要重复上一句"
+
+        first = assemble_turn_context(
+            core, policy=policy, time_low=True, silent_due=True, consume_repeat_guard=True
+        )
+        self.assertEqual(first.state, "time_low", "优先级 time_low 必须压过 silent 与 interrupted")
+        self.assertTrue(first.repeat_guard_fired)
+        self.assertIsNone(core.call_state.repeat_guard, "repeat_guard 单次消费后立即清空")
+
+        second = assemble_turn_context(core, policy=policy, consume_repeat_guard=True)
+        self.assertFalse(second.repeat_guard_fired, "下一轮不再残留上一轮复读反例")
+
+    def test_livekit_adapter_idempotent_across_multiple_turns(self) -> None:
+        from services.conversation.context import assemble_turn_context
+
+        class _FakeItem:
+            def __init__(self, role: str, text_content: str) -> None:
+                self.role = role
+                self.text_content = text_content
+
+        class _FakeChatCtx:
+            def __init__(self) -> None:
+                self.items: list[_FakeItem] = [_FakeItem("system", "STATIC_HEAD")]
+
+            def add_message(self, *, role: str, content: str) -> None:
+                self.items.append(_FakeItem(role, content))
+
+            def truncate(self, *, max_items: int) -> None:
+                if len(self.items) > max_items:
+                    self.items = [self.items[0]] + self.items[-(max_items - 1):]
+
+        core = _core()
+        chat_ctx = _FakeChatCtx()
+        for i in range(3):
+            core.note_agent_turn(f"第{i}轮询问：你们有现货吗？")
+            assemble_turn_context(core).apply_to_livekit_chat_ctx(chat_ctx)
+        sit_msgs = [i for i in chat_ctx.items if i.role == "system" and i.text_content.startswith("【通话情况】")]
+        self.assertEqual(len(sit_msgs), 1, "连续多轮投影后【通话情况】必须保持唯一 1 条")
+
+    def test_read_tag_only_reply_triggers_fallback_not_empty(self) -> None:
+        """TDD RED：主脑只吐 <r>...</r> 没吐正文时，后处理不得返回空串让 AI 整轮哑巴，也不得泄露标签。"""
+        from services.conversation.turn import postprocess_reply
+
+        core = _core()
+        cleaned, record = postprocess_reply(core, "<r>接住功能替代信息|推进|确认能否替代</r>")
+        self.assertEqual(record["turn_read"], "接住功能替代信息|推进|确认能否替代")
+        self.assertTrue(cleaned.strip(), "纯 <r> 回复必须给出简短自然兜底，不能整轮哑巴")
+        self.assertNotIn("<r>", cleaned)
+        self.assertNotIn("</r>", cleaned)
+
 
 if __name__ == "__main__":
     unittest.main()

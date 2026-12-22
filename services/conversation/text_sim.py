@@ -117,6 +117,8 @@ class OpenAICompatibleResponder(OpenAICompatibleChatBrain):
         from services.conversation.de_robotize import strip_turn_read_tag
 
         text, read_note = strip_turn_read_tag(text)
+        if not text.strip() and read_note:
+            text = "嗯，您继续说。"
         from services.conversation.de_robotize import PhraseFrequencyTracker, de_robotize_text
 
         cleaned, hits = de_robotize_text(text)

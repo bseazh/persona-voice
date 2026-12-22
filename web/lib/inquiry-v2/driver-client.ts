@@ -54,12 +54,12 @@ const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
 
 export class DriverError extends Error {
-  constructor(
-    message: string,
-    readonly detail?: string,
-  ) {
+  readonly detail?: string;
+
+  constructor(message: string, detail?: string) {
     super(message);
     this.name = "DriverError";
+    this.detail = detail;
   }
 }
 

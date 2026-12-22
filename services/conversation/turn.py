@@ -288,6 +288,10 @@ def postprocess_reply(
 
     reply, read_note = strip_turn_read_tag(reply)
     record["turn_read"] = read_note
+    if not reply.strip() and read_note:
+        # 兜底：模型偶尔只吐 <r>...</r> 未吐正文，避免 AI 整轮哑巴。
+        reply = "嗯，您继续说。"
+        record["empty_after_read_tag"] = True
     cleaned, hits = _de_robotize(reply)
     record["robotic_hits"] = hits
     return cleaned, record

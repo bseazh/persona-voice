@@ -75,4 +75,33 @@ class EndingTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('farewell_played',[kind for kind,_ in events])
         self.assertEqual([payload['reason'] for kind,payload in events if kind=='closed'],['farewell_playback_failed'])
 
+class TtsNodeAsyncGeneratorSafetyTests(unittest.TestCase):
+    """AGENTS.md §7 盲区补测：tts_node 接收的是 AsyncIterable[str]，不得对其做字符串操作导致崩溃。"""
+
+    def test_tts_node_streams_async_generator_without_crash(self) -> None:
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from consultation_voice import ConsultationAssistant
+
+        async def _text_gen():
+            yield "您好，"
+            yield "想了解下国产替代。"
+
+        async def _fake_default_tts(_self, text, _model_settings):
+            async for chunk in text:
+                yield f"FRAME:{chunk}"
+
+        ctrl = SimpleNamespace(finishing=False, closed=False, journal=None, session=None)
+        assistant = ConsultationAssistant(ctrl)
+        assistant.filler_pool = None
+
+        async def _collect():
+            with patch("consultation_voice.Agent.default.tts_node", new=_fake_default_tts):
+                return [f async for f in assistant.tts_node(_text_gen(), model_settings=None)]
+
+        frames = asyncio.run(_collect())
+        self.assertEqual(frames, ["FRAME:您好，", "FRAME:想了解下国产替代。"])
+
+
 if __name__=='__main__':unittest.main()

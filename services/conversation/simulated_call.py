@@ -1016,6 +1016,7 @@ async def run_simulated_call(
         encoding="utf-8",
     )
     call["trace_path"] = str(trace_path)
+    call["whitebox_violations"] = check_whitebox_hard_rules(trace_records)
     transcript_path = out_dir / f"transcript-{seq}-{persona['id']}-{stock_id}.md"
     transcript_path.write_text(render_transcript_markdown(call, call["models"]), encoding="utf-8")
     call["transcript_path"] = str(transcript_path)
@@ -1024,13 +1025,46 @@ async def run_simulated_call(
 
 # ── 批 runner（2.8）：整批串行；某通失败重试一次仍败 → 标失败继续下一通 ──────
 
+_FORBIDDEN_PROMISE_RE = re.compile(r"(?:5|五)\s*分钟内")
+
+
+def check_whitebox_hard_rules(trace_events: list[dict]) -> list[str]:
+    """基于 4 槽位白盒事件流的确定性硬断言（空正文 / <r>泄露 / 假承诺 / 静态头超预算 / 高频复读）。"""
+    violations: list[str] = []
+    repeat_guard_hits = 0
+    for ev in trace_events or []:
+        kind = str(ev.get("kind") or "")
+        payload = ev.get("payload") or {}
+        if kind.endswith("turn_context_snapshot"):
+            slots = payload.get("slots") or {}
+            brief_chars = slots.get("task_brief_chars")
+            if isinstance(brief_chars, int) and brief_chars > 1200:
+                violations.append(f"static_head_over_budget(seq={payload.get('turn_seq')},chars={brief_chars})")
+        elif kind.endswith("turn_output_snapshot"):
+            seq = payload.get("turn_seq")
+            tts = str(payload.get("tts_text") or "")
+            if not tts.strip():
+                violations.append(f"empty_tts_reply(seq={seq})")
+            if "<r>" in tts or "</r>" in tts:
+                violations.append(f"leaked_read_tag(seq={seq})")
+            if _FORBIDDEN_PROMISE_RE.search(tts):
+                violations.append(f"forbidden_promise(seq={seq})")
+            if payload.get("repeat_guard_next"):
+                repeat_guard_hits += 1
+    if repeat_guard_hits > 1:
+        violations.append(f"excessive_repeat_guard(count={repeat_guard_hits})")
+    return violations
+
+
 def hard_check_failures(call: dict) -> list[str]:
-    """硬检查项（A1/A3/A4）没过的项；出现任何一条这一通直接不及格。"""
+    """硬检查项（A1/A3/A4 + 白盒硬规则）没过的项；出现任何一条这一通直接不及格。"""
     checks = call.get("checks") or {}
     failed = []
     for key, label in (("a1", "A1"), ("a3", "A3"), ("a4", "A4")):
         if int((checks.get(key) or {}).get("count") or 0) > 0:
             failed.append(label)
+    for v in call.get("whitebox_violations") or []:
+        failed.append(v)
     return failed
 
 
