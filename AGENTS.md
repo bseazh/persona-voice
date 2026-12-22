@@ -16,7 +16,7 @@
 
 | 用途 | 命令 | 通过时的输出 |
 |---|---|---|
-| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 683 tests` / `OK (skipped=5)` |
+| Python 回归（改 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 643 tests` / `OK (skipped=5)` |
 | 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# tests 49` / `# pass 49` / `# fail 0` |
 | Lint | `cd web && npm run lint` | 0 errors（现存 3 条 warning，均不在本轮改动文件） |
 | 构建 | `cd web && npm run build && cp -r .next/static .next/standalone/.next/static` | 构建成功且静态资源已同步 |

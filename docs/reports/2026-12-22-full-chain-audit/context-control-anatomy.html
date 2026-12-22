@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Persona Voice · 上下文管控现状解剖图与真实一轮拆解</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-soft: #f9fafb;
+    --ink: #111827;
+    --ink-muted: #4b5563;
+    --ink-faint: #6b7280;
+    --border: #e5e7eb;
+    --border-strong: #d1d5db;
+    --primary: #1d4ed8;
+    --primary-bg: #eff6ff;
+    --green: #047857;
+    --green-bg: #ecfdf5;
+    --green-border: #a7f3d0;
+    --amber: #b45309;
+    --amber-bg: #fffbeb;
+    --amber-border: #fde68a;
+    --red: #b91c1c;
+    --red-bg: #fef2f2;
+    --red-border: #fecaca;
+    --purple: #6d28d9;
+    --purple-bg: #f5f3ff;
+    --purple-border: #ddd6fe;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+  }
+  .page {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 32px 24px 64px;
+  }
+  header.hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 32px;
+    margin-bottom: 24px;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--primary);
+    margin-bottom: 8px;
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-size: 26px;
+    line-height: 1.3;
+  }
+  .subtitle {
+    margin: 0 0 18px;
+    color: var(--ink-muted);
+    font-size: 15px;
+    max-width: 920px;
+  }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .kpi {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi .num {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi .label {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+  .kpi.warn .num { color: var(--amber); }
+  .kpi.danger .num { color: var(--red); }
+  .kpi.info .num { color: var(--primary); }
+
+  section.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px 28px;
+    margin-bottom: 24px;
+  }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 19px;
+  }
+  .section-head .desc {
+    color: var(--ink-muted);
+    font-size: 13px;
+  }
+  .legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    margin-bottom: 14px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 12px;
+    border: 1px solid transparent;
+  }
+  .pill.active { background: var(--green-bg); color: var(--green); border-color: var(--green-border); }
+  .pill.drift  { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-border); }
+  .pill.dead   { background: var(--red-bg);   color: var(--red);   border-color: var(--red-border); }
+  .pill.obs    { background: var(--purple-bg);color: var(--purple);border-color: var(--purple-border); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .active .dot { background: var(--green); }
+  .drift  .dot { background: var(--amber); }
+  .dead   .dot { background: var(--red); }
+  .obs    .dot { background: var(--purple); }
+
+  .svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fcfcfd;
+    padding: 12px;
+  }
+  .svg-wrap svg {
+    display: block;
+    width: 100%;
+    min-width: 1080px;
+    height: auto;
+  }
+
+  /* Interactive Context Inspector */
+  .inspector {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .msg-stream {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg-group {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .msg-group-head {
+    background: var(--surface-soft);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+  .seg {
+    padding: 10px 14px;
+    border-bottom: 1px dashed var(--border);
+    cursor: pointer;
+    transition: background 0.12s ease, box-shadow 0.12s ease;
+    position: relative;
+  }
+  .seg:last-child { border-bottom: none; }
+  .seg:hover { background: #f3f6ff; }
+  .seg.selected {
+    background: var(--primary-bg);
+    box-shadow: inset 4px 0 0 var(--primary);
+  }
+  .seg-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    font-family: var(--mono);
+  }
+  .seg-tag.ok     { background: var(--green-bg); color: var(--green); }
+  .seg-tag.warn   { background: var(--amber-bg); color: var(--amber); }
+  .seg-tag.danger { background: var(--red-bg);   color: var(--red); }
+  .seg-tag.obs    { background: var(--purple-bg);color: var(--purple); }
+  .seg-text {
+    font-size: 13px;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .detail-panel {
+    position: sticky;
+    top: 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface-soft);
+    padding: 18px 20px;
+  }
+  .detail-panel h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .kv { margin-bottom: 12px; }
+  .kv .k {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-faint);
+    margin-bottom: 3px;
+  }
+  .kv .v {
+    font-size: 13.5px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 11px;
+  }
+  .kv .v code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: #f3f4f6;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .kv .v.problem {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+    color: #7f1d1d;
+  }
+  .kv .v.solution {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: #064e3b;
+  }
+
+  /* 4 Root Causes Grid */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .box {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    background: var(--surface-soft);
+  }
+  .box h4 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .box p { margin: 0 0 8px; font-size: 13.5px; color: var(--ink-muted); }
+  .box .files {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-faint);
+  }
+  .badge-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--red);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .badge-num.target { background: var(--primary); }
+
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+    margin-top: 28px;
+  }
+  @media (max-width: 960px) {
+    .kpi-row, .inspector, .grid-2 { grid-template-columns: 1fr; }
+    .detail-panel { position: static; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HERO -->
+  <header class="hero">
+    <div class="eyebrow">Persona Voice · 现状代码解剖（基线 main@c0f566f）</div>
+    <h1>上下文现在到底由谁控制？为什么管不好？</h1>
+    <p class="subtitle">
+      基于 2026-12-22 最新线上代码与真实白盒回放（<code>xiankong-zhang</code> 第 6 轮）直接绘制。
+      K1–K6 已清理掉“念台词 / 假承诺 / 语义正则”，但<strong>上下文装配机制本身依然散落在 4 个状态容器、2 条平行装配轨、4 个字符串接力文件与 3 套历史僵尸分支</strong>里。
+    </p>
+    <div class="kpi-row">
+      <div class="kpi warn"><div class="num">4 处</div><div class="label">同一通电话的运行态分散在 4 个平行对象</div></div>
+      <div class="kpi danger"><div class="num">2 条轨</div><div class="label">真机 llm_node 与文字侧 run_turn 各自拼上下文</div></div>
+      <div class="kpi warn"><div class="num">4 文件</div><div class="label">单张【通话情况】纸条经 4 文件接力拼接</div></div>
+      <div class="kpi danger"><div class="num">3 套旧路</div><div class="label">已废弃的旧渲染器/旧规则/空转选择器仍在库里</div></div>
+    </div>
+  </header>
+
+  <!-- SECTION 1: CURRENT ARCHITECTURE DIAGRAM -->
+  <section class="card" id="fig-current">
+    <div class="section-head">
+      <h2>图 1 · 现状控制流全景图（谁在控、内容在哪、病灶卡在哪）</h2>
+      <div class="desc">一眼看清真正在干活的链路 vs 双写/散落/空转的组件</div>
+    </div>
+    <div class="legend">
+      <span class="pill active"><span class="dot"></span>真在生效的主链路</span>
+      <span class="pill drift"><span class="dot"></span>双写 / 滞后 / 4 文件接力</span>
+      <span class="pill dead"><span class="dot"></span>空转 / 僵尸残留 / 状态分裂</span>
+      <span class="pill obs"><span class="dot"></span>全链路白盒监控（已贯通）</span>
+    </div>
+
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1220 670" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif">
+        <defs>
+          <marker id="arr-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+          </marker>
+          <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+          </marker>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+          </marker>
+          <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+          </marker>
+        </defs>
+
+        <!-- Column Headers -->
+        <text x="145" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#374151">① 配置与状态源头</text>
+        <text x="455" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#374151">② 动态事实与决策拼装</text>
+        <text x="775" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#374151">③ 双轨上下文注入（真机 vs 文字）</text>
+        <text x="1080" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#374151">④ 主脑与出口</text>
+
+        <!-- Col 1: Static Profile -->
+        <rect x="20" y="44" width="250" height="106" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <text x="34" y="68" font-size="13.5" font-weight="700" fill="#065f46">档案 JSON + 静态头</text>
+        <text x="34" y="88" font-size="10.5" fill="#047857" font-family="monospace">profiles/*.json → prompt_builder</text>
+        <text x="34" y="108" font-size="12" fill="#1f2937">身份 / 标的 / 底牌 / 护栏 / 6 条准则</text>
+        <text x="34" y="128" font-size="11.5" font-weight="600" fill="#b45309">每轮固定 1,034 字（占输入 80%+）</text>
+
+        <!-- Col 1: 4-way State Fragmentation -->
+        <rect x="20" y="168" width="250" height="232" rx="10" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="34" y="192" font-size="13" font-weight="700" fill="#991b1b">病灶 1：状态散落 4 处 + 裸 getenv</text>
+
+        <rect x="32" y="204" width="226" height="38" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+        <text x="42" y="220" font-size="11.5" font-weight="700" fill="#111827">CallState (call_state.py)</text>
+        <text x="42" y="235" font-size="10.5" fill="#4b5563">opening / hello / interrupt / repeat_guard</text>
+
+        <rect x="32" y="248" width="226" height="38" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+        <text x="42" y="264" font-size="11.5" font-weight="700" fill="#111827">TurnPolicyEngine (rules.py)</text>
+        <text x="42" y="279" font-size="10.5" fill="#b91c1c">重复存了一份 opening / hello / interrupt</text>
+
+        <rect x="32" y="292" width="226" height="44" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+        <text x="42" y="308" font-size="11.5" font-weight="700" fill="#111827">PhoneSessionCore (session_core.py)</text>
+        <text x="42" y="323" font-size="10.5" fill="#4b5563">turns / turn_situation / turn_guideline /</text>
+        <text x="42" y="333" font-size="10.5" fill="#b91c1c">interruption_directive / 兜底 repeat_guard</text>
+
+        <rect x="32" y="342" width="226" height="44" rx="6" fill="#ffffff" stroke="#fca5a5"/>
+        <text x="42" y="358" font-size="11.5" font-weight="700" fill="#111827">Assistant / controller (voice.py)</text>
+        <text x="42" y="373" font-size="10.5" fill="#4b5563">silent_due / thinking_due / time_low_due /</text>
+        <text x="42" y="383" font-size="10.5" fill="#b91c1c">_repeat_guard + 多处裸 os.getenv()</text>
+
+        <!-- Col 1: Ledger -->
+        <rect x="20" y="418" width="250" height="92" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="34" y="442" font-size="13.5" font-weight="700" fill="#92400e">记账脑 + GoalLedger</text>
+        <text x="34" y="460" font-size="11.5" fill="#b45309" font-family="monospace">event_extractor.py → ledger.py</text>
+        <text x="34" y="480" font-size="11.5" fill="#1f2937">异步提取对方事实写入账本</text>
+        <text x="34" y="497" font-size="11.5" font-weight="600" fill="#b45309">并发滞后 2–4s，主脑永远慢 1 轮</text>
+
+        <!-- Col 2: 4-file Relay for Situation -->
+        <rect x="320" y="44" width="270" height="292" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="334" y="68" font-size="13" font-weight="700" fill="#92400e">病灶 2：【通话情况】4 文件接力拼接</text>
+
+        <rect x="334" y="82" width="242" height="52" rx="6" fill="#ffffff" stroke="#fcd34d"/>
+        <text x="344" y="100" font-size="12" font-weight="700" fill="#111827">① snapshot.py · render_call_situation</text>
+        <text x="344" y="118" font-size="11" fill="#4b5563">拼：已记下 / 账本记到第 N 句 / 进度 / 红线</text>
+
+        <rect x="334" y="146" width="242" height="52" rx="6" fill="#ffffff" stroke="#fcd34d"/>
+        <text x="344" y="164" font-size="12" font-weight="700" fill="#111827">② context.py · _asked_questions_line</text>
+        <text x="344" y="182" font-size="11" fill="#b45309">第 1 次扫 core.turns 剥 &lt;r&gt; → bigram 聚类</text>
+
+        <rect x="334" y="210" width="242" height="52" rx="6" fill="#ffffff" stroke="#fcd34d"/>
+        <text x="344" y="228" font-size="11" font-weight="700" fill="#111827">③ turn_mode.py · compute_budget</text>
+        <text x="344" y="246" font-size="11" fill="#b45309">第 2 次扫 core.turns 剥 &lt;r&gt; → 提及预算</text>
+
+        <rect x="334" y="274" width="242" height="50" rx="6" fill="#ffffff" stroke="#fcd34d"/>
+        <text x="344" y="292" font-size="11" font-weight="700" fill="#111827">④ turn.py · prepare_brain_led</text>
+        <text x="344" y="310" font-size="11" fill="#4b5563">把上面字符串 + 硬编码 &lt;r&gt; 提示粘一块</text>
+
+        <!-- Small downward arrows inside Col 2 -->
+        <line x1="455" y1="134" x2="455" y2="144" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+        <line x1="455" y1="198" x2="455" y2="208" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+        <line x1="455" y1="262" x2="455" y2="272" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+
+        <!-- Col 2: Zombie / Idle Layer -->
+        <rect x="320" y="356" width="270" height="154" rx="10" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="334" y="380" font-size="13" font-weight="700" fill="#991b1b">病灶 3：空转与三代僵尸代码残留</text>
+        <text x="334" y="402" font-size="11.5" fill="#7f1d1d">• select_next() / NextDirective：</text>
+        <text x="344" y="418" font-size="11" fill="#4b5563">每轮仍在算，但 context.py 直接丢弃不用</text>
+        <text x="334" y="438" font-size="11.5" fill="#7f1d1d">• snapshot.py 3 套旧渲染器：</text>
+        <text x="344" y="454" font-size="11" fill="#4b5563">内含「用来电号搜微信」冲突旧话术</text>
+        <text x="334" y="474" font-size="11.5" fill="#7f1d1d">• prompt_builder.py 9 条旧规则 +</text>
+        <text x="344" y="490" font-size="11" fill="#4b5563">not decoupled / not brain_led 开关分支</text>
+
+        <!-- Col 3: Dual Track Assembly -->
+        <rect x="640" y="44" width="270" height="466" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="654" y="68" font-size="13" font-weight="700" fill="#92400e">病灶 4：双轨上下文装配（极易漂移）</text>
+
+        <!-- Track A: Real Device -->
+        <rect x="654" y="84" width="242" height="200" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="666" y="106" font-size="12.5" font-weight="700" fill="#1d4ed8">轨道 A：真机 LiveKit (voice.py)</text>
+        <text x="666" y="126" font-size="11.5" fill="#1f2937">1. 调 begin_turn() → 算第 1 遍纸条</text>
+        <text x="666" y="146" font-size="11.5" font-weight="700" fill="#b91c1c">2. 又调 prepare_brain_led → 算第 2 遍</text>
+        <text x="666" y="166" font-size="11.5" fill="#1f2937">3. 倒序扫描 chat_ctx.items，按中文</text>
+        <text x="678" y="182" font-size="11.5" fill="#1f2937">前缀「【通话情况】」手动删旧插新</text>
+        <text x="666" y="202" font-size="11.5" fill="#1f2937">4. 手动塞打断指令 &amp; 消费 repeat_guard</text>
+        <text x="666" y="222" font-size="11.5" fill="#1f2937">5. 手动 chat_ctx.truncate(20)</text>
+        <text x="666" y="246" font-size="11" fill="#6b7280">→ 传 LiveKitBrainRequest(chat_ctx)</text>
+        <text x="666" y="268" font-size="11" font-weight="600" fill="#b45309">调用方必须懂所有前缀和内部顺序</text>
+
+        <!-- Track B: Text / Sim -->
+        <rect x="654" y="300" width="242" height="196" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="666" y="322" font-size="12.5" font-weight="700" fill="#047857">轨道 B：文字 / 模拟 / 评测 (turn.py)</text>
+        <text x="666" y="342" font-size="11.5" fill="#1f2937">1. run_turn 内联一遍 begin_turn 逻辑</text>
+        <text x="666" y="362" font-size="11.5" fill="#1f2937">2. 调 prepare_brain_led 挂到隐式属性</text>
+        <text x="678" y="378" font-size="11" font-family="monospace" fill="#b45309">core.turn_situation / guideline</text>
+        <text x="666" y="398" font-size="11.5" fill="#1f2937">3. text_sim.reply() 调 build_turn_context</text>
+        <text x="678" y="414" font-size="11.5" fill="#1f2937">隐式读回属性并消费 repeat_guard</text>
+        <text x="666" y="434" font-size="11.5" fill="#1f2937">4. 拼成 BrainRequest(messages)</text>
+        <text x="666" y="458" font-size="11" fill="#6b7280">→ 传 OpenAICompatibleChatBrain</text>
+        <text x="666" y="480" font-size="11" font-weight="600" fill="#b45309">两轨靠人工约定对齐，而非同一实现</text>
+
+        <!-- Col 4: LLM + Output -->
+        <rect x="960" y="44" width="240" height="190" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <text x="974" y="70" font-size="14" font-weight="700" fill="#065f46">主脑 LLM (brain.py)</text>
+        <text x="974" y="90" font-size="11.5" font-family="monospace" fill="#047857">deepseek-v4.1-flash-1214</text>
+        <text x="974" y="114" font-size="12" fill="#1f2937">收到：静态头 + 历史 + 纸条</text>
+        <text x="974" y="136" font-size="12" fill="#1f2937">吐出：&lt;r&gt;隐藏判读&lt;/r&gt; + 正文</text>
+        <rect x="974" y="152" width="212" height="68" rx="6" fill="#ffffff" stroke="#a7f3d0"/>
+        <text x="984" y="172" font-size="11.5" font-weight="700" fill="#065f46">为什么觉得机械？</text>
+        <text x="984" y="190" font-size="11" fill="#374151">1,034 字静态头 + 4 路动态纸条</text>
+        <text x="984" y="206" font-size="11" fill="#374151">叠在头上，LLM 被约束而不是启发</text>
+
+        <rect x="960" y="256" width="240" height="134" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <text x="974" y="280" font-size="13.5" font-weight="700" fill="#065f46">出口清洗 (de_robotize.py)</text>
+        <text x="974" y="302" font-size="12" fill="#1f2937">• 流式剥离 &lt;r&gt;...&lt;/r&gt;</text>
+        <text x="974" y="322" font-size="12" fill="#1f2937">• 0ms 去书面腔替换</text>
+        <text x="974" y="342" font-size="12" fill="#1f2937">• 逐字复读检测 → 写 repeat_guard</text>
+        <text x="974" y="366" font-size="11.5" font-weight="600" fill="#047857">→ 送 TTS 播报 / 写入对话历史</text>
+
+        <!-- Feedback arrow from output back to CallState -->
+        <path d="M 1060 390 L 1060 536 L 286 536 L 286 385 L 272 385" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-red)"/>
+        <text x="670" y="529" text-anchor="middle" font-size="11.5" font-weight="600" fill="#b91c1c">本轮复读反例 / 历史写回（真机写 _cs_u 或 self._repeat_guard，文字侧写 call_state 或 core）</text>
+
+        <!-- Whitebox Bus at Bottom -->
+        <rect x="20" y="558" width="1180" height="88" rx="10" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.5"/>
+        <text x="40" y="584" font-size="14" font-weight="700" fill="#5b21b6">全链路白盒监控底座（已贯通 · 真机与文字侧同构）</text>
+        <text x="40" y="606" font-size="12" fill="#4c1d95">• 进 LLM 前：voice.turn_context_snapshot（记静态头指纹 + 纸条全文 + 最近 4 轮 + 账本水位）</text>
+        <text x="40" y="626" font-size="12" fill="#4c1d95">• 出 LLM 后：voice.turn_output_snapshot（记主脑原话 + 剥 &lt;r&gt; 后送 TTS + 命中替换 + 耗时）→ scripts/inspect_call_trace.py / 工作台抽屉</text>
+
+        <!-- Main Flow Arrows -->
+        <path d="M 270 58 L 296 58 L 296 34 L 616 34 L 616 112 L 652 112" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-gray)"/>
+        <line x1="270" y1="240" x2="318" y2="240" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arr-red)"/>
+        <line x1="270" y1="455" x2="318" y2="112" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+        <line x1="590" y1="184" x2="652" y2="184" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+        <line x1="590" y1="296" x2="652" y2="375" stroke="#d97706" stroke-width="1.5" marker-end="url(#arr-amber)"/>
+        <line x1="896" y1="160" x2="958" y2="120" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-gray)"/>
+        <line x1="896" y1="380" x2="958" y2="160" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-gray)"/>
+        <line x1="1080" y1="234" x2="1080" y2="254" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-gray)"/>
+
+        <!-- Whitebox Tap Arrows -->
+        <line x1="775" y1="510" x2="775" y2="556" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-purple)"/>
+        <line x1="1130" y1="390" x2="1130" y2="556" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-purple)"/>
+      </svg>
+    </div>
+  </section>
+
+  <!-- SECTION 2: INTERACTIVE REAL TURN INSPECTOR -->
+  <section class="card" id="fig-inspector">
+    <div class="section-head">
+      <h2>图 2 · 真实一轮上下文拆解器（可点击溯源）</h2>
+      <div class="desc">样本：<code>20261222-context-facts-after / xiankong-zhang</code> 第 6 轮（对方说：“你先加我微信吧。”）· 点击左侧任意块查看控制来源与病灶</div>
+    </div>
+
+    <div class="inspector">
+      <div class="msg-stream" id="msgStream">
+        <!-- Message 1: Static Head -->
+        <div class="msg-group">
+          <div class="msg-group-head">
+            <span>Message [0] · role: system（整通不变静态头）</span>
+            <span>1,034 字 · 占本轮总输入 ~81%</span>
+          </div>
+          <div class="seg selected" data-id="head-role">
+            <span class="seg-tag ok">身份 + 目标 + 标的</span>
+            <div class="seg-text">你是「深圳市觅拓机器人科技有限公司」，正给供应商「显控科技」打电话了解：为深圳市觅拓机器人科技有限公司的智能分选设备寻找西门子 S7-1200 G2 的国产 PLC 替代方案，把能不能替代、推荐型号、价格与票据这些事跟对方自然聊清楚（自称只用该身份，严禁编造姓名）。
+本次核实标的：国产 PLC 替代方案（对标西门子 S7-1200 G2）…</div>
+          </div>
+          <div class="seg" data-id="head-facts">
+            <span class="seg-tag ok">我方底牌 + 沟通底线</span>
+            <div class="seg-text">我方已知背景：联系人姓氏：姓何；来电原因：新项目智能分选设备评估国产PLC替代，首批测试2到5台；交付与发票：需要开具 13% 增值税专票；加微信备注：觅拓PLC选型；加微信方式：主叫号不能登微信，请核对对方微信号/手机号，由同事用工作微信添加。
+沟通底线：不口头承诺下单或锁单、不承诺定金或付款、不透露预算底价或其他家报价…</div>
+          </div>
+          <div class="seg" data-id="head-rules">
+            <span class="seg-tag warn">偏好 + 6 条通话准则（高密度约束）</span>
+            <div class="seg-text">偏好：闲聊点到为止，先接一句再说事；同一问题最多追问 1 次；自然和问全冲突时自然优先；不主动说是哪家，问了如实答
+【通话准则】
+- 未确认身份或对方问「哪里/哪位」→ 第一句先简短报出自己是谁…
+- 对方确认身份后→ 用一句话说明来电目的…
+- 提到型号或参数→ 只说到对标型号这一级…
+- 推进询价→ 先接住对方刚说的话，再说自己的事；一轮只问一件事…
+- 被问是不是机器人/AI→ 如实答：是帮同事先做电话初筛的语音助手；不自称真人，一两句说完就停
+- 对方提出或同意加微信→ 先核对手机号是不是微信同号；说明同事用工作微信加…</div>
+          </div>
+        </div>
+
+        <!-- Message 2: History -->
+        <div class="msg-group">
+          <div class="msg-group-head">
+            <span>Message [1..11] · role: assistant / user（对话历史，裁剪上限 20 条）</span>
+            <span>最近 4 条摘录</span>
+          </div>
+          <div class="seg" data-id="history">
+            <span class="seg-tag ok">真实对话历史</span>
+            <div class="seg-text">[AI] 是帮同事先做电话初筛的语音助手，不是真人，一两句说完就好。
+[对方] 你加我微信吧。
+[AI] 好嘞，那麻烦您报一下手机号，我核对下是不是微信同号——我这边主叫号登不了微信，回头由同事用工作微信加您，备注就写「觅拓PLC选型」。
+[对方] 你先加我微信吧。</div>
+          </div>
+        </div>
+
+        <!-- Message 3: Dynamic Situation (4 files relay!) -->
+        <div class="msg-group">
+          <div class="msg-group-head">
+            <span>Message [12] · role: system（【通话情况】动态纸条）</span>
+            <span style="color:#b45309">经 4 个文件接力拼成</span>
+          </div>
+          <div class="seg" data-id="sit-ledger">
+            <span class="seg-tag warn">文件 1 · snapshot.py（滞后 1 轮）</span>
+            <div class="seg-text">【通话情况】
+已记下：加微信发参数和报价单：你加我微信吧。
+账本记到第 5 句</div>
+          </div>
+          <div class="seg" data-id="sit-asked">
+            <span class="seg-tag warn">文件 2 · context.py（第 1 次扫历史）</span>
+            <div class="seg-text">你在这通电话里已经问过的问题（按先后）：「喂您好，请问是显控科技这边吗？」。问过而对方还没答的，不要换个说法再问。</div>
+          </div>
+          <div class="seg" data-id="sit-budget">
+            <span class="seg-tag danger">文件 3 · turn_mode.py（第 2 次扫历史）</span>
+            <div class="seg-text">【表达约束】已提过公司名与型号全称，改用「我们/咱们/这款」勿再重复全称。</div>
+          </div>
+          <div class="seg" data-id="sit-readtag">
+            <span class="seg-tag warn">文件 4 · turn.py（硬编码尾注）</span>
+            <div class="seg-text">先写&lt;r&gt;意图|状态|重点&lt;/r&gt;（≤15字，不播报）再说口语正文。</div>
+          </div>
+        </div>
+
+        <!-- Output -->
+        <div class="msg-group">
+          <div class="msg-group-head">
+            <span>主脑输出 → 出口清洗（白盒 turn_output_snapshot）</span>
+            <span>TTFT / 剥离 &lt;r&gt; 后送 TTS</span>
+          </div>
+          <div class="seg" data-id="output">
+            <span class="seg-tag obs">主脑原话 → 实播正文</span>
+            <div class="seg-text">&lt;r&gt;说明加微信方式|待对方给号|核对同号&lt;/r&gt;我这边主叫号登不了微信，没法直接加您。您把手机号报我一下，我核对是不是微信同号，同事用工作微信加您，备注「觅拓PLC选型」。</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Detail Panel -->
+      <aside class="detail-panel" id="detailPanel"></aside>
+    </div>
+  </section>
+
+  <!-- SECTION 3: 4 ROOT CAUSES VS TARGET 4-SLOT UNIFIED ARCHITECTURE -->
+  <section class="card" id="fig-target">
+    <div class="section-head">
+      <h2>图 3 · 为什么管控不行（4 大根因）→ 4 合 1 统一管控目标架构</h2>
+      <div class="desc">把散落的状态、双轨装配和 4 文件接力收口为一个 Deep Module + 固定 4 槽位</div>
+    </div>
+
+    <div class="svg-wrap" style="margin-bottom: 18px;">
+      <svg viewBox="0 0 1220 350" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif">
+        <defs>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+          </marker>
+        </defs>
+
+        <!-- Left: Single Authority Inputs -->
+        <rect x="20" y="30" width="230" height="82" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <text x="34" y="54" font-size="13" font-weight="700" fill="#065f46">CallTaskSpec (档案 JSON)</text>
+        <text x="34" y="74" font-size="11.5" fill="#374151">Goal 启发清单 + 底牌 + 护栏</text>
+        <text x="34" y="94" font-size="11" fill="#047857">无整句台词 · 加载时强校验</text>
+
+        <rect x="20" y="132" width="230" height="90" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+        <text x="34" y="156" font-size="13" font-weight="700" fill="#1e40af">CallState（唯一状态权威）</text>
+        <text x="34" y="176" font-size="11.5" fill="#374151">收编原 4 处分裂状态 + 不可变</text>
+        <text x="34" y="194" font-size="11.5" fill="#374151">CallSettings（含 &lt;r&gt; 一键开关）</text>
+        <text x="34" y="212" font-size="11" fill="#1d4ed8">回合代码零裸 os.getenv()</text>
+
+        <rect x="20" y="242" width="230" height="76" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <text x="34" y="266" font-size="13" font-weight="700" fill="#065f46">GoalLedger（纯记账）</text>
+        <text x="34" y="286" font-size="11.5" fill="#374151">只记事实 + 水位，拆掉空转的</text>
+        <text x="34" y="304" font-size="11" fill="#047857">select_next 与 3 套旧渲染器</text>
+
+        <!-- Center: Deep Module -->
+        <rect x="310" y="24" width="490" height="302" rx="12" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+        <text x="330" y="52" font-size="15" font-weight="700" fill="#1e3a8a">Unified Context Assembler（唯一 Deep Module）</text>
+        <text x="330" y="72" font-size="12" fill="#1d4ed8">固定 4 槽位 + 白名单准入 · 禁止其他文件私拼上下文 · 原生输出 4 槽位白盒快照</text>
+
+        <rect x="330" y="88" width="215" height="92" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+        <text x="342" y="110" font-size="12.5" font-weight="700" fill="#1e40af">Slot 1 · TaskBrief</text>
+        <text x="342" y="130" font-size="11.5" fill="#374151">整通不变静态简报</text>
+        <text x="342" y="148" font-size="11" fill="#6b7280">身份 + 标的 + Goal 启发清单</text>
+        <text x="342" y="164" font-size="11" fill="#6b7280">+ 底牌 + 底线 + 档案准则</text>
+
+        <rect x="565" y="88" width="215" height="92" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+        <text x="577" y="110" font-size="12.5" font-weight="700" fill="#1e40af">Slot 2 · DialogueHistory</text>
+        <text x="577" y="130" font-size="11.5" fill="#374151">干净的真实对话历史</text>
+        <text x="577" y="148" font-size="11" fill="#6b7280">统一裁剪至 history_max_items</text>
+        <text x="577" y="164" font-size="11" fill="#6b7280">已剥 &lt;r&gt;，保留被打断标记</text>
+
+        <rect x="330" y="196" width="215" height="110" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+        <text x="342" y="218" font-size="12.5" font-weight="700" fill="#1e40af">Slot 3 · SituationCard</text>
+        <text x="342" y="238" font-size="11.5" fill="#374151">单一事实模块一次扫描生成</text>
+        <text x="342" y="256" font-size="11" fill="#6b7280">已记事实 + 水位 + 已问过问题</text>
+        <text x="342" y="272" font-size="11" fill="#6b7280">+ 已提实体（合并 turn_mode.py）</text>
+        <text x="342" y="288" font-size="11" fill="#047857">结构化对象直接进白盒快照</text>
+
+        <rect x="565" y="196" width="215" height="110" rx="8" fill="#ffffff" stroke="#93c5fd"/>
+        <text x="577" y="218" font-size="12.5" font-weight="700" fill="#1e40af">Slot 4 · LineEvent</text>
+        <text x="577" y="238" font-size="11.5" fill="#374151">非语义线路突发事件（单次消费）</text>
+        <text x="577" y="256" font-size="11" fill="#6b7280">被打断半句 / 静音或思考看门狗</text>
+        <text x="577" y="272" font-size="11" fill="#6b7280">/ 临近超时 / 复读反例兜底</text>
+        <text x="577" y="288" font-size="11" fill="#047857">无事件时为空，零噪音</text>
+
+        <!-- Right: Thin Adapters -->
+        <rect x="870" y="42" width="330" height="110" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <text x="886" y="68" font-size="13.5" font-weight="700" fill="#065f46">Adapter 1 · LiveKit 真机投影</text>
+        <text x="886" y="90" font-size="12" fill="#374151">仅把 4 槽位投影进 chat_ctx，不再算两遍、</text>
+        <text x="886" y="108" font-size="12" fill="#374151">不再倒序按中文前缀手动删改</text>
+        <text x="886" y="132" font-size="11.5" font-weight="600" fill="#047857">→ LiveKitPipelineBrain → 流式 TTS</text>
+
+        <rect x="870" y="176" width="330" height="110" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+        <text x="886" y="202" font-size="13.5" font-weight="700" fill="#065f46">Adapter 2 · 文字 / 模拟 / 评测投影</text>
+        <text x="886" y="224" font-size="12" fill="#374151">把同一份 4 槽位投影为 OpenAI messages，</text>
+        <text x="886" y="242" font-size="12" fill="#374151">消除 core.turn_situation 隐式属性传递</text>
+        <text x="886" y="266" font-size="11.5" font-weight="600" fill="#047857">→ OpenAICompatibleChatBrain → 白盒 trace</text>
+
+        <!-- Arrows -->
+        <line x1="250" y1="70"  x2="308" y2="110" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+        <line x1="250" y1="176" x2="308" y2="176" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+        <line x1="250" y1="280" x2="308" y2="245" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+        <line x1="800" y1="125" x2="868" y2="98"  stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+        <line x1="800" y1="225" x2="868" y2="232" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arr-blue)"/>
+      </svg>
+    </div>
+
+    <div class="grid-2">
+      <div class="box">
+        <h4><span class="badge-num">1</span> 为什么“改一个地方不知道影响谁”？</h4>
+        <p>上下文装配是<strong>双轨 + 隐式通道</strong>：真机在 <code>consultation_voice.py</code> 里算两遍再手动按前缀改 <code>chat_ctx</code>，文字侧在 <code>turn.py</code> 挂临时属性再让 <code>context.py</code> 读回去。</p>
+        <div class="files">收敛方案：唯一 Deep Module 产出 4 槽位，真机/文字侧退化为两个薄 Adapter。</div>
+      </div>
+      <div class="box">
+        <h4><span class="badge-num">2</span> 为什么“到处都是状态位、越改越乱”？</h4>
+        <p>同一通电话的运行态散落在 <code>CallState</code>、<code>TurnPolicyEngine</code>、<code>PhoneSessionCore</code>、<code>controller</code> 四个对象里，外加多处裸 <code>os.getenv()</code>。</p>
+        <div class="files">收敛方案：全部收编进唯一权威 CallState + 不可变 CallSettings。</div>
+      </div>
+      <div class="box">
+        <h4><span class="badge-num">3</span> 为什么“发给 LLM 的纸条越来越臃肿”？</h4>
+        <p>单张【通话情况】经 <code>snapshot.py → context.py → turn_mode.py → turn.py</code> 4 文件接力拼字符串，历史被重复扫两遍；新问题一来就往末尾再粘一行。</p>
+        <div class="files">收敛方案：合并 turn_mode.py，一次扫描产出结构化 SituationCard，永久锁死 4 槽位白名单。</div>
+      </div>
+      <div class="box">
+        <h4><span class="badge-num">4</span> 为什么“以前设计的 Goal 状态机像失效了”？</h4>
+        <p><code>select_next / NextDirective / pop_context_injection</code> 在代码里还在空转，但主路径已不用；3 套旧渲染器和 9 条旧规则留在库里与现行档案自相矛盾。</p>
+        <div class="files">收敛方案：确立唯一主路径，一次性删除旧分支、3 套旧渲染器、空转选择器与孤儿测试。</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Persona Voice · 上下文管控现状解剖页 · 样本数据 100% 取自 <code>data/sim-calls/20261222-context-facts-after/xiankong-zhang/trace-2-direct-in.json</code>（第 6 轮）
+  </footer>
+</div>
+
+<script>
+const DETAILS = {
+  "head-role": {
+    title: "静态头 · 身份 + 目标 + 标的",
+    badge: "真在生效",
+    badgeClass: "ok",
+    source: "<code>services/task/profiles/plc_replacement.json</code> → <code>services/conversation/prompt_builder.py::build_chat_brain_prompt()</code>",
+    control: "接通/建任务时编译一次，整通通话不变，放在 <code>messages[0]</code>。",
+    problem: "目前把“身份、目标、标的”和底牌/准则全部混拼成一大段 1,034 字静态头（占每轮输入 81%）；而且 <code>prompt_builder.py:160-190</code> 里还残留着旧开关 <code>not brain_led</code> 的 9 条硬编码长规则。",
+    target: "归入 <strong>Slot 1 · TaskBrief</strong>：清晰列出本通要摸清的 Goal 启发清单（不锁死顺序和台词），彻底删除 <code>prompt_builder.py</code> 中的 9 条旧规则分支。"
+  },
+  "head-facts": {
+    title: "静态头 · 我方底牌 + 沟通底线",
+    badge: "真在生效",
+    badgeClass: "ok",
+    source: "<code>CallTaskSpec.buyer_facts</code> + <code>guardrails</code> → <code>prompt_builder.py:111-147</code>",
+    control: "由需求解析/档案 JSON 注入，用于对方反问时如实回答（绝不编造）。",
+    problem: "注意隐患：旧渲染器 <code>snapshot.py::render_chat_brain_facts:185</code> 里仍写死「直接用当前来电号码搜微信即可」，与这里现行的「主叫号不能登微信」完全相反，留着极易误导。",
+    target: "保留在 <strong>Slot 1 · TaskBrief</strong>，同时一次性删除 <code>snapshot.py</code> 中冲突的 3 套历史渲染器。"
+  },
+  "head-rules": {
+    title: "静态头 · 偏好 + 6 条通话准则",
+    badge: "需防膨胀",
+    badgeClass: "warn",
+    source: "<code>profiles/plc_replacement.json → prompt_config.guidelines</code> → <code>prompt_builder.py:83-95</code>",
+    control: "K1/K2 已去掉整句台词并加了加载校验，但每条准则仍以较高密度常驻静态头。",
+    problem: "细看下面对话历史第 4 轮：AI 说出了「是帮同事先做电话初筛的语音助手，不是真人，<strong>一两句说完就好</strong>」——把准则末尾的元指令「一两句说完就停」直接顺嘴念了出来！说明规则写得越细、模型越容易机械照搬。",
+    target: "归入 <strong>Slot 1 · TaskBrief</strong>，保持精简原则性准则（少即是多），后续避免遇到小问题就往准则里不断加条文。"
+  },
+  "history": {
+    title: "对话历史（最近 20 条）",
+    badge: "真在生效",
+    badgeClass: "ok",
+    source: "真机：LiveKit <code>chat_ctx.items</code>；文字侧：<code>PhoneSessionCore.turns</code>",
+    control: "每轮裁剪至 <code>HISTORY_MAX_ITEMS = 20</code>（真机在 <code>consultation_voice.py:743</code> 调 <code>truncate</code>，文字侧在 <code>context.py:204</code> 切片）。",
+    problem: "真机和文字侧各自维护一份历史容器，裁剪位置不同、读取裸环境变量 <code>VOICE_HISTORY_MAX_ITEMS</code>，历史里被打断标记与 <code>&lt;r&gt;</code> 剥离也曾因此发生漂移。",
+    target: "归入 <strong>Slot 2 · DialogueHistory</strong>，由统一装配模块按 <code>CallSettings.history_max_items</code> 统一裁剪并投影给两端 Adapter。"
+  },
+  "sit-ledger": {
+    title: "【通话情况】第 1 段 · 账本事实与水位",
+    badge: "滞后 1 轮",
+    badgeClass: "warn",
+    source: "<code>services/ledger/goal_manager/snapshot.py::render_call_situation()</code>",
+    control: "由后台记账脑 <code>event_extractor.py</code> 异步写入 <code>GoalLedger</code>，再由 <code>snapshot.py</code> 渲染。",
+    problem: "1) 并发记账耗时 2–4 秒，本轮是第 6 句但账本只记到第 5 句；2) 同文件里还并存着 3 套早已废弃的旧快照渲染器；3) <code>session_core.py</code> 里 <code>select_next()</code> 每轮空转算出的焦点指令在这里完全没被使用。",
+    target: "归入 <strong>Slot 3 · SituationCard</strong>（结构化事实对象），删除同文件 3 套旧渲染器与对话链路中空转的 <code>select_next()</code>。"
+  },
+  "sit-asked": {
+    title: "【通话情况】第 2 段 · 你已问过的问题",
+    badge: "重复扫历史",
+    badgeClass: "warn",
+    source: "<code>services/conversation/context.py::_asked_questions_line()</code>",
+    control: "每轮实时遍历 <code>core.turns</code>，剥离 <code>&lt;r&gt;</code> 与打断标记，按中文问号切分并做 bigram Jaccard 聚类。",
+    problem: "为了防重复提问而补在 <code>context.py</code> 的字符串拼接段，既不在账本里，也没和后面的实体预算共享扫描结果；且靠纯文本拼接塞进【通话情况】，白盒无法直接读取结构化列表。",
+    target: "并入深化后的 <strong>Slot 3 · SituationCard</strong> 单一事实模块，一次扫描产出结构化 <code>asked_questions</code> 字段，原生进入白盒快照。"
+  },
+  "sit-budget": {
+    title: "【通话情况】第 3 段 · 表达约束（提及预算）",
+    badge: "浅模块碎文件",
+    badgeClass: "danger",
+    source: "<code>services/conversation/turn_mode.py::compute_dialogue_budget()</code>",
+    control: "K3 删完 7 条语义正则后，<code>turn_mode.py</code> 只剩这 1 个函数（109 行），每轮又把 <code>core.turns</code> 重新扫一遍并再剥一次 <code>&lt;r&gt;</code>。",
+    problem: "典型的 Shallow Module（浅模块）：为了这一行「已提过公司名与型号全称」，保留了一个独立文件并重复扫描历史；在 <code>turn.py</code> 里再以字符串拼接粘到【通话情况】尾部。",
+    target: "按 Deletion Test <strong>直接删除 <code>turn_mode.py</code></strong>，将「已提及实体」收编进 <strong>Slot 3 · SituationCard</strong> 的同一次历史扫描。"
+  },
+  "sit-readtag": {
+    title: "【通话情况】第 4 段 · &lt;r&gt; 隐藏判读尾注",
+    badge: "硬编码拼接",
+    badgeClass: "warn",
+    source: "<code>services/conversation/turn.py::prepare_brain_led_messages():241</code>",
+    control: "硬编码字符串，强制每轮贴在【通话情况】最后一行，要求主脑先吐 15 字 <code>&lt;r&gt;...&lt;/r&gt;</code> 再吐正文。",
+    problem: "1) 强行塞在事实纸条里，混杂了“客观事实”和“输出格式指令”；2) 每次吐这 15 字会拖慢首字延迟（TTFT），且无法一键关闭做 A/B 对比（到底开着还是关着聊得更自然更快？）。",
+    target: "收归 <code>CallSettings.enable_turn_read_tag</code> 一键开关，统一由装配模块控制；重构后直接用 3 份真机台词本跑开/关 A/B 白盒对比。"
+  },
+  "output": {
+    title: "主脑输出 → 出口清洗与白盒快照",
+    badge: "白盒已贯通",
+    badgeClass: "obs",
+    source: "<code>brain.py</code> → <code>de_robotize.py</code> → <code>turn.py / consultation_voice.py</code>",
+    control: "真机经 <code>TurnReadStreamFilter</code> 流式剥离 <code>&lt;r&gt;</code> 并去书面腔；轮末做逐字复读检测，若命中则写 <code>repeat_guard</code> 到下一轮。",
+    problem: "真机和文字侧写 <code>repeat_guard</code> 仍有各自兜底分支（<code>_cs_u.repeat_guard</code> vs <code>self._repeat_guard</code> vs <code>core.repeat_guard</code>）；且真机 <code>llm_node</code> 与文字侧各自发快照。",
+    target: "复读反例统一写入唯一权威 <code>CallState.repeat_guard</code>，下一轮自动由 <strong>Slot 4 · LineEvent</strong> 单次消费并记录在白盒 4 槽位快照中。"
+  }
+};
+
+function renderDetail(id) {
+  const d = DETAILS[id];
+  const panel = document.getElementById("detailPanel");
+  panel.innerHTML = `
+    <h3>
+      <span>${d.title}</span>
+      <span class="seg-tag ${d.badgeClass}" style="margin:0">${d.badge}</span>
+    </h3>
+    <div class="kv">
+      <div class="k">归属文件与函数</div>
+      <div class="v">${d.source}</div>
+    </div>
+    <div class="kv">
+      <div class="k">控制方式与更新时机</div>
+      <div class="v">${d.control}</div>
+    </div>
+    <div class="kv">
+      <div class="k">当前存在的病灶</div>
+      <div class="v problem">${d.problem}</div>
+    </div>
+    <div class="kv" style="margin-bottom:0">
+      <div class="k">4 合 1 统一重构后的归宿</div>
+      <div class="v solution">${d.target}</div>
+    </div>
+  `;
+}
+
+document.querySelectorAll(".seg").forEach(el => {
+  el.addEventListener("click", () => {
+    document.querySelectorAll(".seg").forEach(s => s.classList.remove("selected"));
+    el.classList.add("selected");
+    renderDetail(el.dataset.id);
+  });
+});
+renderDetail("head-role");
+
+// Support clean single-figure export via ?shot=fig-current|fig-inspector|fig-target
+const shot = new URLSearchParams(location.search).get("shot");
+if (shot) {
+  document.querySelector("header.hero").style.display = "none";
+  document.querySelector("footer").style.display = "none";
+  document.querySelectorAll("section.card").forEach(s => {
+    if (s.id !== shot) s.style.display = "none";
+    else s.style.marginBottom = "0";
+  });
+  document.querySelector(".page").style.padding = "16px";
+  if (shot === "fig-inspector") {
+    const targetSeg = document.querySelector('.seg[data-id="sit-budget"]');
+    if (targetSeg) targetSeg.click();
+  }
+}
+</script>
+</body>
+</html>

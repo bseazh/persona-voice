@@ -13,7 +13,7 @@
 |---|---|---|
 | **1. 业务目标与场景准则** | `services/task/profiles/*.json` | 仅定义核心 Goal（短口语 label + question_hint，不写死过细台词）、买方默认人设 `buyer_facts` 与 ≤8 条场景 `guidelines` |
 | **2. 静态系统提示词** | `services/conversation/prompt_builder.py` | 唯一主脑系统头拼装（身份 + 标的 + 非空人设底牌 + 护栏 + 档案偏好/准则，整通 ≤1,200 字） |
-| **3. 提及预算** | `services/conversation/turn_mode.py` | 0ms `DialogueBudget`：公司名 / 型号全称「整通只说一次」。语义分流（respond_only / wechat_handoff 正则换模板）已于 2026-12-22 删除——「对方这句话像什么」交主脑（context-facts-not-scripts） |
+| **3. 统一上下文与事实卡** | `services/conversation/context.py` | 唯一 4 槽位装配 Deep Module（`assemble_turn_context` / `AssembledTurnContext`）与单次扫描结构化事实卡 `SituationCard`（含原 `turn_mode.py` 的 `DialogueBudget` 提及预算；`turn_mode.py` 已于 2026-12-22 合并删除） |
 
 > 兜底：若需要 0ms 实时口语清洗与 `<r>...</r>` 隐藏判读剥离，统一放 `services/conversation/de_robotize.py`；线路保护固定短句（如 3 次连喂挂断）统一放 `services/conversation/rules.py`。
 
@@ -36,12 +36,11 @@
 | 文件 | 一句话职责 |
 |---|---|
 | `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`）；文字侧白盒：决策留痕写 `core.turn_trace`，轮末 `flush_text_turn_outputs` 把每次主脑调用的输出发成快照 |
-| `services/conversation/turn_mode.py` | 0ms `DialogueBudget`（公司名 / 型号全称提及一次）。语义分流与逐轮禁词已删（2026-12-22） |
-| `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装；`render_opening_template`（真机 `agent.py` 与文字侧 `call_loop` 共用的开场白渲染，支持 `{supplier_name}/{supplier_short}/{buyer_identity}`） |
-| `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams` |
+| `services/conversation/context.py` | **统一 4 槽位装配 Deep Module**（`assemble_turn_context` / `AssembledTurnContext`：固定 `TaskBrief`/`DialogueHistory`/`SituationCard`/`LineEvent` + LiveKit/OpenAI 双薄 Adapter）；单次扫描 `SituationCard`（合并原 `turn_mode.py` 的 `DialogueBudget`）；白盒快照 `summarize_chat_context` 与原生 `slots` 字段 |
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
 | `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量与 `TurnPolicyEngine`（线路保护/连喂阶梯） |
-| `services/conversation/call_state.py` | 一通电话的 `CallState`（同一事实一个字段）与 `CallSettings.from_env`（接通时读一次环境变量；**测试夹具必须在同一段开关里构造 `PhoneSessionCore`**，否则 `CallSettings` 读到的是环境默认值） |
+| `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装（仅保留主脑主导唯一路径，旧 9 条规则已删）；`render_opening_template`（真机与文字侧共用开场白渲染） |
+| `services/conversation/call_state.py` | 唯一权威 `CallState` 与不可变 `CallSettings.from_env()`（含 `enable_turn_read_tag` `<r>` 开关，回合代码零裸 `os.getenv`） |
 | `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（把快照事件拼成「一轮一卡」） |
 | `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams`；**白盒快照** `summarize_chat_context`（把发给主脑的消息序列压成可落库摘要）；文字侧快照 `emit_text_turn_context` / `record_text_turn_output` / `flush_text_turn_outputs`（经 `PhoneSessionCore.trace_hook` 发出，与真机同一对事件） |
 | `services/conversation/brain.py` | LLM 主脑调用抽象（LiveKit 与 OpenAI 兼容 SSE 共用接口） |
