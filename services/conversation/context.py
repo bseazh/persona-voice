@@ -45,47 +45,83 @@ class BrainRequest:
     params: TurnParams = field(default_factory=TurnParams)
 
 
-def render_situation_message(
-    core,
-    *,
-    remaining_seconds: float | None = None,
-    limit_seconds: float | None = None,
-    just_now: str | None = None,
-) -> str:
-    """「通话情况」system 消息（唯一主路径）。"""
-    from services.ledger.goal_manager.snapshot import render_call_situation
+@dataclass(frozen=True)
+class DialogueBudget:
+    """通话级 0ms 提及预算快照（只盯「整通只说一次」的实体）。"""
 
-    situation = render_call_situation(
-        core.ledger, core.call_task,
-        caution_note=getattr(core, "last_caution_note", None),
-        remaining_seconds=remaining_seconds,
-        limit_seconds=limit_seconds,
-        just_now=just_now,
-    )
-    asked = _asked_questions_line(core)
-    if asked:
-        situation = f"{situation}\n{asked}" if situation else asked
-    if not situation:
-        # 刚接通、账本还没记到任何事项：也要给出消息头——<r> 判读提示靠它带上。
-        situation = "（账本还没记到内容，先听对方说什么，以对话为准）"
-    return f"【通话情况】\n{situation}"
+    mentioned_buyer: bool = False
+    mentioned_supplier: bool = False
+    mentioned_model: bool = False
+
+    def render_hint(self) -> str:
+        """压缩为 ≤1 行的紧凑提示；无触发项时返回空串（零上下文膨胀）。"""
+        mentioned: list[str] = []
+        if self.mentioned_buyer or self.mentioned_supplier:
+            mentioned.append("公司名")
+        if self.mentioned_model:
+            mentioned.append("型号全称")
+        if not mentioned:
+            return ""
+        return f"【表达约束】已提过{'与'.join(mentioned)}，改用「我们/咱们/这款」勿再重复全称。"
 
 
-def _asked_questions_line(core) -> str:
-    """这通电话我方已经问过的问题（按先后，bigram 聚类去重）。
+def _short_buyer_name(identity: str) -> str:
+    clean = re.sub(r"[（(][^）)]*[）)]", "", (identity or "")).strip()
+    for suffix in (
+        "机器人科技有限公司",
+        "信息科技有限公司",
+        "电子科技有限公司",
+        "网络科技有限公司",
+        "科技有限公司",
+        "有限责任公司",
+        "股份有限公司",
+        "有限公司",
+        "公司",
+    ):
+        if clean.endswith(suffix) and len(clean) > len(suffix) + 1:
+            clean = clean[: -len(suffix)]
+            break
+    if clean.startswith("深圳市") and len(clean) > 4:
+        clean = "深圳" + clean[3:]
+    return clean
 
-    上下文收敛（K4）：主脑第一次能看到「自己问过什么、问了几次」——
-    对照实验（变体 E）验证过这一行能压住「换个说法再问一遍」。
-    只统计我方说过的问句，不认任何行业词。
-    """
+
+def _model_keywords(call_task: Any) -> list[str]:
+    keys: list[str] = []
+    if call_task is None:
+        return keys
+    for subj in getattr(call_task, "subjects", None) or []:
+        for ref in getattr(subj, "reference_models", None) or []:
+            if isinstance(ref, str) and len(ref.strip()) >= 4:
+                keys.append(ref.strip())
+                m = re.search(r"[A-Za-z][A-Za-z0-9\-]{3,}", ref)
+                if m:
+                    keys.append(m.group(0))
+        req = getattr(subj, "requirements", None) or {}
+        if isinstance(req, dict):
+            bm = req.get("benchmark_brand")
+            if isinstance(bm, str) and len(bm.strip()) >= 4:
+                keys.append(bm.strip())
+    return list(dict.fromkeys(keys))
+
+
+def _scan_agent_history(core: Any) -> tuple[list[dict[str, Any]], DialogueBudget]:
+    """一次扫描 core.turns 我方历史，同时产出已问问题聚类与实体提及预算。"""
     from services.conversation.de_robotize import char_bigram_jaccard, strip_turn_read_tag
+    from services.conversation.prompt_builder import _brief_supplier
 
-    groups: list[dict] = []
-    for role, text in getattr(core, "turns", None) or []:
+    turns = getattr(core, "turns", None) or []
+    groups: list[dict[str, Any]] = []
+    agent_texts: list[str] = []
+
+    for role, raw in turns:
         if role != "agent":
             continue
-        cleaned, _ = strip_turn_read_tag(text or "")
-        cleaned = cleaned.replace("（被打断，后半句对方没听到）", "")
+        cleaned, _ = strip_turn_read_tag(raw or "")
+        cleaned = cleaned.replace("（被打断，后半句对方没听到）", "").strip()
+        if not cleaned:
+            continue
+        agent_texts.append(cleaned)
         for q in re.split(r"(?<=[？?])", cleaned):
             q = q.strip("，,。 ；;、 ")
             if not q or not q.endswith(("？", "?")):
@@ -96,10 +132,135 @@ def _asked_questions_line(core) -> str:
                     break
             else:
                 groups.append({"q": q, "n": 1})
-    if not groups:
-        return ""
-    parts = [f"「{g['q'][-22:]}」" + (f"×{g['n']}" if g["n"] > 1 else "") for g in groups[:6]]
-    return "你在这通电话里已经问过的问题（按先后）：" + "；".join(parts) + "。问过而对方还没答的，不要换个说法再问。"
+
+    if not agent_texts:
+        return groups, DialogueBudget()
+
+    call_task = getattr(core, "call_task", None)
+    buyer_short = _short_buyer_name(getattr(call_task, "buyer_identity", "") or "") if call_task else ""
+    supplier_name = getattr(getattr(call_task, "supplier", None), "name", "") or ""
+    supplier_short = _brief_supplier(supplier_name) if supplier_name else ""
+    models = _model_keywords(call_task)
+    joined = "\n".join(agent_texts)
+    budget = DialogueBudget(
+        mentioned_buyer=bool(buyer_short and len(buyer_short) >= 2 and buyer_short in joined),
+        mentioned_supplier=bool(supplier_short and len(supplier_short) >= 2 and supplier_short in joined),
+        mentioned_model=any(mk.lower() in joined.lower() for mk in models),
+    )
+    return groups, budget
+
+
+def compute_dialogue_budget(core: Any) -> DialogueBudget:
+    """0ms 扫描 core.turns 历史 agent 轮次，计算公司名 / 型号全称是否已提过。"""
+    _, budget = _scan_agent_history(core)
+    return budget
+
+
+@dataclass(frozen=True)
+class SituationCard:
+    """Slot 3 · 结构化动态事实卡（单次扫描生成，原生进入白盒快照与文本渲染）。"""
+
+    confirmed: tuple[str, ...] = ()
+    last_event_turn: int = 0
+    followup: tuple[str, ...] = ()
+    progress_line: str | None = None
+    just_now: str | None = None
+    caution_note: str | None = None
+    asked_questions: tuple[tuple[str, int], ...] = ()
+    budget: DialogueBudget = field(default_factory=DialogueBudget)
+
+    def render(self, *, enable_turn_read_tag: bool = False) -> str:
+        lines: list[str] = []
+        if self.confirmed:
+            lines.append("已记下：" + "；".join(self.confirmed[:8]))
+        if self.last_event_turn:
+            lines.append(f"账本记到第 {self.last_event_turn} 句")
+        if self.followup:
+            lines.append("对方说后续确认：" + "；".join(self.followup[:4]))
+        if self.progress_line:
+            lines.append(self.progress_line)
+        if self.just_now:
+            lines.append(f"刚才：{self.just_now}")
+        if self.caution_note:
+            lines.append(f"红线提醒：{self.caution_note}")
+        if self.asked_questions:
+            parts = [f"「{q[-22:]}」" + (f"×{n}" if n > 1 else "") for q, n in self.asked_questions[:6]]
+            lines.append("你在这通电话里已经问过的问题（按先后）：" + "；".join(parts) + "。问过而对方还没答的，不要换个说法再问。")
+        if not lines:
+            lines.append("（账本还没记到内容，先听对方说什么，以对话为准）")
+        budget_hint = self.budget.render_hint()
+        if budget_hint:
+            lines.append(budget_hint)
+        if enable_turn_read_tag:
+            lines.append("先写<r>意图|状态|重点</r>（≤15字，不播报）再说口语正文。")
+        return "【通话情况】\n" + "\n".join(lines)
+
+    def to_trace_dict(self) -> dict[str, Any]:
+        return {
+            "confirmed": list(self.confirmed[:8]),
+            "last_event_turn": self.last_event_turn,
+            "followup": list(self.followup[:4]),
+            "just_now": self.just_now,
+            "caution_note": self.caution_note,
+            "asked_questions": [{"q": q[-22:], "count": n} for q, n in self.asked_questions[:6]],
+            "mentioned": {
+                "buyer": self.budget.mentioned_buyer,
+                "supplier": self.budget.mentioned_supplier,
+                "model": self.budget.mentioned_model,
+            },
+        }
+
+
+def build_situation_card(
+    core,
+    *,
+    remaining_seconds: float | None = None,
+    limit_seconds: float | None = None,
+    just_now: str | None = None,
+) -> SituationCard:
+    """一次扫描账本与历史，构建结构化 SituationCard（取代 4 文件字符串接力）。"""
+    from services.ledger.goal_manager.snapshot import _dedup_labels, ledger_goal_brief
+
+    ledger = getattr(core, "ledger", None)
+    brief = ledger_goal_brief(ledger) if ledger is not None else {"confirmed": [], "followup": []}
+    confirmed = tuple(_dedup_labels(brief["confirmed"]))
+    followup = tuple(_dedup_labels(brief["followup"]))
+    last_turn = int(getattr(ledger, "last_event_turn", 0) or 0) if ledger is not None else 0
+    progress_line = None
+    if remaining_seconds is not None and limit_seconds:
+        elapsed = max(0.0, float(limit_seconds) - float(remaining_seconds))
+        progress_line = (
+            f"进度：已通话 {int(elapsed // 60)} 分 {int(elapsed % 60)} 秒，"
+            f"上限 {int(float(limit_seconds) // 60)} 分钟"
+        )
+    groups, budget = _scan_agent_history(core)
+    return SituationCard(
+        confirmed=confirmed,
+        last_event_turn=last_turn,
+        followup=followup,
+        progress_line=progress_line,
+        just_now=just_now,
+        caution_note=getattr(core, "last_caution_note", None),
+        asked_questions=tuple((g["q"], g["n"]) for g in groups),
+        budget=budget,
+    )
+
+
+def render_situation_message(
+    core,
+    *,
+    remaining_seconds: float | None = None,
+    limit_seconds: float | None = None,
+    just_now: str | None = None,
+) -> str:
+    """「通话情况」system 消息（委托单一结构化 SituationCard）。"""
+    card = build_situation_card(
+        core,
+        remaining_seconds=remaining_seconds,
+        limit_seconds=limit_seconds,
+        just_now=just_now,
+    )
+    return card.render(enable_turn_read_tag=False)
 
 
 def interruption_message(directive: str, last_interrupted_played: str = "") -> str:

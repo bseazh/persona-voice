@@ -20,7 +20,7 @@ for extra in (ROOT, ROOT / "services" / "agent"):
         sys.path.insert(0, str(extra))
 
 from services.conversation.context import render_situation_message  # noqa: E402
-from services.conversation.turn_mode import DialogueBudget, compute_dialogue_budget  # noqa: E402
+from services.conversation.context import DialogueBudget, SituationCard, build_situation_card, compute_dialogue_budget  # noqa: E402
 from services.ledger.goal_manager.snapshot import render_call_situation  # noqa: E402
 from services.task.main_agent.intake import load_profile  # noqa: E402
 from services.task.schemas.prompt_config import Guideline, PromptConfig  # noqa: E402

@@ -206,8 +206,7 @@ def prepare_brain_led_messages(
     非语义的状态准则（被打断 / 静默 / 思考 / 快到时限）与事实。
     ``trace`` 传入字典时写入本次准备段的状态决策，供白盒快照记录。
     """
-    from services.conversation.context import render_situation_message
-    from services.conversation.turn_mode import compute_dialogue_budget
+    from services.conversation.context import build_situation_card
 
     state = active_guideline_state(
         policy, time_low=time_low, silent_due=silent_due, thinking_due=thinking_due,
@@ -221,23 +220,20 @@ def prepare_brain_led_messages(
         if played_text:
             just_now = f"你上一句只说到「{played_text[:40]}」就被打断"
 
-    budget_hint = compute_dialogue_budget(core).render_hint()
     call_task = getattr(core, "call_task", None)
     state_obj = getattr(core, "call_state", None)
     settings = getattr(state_obj, "settings", None)
     enable_read_tag = True if settings is None else bool(settings.enable_turn_read_tag)
-    read_tag_hint = "先写<r>意图|状态|重点</r>（≤15字，不播报）再说口语正文。" if enable_read_tag else ""
 
-    situation = render_situation_message(
+    card = build_situation_card(
         core,
         remaining_seconds=remaining_seconds,
         limit_seconds=limit_seconds,
         just_now=just_now,
     )
-    if situation:
-        extras = [line for line in (budget_hint, read_tag_hint) if line]
-        if extras:
-            situation = f"{situation}\n" + "\n".join(extras)
+    if trace is not None:
+        trace["situation_card"] = card.to_trace_dict()
+    situation = card.render(enable_turn_read_tag=enable_read_tag)
     guideline = guideline_message_for(call_task, state, played_text=played_text)
     return situation, guideline
 
