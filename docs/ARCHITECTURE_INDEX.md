@@ -13,7 +13,7 @@
 |---|---|---|
 | **1. 业务目标与场景准则** | `services/task/profiles/*.json` | 仅定义核心 Goal（短口语 label + question_hint，不写死过细台词）、买方默认人设 `buyer_facts` 与 ≤8 条场景 `guidelines` |
 | **2. 静态系统提示词** | `services/conversation/prompt_builder.py` | 唯一主脑系统头拼装（身份 + 标的 + 非空人设底牌 + 护栏 + 档案偏好/准则，整通 ≤1,200 字） |
-| **3. 动态路由与预算提示** | `services/conversation/turn_mode.py` | 0ms 意图分流（`respond_only` / `wechat_handoff` / `advance_goal`）与 0ms `DialogueBudget` 表达约束 |
+| **3. 提及预算** | `services/conversation/turn_mode.py` | 0ms `DialogueBudget`：公司名 / 型号全称「整通只说一次」。语义分流（respond_only / wechat_handoff 正则换模板）已于 2026-12-22 删除——「对方这句话像什么」交主脑（context-facts-not-scripts） |
 
 > 兜底：若需要 0ms 实时口语清洗与 `<r>...</r>` 隐藏判读剥离，统一放 `services/conversation/de_robotize.py`；线路保护固定短句（如 3 次连喂挂断）统一放 `services/conversation/rules.py`。
 
@@ -36,7 +36,7 @@
 | 文件 | 一句话职责 |
 |---|---|
 | `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`）；文字侧白盒：决策留痕写 `core.turn_trace`，轮末 `flush_text_turn_outputs` 把每次主脑调用的输出发成快照 |
-| `services/conversation/turn_mode.py` | 0ms 对话分流（纯回应 / 转微信收尾 / 推进）+ `DialogueBudget` 提及与语气词去重 |
+| `services/conversation/turn_mode.py` | 0ms `DialogueBudget`（公司名 / 型号全称提及一次）。语义分流与逐轮禁词已删（2026-12-22） |
 | `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装；`render_opening_template`（真机 `agent.py` 与文字侧 `call_loop` 共用的开场白渲染，支持 `{supplier_name}/{supplier_short}/{buyer_identity}`） |
 | `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams` |
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
@@ -54,7 +54,7 @@
 |---|---|
 | `services/ledger/phone_agent/session_core.py` | 会话核心状态与记账提取编排；`trace_hook`（文字侧白盒回调，默认 None 不记）与 `turn_trace`（本轮决策留痕） |
 | `services/ledger/phone_agent/event_extractor.py` | 并发记账提取器（从对方原话抽取报价/现货/专票等事实） |
-| `services/ledger/goal_manager/ledger.py` / `snapshot.py` | 目标账本状态机与 `render_call_situation` 纯事实快照 |
+| `services/ledger/goal_manager/ledger.py` / `snapshot.py` | 目标账本状态机与 `render_call_situation` 事实快照（已记到 / 账本记到第 N 句 / 后续确认）；「还没聊到」清单已删（2026-12-22），「你已问过什么」由 `context.render_situation_message` 追加 |
 | `services/agent/agent.py` | LiveKit 房间入口、ASR/TTS/VAD/Wait-for-Hello 装配 |
 | `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，旧 `llm_node_legacy` 已于 2026-12-22 删除；流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
 | `services/delivery/verifier/grounded_verifier.py` | 防幻觉终检（逐字稿证据校验） |
