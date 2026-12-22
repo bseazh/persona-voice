@@ -1,0 +1,82 @@
+name: CI
+
+# 只测不发布。发布仍然是 .github/workflows/deploy.yml（推 main 触发，构建前跑同一套门禁）。
+# 这里先跑发布门禁的原样一份，再跑新检查。新检查不挡发布；
+# 跑绿之后经提出人同意，再把它们并进 scripts/ci-inquiry-v2.sh。
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: 回归与仓库卫生
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: persona_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements-ci.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: web
+
+      # 与 deploy.yml 的发布门禁是同一个脚本、同一套环境（含 PostgreSQL，拨号控制台的 7 条用例要它）。
+      - name: Release gate (compile + full tests/ + web tests + offline smoke)
+        env:
+          CONSULTATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/persona_test
+        run: bash scripts/ci-inquiry-v2.sh
+
+      - name: Lint frontend
+        run: npm run lint
+        working-directory: web
+
+      # ↓ 新检查（尚未并入发布门禁）
+
+      - name: Python bridge tests (not covered by the release gate)
+        run: python -m unittest discover -s web/lib/inquiry-v2/python_bridge/tests -p "test_*.py"
+
+      - name: Documented paths still exist
+        run: python scripts/check-doc-paths.py
+
+      - name: Repo map is up to date
+        run: python scripts/check_repo.py map --check
+
+      - name: Tests do not assert on source text
+        run: python scripts/check_repo.py test-hygiene
