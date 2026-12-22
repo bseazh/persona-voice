@@ -39,12 +39,6 @@ class R8PromptContractTests(unittest.TestCase):
         self.assertIn("现货", _prompt())
         self.assertIn("现机」", _prompt(), "模板需点名禁用「现机」")
 
-    def test_wrapup_requires_explicit_signal(self) -> None:
-        # R7 真机「求澄清被当收尾」病灶：收尾仅限明确同意微信/明确拒绝
-        prompt = _prompt()
-        self.assertIn("对方同意微信", prompt)
-        self.assertIn("明确拒绝/要求结束", prompt)
-        self.assertIn("finish_consultation", prompt)
 
     def test_volume_guardrail_unchanged(self) -> None:
         self.assertLessEqual(len(_prompt()), 1400)

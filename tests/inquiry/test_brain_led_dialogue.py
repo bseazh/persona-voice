@@ -70,11 +70,6 @@ class FakeBrain:
 
 
 class SwitchTest(unittest.TestCase):
-    def test_default_off(self) -> None:
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("VOICE_BRAIN_LED", None)
-            self.assertFalse(brain_led_enabled())
-            self.assertEqual(os.getenv("PROMPT_VERSION", "decoupled-chat-v1"), "decoupled-chat-v1")
 
     def test_prompt_version_constant(self) -> None:
         self.assertEqual(BRAIN_LED_PROMPT_VERSION, "brain-led-v1")
@@ -109,11 +104,6 @@ class PromptRenderingTests(unittest.TestCase):
         self.assertIn("偏好：", prompt)
         self.assertIn("沟通底线：", prompt, "红线保留")
 
-    def test_off_prompt_untouched(self) -> None:
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "0"}):
-            prompt = build_chat_brain_prompt(_task())
-        self.assertIn("【真人电话沟通准则】", prompt)
-        self.assertNotIn("【通话准则】", prompt)
 
 
 class SituationMessageTests(unittest.TestCase):
@@ -159,9 +149,6 @@ class SituationMessageTests(unittest.TestCase):
         labels = [item.strip() for item in recorded[len("已记下："):].split("；")]
         self.assertEqual(len(labels), len(set(labels)), "重复项必须合并")
 
-    def test_off_situation_returns_none(self) -> None:
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "0"}):
-            self.assertIsNone(render_situation_message(_core()))
 
     def test_guardrail_caution_still_reaches_situation(self) -> None:
         """1.5：预算/定金两条红线提醒保留；三条结论行不出现。"""
@@ -217,11 +204,6 @@ class GuidelineMessageTests(unittest.TestCase):
             _, guideline = prepare_brain_led_messages(core, policy=policy, time_low=True)
         self.assertIn("现在收尾", guideline, "time_low 最急，优先于 opening")
 
-    def test_prepare_off_returns_none(self) -> None:
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "0", "INQUIRY_DECOUPLED_CHAT": "1"}):
-            situation, guideline = prepare_brain_led_messages(_core(), policy=TurnPolicyEngine())
-        self.assertIsNone(situation)
-        self.assertIsNone(guideline)
 
     def test_time_low_margin_constant(self) -> None:
         self.assertEqual(WRAPUP_MARGIN_S, 40.0)
@@ -260,31 +242,7 @@ class RunTurnBehaviorTests(unittest.TestCase):
             ))
         self.assertEqual(len(outcome.reply), len(brain.reply_text), "开关打开不得软截断")
 
-    def test_off_soft_cut_kept(self) -> None:
-        core = _core()
-        brain = FakeBrain(reply="低配一千一一个月含税，高配两千一，押金另外算一个月，明天就能送到深圳现场。")
-        policy = TurnPolicyEngine(supplier_short="智租")
-        policy.mark_opening_delivered()
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "0", "INQUIRY_DECOUPLED_CHAT": "1"}):
-            outcome = asyncio.run(run_turn(
-                core, brain, policy=policy, user_text="你先说月租",
-                mode="concurrent", postprocess=True, interruption_streak=1,
-            ))
-        self.assertLess(len(outcome.reply), len(brain.reply_text), "开关关着软截断保持原样")
 
-    def test_on_r04_directive_not_injected(self) -> None:
-        policy = TurnPolicyEngine(supplier_short="智租")
-        policy.mark_opening_delivered()
-        policy.interruption_streak = 2
-        with brain_led_on():
-            plan_decision = policy.evaluate_user_turn("你先说月租")
-        self.assertIsNone(plan_decision.interruption_directive, "R-04 开关打开时由准则承担")
-        policy2 = TurnPolicyEngine(supplier_short="智租")
-        policy2.mark_opening_delivered()
-        policy2.interruption_streak = 2
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "0"}):
-            off_decision = policy2.evaluate_user_turn("你先说月租")
-        self.assertIsNotNone(off_decision.interruption_directive, "开关关着让话指令保持原样")
 
     def test_on_brain_sees_situation_and_guideline(self) -> None:
         """1.3：开关打开时 run_turn 的准备段把通话情况写进 core，主脑经
@@ -363,16 +321,6 @@ class LedgerWrapupRemovedTests(unittest.TestCase):
         # 账本照旧记（记账不动）：CALL_REJECTED 已进账本，挂断原因可查。
         self.assertEqual(result["hangup_reason"], "wrong_number", "记账侧不受开关影响")
 
-    def test_off_ledger_hard_hangup_keeps_farewell(self) -> None:
-        """开关关着：打错号仍走固定告别语，主脑不被调用（原路径，A13 保留）。"""
-        from services.conversation.live_session import drive_turn
-        from services.conversation.text_sim import DeterministicDemoResponder
-
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "0", "INQUIRY_DECOUPLED_CHAT": "1"}), \
-                patch("services.conversation.live_session._build_responder", return_value=DeterministicDemoResponder()), \
-                patch("services.conversation.live_session._build_extractor", return_value=HeuristicRuleExtractor()):
-            result = asyncio.run(drive_turn(self._state(), "你打错了，我们不是这家公司"))
-        self.assertEqual(result["agent_reply"], "不好意思打扰您了，祝您工作顺利，再见。", "开关关着保持原样")
 
     def test_wrapup_instructions_on_is_short(self) -> None:
         from consultation_voice import VoiceController

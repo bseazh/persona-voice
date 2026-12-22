@@ -6,7 +6,6 @@ from pathlib import Path
 import unittest
 
 from services.ledger.goal_manager.ledger import GoalLedger
-from services.ledger.goal_manager.snapshot import render_chat_brain_facts
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.conversation.de_robotize import (
     PhraseFrequencyTracker,
@@ -88,8 +87,8 @@ class TurnPolicyEngineTests(unittest.TestCase):
 
         eng.note_assistant_outcome(interrupted=True)
         d_int2 = eng.evaluate_user_turn("等会我刚没听清，我先跟你说")
-        self.assertIn("简短回应", d_int2.interruption_directive or "")
-        self.assertIn("让对方先说完", d_int2.interruption_directive or "")
+        self.assertIsNone(d_int2.interruption_directive, "主脑主导模式下连续打断由档案准则承担，代码不再注入指令")
+        self.assertEqual(d_int2.interruption_streak, 2)
 
         eng.note_assistant_outcome(interrupted=False)
         d_clean = eng.evaluate_user_turn("4070 有现货")
@@ -137,13 +136,8 @@ class DeRobotizeAndFactsTests(unittest.TestCase):
         prompt = build_chat_brain_prompt(task)
         self.assertIn("深圳南山", prompt, "底牌不得再被 24 字截断丢掉交付与专票信息")
         self.assertIn("专票", prompt)
-        ledger = GoalLedger.from_call_task(task)
-        facts = render_chat_brain_facts(ledger, task)
-        self.assertIn("线索状态", facts)
-        self.assertIn("技术同事", facts, "R9：我方对接人 100% 动态渲染，零跨行业硬编码")
-        self.assertNotIn("小陈", facts)
-        self.assertNotIn("李工", facts)
-        self.assertIn("深圳南山", facts)
+        self.assertNotIn("小陈", prompt)
+        self.assertNotIn("李工", prompt)
 
 
 if __name__ == "__main__":

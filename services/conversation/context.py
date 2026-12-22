@@ -22,7 +22,8 @@ from services.conversation.rules import HISTORY_MAX_ITEMS, TRANSCRIPT_MAX_CHARS
 
 
 def is_decoupled_chat() -> bool:
-    return os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
+    """两脑分离已确立为唯一线上路径（保留兼容签名，外部旧环境变量忽略不报错）。"""
+    return True
 
 
 @dataclass
@@ -44,29 +45,16 @@ class BrainRequest:
     params: TurnParams = field(default_factory=TurnParams)
 
 
-def render_facts_message(ledger, call_task, caution_note: str | None = None) -> str | None:
-    """「当前已确认事实」system 消息（真机 chat_brain_facts_message 与演练共用）。"""
-    from services.ledger.goal_manager.snapshot import render_chat_brain_facts
-
-    facts = render_chat_brain_facts(ledger, call_task, caution_note=caution_note)
-    if not facts:
-        return None
-    return f"当前已确认事实（只读背景，不要念字段名）：\n{facts}"
-
-
 def render_situation_message(
     core,
     *,
     remaining_seconds: float | None = None,
     limit_seconds: float | None = None,
     just_now: str | None = None,
-) -> str | None:
-    """brain-led 开关打开时的「通话情况」system 消息（spec D4，1.4）。"""
-    from services.conversation.rules import brain_led_enabled
+) -> str:
+    """「通话情况」system 消息（唯一主路径）。"""
     from services.ledger.goal_manager.snapshot import render_call_situation
 
-    if not brain_led_enabled():
-        return None
     situation = render_call_situation(
         core.ledger, core.call_task,
         caution_note=getattr(core, "last_caution_note", None),
@@ -129,32 +117,17 @@ def interruption_message(directive: str, last_interrupted_played: str = "") -> s
 
 
 def build_turn_system_messages(core, *, interruption_directive: str | None = None) -> list[str]:
-    """每轮变的 system 消息（顺序即真机注入顺序）。
-
-    开关关着：事实快照（当前已确认事实）→ 打断指令。
-    开关打开（brain-led 1.3）：「通话情况」→「本轮准则」（由共用准备段写在
-    core.turn_situation / core.turn_guideline 上）→ 打断指令（复读重生成的
-    反例仍走这条通路，N5 复读兜底保留）。
-    整通不变的 system 提示词见 ``build_static_system_prompt``。
-    """
-    from services.conversation.rules import brain_led_enabled
-
+    """每轮变的 system 消息（唯一主路径：「通话情况」→「本轮准则」→ 打断指令 → 复读反例）。"""
     messages: list[str] = []
-    if brain_led_enabled():
-        situation = getattr(core, "turn_situation", None) or render_situation_message(core)
-        if situation:
-            messages.append(situation)
-        guideline = getattr(core, "turn_guideline", None)
-        if guideline:
-            messages.append(guideline)
-    else:
-        facts = render_facts_message(core.ledger, core.call_task, caution_note=core.last_caution_note)
-        if facts:
-            messages.append(facts)
+    situation = getattr(core, "turn_situation", None) or render_situation_message(core)
+    if situation:
+        messages.append(situation)
+    guideline = getattr(core, "turn_guideline", None)
+    if guideline:
+        messages.append(guideline)
     if interruption_directive:
         messages.append(interruption_message(interruption_directive))
-    # 复读反例（K6 收口）：与真机同一字段同一机制——上一轮命中逐字复读时留下的
-    # 【严禁重复】，在这里注入并消费一次（只对下一轮生效）。
+    # 复读反例（K6 收口）：上一轮命中逐字复读时留下的【严禁重复】，注入并消费一次。
     state = getattr(core, "call_state", None)
     guard = getattr(state, "repeat_guard", None) if state is not None else None
     if guard is None and state is None:
@@ -168,13 +141,11 @@ def build_turn_system_messages(core, *, interruption_directive: str | None = Non
     return messages
 
 
-def build_static_system_prompt(core, decoupled: bool) -> str:
-    """整通不变的 system 提示词（decoupled：档案渲染；单脑：core 自带）。"""
-    if decoupled:
-        from services.conversation.prompt_builder import build_chat_brain_prompt
+def build_static_system_prompt(core, decoupled: bool = True) -> str:
+    """整通不变的 system 提示词（唯一来源：build_chat_brain_prompt）。"""
+    from services.conversation.prompt_builder import build_chat_brain_prompt
 
-        return build_chat_brain_prompt(core.call_task)
-    return core.system_prompt
+    return build_chat_brain_prompt(core.call_task)
 
 
 def build_turn_context(
@@ -183,41 +154,19 @@ def build_turn_context(
     context_snapshot: str | None = None,
     params: TurnParams | None = None,
 ) -> BrainRequest:
-    """拼出这一轮给主脑的完整上下文（FR-007：上下文只拼一份）。
-
-    输入分两块：整通不变（system 提示词，``build_static_system_prompt``）
-    与每轮变（历史 + system 消息，``build_turn_system_messages``）。
-
-    core 是 PhoneSessionCore（提供 system_prompt / turns / ledger / call_task /
-    last_caution_note / interruption_directive）。directive 仅用于签名兼容，
-    快照本身不含建议焦点（两脑分离）。
-    """
+    """拼出这一轮给主脑的完整上下文（唯一主路径：静态头 + 历史 + 每轮 system 消息）。"""
     params = params or TurnParams()
-    decoupled = is_decoupled_chat()
-    # FR-003 只统一温度/最大长度/历史窗口三项；presence_penalty 保留旧语义
-    # （decoupled 0.5 防复读，单脑 0.0），避免超出授权的行为变化。
-    if not decoupled:
-        params.presence_penalty = 0.0
-    sys_prompt = build_static_system_prompt(core, decoupled)
+    sys_prompt = build_static_system_prompt(core)
 
     messages: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]
     for role, text in core.turns[-params.history_turns:]:
         messages.append({"role": "assistant" if role == "agent" else "user", "content": text})
 
-    if not decoupled and context_snapshot:
-        messages.append({"role": "system", "content": context_snapshot})
-    elif decoupled:
-        interruption_directive = getattr(core, "interruption_directive", None)
-        for content in build_turn_system_messages(
-            core, interruption_directive=interruption_directive
-        ):
-            messages.append({"role": "system", "content": content})
-    if not decoupled:
-        # 非 decoupled：让话指令在快照之后无条件追加（复读重生成的反例就经它
-        # 送达），与收口前一致，不能因为有没有快照而丢失。
-        interruption_directive = getattr(core, "interruption_directive", None)
-        if interruption_directive:
-            messages.append({"role": "system", "content": interruption_message(interruption_directive)})
+    interruption_directive = getattr(core, "interruption_directive", None)
+    for content in build_turn_system_messages(
+        core, interruption_directive=interruption_directive
+    ):
+        messages.append({"role": "system", "content": content})
 
     return BrainRequest(messages=messages, params=params)
 

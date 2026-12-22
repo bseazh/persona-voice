@@ -112,16 +112,6 @@ class R05_ThinkingAckTests(unittest.TestCase):
         self.assertFalse(is_post_opening_thinking_ack("喂。"))
 
 
-class R06_InterruptionDirectiveTests(unittest.TestCase):
-    def test_two_interrupts_yield_pass_directive(self) -> None:
-        eng = _opened_engine()
-        eng.note_assistant_outcome(interrupted=True)
-        eng.note_assistant_outcome(interrupted=True)
-        decision = eng.evaluate_user_turn("月租多少？")
-        self.assertIn("连续两次话音重叠", decision.interruption_directive or "")
-        eng2 = _opened_engine()
-        eng2.note_assistant_outcome(interrupted=True)
-        self.assertIsNone(eng2.evaluate_user_turn("月租多少？").interruption_directive)
 
 
 class R07_SkipExtractionTests(unittest.TestCase):

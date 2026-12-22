@@ -49,14 +49,7 @@ def check_instant_guardrails(
         return GuardrailSignal(instant_events=events)
 
     quote = text[:100]
-    # brain-led（1.5/N6）：开关打开时三条关键词判断（打错号/明确拒绝/不匹配）
-    # 照旧记进账本（instant_events 原样），但不再给主脑提示——对方原话就在
-    # 对话历史里，由主脑自己判断；它们触发的挂断也一并取消（1.6/N2）。
-    # 预算、定金两条红线照旧提示（措辞按 N6 通用化）。
-    from services.conversation.rules import brain_led_enabled
-
-    brain_led = brain_led_enabled()
-
+    # 三条关键词判断（打错号/明确拒绝/不匹配）只记进账本，不再给主脑塞指令。
     if _WRONG_NUMBER_RE.search(text):
         events.append(
             GoalEvent(
@@ -66,8 +59,6 @@ def check_instant_guardrails(
                 evidence=quote,
             )
         )
-        if not brain_led:
-            return GuardrailSignal(instant_events=events, caution_note="对方表示打错了，请立即致歉并调用挂断工具。")
         return GuardrailSignal(instant_events=events)
 
     if _HARD_REJECT_RE.search(text):
@@ -79,8 +70,6 @@ def check_instant_guardrails(
                 evidence=quote,
             )
         )
-        if not brain_led:
-            return GuardrailSignal(instant_events=events, caution_note="对方明确拒绝沟通，请立即礼貌致歉并调用挂断工具。")
         return GuardrailSignal(instant_events=events)
 
     if _NOT_MATCHED_RE.search(text):
@@ -91,15 +80,10 @@ def check_instant_guardrails(
                 evidence=quote,
             )
         )
-        if not brain_led:
-            notes.append("对方不做实体租赁，礼貌询问是否有可转介的租赁合作方后即可结束通话。")
 
     if not guardrails.allow_budget_disclosure and _BUDGET_PROBE_RE.search(text):
         budget_probed = True
-        if brain_led:
-            notes.append("安全红线：对方询问预算或他家报价，严禁透露任何预算或别家价格，请对方报实在行情即可。")
-        else:
-            notes.append("安全红线：对方询问预算或他家报价，严禁透露任何预算或别家价格，直接请对方按配置如实报价即可。")
+        notes.append("安全红线：对方询问预算或他家报价，严禁透露任何预算或别家价格，请对方报实在行情即可。")
 
     if (
         (not guardrails.allow_order_commitment or not guardrails.allow_payment_commitment)

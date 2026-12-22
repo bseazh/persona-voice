@@ -19,7 +19,6 @@ from services.conversation.context import (  # noqa: F401
     assert_same_context,
     build_turn_context,
     is_decoupled_chat,
-    render_facts_message,
 )
 from services.conversation.rules import (  # noqa: F401
     HELLO_ECHO_REPLY,

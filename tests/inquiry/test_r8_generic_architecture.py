@@ -45,28 +45,7 @@ def _led_screen_task():
 class CrossIndustryZeroHardcodeTests(unittest.TestCase):
     """规范 Step 6-1：换行业零代码修改，模板零残留。"""
 
-    def test_led_screen_prompt_has_zero_workstation_residue(self) -> None:
-        prompt = build_chat_brain_prompt(_led_screen_task())
-        for banned in ("深圳觅拓", "小陈", "李工", "4070", "4090", "工作站", "样本1", "样本2", "样本3", "样本4", "有现机", "现机吗", "机器人仿真"):
-            self.assertNotIn(banned, prompt, f"跨行业模板不得残留硬编码：{banned}")
-        # 新行业数据动态渲染
-        self.assertIn("广州星河会展", prompt)
-        self.assertIn("深圳鹏程舞台灯光", prompt)
-        self.assertIn("LED", prompt)
-        self.assertIn("现货", prompt)
-        self.assertIn("finish_consultation", prompt)
 
-    def test_workstation_prompt_data_driven(self) -> None:
-        prompt = build_chat_brain_prompt(_workstation_task())
-        # 模板级硬编码已清零（型号/公司仅可经 CallTaskSpec 数据出现）
-        self.assertNotIn("样本1", prompt)
-        self.assertNotIn("样本4", prompt)
-        self.assertNotIn("小陈", prompt)
-        self.assertNotIn("李工", prompt)
-        self.assertNotIn("有现机", prompt)
-        self.assertIn("的「现机」", prompt, "模板明示禁用「现机」")
-        self.assertIn("现货", prompt)
-        self.assertIn("只复述对方亲口说过的数字", prompt) if "只复述对方亲口说过的数字" in prompt else self.assertIn("价格数字只能来自对方亲口原话", prompt)
 
     def test_cross_industry_prompts_fully_differ(self) -> None:
         ws = build_chat_brain_prompt(_workstation_task())

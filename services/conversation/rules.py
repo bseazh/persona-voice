@@ -85,8 +85,8 @@ ENDPOINTING_PROFILES: dict[str, dict[str, float]] = {
 
 
 def brain_led_enabled() -> bool:
-    """VOICE_BRAIN_LED=1 时对话层换主脑主导的新行为；默认关、关着与今天逐字相同。"""
-    return os.getenv("VOICE_BRAIN_LED", "0").strip().lower() in ("1", "true", "yes")
+    """主脑主导模式已确立为唯一线上路径（保留兼容签名，外部旧环境变量忽略不报错）。"""
+    return True
 
 
 # 开关打开后的 prompt_version（A7/D8：改前改后的电话靠它在 voice.benchmark_config 里分开算）
@@ -376,17 +376,10 @@ class TurnPolicyEngine:
                 interruption_streak=self.interruption_streak,
             )
 
-        # 对方说了实质内容：清零连喂计数。R8 大减法——删除 R5/R7 的整段场景化
-        # 强指令（没听清/套预算/自报公司等），LiveKit 历史里已有实际播出文本，
-        # 高智商主脑天然看得懂；仅连续 ≥2 次被打断时给一句极轻提示。
-        # brain-led（1.7）：开关打开时这条代码指令不再生效，由档案的
-        # on=interrupted 准则承担（带「你上一句只说到…」）；开关关着保持原样。
+        # 对方说了实质内容：清零连喂计数。连续被打断由档案 on=interrupted 准则承担。
         self.hello_streak = 0
-        directive: str | None = None
-        if self.interruption_streak >= 2 and not brain_led_enabled():
-            directive = "（提示：刚才连续两次话音重叠，本轮请简短回应并让对方先说完）"
         return TurnDecision(
-            interruption_directive=directive,
+            interruption_directive=None,
             hello_streak=0,
             interruption_streak=self.interruption_streak,
         )

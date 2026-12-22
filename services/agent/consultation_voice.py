@@ -186,25 +186,6 @@ class VoiceJournal:
         await self.http.close()
 
 
-def chat_brain_facts_message(orchestrator) -> str | None:
-    """decoupled 模式：从编排器账本生成「纯事实」system 消息（无可测副作用）。
-
-    orchestrator.core 是 PhoneSessionCore；缺账本/任务时返回 None（不注入）。
-    REQ-17 收口：拼装只此一份，直接委托 context.render_facts_message
-    （与演练/评测共用同一拼装），本函数只负责从编排器取数。
-    """
-    core = getattr(orchestrator, "core", None)
-    ledger = getattr(core, "ledger", None)
-    call_task = getattr(core, "call_task", None)
-    if ledger is None or call_task is None:
-        return None
-    from services.conversation.context import render_facts_message
-
-    return render_facts_message(
-        ledger, call_task, caution_note=getattr(core, "last_caution_note", None)
-    )
-
-
 # R2/R5：垫音（含 0ms 音频微垫音）触发后，对 LLM 首段输出做句首叹词去重，避免拼出「嗯…哎好嘞」。
 _LEADING_FILLER_RE = re.compile(
     r"^(?:(?:哎好嘞|哦好嘞|好嘞|哎好|哦好|嗯嗯|行呀|行啊|好的)|[哎哦嗯那呃欸嘿呀啊噢行好]{1,2})[\s，,、]*"

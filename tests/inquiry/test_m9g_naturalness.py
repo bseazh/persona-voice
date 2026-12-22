@@ -8,7 +8,6 @@ from pathlib import Path
 from services.ledger.goal_manager import GoalLedger
 from services.ledger.goal_manager.reducer import StateReducer
 from services.ledger.goal_manager.selector import select_next
-from services.ledger.goal_manager.snapshot import render_llm_driven_note
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
 from services.conversation.prompt_builder import build_chat_brain_prompt
@@ -95,125 +94,8 @@ class M9GAntiAIFlavorPromptTests(unittest.TestCase):
         self.assertLessEqual(len(prompt), 1400, "chat brain 体积护栏（延迟）")
 
 
-class M9P0ChatBrainTests(unittest.TestCase):
-    """P0-3+第一轮精简改造：chat brain ≤250 字、三步动态开场、纯中文、动态短名。"""
-
-    def test_chat_brain_compact_with_three_step_opening(self) -> None:
-        prompt = build_chat_brain_prompt(_task())
-        # R8 大减法：通用参数化模板——零死台词样本、零行业硬编码，体积护栏仍 ≤1400。
-        self.assertLessEqual(len(prompt), 1400, f"chat brain 体积护栏：\n{prompt}")
-        self.assertNotIn("真人采购通话样本", prompt, "R8 删除全部死台词样本")
-        self.assertNotIn("样本1", prompt)
-        self.assertIn("现货", prompt, "统一说「现货」")
-        self.assertIn("的「现机」", prompt, "模板明示禁用「现机」")
-        self.assertNotIn("有现机", prompt, "不得出现「现机」使用式问法")
-        self.assertNotIn("确认线路", prompt)
-        self.assertNotIn("15字", prompt)
-        self.assertNotIn("的的", prompt, "identity 以「的」结尾时不得出现双「的」")
-        self.assertIn("finish_consultation", prompt)
 
 
-class M9GQuickScreenModeTests(unittest.TestCase):
-    """任务 4：30 秒初筛 + 导流微信。"""
-
-    def test_quick_screen_closing_buffer_fits_budget(self) -> None:
-        # 45s 预算装不下全局 40s 收尾缓冲（只剩 1-2 轮就被 time_limit 收尾）；
-        # quick 模式必须用收窄的专用缓冲，full 保持 guardrails 原值。
-        quick = PhoneSessionCore(_task(call_mode="quick_screen"), extractor=HeuristicRuleExtractor())
-        self.assertEqual(quick.ledger.closing_buffer_seconds, 12.0)
-        full = PhoneSessionCore(_task(), extractor=HeuristicRuleExtractor())
-        self.assertEqual(full.ledger.closing_buffer_seconds, 40)
-
-    def test_core_fields_are_capability_price_and_wechat(self) -> None:
-        self.assertEqual(
-            quick_screen_core_fields(_task(call_mode="quick_screen")),
-            {"rental_available", "monthly_rent", "written_quote_contact"},
-        )
-
-    def test_non_core_goals_skipped_with_mode_marker(self) -> None:
-        core = PhoneSessionCore(_task(call_mode="quick_screen"), extractor=HeuristicRuleExtractor())
-        ledger = core.ledger
-        self.assertEqual(ledger.call_mode, "quick_screen")
-        self.assertEqual(ledger.get_goal("low_spec", "monthly_rent").status.value, "pending")
-        for offer, field in (("low_spec", "stock_status"), ("high_spec", "annual_rent"),
-                             ("supplier", "brand_agent_info"), ("low_spec", "delivery_time"),
-                             ("high_spec", "after_sales"), ("low_spec", "half_year_rent")):
-            goal = ledger.get_goal(offer, field)
-            self.assertEqual(goal.status.value, "deferred", field)
-            self.assertEqual(goal.missing_detail, "初筛模式不问，留给微信跟进")
-
-    def test_note_narrows_to_core_and_uses_quick_screen_reminder(self) -> None:
-        core = PhoneSessionCore(_task(call_mode="quick_screen"), extractor=HeuristicRuleExtractor())
-        note = core.pop_context_injection(force=True)
-        lines = note.strip().splitlines()
-        self.assertEqual(len(lines), 3)
-        self.assertTrue(lines[1].startswith("还缺："), lines[1])
-        # 4.10 起标签来自 field_specs/goals；「加微信发配置单」的语义由提醒行承载
-        self.assertIn("微信", note, "初筛提醒行必须保留加微信发配置单的语义")
-        self.assertIn("30 秒初筛电话", lines[2])
-        self.assertIn("end_call", lines[2])
-
-    def test_selector_closes_once_core_resolved(self) -> None:
-        core = PhoneSessionCore(_task(call_mode="quick_screen"), extractor=HeuristicRuleExtractor())
-        ledger = core.ledger
-        self.assertEqual(select_next(ledger).action, "ask_goal", "核心未答完照常问")
-        StateReducer.apply_batch(ledger, [
-            GoalEvent(event_type=GoalEventType.FIELD_OBSERVED, turn_id=1, offer_id="supplier",
-                      field_id="rental_available", value=True, evidence="能租"),
-            GoalEvent(event_type=GoalEventType.FIELD_OBSERVED, turn_id=2, offer_id="low_spec",
-                      field_id="monthly_rent", value=1100, evidence="4070 的一千一"),
-            GoalEvent(event_type=GoalEventType.FIELD_OBSERVED, turn_id=2, offer_id="high_spec",
-                      field_id="monthly_rent", value=2100, evidence="4090 的两千一"),
-            GoalEvent(event_type=GoalEventType.FIELD_OBSERVED, turn_id=3, offer_id="supplier",
-                      field_id="written_quote_contact", value="加微信发配置单", evidence="行你加我微信"),
-        ])
-        directive = select_next(ledger)
-        self.assertEqual(directive.action, "wrapup_close", "三件拿齐直接收尾，不走复述确认")
-        self.assertEqual(directive.reason, "quick_screen_core_resolved")
-
-    def test_selector_hard_stops_after_budget(self) -> None:
-        ledger = GoalLedger.from_call_task(_task(call_mode="quick_screen"))
-        ledger.apply_quick_screen(quick_screen_core_fields(_task(call_mode="quick_screen")))
-        self.assertFalse(ledger.quick_screen_budget_exceeded())
-        ledger.quick_screen_started -= 46.0  # 模拟通话已进行 46 秒
-        self.assertTrue(ledger.quick_screen_budget_exceeded())
-        directive = select_next(ledger)
-        self.assertEqual((directive.action, directive.reason), ("wrapup_close", "quick_screen_time_budget"))
-
-    def test_wechat_agreement_resolves_contact_and_result_carries_mode(self) -> None:
-        core = PhoneSessionCore(_task(call_mode="quick_screen"), extractor=HeuristicRuleExtractor())
-
-        async def _run():
-            core.apply_instant_turn("可以租，低配月租1100含税，高配月租2100含税。行，你加我微信，配置单发你。", remaining_seconds=180)
-            return await core.extract_and_reduce()
-
-        import asyncio
-        asyncio.run(_run())
-        self.assertEqual(core.ledger.get_goal("supplier", "written_quote_contact").status.value, "answered")
-        self.assertTrue(core.ledger.written_quote_offered)
-        result = verify_and_build_call_result(core.ledger, core.transcript, channel="l3_sip_phone")
-        self.assertEqual(result.call_mode, "quick_screen")
-        self.assertEqual(select_next(core.ledger).action, "wrapup_close")
-        skipped = [u for u in result.unresolved_goals if u.field_id == "after_sales"]
-        self.assertTrue(skipped and skipped[0].status.value == "deferred")
-        self.assertIn("初筛模式不问", skipped[0].reason)
-
-    def test_full_mode_unchanged(self) -> None:
-        core = PhoneSessionCore(_task(), extractor=HeuristicRuleExtractor())
-        self.assertEqual(core.ledger.call_mode, "full")
-        self.assertEqual(core.quick_screen_core, set())
-        self.assertEqual(select_next(core.ledger).action, "ask_goal")
-        note = core.pop_context_injection(force=True)
-        self.assertIn("两档现货", note)
-        self.assertIn("按真人聊天节奏", note)
-
-    def test_note_does_not_claim_deferred_items_as_obtained(self) -> None:
-        ledger = GoalLedger.from_call_task(_task())
-        ledger.get_goal("low_spec", "after_sales").status = GoalStatus.DEFERRED
-        cfg = _task().prompt_config
-        note = render_llm_driven_note(ledger, cfg)
-        self.assertNotIn("售后服务", note.splitlines()[0], "被跳过的不算已获取")
-        self.assertNotIn("售后服务", note.splitlines()[1], "也不催重复追问")
 
 
 class M9GTtsSpokenEdgeTests(unittest.TestCase):

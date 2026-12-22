@@ -110,9 +110,10 @@ class LiveKitAdapterAndCompareTests(unittest.TestCase):
             adapter.note_assistant("您好，想了解深圳企业工作站租赁。")
             adapter.on_user_transcript("能做，4070有2台现货，半年租1000一个月含税，付款后明天能到深圳现场。")
             await asyncio.sleep(0.05)
-            snap = adapter.pop_progress()
-            self.assertIsNotNone(snap)
-            self.assertIn("1000", snap)
+            from services.ledger.goal_manager.snapshot import render_call_situation
+
+            self.assertIsNone(adapter.pop_progress(), "两脑分离无红线时 pop_progress 静默")
+            self.assertIn("1000", render_call_situation(adapter.core.ledger, call_task))
             result = adapter.export_call_result()
             await adapter.aclose()
             return result

@@ -380,19 +380,6 @@ class RunTurnBehaviorTests(unittest.TestCase):
         self.assertEqual(brain.calls, 0)
         self.assertEqual(core.turns, [], "skip 轮不得写入轨迹")
 
-    def test_soft_cut_after_interrupt_recorded_uncut(self) -> None:
-        """被打断后首轮软截断（R9 语义保持）：响应变短，轨迹仍记原始回复。"""
-        core = _make_core()
-        brain = FakeBrain(reply="低配一千一一个月含税，高配两千一，押金另外算一个月，明天就能送到深圳现场。")
-        policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
-        policy.mark_opening_delivered()
-        outcome = asyncio.run(run_turn(
-            core, brain, policy=policy, user_text="你先说月租",
-            mode="concurrent", postprocess=True, interruption_streak=1,
-        ))
-        self.assertLess(len(outcome.reply), len(brain.reply_text), "响应必须被软截断")
-        self.assertTrue(outcome.reply.endswith(("。", "？")))
-        self.assertEqual(core.turns[-1][1], brain.reply_text, "轨迹仍记录未截断原文（R9 语义保持）")
 
     def test_repeat_guard_is_recorded_and_injected_next_turn(self) -> None:
         """逐字复读兜底（K6 收口）：命中 → 记反例、不再第二次调主脑；

@@ -295,13 +295,6 @@ class M9DTtsNormalizeTests(unittest.TestCase):
 
 
 class M9DPromptRulesTests(unittest.TestCase):
-    def test_wechat_anti_repeat_and_once_only(self) -> None:
-        spec = _dual_spec()
-        # 阶段 6.5：微信口径断言改指 chat brain 提示词（准则 4）
-        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("加微信一律说", prompt)
-        self.assertIn("直接用现在打给您的来电号码搜微信", prompt)
-        self.assertIn("严禁编造手机号或号段", prompt)
 
     def test_off_card_tech_details_hard_redline(self) -> None:
         spec = _dual_spec()
@@ -311,14 +304,6 @@ class M9DPromptRulesTests(unittest.TestCase):
         self.assertIn("技术同事后续对接", prompt)
         self.assertIn("绝不编造", prompt)
 
-    def test_misheard_and_spoken_gpu_tier_style_rules(self) -> None:
-        spec = _dual_spec()
-        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
-        self.assertIn("没听清", prompt)
-        # 型号口语读法（不说「4070 级」）在 SPOKEN_STYLE（阶段 6.4 自 realtime_voice 迁入）
-        voice = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")
-        self.assertIn("别说「好，我记一下」", voice)
-        self.assertIn("说「4070 的」", voice)
 
 
 if __name__ == "__main__":

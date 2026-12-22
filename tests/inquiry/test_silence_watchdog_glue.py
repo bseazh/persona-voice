@@ -365,15 +365,6 @@ class ProactiveReplyReasonTests(unittest.TestCase):
             proactive_instruction("watchdog_nap")
 
 
-class SwitchOffTests(unittest.TestCase):
-    def test_switch_off_keeps_the_old_behavior(self) -> None:
-        """开关关着：不启用看门狗，主脑入口照旧拿对方上一句走回合策略（原行为，不改）。"""
-        call = make_call(brain_led=False)
-        self.assertIsNone(call.controller.silence_watchdog)
-        reply, _seen = run_reply(call, delivered_reply(history("嗯。"), CHECK_INSTRUCTION))
-        self.assertEqual(reply, "", "开关关着照旧：上一句是「嗯」就整轮不说")
-        self.assertTrue(call.journal.payloads("turn_skipped"))
-        self.assertEqual(decisions(call), [("skip", "pure_backchannel_ack")])
 
 
 if __name__ == "__main__":

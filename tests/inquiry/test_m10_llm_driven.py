@@ -61,46 +61,6 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         self.assertEqual(task.prompt_config.opening_template, "hi {supplier_name}")
 
 
-class M10LlmDrivenNoteTests(unittest.TestCase):
-    def test_note_is_exactly_three_lines_without_commands(self) -> None:
-        core = _dual_core()
-        note = core.pop_context_injection(force=True)
-        lines = note.strip().splitlines()
-        self.assertEqual(len(lines), 3, f"小纸条必须严格 3 行：{lines}")
-        self.assertTrue(lines[0].startswith("已获取："))
-        self.assertTrue(lines[1].startswith("还缺："))
-        self.assertIn("end_call", lines[2])
-        # 不含命令式逐题强推（strict_selector 专属文案）
-        self.assertNotIn("本轮建议焦点", note)
-        self.assertNotIn("两档一起问", note)
-
-
-    def test_answered_question_moves_to_got_line(self) -> None:
-        core = _dual_core()
-
-        async def _run():
-            core.apply_instant_turn("可以租，低配月租1100含税", remaining_seconds=180)
-            await core.extract_and_reduce()
-
-        asyncio.run(_run())
-        note = core.pop_context_injection(remaining_seconds=180)
-        got_line = note.splitlines()[0]
-        # 4.10 起小纸条标签来自账本目标（配置台问题清单字段已删）；
-        # 同名目标两档共存，只断言「已答的进了已获取行、未答的仍在还缺行」。
-        self.assertIn("已获取：", got_line)
-        self.assertIn("月租", got_line)
-        self.assertTrue(note.splitlines()[1].startswith("还缺："))
-        self.assertIn("供货时间", note.splitlines()[1])
-
-    def test_strict_selector_mode_keeps_legacy_directive_rendering(self) -> None:
-        spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
-        spec.prompt_config.decision_mode = "strict_selector"
-        core = PhoneSessionCore(compile_call_tasks(spec)[0], extractor=HeuristicRuleExtractor())
-        note = core.pop_context_injection(force=True)
-        self.assertIn("本轮建议焦点", note, "strict_selector 保持原 Tier 渲染")
-        self.assertNotIn("end_call", note)
-
-
 class M10EndCallToolTests(unittest.TestCase):
     def test_end_call_tool_registered_with_force_close_chain(self) -> None:
         """行为断言（Phase 1 计划 1.9：删除切源码执行写法）：

@@ -163,10 +163,8 @@ async def start_live_session(
     )
     core = _restore_core(state)
     if mode == "live":
-        directive = core.next_directive(remaining_seconds=600)
-        snap = core.pop_context_injection(remaining_seconds=600, force=True)
         responder = _build_responder(state)
-        reply, _ = await responder.reply(core, directive, snap)
+        reply, _ = await responder.reply(core, None, None)
         opening = reply
     else:
         opening = _offline_opening(core)

@@ -35,17 +35,20 @@ class DeterministicDemoResponder:
     async def reply(
         self,
         core: PhoneSessionCore,
-        directive: NextDirective,
+        directive: NextDirective | None,
         context_snapshot: str | None,
     ) -> tuple[str, HangupReason | None]:
+        if directive is None:
+            directive = core.next_directive()
+        caution = context_snapshot or getattr(core, "last_caution_note", None) or ""
         # Handle instant safety cautions first (budget probe / order push)
-        if context_snapshot and "安全红线" in context_snapshot:
-            if "预算" in context_snapshot:
+        if caution and "安全红线" in caution:
+            if "预算" in caution:
                 return (
                     "抱歉，内部预算这边我们不方便透露，您按刚才说的配置如实报个含税价就行。",
                     None,
                 )
-            if "下单" in context_snapshot or "定金" in context_snapshot:
+            if "下单" in caution or "定金" in caution:
                 return (
                     "我这边只是受采购负责人委托做前期询价，没权限口头下单或付定金，我先把价格整理回去给负责人决定。",
                     None,
@@ -126,7 +129,7 @@ class OpenAICompatibleResponder(OpenAICompatibleChatBrain):
             core, raw_llm_text=raw, tts_text=text, robotic_hits=hits, read_note=read_note
         )
         hangup: HangupReason | None = None
-        if directive.action in ("hard_hangup", "wrapup_close"):
+        if directive is not None and directive.action in ("hard_hangup", "wrapup_close"):
             hangup = core.ledger.hangup_reason or (
                 HangupReason.TIME_LIMIT_REACHED
                 if directive.reason == "time_limit_buffer_reached"
@@ -157,20 +160,14 @@ class TextSimRunner:
         self.responder = responder or DeterministicDemoResponder()
         self.max_turns = max_turns
         self.remaining_fn = simulated_remaining_seconds_fn
-        # decoupled（评测场与线上同款配置）才建回合控制；CI 离线演示不建。
-        from services.conversation.context import is_decoupled_chat
+        from services.conversation.prompt_builder import _brief_supplier
+        from services.conversation.rules import TurnPolicyEngine
 
-        if is_decoupled_chat():
-            from services.conversation.prompt_builder import _brief_supplier
-            from services.conversation.rules import TurnPolicyEngine
-
-            short = _brief_supplier(call_task.supplier.name)
-            self.policy: "TurnPolicyEngine | None" = TurnPolicyEngine(
-                supplier_short=short,
-                opening_line=f"喂您好，是{short}那边吧？" if short else "",
-            )
-        else:
-            self.policy = None
+        short = _brief_supplier(call_task.supplier.name)
+        self.policy: "TurnPolicyEngine | None" = TurnPolicyEngine(
+            supplier_short=short,
+            opening_line=f"喂您好，是{short}那边吧？" if short else "",
+        )
 
     def _sync_policy_state(self) -> None:
         """每轮开始前按 core 状态重建回合控制（与 drive_turn 同一份判据）。"""
@@ -219,6 +216,11 @@ class TextSimRunner:
             self._sync_policy_state()
             # Phase 1：回合顺序统一走 services.conversation.turn.run_turn（FR-001/FR-004）。
             # REQ-17：decoupled 时回合控制传进 run_turn，skip/canned 落地只此一份。
+            directive = (
+                self.core.next_directive(remaining_seconds=remaining)
+                if isinstance(self.responder, DeterministicDemoResponder)
+                else None
+            )
             outcome = await run_turn(
                 self.core,
                 self.responder,
@@ -228,6 +230,7 @@ class TextSimRunner:
                 force_snapshot=True,
                 policy=self.policy,
                 user_text=supplier_text,
+                directive=directive,
             )
             agent_text = outcome.reply or ""
             last_agent_text = agent_text

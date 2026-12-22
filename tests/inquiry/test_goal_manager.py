@@ -10,7 +10,6 @@ from services.ledger.goal_manager import (
     StateReducer,
     can_end_call,
     make_goal_key,
-    render_context_snapshot,
     render_wrapup_summary,
     select_next,
 )
@@ -372,9 +371,6 @@ class GoalManagerTests(unittest.TestCase):
         self.assertEqual(d2.tier, 3)
         self.assertEqual(d2.focus_goal.field_id, "config_capability")
 
-        snap = render_context_snapshot(ledger, d2)
-        self.assertLessEqual(len(snap), 360)
-        self.assertIn("完整配置配齐能力", snap)
         wrapup = render_wrapup_summary(ledger)
         self.assertIn("完整配置配齐能力", wrapup)
 

@@ -9,7 +9,6 @@ from services.ledger.goal_manager import (
     NextDirective,
     StateReducer,
     can_end_call,
-    render_context_snapshot,
     render_wrapup_summary,
     select_next,
 )
@@ -19,7 +18,6 @@ from .asr_hotwords import normalize_asr_text
 from .event_extractor import EventExtractor, HeuristicRuleExtractor
 from .guardrails import GuardrailSignal, check_instant_guardrails
 from services.conversation.prompt_builder import build_chat_brain_prompt
-from .quick_screen import is_quick_screen, quick_screen_core_fields
 
 
 class PhoneSessionCore:
@@ -37,16 +35,7 @@ class PhoneSessionCore:
         self.call_state = CallState()
         self.ledger = GoalLedger.from_call_task(call_task)
         self.extractor: EventExtractor = extractor or HeuristicRuleExtractor()
-        # 阶段 6.5：旧版单脑提示词 build_agent_b_system_prompt 已删除。这个槽位
-        # 只服务非 decoupled（单脑）上下文拼装分支（context.py 读取），统一改用
-        # chat brain 提示词；decoupled 主链路在 agent.py 里直接调 build_chat_brain_prompt。
         self.system_prompt = build_chat_brain_prompt(call_task)
-        # M9-G quick_screen: non-core goals are skipped on purpose (deferred with
-        # a mode marker) so the selector / 3-line note / prompt all agree.
-        self.quick_screen_core: set[str] = set()
-        if is_quick_screen(call_task):
-            self.quick_screen_core = quick_screen_core_fields(call_task)
-            self.ledger.apply_quick_screen(self.quick_screen_core)
         self.turns: list[tuple[str, str]] = []
         self.transcript: list[dict[str, Any]] = []
         self.turn_id: int = 0
@@ -120,37 +109,6 @@ class PhoneSessionCore:
 
     def next_directive(self, remaining_seconds: float | None = None) -> NextDirective:
         return select_next(self.ledger, remaining_seconds=remaining_seconds)
-
-    def pop_context_injection(
-        self, remaining_seconds: float | None = None, force: bool = False
-    ) -> str | None:
-        """Return compact Chinese progress snapshot + caution note for llm_node injection."""
-        if not self.dirty and not force and not self.last_caution_note:
-            return None
-        self.dirty = False
-        # M10: llm_driven mode → 3-line note only, no per-field commands.
-        cfg = getattr(self.call_task, "prompt_config", None)
-        if cfg is not None and getattr(cfg, "decision_mode", "strict_selector") == "llm_driven":
-            from services.ledger.goal_manager.snapshot import render_llm_driven_note
-
-            note = render_llm_driven_note(
-                self.ledger, cfg,
-                quick_screen_core=self.quick_screen_core or None,
-            )
-            if self.last_caution_note:
-                note = f"{note}\n【即时红线提醒】{self.last_caution_note}"
-                self.last_caution_note = None
-            return note
-        directive = self.next_directive(remaining_seconds=remaining_seconds)
-        if directive.action == "ask_goal" and directive.focus_goal is not None:
-            self.ledger.mark_asked(directive.focus_goal.key)
-            # Re-evaluate in case ask_count auto-degraded PARTIAL -> DEFERRED
-            directive = self.next_directive(remaining_seconds=remaining_seconds)
-        snap = render_context_snapshot(self.ledger, directive)
-        if self.last_caution_note:
-            snap = f"{snap}\n【即时红线提醒】{self.last_caution_note}"
-            self.last_caution_note = None
-        return snap
 
     def wrapup_text(self) -> str:
         return render_wrapup_summary(self.ledger)

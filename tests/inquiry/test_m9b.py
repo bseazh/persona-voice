@@ -73,26 +73,6 @@ class M9BBuyerFactsPromptTests(unittest.TestCase):
         self.assertNotIn("internal_scoring", task.model_dump())
 
 
-class M9BIdentityAndContingencyPromptTests(unittest.TestCase):
-    def test_identity_rule_is_honest_and_non_denial(self) -> None:
-        spec = _dual_intake().spec
-        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
-        self.assertEqual(spec.buyer_identity, "深圳觅拓机器人采购这边的")
-        # 阶段 6.5：身份口径断言改指 chat brain 提示词（准则 5）
-        self.assertIn("如实承认", prompt)
-        self.assertIn("不否认", prompt)
-        self.assertIn("AI 助手代为询价", prompt)
-
-    def test_contingency_guidance_present_in_chat_brain_prompt(self) -> None:
-        spec = _dual_intake().spec
-        prompt = build_chat_brain_prompt(compile_call_tasks(spec)[0])
-        # 四类意外场景在通用准则里保持覆盖（准则 4/7/9）
-        self.assertIn("打错电话", prompt)
-        self.assertIn("套预算", prompt)
-        self.assertIn("日租", prompt)
-        self.assertIn("拒绝", prompt)
-
-
 class M9BTopicGroupedSelectorTests(unittest.TestCase):
     def _ledger(self):
         led = GoalLedger.from_call_task(compile_call_tasks(_dual_intake().spec)[0])

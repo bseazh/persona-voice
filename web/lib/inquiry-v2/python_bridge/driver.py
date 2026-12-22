@@ -938,18 +938,13 @@ def _cmd_prompt_preview(payload: dict[str, Any]) -> dict[str, Any]:
 
     task = CallTaskSpec.model_validate(payload.get("task") or {})
     static_prompt = build_chat_brain_prompt(task)
-    # D1 预算口径（与 test_dialogue_profile 同一把尺子）：静态头 + always 准则 + 偏好
-    marker = "\n\n【真人电话沟通准则】"
+    # 唯一主路径：build_chat_brain_prompt 已直接包含静态头 + 偏好 + always 准则
     cfg = task.prompt_config
-    budget_chars = len(static_prompt.split(marker)[0])
+    budget_chars = len(static_prompt)
     guidelines = []
     preferences = None
     if cfg is not None:
-        budget_chars += len(
-            "\n".join(f"- {g.when}→{g.do}" for g in cfg.guidelines_for("always"))
-        )
         preferences = cfg.preferences.model_dump()
-        budget_chars += len("偏好：闲聊点到为止，先接一句再说事；")
         guidelines = [
             {"id": g.id, "on": g.on, "when": g.when, "do": g.do}
             for g in cfg.guidelines

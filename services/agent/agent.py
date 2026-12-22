@@ -387,23 +387,16 @@ async def persona_voice(ctx: JobContext) -> None:
                             _wd.note_interrupted()
     knowledge=None
     if business_instructions and route == 'pipeline-minimax':
-        # brain-led（1.8/N7）：开关打开时知识库改为档案声明了才挂（检索工具 +
-        # 1,288 字使用说明一并带上）；开关关着保持今天「默认挂」的行为。
-        from services.conversation.rules import brain_led_enabled
+        # 知识库仅在档案显式声明了 knowledge_base 时挂载。
         kb_declared = (
-            brain_led_enabled()
-            and v2_task is not None
+            v2_task is not None
             and v2_task.prompt_config is not None
             and v2_task.prompt_config.knowledge_base
         )
-        if kb_declared or not brain_led_enabled():
+        if kb_declared:
             from procurement_knowledge import ProcurementKnowledge
             knowledge=ProcurementKnowledge(audit=journal.emit)
             ctx.add_shutdown_callback(knowledge.aclose)
-    decoupled_chat = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
-    if route == 'pipeline-minimax' and business_instructions and not decoupled_chat:
-        # 两脑分离（decoupled）时禁拼 SPOKEN_STYLE：极简主脑不能混入带例句的旧规则。
-        business_instructions += SPOKEN_STYLE
     assistant=ConsultationAssistant(controller,business_instructions,knowledge)
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。

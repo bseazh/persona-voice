@@ -82,10 +82,6 @@ class TurnOutcome:
     plan: TurnPlan | None = field(default=None, repr=False)
 
 
-# R9：刚被打断后的一轮必须短——真机里对方刚抢过话，长句必然再次被掐。
-_POST_INTERRUPT_CUT_STOP_RE = re.compile(r"[，。！？；,]")
-_POST_INTERRUPT_CUT_MAX = 24
-_POST_INTERRUPT_CUT_SOFT_END = 26
 # R9：逐字复读兜底相似度阈值（char bigram Jaccard）。
 REPEAT_JACCARD_THRESHOLD = 0.80
 # P1：句尾/子句复读阈值——专门拦住「前半句换词、后半句照抄同一个问句」。
@@ -147,15 +143,7 @@ def active_guideline_state(
     policy=None, *, time_low: bool = False,
     silent_due: bool = False, thinking_due: bool = False,
 ) -> str | None:
-    """本轮该带哪条状态类准则——只看代码不用听懂话就知道的状态（spec D5）。
-
-    silent_due / thinking_due 由真机静音看门狗（2.4）置位：刚被打断双方静默
-    → silent；主脑问完对方久不出声 → thinking。
-    """
-    from services.conversation.rules import brain_led_enabled
-
-    if not brain_led_enabled():
-        return None
+    """本轮该带哪条状态类准则——只看代码不用听懂话就知道的状态。"""
     if time_low:
         return "time_low"
     if silent_due:
@@ -219,11 +207,8 @@ def prepare_brain_led_messages(
     ``trace`` 传入字典时写入本次准备段的状态决策，供白盒快照记录。
     """
     from services.conversation.context import render_situation_message
-    from services.conversation.rules import brain_led_enabled
     from services.conversation.turn_mode import compute_dialogue_budget
 
-    if not brain_led_enabled():
-        return None, None
     state = active_guideline_state(
         policy, time_low=time_low, silent_due=silent_due, thinking_due=thinking_due,
     )
@@ -251,18 +236,6 @@ def prepare_brain_led_messages(
         situation = f"{situation}{extra}"
     guideline = guideline_message_for(call_task, state, played_text=played_text)
     return situation, guideline
-
-
-def _soft_cut_after_interrupt(reply: str, interruption_streak: int) -> str:
-    """被打断后的首轮软截断：到第一处句末停顿，超 26 字在 24 字硬截补标点。"""
-    if interruption_streak < 1 or not reply:
-        return reply
-    stop = _POST_INTERRUPT_CUT_STOP_RE.search(reply)
-    cut = stop.end() if stop and stop.end() <= _POST_INTERRUPT_CUT_SOFT_END else _POST_INTERRUPT_CUT_MAX
-    if len(reply) > cut:
-        trimmed = reply[:cut].rstrip("， 、—-")
-        return trimmed + ("？" if trimmed.endswith(("吗", "呢", "吧")) else "。")
-    return reply
 
 
 def strip_interrupt_tag(text: str) -> str:
@@ -315,13 +288,7 @@ def postprocess_reply(
 
     reply, read_note = strip_turn_read_tag(reply)
     record["turn_read"] = read_note
-    cut = reply
-    if not brain_led_enabled():
-        # brain-led（1.7/N5）：开关打开时不再做被打断后的软截断——它和
-        # 「先回应插话，再把没问完的问完」冲突；开关关着保持原样。
-        cut = _soft_cut_after_interrupt(reply, interruption_streak)
-    record["soft_cut"] = cut != reply
-    cleaned, hits = _de_robotize(cut)
+    cleaned, hits = _de_robotize(reply)
     record["robotic_hits"] = hits
     return cleaned, record
 
@@ -544,7 +511,6 @@ async def run_turn(
 
     # ── 2. 记账与主脑调用 ──
     if mode == "concurrent":
-        directive = directive if directive is not None else core.next_directive(remaining_seconds=remaining_seconds)
         reply_task = asyncio.create_task(brain.reply(core, directive, None))
 
         async def _timed_extract() -> float:
@@ -574,14 +540,11 @@ async def run_turn(
         flush_text_turn_outputs(core, outcome)
         return outcome
 
-    # sequential：先记账（可选）→ 快照 → 指令 → 主脑 → 轨迹。
+    # sequential：先记账（可选）→ 主脑 → 轨迹。
     if extract:
         t_extract = time.monotonic()
         await core.extract_and_reduce()
         outcome.extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
-    if snapshot is None:
-        snapshot = core.pop_context_injection(remaining_seconds=remaining_seconds, force=force_snapshot)
-    directive = directive if directive is not None else core.next_directive(remaining_seconds=remaining_seconds)
     t_reply = time.monotonic()
     reply, hangup = await brain.reply(core, directive, snapshot)
     outcome.llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
@@ -648,68 +611,63 @@ async def advance_turn(
     )
 
     skip_extract = should_skip_extraction(supplier_text)
-    decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
 
-    # 代码级回合控制器：三级连喂阶梯 + 打断 1 补 2 让（不靠 Prompt 赌模型自觉）。
-    # REQ-17 收口：advance_turn 只负责按当前状态重建回合控制（policy）并把它连同
-    # 归一决策一起传给 run_turn；skip/canned 的落地（写轨迹、固定句、挂断原因）
-    # 只发生在 run_turn 里，这里不再各写一份。
-    policy = None
-    plan = None
-    if decoupled:
-        # R9：开场句与真机链路对齐——供应商短名从 CallTaskSpec 动态提取（零硬编码）。
-        from services.conversation.prompt_builder import _brief_supplier
-        _supplier_short = _brief_supplier(core.call_task.supplier.name)
-        policy = TurnPolicyEngine(
-            supplier_short=_supplier_short,
-            opening_line=f"喂您好，是{_supplier_short}那边吧？" if _supplier_short else "",
-        )
-        policy.hello_streak = hello_streak
-        # 已开场判定：本轮之前 transcript 里已有 agent 轮（开场白/上一轮回复），
-        # 则对方再「喂」应走三级连喂阶梯，而不是重新播 opening_line。
-        if any(r == "agent" for r, _ in core.turns[:-1]):
-            policy.mark_opening_delivered()
-        # 若调用方把上一轮 AI 消息标了打断（或以省略号/破折号硬截断），计入打断连击；
-        # 历史打标记统一由 run_turn（FR-011 处理三）负责，这里不再重复实现。
-        last_agent = next((t for r, t in reversed(core.turns[:-1]) if r == "agent"), "")
-        if "（被打断" in last_agent:
-            policy.interruption_streak = interruption_streak + 1
-        else:
-            policy.interruption_streak = 0
-        # 归一决策只跑一次（evaluate_user_turn 会推进 policy 状态机），
-        # 决策结果连同 policy 一起交给 run_turn 落地；连喂计数随决策同步写回
-        # （告别块可能在 run_turn 之前早退，必须在这里就持久化）。
-        plan = plan_turn(policy, supplier_text)
-        hello_streak = plan.decision.hello_streak
-        interruption_streak = policy.interruption_streak
+    # 代码级回合控制器：三级连喂阶梯 + 思考口癖静默（唯一主路径）。
+    from services.conversation.prompt_builder import _brief_supplier
+    _supplier_short = _brief_supplier(core.call_task.supplier.name)
+    policy = TurnPolicyEngine(
+        supplier_short=_supplier_short,
+        opening_line=f"喂您好，是{_supplier_short}那边吧？" if _supplier_short else "",
+    )
+    policy.hello_streak = hello_streak
+    if any(r == "agent" for r, _ in core.turns[:-1]):
+        policy.mark_opening_delivered()
+    last_agent = next((t for r, t in reversed(core.turns[:-1]) if r == "agent"), "")
+    if "（被打断" in last_agent:
+        policy.interruption_streak = interruption_streak + 1
+    else:
+        policy.interruption_streak = 0
+    plan = plan_turn(policy, supplier_text)
+    hello_streak = plan.decision.hello_streak
+    interruption_streak = policy.interruption_streak
     directive = core.next_directive(remaining_seconds=remaining_seconds)
     agent_reply, hangup = None, None
-    # 回合决策（skip/canned）优先于账本收尾，与收口前的顺序一致：
-    # 这两类轮直接交给 run_turn 落地，不走下面的告别块。
-    plan_lands_early = plan is not None and plan.action in ("skip", "canned")
-    # R9：hard_hangup/wrapup_close 轮不再静默——返回通用礼貌告别语
-    #（对齐真机 controller 的 wrapup 告别行为；通用礼貌语，非业务台词样本）。
-    # brain-led（1.6/N2）：开关打开时取消账本触发的收尾——该不该结束由主脑
-    # 判断（档案的「问不下去就收尾」「打错号」准则承担）；代码只留三种兜底：
-    # 时间上限、说完再见必挂、线路保护。
-    from services.conversation.rules import brain_led_enabled
-
-    if (
-        not plan_lands_early
-        and not brain_led_enabled()
-        and mode != "offline"
-        and directive.action in ("hard_hangup", "wrapup_close")
-    ):
-        core.note_agent_turn("不好意思打扰您了，祝您工作顺利，再见。")
-        if core.ledger.hangup_reason is None:
-            from services.task.schemas import HangupReason
-
-            core.ledger.hangup_reason = HangupReason.SUPPLIER_REJECTED
+    llm_ms: float | None = None
+    llm_first_token_ms: float | None = None
+    responder = build_responder()
+    if not skip_extract:
+        outcome = await run_turn(
+            core,
+            responder,
+            mode="concurrent",
+            extract=True,
+            postprocess=True,
+            directive=directive,
+            interruption_streak=interruption_streak,
+            policy=policy,
+            user_text=supplier_text,
+            plan=plan,
+        )
+    else:
+        outcome = await run_turn(
+            core,
+            responder,
+            mode="sequential",
+            extract=False,
+            force_snapshot=False,
+            postprocess=True,
+            interruption_streak=interruption_streak,
+            policy=policy,
+            user_text=supplier_text,
+            plan=plan,
+        )
+    if outcome.skipped:
+        # R9：已开场后纯「嗯/啊/呃」思考口癖静默跳过本轮（0ms LLM、空回复）。
         allowed_done, _ = _can_finish(core)
         return {
-            "agent_reply": "不好意思打扰您了，祝您工作顺利，再见。",
-            "skipped_turn": False,
-            "hangup_reason": core.ledger.hangup_reason.value,
+            "agent_reply": "",
+            "skipped_turn": True,
+            "hangup_reason": hangup_reason,
             "can_finish": allowed_done,
             "guardrails_triggered": guardrails_triggered,
             "extract_latency_ms": 0.0,
@@ -719,89 +677,32 @@ async def advance_turn(
             "hello_streak": hello_streak,
             "interruption_streak": interruption_streak,
         }
-    llm_ms: float | None = None
-    llm_first_token_ms: float | None = None
-    responder = None
-    need_reply = (
-        plan_lands_early
-        or brain_led_enabled()  # 开关打开：账本指令不再压掉主脑回合（1.6/N2）
-        or directive.action not in ("hard_hangup", "wrapup_close")
-        or mode == "offline"
-    )
-    if need_reply:
-        responder = build_responder()
-        # Phase 1：回合执行统一走 services/conversation.turn.run_turn（FR-001/FR-004）。
-        # REQ-17：回合控制（policy）与归一决策（plan）传进 run_turn，落地只此一份。
-        if decoupled and not skip_extract:
-            # 第一轮精简改造：两脑并发——主脑不依赖本轮提取结果（它看到的是上一轮为止的
-            # 账本事实 + 本轮原话），reply 与 extract 同时在途，砍掉串行等待。
-            outcome = await run_turn(
-                core,
-                responder,
-                mode="concurrent",
-                extract=True,
-                postprocess=True,
-                directive=directive,
-                interruption_streak=interruption_streak,
-                policy=policy,
-                user_text=supplier_text,
-                plan=plan,
-            )
-        else:
-            outcome = await run_turn(
-                core,
-                responder,
-                mode="sequential",
-                extract=not skip_extract,
-                force_snapshot=False,
-                postprocess=True,
-                interruption_streak=interruption_streak,
-                policy=policy,
-                user_text=supplier_text,
-                plan=plan,
-            )
-        if outcome.skipped:
-            # R9：已开场后纯「嗯/啊/呃」思考口癖静默跳过本轮（0ms LLM、空回复）。
-            allowed_done, _ = _can_finish(core)
-            return {
-                "agent_reply": "",
-                "skipped_turn": True,
-                "hangup_reason": hangup_reason,
-                "can_finish": allowed_done,
-                "guardrails_triggered": guardrails_triggered,
-                "extract_latency_ms": 0.0,
-                "llm_latency_ms": 0.0,
-                "llm_first_token_ms": 0.0,
-                "usage": _zero_usage(),
-                "hello_streak": hello_streak,
-                "interruption_streak": interruption_streak,
-            }
-        if outcome.action == "canned":
-            if outcome.should_hangup:
-                # 挂断原因已由 run_turn 写入账本（TECHNICAL_ERROR）。
-                from services.task.schemas import HangupReason
+    if outcome.action == "canned":
+        if outcome.should_hangup:
+            # 挂断原因已由 run_turn 写入账本（TECHNICAL_ERROR）。
+            from services.task.schemas import HangupReason
 
-                hangup_reason = HangupReason.TECHNICAL_ERROR.value
-            allowed_done, _ = _can_finish(core)
-            return {
-                "agent_reply": outcome.reply or "",
-                "skipped_turn": False,
-                "hangup_reason": hangup_reason,
-                "can_finish": allowed_done or outcome.should_hangup,
-                "guardrails_triggered": guardrails_triggered,
-                "extract_latency_ms": 0.0,
-                "llm_latency_ms": 0.0,
-                "llm_first_token_ms": 0.0,
-                "usage": _zero_usage(),
-                "hello_streak": hello_streak,
-                "interruption_streak": interruption_streak,
-            }
-        agent_reply = outcome.reply
-        hangup = outcome.hangup
-        llm_ms = outcome.llm_ms
-        llm_first_token_ms = outcome.first_token_ms
-        if outcome.extract_ms is not None:
-            extract_ms = outcome.extract_ms
+            hangup_reason = HangupReason.TECHNICAL_ERROR.value
+        allowed_done, _ = _can_finish(core)
+        return {
+            "agent_reply": outcome.reply or "",
+            "skipped_turn": False,
+            "hangup_reason": hangup_reason,
+            "can_finish": allowed_done or outcome.should_hangup,
+            "guardrails_triggered": guardrails_triggered,
+            "extract_latency_ms": 0.0,
+            "llm_latency_ms": 0.0,
+            "llm_first_token_ms": 0.0,
+            "usage": _zero_usage(),
+            "hello_streak": hello_streak,
+            "interruption_streak": interruption_streak,
+        }
+    agent_reply = outcome.reply
+    hangup = outcome.hangup
+    llm_ms = outcome.llm_ms
+    llm_first_token_ms = outcome.first_token_ms
+    if outcome.extract_ms is not None:
+        extract_ms = outcome.extract_ms
     if hangup is not None:
         hangup_reason = core.ledger.hangup_reason.value if core.ledger.hangup_reason else hangup.value
 

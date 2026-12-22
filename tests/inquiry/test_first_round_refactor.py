@@ -5,7 +5,7 @@ import unittest
 
 from services.ledger.goal_manager.ledger import GoalLedger
 from services.ledger.goal_manager.reducer import StateReducer
-from services.ledger.goal_manager.snapshot import render_chat_brain_facts
+from services.ledger.goal_manager.snapshot import render_call_situation
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal
 from services.conversation.rules import (
     is_pure_backchannel,
@@ -75,23 +75,15 @@ class OpeningSkipTests(unittest.TestCase):
 
 
 class PureFactsSnapshotTests(unittest.TestCase):
-    """验收③：decoupled 只读快照是纯事实，无任何指令残留。"""
+    """验收③：只读情况快照是纯事实，无任何指令残留。"""
 
     def test_facts_snapshot_contains_values_and_no_directives(self) -> None:
         ledger, task = _ledger_with_quoted_rent()
-        out = render_chat_brain_facts(ledger, task)
+        out = render_call_situation(ledger, task)
         self.assertIn("1000", out, "已确认报价必须出现")
-        self.assertIn("已确认", out)
+        self.assertIn("已记下", out)
         for banned in ("建议焦点", "必须问", "两档一起问", "下一句"):
             self.assertNotIn(banned, out, f"只读快照严禁指令词：{banned}")
-
-    def test_facts_snapshot_signature_takes_no_directive(self) -> None:
-        # 签名级防回归：只吃 (ledger, call_task, caution_note)，没有 directive/焦点参数位。
-        # FR-007（Phase 1 计划 1.3）：caution_note 是护栏红线提醒的唯一位参，缺省不改变旧输出。
-        import inspect
-        sig = inspect.signature(render_chat_brain_facts)
-        self.assertEqual(list(sig.parameters), ["ledger", "call_task", "caution_note"])
-        self.assertIsNone(sig.parameters["caution_note"].default)
 
     def test_backchannel_classifier(self) -> None:
         self.assertTrue(is_pure_backchannel("喂喂喂"))

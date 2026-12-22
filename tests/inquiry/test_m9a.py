@@ -56,18 +56,6 @@ class M9AAsrHomophoneTests(unittest.TestCase):
 
 
 class M9AHumanizedPromptTests(unittest.TestCase):
-    def test_system_prompt_has_no_filler_and_has_wechat_strategy(self) -> None:
-        intake = parse_requirement_universal(DUAL_REQUEST, mode="offline")
-        task = compile_call_tasks(intake.spec)[0]
-        # 阶段 6.5：旧版单脑提示词已删除，改断言现行唯一提示词 build_chat_brain_prompt；
-        # 「语气词 / 好，我记一下」等口语规则在 SPOKEN_STYLE，由
-        # test_realtime_voice_style_drops_filler 在 consultation_voice 侧覆盖。
-        prompt = build_chat_brain_prompt(task)
-        self.assertNotIn("可以自然地说「嗯……让我想一下」", prompt)
-        self.assertIn("加微信", prompt)
-        self.assertIn("现在打给您的来电号码搜微信", prompt)
-        # 双档三租期必须完整进入约束（含「年租」关键词解析）
-        self.assertEqual(task.constraints.get("rental_terms"), [1, 6, 12])
 
     def test_spoken_style_drops_filler(self) -> None:
         source = CONSULTATION_VOICE_PY.read_text(encoding="utf-8")

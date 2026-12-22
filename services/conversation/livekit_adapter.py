@@ -59,15 +59,12 @@ class LiveKitGoalAdapter:
 
     # ---- Compatible interface with ConsultationAssistant.llm_node ----
     def pop_progress(self) -> str | None:
-        # 方案 3 · 两脑分离：默认记账脑静默运行，不每轮往聊天主脑强塞进度催问；
-        # 仅当触发硬红线（问预算/催下单）时轻提一句。
-        if os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes"):
-            note = self.core.last_caution_note
-            if note:
-                self.core.last_caution_note = None
-                return f"红线提醒：{note}"
-            return None
-        return self.core.pop_context_injection(remaining_seconds=self._remaining_seconds())
+        # 两脑分离：记账脑静默运行，仅当触发硬红线（问预算/催下单）时轻提一句。
+        note = self.core.last_caution_note
+        if note:
+            self.core.last_caution_note = None
+            return f"红线提醒：{note}"
+        return None
 
     def wrapup_text(self) -> str:
         return self.core.wrapup_text()

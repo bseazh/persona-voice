@@ -285,20 +285,6 @@ class LlmNodeDecoupledDecisionTests(unittest.TestCase):
         self.assertEqual(generated["text"], "您好，报价比上次低了。")
         self.assertEqual(generated["status"], "generated_not_playback_confirmation")
 
-    def test_two_interrupted_replies_inject_yield_directive(self) -> None:
-        """历史尾部连续 2 条被打断的 AI 消息 → 注入让话指令 + 实际播出半句备注。"""
-        history = [
-            FakeChatItem("user", "你说吧", id="u1"),
-            FakeChatItem("assistant", "月租的话我们低配", interrupted=True, id="a1"),
-            FakeChatItem("assistant", "低配一千一，高配", interrupted=True, id="a2"),
-            FakeChatItem("user", "你先说月租", id="u3"),
-        ]
-        chunks, journal, assistant, ctx, brain_calls = self._run("低配月租多少？", history=history)
-        self.assertEqual(chunks, ["您好，", "报价比上次低了。"])
-        directives = [m for m in ctx.system_messages if "连续两次话音重叠" in m]
-        self.assertEqual(len(directives), 1, "必须注入一次让话指令")
-        self.assertIn("低配一千一，高配", directives[0], "指令前必须带实际播出的半句")
-        self.assertEqual(assistant.turn_policy.interruption_streak, 2)
 
     def test_history_window_truncated_to_20_items(self) -> None:
         """有账本的会话（brain-led）：注入一条「通话情况」并把历史裁剪到最近 20 条（VOICE_HISTORY_MAX_ITEMS 默认）。
