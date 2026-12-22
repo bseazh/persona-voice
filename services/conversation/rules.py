@@ -288,6 +288,7 @@ class TurnPolicyEngine:
         biz_short: str = "",
         supplier_short: str = "",
         opening_line: str = "",
+        call_state=None,
     ) -> None:
         self.buyer_short = buyer_short
         self.biz_short = biz_short
@@ -301,7 +302,7 @@ class TurnPolicyEngine:
         self._local_opening_delivered: bool = False
         self._local_hello_streak: int = 0
         self._local_interruption_streak: int = 0
-        self._call_state = None
+        self._call_state = call_state
 
     def _default_opening_line(self) -> str:
         if self.supplier_short and self.buyer_short:

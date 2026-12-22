@@ -127,15 +127,12 @@ def build_turn_system_messages(core, *, interruption_directive: str | None = Non
         messages.append(guideline)
     if interruption_directive:
         messages.append(interruption_message(interruption_directive))
-    # 复读反例（K6 收口）：上一轮命中逐字复读时留下的【严禁重复】，注入并消费一次。
     state = getattr(core, "call_state", None)
-    guard = getattr(state, "repeat_guard", None) if state is not None else None
+    guard = state.take_repeat_guard() if state is not None else None
     if guard is None and state is None:
         guard = getattr(core, "repeat_guard", None)
         if guard:
             core.repeat_guard = None
-    elif guard:
-        state.repeat_guard = None
     if guard:
         messages.append(guard)
     return messages
@@ -155,7 +152,10 @@ def build_turn_context(
     params: TurnParams | None = None,
 ) -> BrainRequest:
     """拼出这一轮给主脑的完整上下文（唯一主路径：静态头 + 历史 + 每轮 system 消息）。"""
-    params = params or TurnParams()
+    if params is None:
+        settings = getattr(getattr(core, "call_state", None), "settings", None)
+        history_turns = settings.history_max_items if settings is not None else HISTORY_MAX_ITEMS
+        params = TurnParams(history_turns=history_turns)
     sys_prompt = build_static_system_prompt(core)
 
     messages: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]

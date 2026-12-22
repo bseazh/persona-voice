@@ -223,7 +223,10 @@ def prepare_brain_led_messages(
 
     budget_hint = compute_dialogue_budget(core).render_hint()
     call_task = getattr(core, "call_task", None)
-    read_tag_hint = "先写<r>意图|状态|重点</r>（≤15字，不播报）再说口语正文。"
+    state_obj = getattr(core, "call_state", None)
+    settings = getattr(state_obj, "settings", None)
+    enable_read_tag = True if settings is None else bool(settings.enable_turn_read_tag)
+    read_tag_hint = "先写<r>意图|状态|重点</r>（≤15字，不播报）再说口语正文。" if enable_read_tag else ""
 
     situation = render_situation_message(
         core,
@@ -232,8 +235,9 @@ def prepare_brain_led_messages(
         just_now=just_now,
     )
     if situation:
-        extra = f"\n{budget_hint}\n{read_tag_hint}" if budget_hint else f"\n{read_tag_hint}"
-        situation = f"{situation}{extra}"
+        extras = [line for line in (budget_hint, read_tag_hint) if line]
+        if extras:
+            situation = f"{situation}\n" + "\n".join(extras)
     guideline = guideline_message_for(call_task, state, played_text=played_text)
     return situation, guideline
 
@@ -618,6 +622,7 @@ async def advance_turn(
     policy = TurnPolicyEngine(
         supplier_short=_supplier_short,
         opening_line=f"喂您好，是{_supplier_short}那边吧？" if _supplier_short else "",
+        call_state=getattr(core, "call_state", None),
     )
     policy.hello_streak = hello_streak
     if any(r == "agent" for r, _ in core.turns[:-1]):

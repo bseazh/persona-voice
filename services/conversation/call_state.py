@@ -1,30 +1,33 @@
-"""buyer-talk 5.2/5.3：一通电话的通话状态与接通时定好的设置（M2/M3）。
+"""一通电话的唯一权威状态（CallState）与不可变接通配置（CallSettings）。
 
-- `CallState`：同一个事实只有一个字段（plan「回合函数合并后长什么样」的表）。
-  存在已有的通话会话对象上（`PhoneSessionCore.call_state`），不新建表。
-- `CallSettings.from_env()`：接通时读一次环境变量；真机入口（`llm_node`）与
-  真机侧其余读取点仍各自 `os.getenv`，收敛到这一处是后续清理项。
+- ``CallSettings.from_env()``：接通时一次性读取所有回合相关环境变量，回合逻辑禁止裸读 ``os.getenv``。
+- ``CallState``：所有影响主脑本轮决策与上下文的运行态字段统一收归此处（一种事实一个字段）：
+  opening_delivered / hello_streak / interruption_streak / pending_trigger /
+  silent_due / thinking_due / time_low_due / filler_count / repeat_guard / ending_requested / end_deadline。
 """
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
 
+
 def _env_flag(name: str, default: str = "0") -> bool:
     return os.getenv(name, default).strip().lower() in ("1", "true", "yes")
 
 
-@dataclass
+@dataclass(frozen=True)
 class CallSettings:
-    """接通时读一次、整通不变的设置（M3：回合代码不再读环境变量）。"""
+    """接通时读一次、整通不变的配置（回合代码禁止直接读 os.getenv）。"""
 
-    brain_led: bool = False
+    brain_led: bool = True
     decoupled: bool = True
     brain_led_audio: bool = True
     audio_watchdog: bool = True
     timeout_filler: bool = True
     timeout_filler_s: float = 1.0
     history_max_items: int = 20
+    # <r> 隐藏判读标签开关：默认开启，可设为 VOICE_TURN_READ_TAG=0 一键关闭做白盒 A/B 对比。
+    enable_turn_read_tag: bool = True
 
     @classmethod
     def from_env(cls) -> "CallSettings":
@@ -37,19 +40,20 @@ class CallSettings:
         except ValueError:
             history_max_items = 20
         return cls(
-            brain_led=_env_flag("VOICE_BRAIN_LED", "0"),  # 与 rules.brain_led_enabled() 同契约：默认关
-            decoupled=_env_flag("INQUIRY_DECOUPLED_CHAT", "1"),
+            brain_led=True,
+            decoupled=True,
             brain_led_audio=_env_flag("VOICE_BRAIN_LED_AUDIO", "1"),
             audio_watchdog=_env_flag("VOICE_AUDIO_WATCHDOG", "1"),
-            timeout_filler=not _env_flag("VOICE_TIMEOUT_FILLER"),
+            timeout_filler=_env_flag("VOICE_TIMEOUT_FILLER", "1"),
             timeout_filler_s=timeout_filler_s,
             history_max_items=history_max_items,
+            enable_turn_read_tag=_env_flag("VOICE_TURN_READ_TAG", "1"),
         )
 
 
 @dataclass
 class CallState:
-    """一通电话里会影响「主脑这一轮怎么说」的状态——一种事实一个字段（M2）。"""
+    """一通电话里会影响「主脑这一轮怎么说」的唯一权威状态容器。"""
 
     settings: CallSettings = field(default_factory=CallSettings.from_env)
     opening_delivered: bool = False
@@ -57,6 +61,9 @@ class CallState:
     interruption_streak: int = 0
     # 代码为什么请主脑开口：silent / thinking / giveup / time_limit / operator_end，用完即清
     pending_trigger: str | None = None
+    silent_due: bool = False
+    thinking_due: bool = False
+    time_low_due: bool = False
     ending_requested: bool = False
     end_deadline: float | None = None
     filler_count: int = 0
@@ -66,3 +73,16 @@ class CallState:
         trigger = self.pending_trigger
         self.pending_trigger = None
         return trigger
+
+    def take_repeat_guard(self) -> str | None:
+        """单次消费复读反例（Slot 4 · LineEvent）：读出即清空，只对下一轮生效。"""
+        guard = self.repeat_guard
+        self.repeat_guard = None
+        return guard
+
+    def consume_watchdog_due(self) -> tuple[bool, bool]:
+        """单次消费静音/思考看门狗标志，返回 (silent_due, thinking_due)。"""
+        s, t = self.silent_due, self.thinking_due
+        self.silent_due = False
+        self.thinking_due = False
+        return s, t

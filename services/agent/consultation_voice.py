@@ -573,20 +573,15 @@ class ConsultationAssistant(Agent):
         # 全链路白盒：本轮回合策略与准备段的决策，进 LLM 前写进快照（只记录）。
         policy_action = policy_reason = None
         _trace: dict = {}
-        # 有 CallState 存 CallState，没有（无编排器会话）存 self；读哪个槽要和写哪个槽一致。
         _repeat_guard = (
-            getattr(_cs_u, 'repeat_guard', None) if _cs_u is not None else self._repeat_guard
+            _cs_u.take_repeat_guard() if _cs_u is not None else self._repeat_guard
         )
         _repeat_guard_fired = bool(_repeat_guard)
-        # FR-011 处理一：上一轮被判为逐字复读 → 本轮先注入「严禁重复」反例（流式无法回滚，
-        # 因此改为下一轮强制换措辞，事件里记录触发，便于复盘）。
         if _repeat_guard:
             chat_ctx.add_message(role='system', content=_repeat_guard)
             if journal is not None:
                 journal.emit('postprocess_repeat_guard', {'turn_id': self._turn_id()})
-            if _cs_u is not None:
-                _cs_u.repeat_guard = None
-            else:
+            if _cs_u is None:
                 self._repeat_guard = None
         # FR-011 处理三：本轮之前 AI 被打断 → 历史半句带标记＋事件可见（真机与评测同口径）。
         if interruption_streak >= 1 and last_interrupted_played and journal is not None:
@@ -721,7 +716,8 @@ class ConsultationAssistant(Agent):
                         chat_ctx.add_message(role='system', content=_content)
                 elif _existing is not None:
                     chat_ctx.items.remove(_existing)
-            chat_ctx.truncate(max_items=int(os.getenv("VOICE_HISTORY_MAX_ITEMS", str(HISTORY_MAX_ITEMS))))
+            _max_items = _settings_u.history_max_items if _settings_u is not None else HISTORY_MAX_ITEMS
+            chat_ctx.truncate(max_items=_max_items)
 
         import random
         generated=[]
@@ -745,12 +741,9 @@ class ConsultationAssistant(Agent):
             decoupled
             and (getattr(_cs_u, 'filler_count', 0) or 0) < TEXT_FILLER_MAX_PER_CALL
             and len(latest_text) >= TEXT_FILLER_MIN_USER_CHARS
-            and os.getenv("VOICE_TIMEOUT_FILLER", "1").strip().lower() not in ("0", "false", "no")
+            and (_settings_u.timeout_filler if _settings_u is not None else True)
         )
-        # R2 复盘改动 3：垫音阈值从 0.50s 提到 TEXT_FILLER_TIMEOUT_S（默认 1.0s，可用
-        # VOICE_TIMEOUT_FILLER_S 配置），避免撞上 LLM 正常 0.50~0.65s 首字时间，
-        # 硬拼出「哦对，哎您好」双垫词。
-        filler_timeout_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", str(TEXT_FILLER_TIMEOUT_S)))
+        filler_timeout_s = _settings_u.timeout_filler_s if _settings_u is not None else TEXT_FILLER_TIMEOUT_S
         strip_next_filler = False
         first_pull = True
         # FR-011 处理二：流式输出按「安全刷新点」暂扣尾部，再做 0ms 机器腔替换；

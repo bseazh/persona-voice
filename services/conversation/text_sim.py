@@ -117,14 +117,11 @@ class OpenAICompatibleResponder(OpenAICompatibleChatBrain):
         from services.conversation.de_robotize import strip_turn_read_tag
 
         text, read_note = strip_turn_read_tag(text)
-        decoupled = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
-        hits: list[str] = []
-        if decoupled:
-            from services.conversation.de_robotize import PhraseFrequencyTracker, de_robotize_text
+        from services.conversation.de_robotize import PhraseFrequencyTracker, de_robotize_text
 
-            cleaned, hits = de_robotize_text(text)
-            PhraseFrequencyTracker().record_turn(text, hits=hits)
-            text = cleaned
+        cleaned, hits = de_robotize_text(text)
+        PhraseFrequencyTracker().record_turn(text, hits=hits)
+        text = cleaned
         record_text_turn_output(
             core, raw_llm_text=raw, tts_text=text, robotic_hits=hits, read_note=read_note
         )
@@ -167,6 +164,7 @@ class TextSimRunner:
         self.policy: "TurnPolicyEngine | None" = TurnPolicyEngine(
             supplier_short=short,
             opening_line=f"喂您好，是{short}那边吧？" if short else "",
+            call_state=self.core.call_state,
         )
 
     def _sync_policy_state(self) -> None:
