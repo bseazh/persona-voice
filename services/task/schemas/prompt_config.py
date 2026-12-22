@@ -5,9 +5,10 @@ CallTaskSpec.prompt_config, so changing the talk-track never touches Python.
 """
 from __future__ import annotations
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # 准则的 on 只有六个取值——全是回合控制不用听懂话就知道的状态（brain-led spec D2）。
@@ -46,6 +47,11 @@ class PromptPreferences(BaseModel):
     identity: Literal["only_when_asked"] = "only_when_asked"
 
 
+# 上下文收敛（context-facts-not-scripts K2）：准则里不许写「会说出口的整句」——
+# 引号内 ≥8 字的句子按台词处理，档案加载 / 控制台保存 / 动态编译一律报错。
+_VERBATIM_LINE_RE = re.compile(r"[「\u201c][^」\u201d]{8,}[」\u201d]")
+
+
 class PromptConfig(BaseModel):
     """Declarative per-call prompt overrides (M10 + brain-led 第 1 步).
 
@@ -67,6 +73,19 @@ class PromptConfig(BaseModel):
         default=False,
         description="声明了才给主脑挂知识库检索工具与使用说明；留空/False 即不带（N7）",
     )
+
+    @field_validator("guidelines")
+    @classmethod
+    def _guidelines_are_rules_not_scripts(cls, value: list[Guideline]) -> list[Guideline]:
+        for g in value:
+            for field_name, text in (("when", g.when), ("do", g.do)):
+                hit = _VERBATIM_LINE_RE.search(text or "")
+                if hit:
+                    raise ValueError(
+                        f"准则 {g.id} 的 {field_name} 里写了整句台词 {hit.group(0)!r}："
+                        "只写规则和事实，不写会让主脑照念的句子"
+                    )
+        return value
 
     def guidelines_for(self, on: str) -> list[Guideline]:
         """某一轮该带的准则：always 全带，状态类按当轮状态带。"""

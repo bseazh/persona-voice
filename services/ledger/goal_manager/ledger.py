@@ -92,6 +92,9 @@ class GoalLedger(BaseModel):
     referral: str | None = None
 
     # Ordered mapping of offer_id -> human label
+    # 上下文收敛（K4）：账本已经听到第几句（extract_and_reduce 更新）——
+    # render_call_situation 据此报「账本记到第 N 句」，不再给「还没聊到」清单。
+    last_event_turn: int = 0
     offer_labels: dict[str, str] = Field(default_factory=dict)
     alternative_offer_ids: list[str] = Field(default_factory=list)
     field_specs: dict[str, FieldSpec] = Field(default_factory=dict)

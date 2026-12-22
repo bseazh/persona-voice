@@ -107,6 +107,8 @@ class PhoneSessionCore:
         """Async slow-path: extract GoalEvents and deterministically update ledger."""
         started = time.monotonic()
         events = await self.extractor.extract(self.ledger, self.turns, self.turn_id)
+        # 账本记到第几句（上下文收敛 K4）：【通话情况】据此向主脑如实报进度。
+        self.ledger.last_event_turn = self.turn_id
         self.last_extract_latency = time.monotonic() - started
         self.extract_latencies.append(self.last_extract_latency)
         if not events:

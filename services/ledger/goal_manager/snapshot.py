@@ -273,11 +273,10 @@ def render_call_situation(
 ) -> str:
     """brain-led 开关打开时的「通话情况」（spec D4）：只写事实，不写指令。
 
-    与旧版 render_chat_brain_facts 的区别：没有「还没问到」这个说法（改成
-    「还没聊到」并合并重复项）、没有场景句的「线索状态 / 我方对接 / 我方底牌」
-    （底牌在整通不变的静态头里）、没有「通话状态」这行护栏结论（N6：护栏
-    三条判断不再送给主脑）、不出现「建议焦点 / 本轮问 / 必须」，带
-    「记账可能滞后，以对话为准」。
+    上下文收敛（context-facts-not-scripts K4，2026-12-22）：只报事实——
+    已记到什么、账本记到第几句、对方说后续确认什么；「还没聊到」缺项清单
+    已删（实验证明它是一份常驻待办，主脑会照着把清单问完、翻来覆去）。
+    「你已问过什么」由 context.render_situation_message 追加（那里才有 core）。
     """
     brief = ledger_goal_brief(ledger)
     confirmed, missing, followup = brief["confirmed"], brief["missing"], brief["followup"]
@@ -285,8 +284,9 @@ def render_call_situation(
     lines: list[str] = []
     if confirmed:
         lines.append("已记下：" + "；".join(_dedup_labels(confirmed)[:8]))
-    if missing:
-        lines.append("还没聊到：" + "；".join(_dedup_labels(missing)[:8]) + "（记账可能滞后，以对话为准）")
+    last_turn = getattr(ledger, "last_event_turn", 0) or 0
+    if last_turn:
+        lines.append(f"账本记到第 {last_turn} 句")
     if followup:
         lines.append("对方说后续确认：" + "；".join(_dedup_labels(followup)[:4]))
     if remaining_seconds is not None and limit_seconds:

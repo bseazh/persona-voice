@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import os
+import re
 from typing import Any
 
 from services.conversation.rules import HISTORY_MAX_ITEMS, TRANSCRIPT_MAX_CHARS
@@ -73,9 +74,44 @@ def render_situation_message(
         limit_seconds=limit_seconds,
         just_now=just_now,
     )
+    asked = _asked_questions_line(core)
+    if asked:
+        situation = f"{situation}\n{asked}" if situation else asked
     if not situation:
-        return None
+        # 刚接通、账本还没记到任何事项：也要给出消息头——<r> 判读提示靠它带上。
+        situation = "（账本还没记到内容，先听对方说什么，以对话为准）"
     return f"【通话情况】\n{situation}"
+
+
+def _asked_questions_line(core) -> str:
+    """这通电话我方已经问过的问题（按先后，bigram 聚类去重）。
+
+    上下文收敛（K4）：主脑第一次能看到「自己问过什么、问了几次」——
+    对照实验（变体 E）验证过这一行能压住「换个说法再问一遍」。
+    只统计我方说过的问句，不认任何行业词。
+    """
+    from services.conversation.de_robotize import char_bigram_jaccard, strip_turn_read_tag
+
+    groups: list[dict] = []
+    for role, text in getattr(core, "turns", None) or []:
+        if role != "agent":
+            continue
+        cleaned, _ = strip_turn_read_tag(text or "")
+        cleaned = cleaned.replace("（被打断，后半句对方没听到）", "")
+        for q in re.split(r"(?<=[？?])", cleaned):
+            q = q.strip("，,。 ；;、 ")
+            if not q or not q.endswith(("？", "?")):
+                continue
+            for g in groups:
+                if char_bigram_jaccard(g["q"], q) > 0.45 or q[-6:] in g["q"] or g["q"][-6:] in q:
+                    g["n"] += 1
+                    break
+            else:
+                groups.append({"q": q, "n": 1})
+    if not groups:
+        return ""
+    parts = [f"「{g['q'][-22:]}」" + (f"×{g['n']}" if g["n"] > 1 else "") for g in groups[:6]]
+    return "你在这通电话里已经问过的问题（按先后）：" + "；".join(parts) + "。问过而对方还没答的，不要换个说法再问。"
 
 
 def interruption_message(directive: str, last_interrupted_played: str = "") -> str:
@@ -117,6 +153,18 @@ def build_turn_system_messages(core, *, interruption_directive: str | None = Non
             messages.append(facts)
     if interruption_directive:
         messages.append(interruption_message(interruption_directive))
+    # 复读反例（K6 收口）：与真机同一字段同一机制——上一轮命中逐字复读时留下的
+    # 【严禁重复】，在这里注入并消费一次（只对下一轮生效）。
+    state = getattr(core, "call_state", None)
+    guard = getattr(state, "repeat_guard", None) if state is not None else None
+    if guard is None and state is None:
+        guard = getattr(core, "repeat_guard", None)
+        if guard:
+            core.repeat_guard = None
+    elif guard:
+        state.repeat_guard = None
+    if guard:
+        messages.append(guard)
     return messages
 
 
@@ -374,7 +422,7 @@ def flush_text_turn_outputs(core, outcome) -> list[dict]:
             tts_text=record["tts_text"],
             robotic_hits=sorted(hits),
             read_note=read_note if final else None,
-            repeat_guard_next=None,
+            repeat_guard_next=(outcome.repeat_guard_next if final else None),
             cancelled=False,
             elapsed_ms=int(outcome.llm_ms) if final and outcome.llm_ms is not None else None,
         )

@@ -66,6 +66,7 @@ class TurnOutcome:
 
     action: str = "llm"
     decision: TurnDecision | None = None
+    repeat_guard_next: str | None = None
     reply: str | None = None
     hangup: Any = None
     skipped: bool = False
@@ -212,23 +213,22 @@ def prepare_brain_led_messages(
     返回 (situation, guideline)，调用方各自放到自己的注入点（真机 chat_ctx
     原位换新 / 统一侧 core.turn_situation、core.turn_guideline）。开关关着
     返回 (None, None)，一切照旧。
-    ``trace`` 传入字典时写入本次准备段的决策（state / turn_mode / turn_mode_reason），
-    供白盒快照记录「为什么这么拼」——只记录不改变行为。
+    上下文收敛（context-facts-not-scripts K3，2026-12-22）：按对方这句话的
+    语义换模板的正则分流已删——「这句话像什么」交主脑判断；这里只留
+    非语义的状态准则（被打断 / 静默 / 思考 / 快到时限）与事实。
+    ``trace`` 传入字典时写入本次准备段的状态决策，供白盒快照记录。
     """
     from services.conversation.context import render_situation_message
     from services.conversation.rules import brain_led_enabled
-    from services.conversation.turn_mode import (
-        classify_turn_mode,
-        compute_dialogue_budget,
-        respond_only_message,
-        wechat_handoff_message,
-    )
+    from services.conversation.turn_mode import compute_dialogue_budget
 
     if not brain_led_enabled():
         return None, None
     state = active_guideline_state(
         policy, time_low=time_low, silent_due=silent_due, thinking_due=thinking_due,
     )
+    if trace is not None:
+        trace.update(state=state)
     just_now = None
     played_text = ""
     if state == "interrupted":
@@ -240,27 +240,6 @@ def prepare_brain_led_messages(
     call_task = getattr(core, "call_task", None)
     read_tag_hint = "先写<r>意图|状态|重点</r>（≤15字，不播报）再说口语正文。"
 
-    def _note(mode: str | None, reason: str | None) -> None:
-        if trace is not None:
-            trace.update(state=state, turn_mode=mode, turn_mode_reason=reason)
-
-    # P2 + 真人化改造：分离「纯回应 / 转微信收尾 / 目标推进」——
-    # 对方喊喂、问身份、质疑机器人、要求加微信时，本轮不把 Goal 缺项清单塞进主脑上下文。
-    # 只判当轮明确传入的 user_text（避免误读 core.turns 里上一轮残留的「喂」）；
-    # 看门狗静音/思考催问和快到时限收尾始终保留准则。
-    if user_text is not None and state not in ("time_low", "silent", "thinking"):
-        turn_mode = classify_turn_mode(user_text)
-        _note(turn_mode.mode, turn_mode.reason)
-        if turn_mode.mode == "wechat_handoff":
-            situation = wechat_handoff_message(call_task, budget_hint=budget_hint)
-            return f"{situation}\n{read_tag_hint}", None
-        if turn_mode.mode == "respond_only":
-            situation = respond_only_message(
-                turn_mode.reason, call_task=call_task, budget_hint=budget_hint
-            )
-            return f"{situation}\n{read_tag_hint}", None
-
-    _note(None, None)
     situation = render_situation_message(
         core,
         remaining_seconds=remaining_seconds,
@@ -322,7 +301,7 @@ def postprocess_reply(
 ) -> tuple[str, dict]:
     """FR-011 处理二、三的确定性部分：打断标记 + 被打断软截断 + 去机器腔。
 
-    复读重生成需要调用主脑，见 ``_maybe_regenerate_repeat``（异步）。
+    复读兜底见 ``_record_repeat_guard``（命中记反例，下一轮注入）。
     ``mark_history=False`` 时只做文本处理（标记已在回合开始前打过，
     避免把本轮自己刚写进轨迹的回复误标成「被打断」）。
     返回 (处理后文本, 触发记录)。
@@ -347,28 +326,26 @@ def postprocess_reply(
     return cleaned, record
 
 
-async def _maybe_regenerate_repeat(
-    core, brain, directive, snapshot, reply: str
-) -> tuple[str, Any, bool]:
+def _record_repeat_guard(core, reply: str) -> str | None:
     """逐字复读兜底：新回复与最近两条 AI 消息高度重合时，带显式反例重生成一次。
 
-    判定与提示语来自共用的 ``detect_verbatim_repeat`` / ``repeat_guard_text``
-    （真机下一轮注入与评测当场重生成共用同一份，REQ-17 收口）。
-    返回 (回复, 挂断信号, 是否触发了重生成)。
+    上下文收敛（K6 收口）：文字侧与真机同一机制同一字段——命中后把反例写进
+    ``call_state.repeat_guard``，下一轮由 ``build_turn_system_messages`` 注入并
+    消费一次；文字侧不再当场重生成（实验证明重生成拿不到新内容，且与真机
+    行为分叉）。判定与提示语仍只有一份：``detect_verbatim_repeat`` /
+    ``repeat_guard_text``。返回反例文本（未命中返回 None）。
     """
     prev_agents = [t for r, t in reversed(core.turns[:-1]) if r == "agent"][:2]
     quoted_full, _similarity = detect_verbatim_repeat(prev_agents, reply) if reply else (None, 0.0)
     if quoted_full is None:
-        return reply, None, False
-    quoted = quoted_full[:60]
-    core.interruption_directive = repeat_guard_text(quoted)
-    try:
-        new_reply, hangup = await brain.reply(core, directive, snapshot)
-    finally:
-        core.interruption_directive = None
-    core.turns.pop()  # 撤销复读轮，只保留新回复
-    core.note_agent_turn(new_reply)
-    return new_reply, hangup, True
+        return None
+    guard = repeat_guard_text(quoted_full[:60])
+    state = getattr(core, "call_state", None)
+    if state is not None:
+        state.repeat_guard = guard
+    else:
+        core.repeat_guard = guard  # 没挂 CallState 的替身/旧调用方走本地兜底
+    return guard
 
 
 async def _apply_postprocess(
@@ -391,13 +368,12 @@ async def _apply_postprocess(
         outcome.events.append({"step": "de_robotize", "hits": list(record["robotic_hits"])})
     if record.get("turn_read"):
         outcome.events.append({"step": "voice.turn_read", "note": record["turn_read"]})
-    reply, hangup, regenerated = await _maybe_regenerate_repeat(
-        core, brain, directive, snapshot, reply
-    )
-    if regenerated:
-        outcome.events.append({"step": "repeat_regenerated"})
+    guard = _record_repeat_guard(core, reply)
+    if guard:
+        outcome.repeat_guard_next = guard
+        outcome.events.append({"step": "repeat_guard_next"})
     outcome.regenerated = reply != original
-    return reply, hangup
+    return reply, None
 
 
 

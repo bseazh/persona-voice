@@ -118,7 +118,7 @@ function TurnTracePanel({ cards }: { cards: TurnTraceCard[] }) {
         const mode =
           card.kind === "canned"
             ? "固定句（不调主脑）"
-            : `${card.turn_mode ?? "未按语义分流"}${card.state ? ` · 状态准则 ${card.state}` : ""}`;
+            : `${card.turn_mode ?? "按上下文推进"}${card.state ? ` · 状态准则 ${card.state}` : ""}`;
         const changed = (ledger?.goals ?? []).filter((g) => g?.status === "answered");
         return (
           <details key={`${card.kind}-${card.turn_seq ?? idx}`} className={styles.audioCard} open={false}>

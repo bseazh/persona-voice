@@ -117,15 +117,17 @@ class PromptRenderingTests(unittest.TestCase):
 
 
 class SituationMessageTests(unittest.TestCase):
-    def test_situation_replaces_facts_and_carries_lag_hint(self) -> None:
+    def test_situation_reports_facts_and_progress(self) -> None:
+        """上下文收敛（K4）：只报事实——已记到、账本记到第几句、进度；缺项清单已删。"""
         core = _core()
+        core.ledger.last_event_turn = 2
         with brain_led_on():
             message = render_situation_message(core, remaining_seconds=550.0, limit_seconds=600.0)
         self.assertIsNotNone(message)
         self.assertTrue(message.startswith("【通话情况】"))
-        self.assertIn("还没聊到：", message)
-        self.assertIn("记账可能滞后，以对话为准", message)
+        self.assertIn("账本记到第 2 句", message)
         self.assertIn("进度：已通话 0 分 50 秒，上限 10 分钟", message)
+        self.assertNotIn("还没聊到", message, "缺项清单已删（K4）")
         self.assertNotIn("还没问到", message, "待办式说法不得出现")
         self.assertNotIn("线索状态", message, "场景句行不再写死在代码输出里")
         self.assertNotIn("我方底牌", message, "底牌在整通不变的静态头里")
@@ -134,19 +136,28 @@ class SituationMessageTests(unittest.TestCase):
         self.assertNotIn("必须", message)
 
     def test_situation_merges_duplicate_labels(self) -> None:
-        """1.4：「月租；月租」这类两档重复必须合并（D4），不能原样罗列。"""
+        """1.4：「月租；月租」这类两档重复必须合并（D4），不能原样罗列。
+
+        K4 后「已记下」行沿用同一份去重（_dedup_labels）：把两个目标记成已答，
+        断言合并后的已记到行不重复。
+        """
+        from services.ledger.goal_manager.ledger import GoalStatus
         from services.ledger.goal_manager.snapshot import _dedup_labels
 
         self.assertEqual(_dedup_labels(["月租", "月租", "半年租", "月租"]), ["月租", "半年租"])
+        core = _core()
+        answered = [g for g in core.ledger.goals.values()][:2]
+        for goal, value in zip(answered, ("一千一", "两千三")):
+            goal.status = GoalStatus.ANSWERED
+            goal.value = value
         with brain_led_on():
-            message = render_situation_message(_core())
-        missing_line = next(
-            (line for line in (message or "").split("\n") if line.startswith("还没聊到：")), ""
+            message = render_situation_message(core)
+        recorded = next(
+            (line for line in (message or "").split("\n") if line.startswith("已记下：")), ""
         )
-        self.assertTrue(missing_line, "还没聊到行必须存在")
-        labels = [item.strip() for item in missing_line[len("还没聊到："):].split("；")]
-        labels_before_hint = [item for item in labels if not item.startswith("（")]
-        self.assertEqual(len(labels_before_hint), len(set(labels_before_hint)), "重复项必须合并")
+        self.assertTrue(recorded, "已记到行必须存在（事实口径）")
+        labels = [item.strip() for item in recorded[len("已记下："):].split("；")]
+        self.assertEqual(len(labels), len(set(labels)), "重复项必须合并")
 
     def test_off_situation_returns_none(self) -> None:
         with patch.dict(os.environ, {"VOICE_BRAIN_LED": "0"}):

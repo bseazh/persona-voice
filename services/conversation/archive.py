@@ -283,7 +283,7 @@ def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
                            + ("（被打断）" if (played or {}).get("interrupted") else ""))
             out.append("")
             continue
-        mode = card["turn_mode"] or "（未按语义分流）"
+        mode = card["turn_mode"] or "（按上下文推进）"
         out.append(f"回合模式  ：{mode} / {card['turn_mode_reason'] or '—'}"
                    + (f"   状态准则={card['state']}" if card.get("state") else ""))
         if card["repeat_guard_fired"]:

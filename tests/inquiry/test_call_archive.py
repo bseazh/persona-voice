@@ -342,10 +342,13 @@ class _OfflineResponder(OpenAICompatibleResponder):
     def __init__(self, replies: list[str]) -> None:
         super().__init__(model="offline-stub", base_url="http://127.0.0.1:9/v1", api_key="test-key")
         self.replies = list(replies)
+        self.fixed: str | None = None  # 脚本用尽后的固定回复（可造逐字复读）
         self.requests: list = []
 
     async def generate(self, request):  # noqa: ANN001
         self.requests.append(request)
+        if self.fixed is not None:
+            return self.fixed
         return self.replies.pop(0) if self.replies else "嗯，好的。"
 
 
@@ -393,33 +396,32 @@ class TextSideSnapshotTests(unittest.TestCase):
         self.assertEqual(core._trace_seq, 0)
         self.assertEqual(brain.requests[0].messages[0]["role"], "system")
 
-    def test_repeat_regeneration_is_a_second_card_marked_discarded(self) -> None:
+    def test_repeat_guard_goes_to_the_next_turn(self) -> None:
+        """K6 收口：命中逐字复读 → 记反例、不第二次调主脑；下一轮注入【严禁重复】。"""
         core, policy = _offline_core(), _policy()
         events: list[tuple[str, dict]] = []
         core.trace_hook = lambda kind, payload: events.append((kind, payload))
-        brain = _OfflineResponder([])
+        brain = _OfflineResponder(["深圳觅拓的，姓何。"])
         self._run(core, brain, policy, "哪里？")
-        self._run(core, brain, policy, "是。")
+
+        brain.fixed = "深圳觅拓的，姓何。"  # 与第 1 轮一字不差 → 命中复读
+        outcome = self._run(core, brain, policy, "是。")
+        self.assertEqual(outcome.repeat_guard_next, core.call_state.repeat_guard, "反例记在 CallState 上")
+        self.assertIn("严禁重复", outcome.repeat_guard_next)
         kinds = [kind for kind, _ in events]
-        # context 在调主脑那一刻发；output 要等这一轮的后处理做完才发（带命中、用时、账本），
-        # 所以第 2 轮是「进、进、出、出」。
-        self.assertEqual(
-            kinds,
-            [TURN_CONTEXT_SNAPSHOT, TURN_OUTPUT_SNAPSHOT,
-             TURN_CONTEXT_SNAPSHOT, TURN_CONTEXT_SNAPSHOT, TURN_OUTPUT_SNAPSHOT, TURN_OUTPUT_SNAPSHOT],
-            "第 2 轮第一次输出与上一轮一字不差 → 同一轮再调一次主脑",
-        )
-        cards = archive.build_turn_trace(
-            [{"seq": i + 1, "kind": f"voice.{kind}", "turn_id": p.get("turn_id"), "payload": p}
-             for i, (kind, p) in enumerate(events)]
-        )
-        self.assertEqual([c["output"]["final"] for c in cards], [True, False, True])
-        self.assertEqual([c["turn_seq"] for c in cards], [1, 2, 3])
-        self.assertEqual(cards[1]["user_text"], cards[2]["user_text"], "同一轮的两次调用，对方是同一句话")
-        self.assertFalse(cards[1]["repeat_guard_fired"])
-        self.assertTrue(cards[2]["repeat_guard_fired"])
-        self.assertIs(cards[2]["output"]["regenerated"], True)
-        self.assertIn("已被复读守卫丢弃", archive.render_turn_trace(cards))
+        self.assertEqual(kinds.count(TURN_CONTEXT_SNAPSHOT), 2)
+        self.assertEqual(kinds.count(TURN_OUTPUT_SNAPSHOT), 2, "每轮恰好一条 output：没有重生成")
+        outputs = [p for k, p in events if k == TURN_OUTPUT_SNAPSHOT]
+        self.assertTrue(all(p.get("final") for p in outputs), "不再有 final=false 的被丢弃卡")
+        self.assertTrue(outputs[-1]["repeat_guard_next"], "复读反例随 output 快照可见")
+
+        # 下一轮：反例注入并消费
+        brain.fixed = "换个说法。"
+        brain.requests.clear()
+        self._run(core, brain, policy, "好。")
+        self.assertTrue(any("严禁重复" in m["content"] for m in brain.requests[-1].messages),
+                         "下一轮 system 里有【严禁重复】")
+        self.assertIsNone(core.call_state.repeat_guard, "消费一次即清空")
 
     def test_hidden_read_tag_is_stripped_at_the_brain_exit(self) -> None:
         """<r>隐藏判读</r> 与真机一样不进历史；标签留在历史里会把复读判定稀释到阈值以下。"""
@@ -435,13 +437,14 @@ class TextSideSnapshotTests(unittest.TestCase):
         self.assertNotIn("<r>", [t for r, t in core.turns if r == "agent"][-1], "历史里只有会说出口的话")
         self.assertNotIn("<r>", core.transcript[-1]["text"])
 
-        self._run(core, brain, policy, "是。")
+        outcome = self._run(core, brain, policy, "是。")
         outputs = [p for k, p in events if k == TURN_OUTPUT_SNAPSHOT]
-        self.assertEqual(len(outputs), 3, "第 2 轮一字不差 → 被复读守卫丢弃、当场重生成")
-        self.assertIs(outputs[1]["final"], False)
+        self.assertEqual(len(outputs), 2, "每轮一条 output（K6：不再当场重生成）")
         self.assertEqual(outputs[0]["raw_llm_text"], "<r>确认身份|待回应|直答</r>深圳觅拓的，姓何。", "原话保留标签")
         self.assertEqual(outputs[0]["tts_text"], "深圳觅拓的，姓何。")
         self.assertEqual(outputs[0]["read_note"], "确认身份|待回应|直答")
+        self.assertEqual(outcome.repeat_guard_next, core.call_state.repeat_guard,
+                         "剥了标签后相似度 1.0，第 2 轮命中复读 → 反例记到下一轮")
         history = [m["content"] for m in brain.requests[1].messages if m["role"] == "assistant"]
         self.assertEqual(history[-1], "深圳觅拓的，姓何。", "主脑看到的历史也没有标签")
 
@@ -523,8 +526,8 @@ class RealDeviceSnapshotTests(unittest.TestCase):
         self.assertEqual(ctx["user_text"], "哪里？")
         self.assertEqual(ctx["user_message_id"], "u-turn")
         self.assertEqual(ctx["policy_action"], "llm")
-        self.assertEqual(ctx["turn_mode"], "respond_only")
-        self.assertIn("本轮模式：纯回应", ctx["chat_ctx"]["situation"])
+        self.assertIsNone(ctx["turn_mode"], "语义分流已删（K3）：快照里不再有回合模式")
+        self.assertIn("【通话情况】", ctx["chat_ctx"]["situation"] or "")
         self.assertEqual(ctx["chat_ctx"]["static_head"], "你是「深圳觅拓」…", "首轮带静态头全文")
         self.assertEqual(ctx["chat_ctx"]["last4"][0]["role"], "user")
         self.assertEqual(ctx["goal_before"]["missing"][0], "是否有国产替代方案")

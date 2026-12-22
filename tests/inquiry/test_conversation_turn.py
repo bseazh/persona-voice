@@ -24,6 +24,7 @@ if str(AGENT_DIR) not in sys.path:
 
 from consultation_voice import ConsultationAssistant  # noqa: E402
 from services.conversation.rules import TurnPolicyEngine  # noqa: E402
+from services.conversation.context import build_turn_system_messages
 from services.conversation.turn import plan_turn, run_turn  # noqa: E402
 from services.task.main_agent import compile_call_tasks, parse_requirement_universal  # noqa: E402
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore  # noqa: E402
@@ -213,7 +214,7 @@ class ScriptParityTests(unittest.TestCase):
     def test_ending_events_match(self) -> None:
         """REQ-17 第 0 步：收尾触发的事件对得上（去机器腔命中逐条一致，
         复读触发次数一致；事件名映射：postprocess_de_robotize ↔ de_robotize，
-        postprocess_repeat_detected ↔ repeat_regenerated）。"""
+        postprocess_repeat_detected ↔ repeat_guard_next（K6 收口：两侧都是下一轮注入）。"""
         device, journal = real_device_turn_trace(SCRIPT_INPUT, REPLY_TEXT)
         unified = unified_turn_trace(SCRIPT_INPUT, REPLY_TEXT)
 
@@ -226,7 +227,7 @@ class ScriptParityTests(unittest.TestCase):
         device_repeat = sum(1 for a, _ in journal.records
                             if a == "postprocess_repeat_detected")
         unified_repeat = sum(1 for t in unified for e in t["events"]
-                             if e.get("step") == "repeat_regenerated")
+                             if e.get("step") == "repeat_guard_next")
         self.assertEqual(device_repeat, unified_repeat, "复读兜底触发次数必须一致")
         self.assertGreater(device_repeat, 0, "剧本必须触发过复读兜底")
 
@@ -393,12 +394,9 @@ class RunTurnBehaviorTests(unittest.TestCase):
         self.assertTrue(outcome.reply.endswith(("。", "？")))
         self.assertEqual(core.turns[-1][1], brain.reply_text, "轨迹仍记录未截断原文（R9 语义保持）")
 
-    def test_repeat_regeneration_fires_with_counter_example(self) -> None:
-        """逐字复读兜底：与上一条 AI 消息高度重合 → 带反例重生成一次。
-
-        regenerated 标记语义是「产出发生变化」；假主脑措辞不变，所以只断言
-        主脑被再次调用（真机/评测侧重生成后措辞必然不同）。
-        """
+    def test_repeat_guard_is_recorded_and_injected_next_turn(self) -> None:
+        """逐字复读兜底（K6 收口）：命中 → 记反例、不再第二次调主脑；
+        下一轮 build_turn_system_messages 注入【严禁重复】并消费一次。"""
         core = _make_core()
         core.note_agent_turn("低配一千一一个月含税")
         brain = FakeBrain(reply="低配一千一一个月含税")
@@ -408,9 +406,16 @@ class RunTurnBehaviorTests(unittest.TestCase):
             core, brain, policy=policy, user_text="低配月租多少",
             mode="concurrent", postprocess=True, interruption_streak=0,
         ))
-        self.assertEqual(brain.calls, 2, "复读触发一次重生成")
-        self.assertEqual(outcome.reply, brain.reply_text)
-        self.assertIsNone(core.interruption_directive, "反例指令用完必须清空")
+        self.assertEqual(brain.calls, 1, "文字侧不再当场重生成——与真机同机制")
+        self.assertEqual(outcome.repeat_guard_next, core.call_state.repeat_guard)
+        self.assertIn("repeat_guard_next", [e["step"] for e in outcome.events])
+        self.assertIn("严禁重复", core.call_state.repeat_guard)
+
+        next_messages = build_turn_system_messages(core)
+        self.assertTrue(any("严禁重复" in m for m in next_messages), "下一轮注入反例")
+        self.assertIsNone(core.call_state.repeat_guard, "反例消费一次即清空")
+        again = build_turn_system_messages(core)
+        self.assertFalse(any("严禁重复" in m for m in again), "不会重复注入")
 
 
 class RunTurnPostprocessTests(unittest.TestCase):

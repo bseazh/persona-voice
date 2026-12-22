@@ -1,183 +1,140 @@
-"""Behavior tests for P2 turn_mode (reaction vs goal advancement separation)."""
+"""上下文收敛（context-facts-not-scripts）后的回合辅助层。
+
+- turn_mode 只剩 0ms 提及预算：公司名 / 型号全称整通只说一次；逐轮禁词与
+  句首禁词已删（实验证明永远晚一拍）。
+- PromptConfig 校验器：准则里不许写「会说出口的整句」（引号内 ≥8 字）。
+- 两份在用档案：无整句台词、objective 无固定顺序、不承诺「5分钟内」。
+- 【通话情况】只报事实：无「还没聊到」，有「账本记到第几句」与「你已问过什么」。
+"""
 from __future__ import annotations
 
-import os
-from types import SimpleNamespace
+import sys
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from services.conversation.rules import TurnPolicyEngine
-from services.conversation.turn import prepare_brain_led_messages
-from services.conversation.turn_mode import classify_turn_mode
-from services.ledger.goal_manager.ledger import GoalLedger
-from services.task.main_agent.compiler import compile_call_tasks
-from services.task.main_agent.intake import load_profile
-from services.task.schemas import SupplierRef
+ROOT = Path(__file__).resolve().parents[2]
+for extra in (ROOT, ROOT / "services" / "agent"):
+    if str(extra) not in sys.path:
+        sys.path.insert(0, str(extra))
+
+from services.conversation.context import render_situation_message  # noqa: E402
+from services.conversation.turn_mode import DialogueBudget, compute_dialogue_budget  # noqa: E402
+from services.ledger.goal_manager.snapshot import render_call_situation  # noqa: E402
+from services.task.main_agent.intake import load_profile  # noqa: E402
+from services.task.schemas.prompt_config import Guideline, PromptConfig  # noqa: E402
 
 
-class TurnModeClassificationTests(unittest.TestCase):
-    def test_real_ea5dc550_interruption_phrases_route_to_respond_only(self) -> None:
-        cases = [
-            "喂。",
-            "喂喂喂。",
-            "你说的是你是哪个公司啊？",
-            "喂。 2 几多号？",
-            "喂你怎么会来来回回说这些话？喂能听到我说话吗？",
-        ]
-        for text in cases:
-            with self.subTest(text=text):
-                decision = classify_turn_mode(text)
-                self.assertEqual(decision.mode, "respond_only")
+class DialogueBudgetTests(unittest.TestCase):
+    """提及预算只剩「公司名 / 型号全称整通一次」；禁词与句首追踪已删。"""
 
-    def test_business_answers_and_continue_cues_route_to_advance_goal(self) -> None:
-        cases = [
-            "我这边有对应款，然后呢？",
-            "推荐自研的 UH1200 系列 1214C",
-            "呃880一台，量大的话可以优惠",
-            "目前有现货，今天下单明天就能发",
-            "可以开 13% 增值税专票",
-            "你说吧",
-        ]
-        for text in cases:
-            with self.subTest(text=text):
-                decision = classify_turn_mode(text)
-                self.assertEqual(decision.mode, "advance_goal")
+    def _core(self, agent_texts: list[str]) -> SimpleNamespace:
+        from services.task.main_agent import compile_call_tasks, load_profile as _load
 
-    def test_prepare_turn_context_hides_goal_ledger_on_respond_only(self) -> None:
+        task = compile_call_tasks(_load("plc_replacement"))[0]
+        return SimpleNamespace(turns=[("agent", t) for t in agent_texts], call_task=task)
+
+    def test_mentioned_once_triggers_hint_only_for_entities(self) -> None:
+        hint = compute_dialogue_budget(self._core(["深圳觅拓的，姓何。", "想找西门子 S7-1200 G2 的国产替换型号。"])).render_hint()
+        self.assertIn("已提过", hint)
+        self.assertIn("公司名", hint)
+        self.assertIn("型号全称", hint)
+
+    def test_no_mention_no_hint_and_word_bans_are_gone(self) -> None:
+        budget = compute_dialogue_budget(self._core(["那这款什么时候能有货？", "请问一下交期。", "哎，好的。"]))
+        self.assertEqual(budget.render_hint(), "", "没提过公司名/型号就不给提示")
+        self.assertEqual(budget.phrase_counts if hasattr(budget, "phrase_counts") else None, None,
+                         "逐轮禁词（phrase_counts）已删")
+        self.assertFalse(hasattr(budget, "last_opener"), "句首禁词（last_opener）已删")
+
+
+class PromptConfigVerbatimLineTests(unittest.TestCase):
+    """K2：准则里写整句台词直接报错；短引语（<8 字）不受影响。"""
+
+    def test_verbatim_line_in_do_is_rejected(self) -> None:
+        with self.assertRaises(Exception) as ctx:
+            PromptConfig.model_validate({"guidelines": [
+                {"id": "x", "do": "照着说「好的，我深圳觅拓这边，想问下国产替代」"},
+            ]})
+        self.assertIn("整句台词", str(ctx.exception))
+
+    def test_short_quotes_and_plain_rules_pass(self) -> None:
+        PromptConfig.model_validate({"guidelines": [
+            {"id": "ok", "do": "不用「对应款」这种词；先接住对方刚说的话再说自己的事"},
+        ]})
+
+
+class ProfileContentTests(unittest.TestCase):
+    """K1：两份在用档案不再写台词、不排固定顺序、不承诺兑现不了的时效。"""
+
+    def test_plc_profile_has_no_scripts_or_ordered_checklist(self) -> None:
         spec = load_profile("plc_replacement")
-        call_task = compile_call_tasks(
-            spec,
-            [SupplierRef(supplier_id="sup_test", name="显控科技（深圳）", phone="13802559061")],
-        )[0]
-        ledger = GoalLedger.from_call_task(call_task)
-        policy = TurnPolicyEngine(supplier_short="显控科技", opening_line="喂您好")
+        self.assertNotIn("再依次确认", spec.objective, "objective 不再排「先…再依次…最后…」的待办")
+        self.assertEqual((spec.buyer_facts.followup_eta or "").strip(), "",
+                         "「5分钟内同事加微信」是兑现不了的承诺，已清空")
+        guideline = {g.id: g for g in spec.prompt_config.guidelines}
+        self.assertIn("如实答", guideline["honest_ai_identity"].do, "被问是不是机器人→如实答（规则不是台词）")
+        self.assertIn("先接住", guideline["natural_pacing_and_budget"].do, "先回应对方刚说的话（规则不是台词）")
 
-        core_respond = SimpleNamespace(
-            call_task=call_task,
-            ledger=ledger,
-            turns=[("user", "喂你怎么会来来回回说这些话？能听到吗？")],
-            last_caution_note=None,
-        )
-        core_advance = SimpleNamespace(
-            call_task=call_task,
-            ledger=ledger,
-            turns=[("user", "我这边有对应款，然后呢？")],
-            last_caution_note=None,
-        )
+    def test_both_profiles_load_through_the_validator(self) -> None:
+        for profile in ("plc_replacement", "workstation_rental_dual", "workstation_rental"):
+            spec = load_profile(profile)
+            self.assertTrue(spec.prompt_config is None or spec.prompt_config.guidelines or True)
 
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1"}):
-            sit_r, gui_r = prepare_brain_led_messages(
-                core_respond,
-                policy=policy,
-                user_text="喂你怎么会来来回回说这些话？能听到吗？",
-            )
-            sit_a, _gui_a = prepare_brain_led_messages(
-                core_advance,
-                policy=policy,
-                user_text="我这边有对应款，然后呢？",
-            )
 
-        self.assertIsNotNone(sit_r)
-        self.assertTrue((sit_r or "").startswith("【通话情况】"))
-        self.assertIn("纯回应", sit_r or "")
-        self.assertNotIn("含税价格", sit_r or "")
-        self.assertIsNone(gui_r)
+class CallSituationFactsTests(unittest.TestCase):
+    """K4：【通话情况】只报事实——无「还没聊到」，有记到第几句与问过的问题行。"""
 
-        self.assertIsNotNone(sit_a)
-        self.assertIn("通话情况", sit_a or "")
+    def _ledger_with_progress(self):
+        from services.task.main_agent import compile_call_tasks, load_profile as _load
 
-    def test_wechat_handoff_routes_and_hides_product_goals(self) -> None:
-        for text in ("你加我微信吧", "你先加我微信吧", "加微信聊吧", "880一台，你加我微信吧"):
-            with self.subTest(text=text):
-                decision = classify_turn_mode(text)
-                self.assertEqual(decision.mode, "wechat_handoff")
+        task = compile_call_tasks(_load("plc_replacement"))[0]
+        from services.ledger.goal_manager import GoalLedger
 
-        spec = load_profile("plc_replacement")
-        call_task = compile_call_tasks(
-            spec,
-            [SupplierRef(supplier_id="sup_test", name="显控科技（深圳）", phone="13802559061")],
-        )[0]
-        ledger = GoalLedger.from_call_task(call_task)
-        policy = TurnPolicyEngine(supplier_short="显控科技", opening_line="喂您好")
+        ledger = GoalLedger.from_call_task(task)
+        ledger.last_event_turn = 4
+        # 记到一项，验证「已记下」行是事实报
+        from services.ledger.goal_manager.ledger import GoalStatus
+
+        for goal in ledger.goals.values():
+            goal.status = GoalStatus.ANSWERED
+            goal.value = "有对应款"
+            break
+        return ledger, task
+
+    def test_situation_reports_facts_not_missing_checklist(self) -> None:
+        ledger, task = self._ledger_with_progress()
+        text = render_call_situation(ledger, task)
+        self.assertNotIn("还没聊到", text, "缺项清单已删")
+        self.assertIn("账本记到第 4 句", text)
+        self.assertIn("已记下", text)
+
+    def test_situation_appends_asked_questions_line(self) -> None:
+        ledger, task = self._ledger_with_progress()
         core = SimpleNamespace(
-            call_task=call_task,
-            ledger=ledger,
-            turns=[("agent", "深圳觅拓的，姓何。"), ("user", "你先加我微信吧")],
-            last_caution_note=None,
-        )
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1"}):
-            sit, gui = prepare_brain_led_messages(core, policy=policy, user_text="你先加我微信吧")
-        self.assertIsNotNone(sit)
-        self.assertIn("转微信收尾", sit or "")
-        self.assertIn("同事用工作微信加您", sit or "")
-        self.assertIn("觅拓PLC选型", sit or "")
-        self.assertNotIn("含税价格", sit or "")
-        self.assertNotIn("现货情况", sit or "")
-        self.assertIsNone(gui)
-
-    def test_samkoon_zhang_pressure_script_and_dialogue_budget(self) -> None:
-        """S1/S2/S3 显控张经理原话压力剧本：哪里？→你们是哪里？→你是机器人吗？→加微信吧。"""
-        from services.conversation.prompt_builder import build_chat_brain_prompt
-        from services.conversation.turn_mode import compute_dialogue_budget
-
-        spec = load_profile("plc_replacement")
-        call_task = compile_call_tasks(
-            spec,
-            [SupplierRef(supplier_id="sup_zhang", name="显控科技（深圳）", phone="13802559061")],
-        )[0]
-        # 规则总数 ≤ 8（满足 AGENTS.md ≤10 红线）
-        self.assertLessEqual(len(call_task.prompt_config.guidelines), 8)
-        # 人设字段进入系统提示词，且总长度 ≤ 1200 字
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1"}):
-            prompt = build_chat_brain_prompt(call_task)
-        self.assertIn("姓何", prompt)
-        self.assertIn("觅拓PLC选型", prompt)
-        self.assertLessEqual(len(prompt), 1200)
-
-        # 1. 对方问「哪里？」→ 身份盘问 respond_only，首句 ≤10 字直答
-        d1 = classify_turn_mode("哪里？")
-        self.assertEqual(d1.mode, "respond_only")
-        self.assertEqual(d1.reason, "identity_or_side_question")
-
-        # 2. 对方问「你这边是机器人吗？」→ robot_identity_check respond_only
-        d2 = classify_turn_mode("你这边是机器人吗？")
-        self.assertEqual(d2.mode, "respond_only")
-        self.assertEqual(d2.reason, "robot_identity_check")
-
-        # 3. DialogueBudget 追踪公司/型号/口癖/句首语气词
-        ledger = GoalLedger.from_call_task(call_task)
-        core = SimpleNamespace(
-            call_task=call_task,
-            ledger=ledger,
-            turns=[
-                ("agent", "喂您好，请问是显控科技这边吗？"),
-                ("user", "哪里？"),
-                ("agent", "哎，我深圳觅拓这边的，想问下西门子 S7-1200 G2。"),
-                ("user", "什么事？"),
-                ("agent", "哎，我这边想问下有没有替换型号？"),
+            ledger=ledger, call_task=task, turns=[
+                ("agent", "想找西门子 S7-1200 G2 的国产替换型号，你们有吗？"),
+                ("user", "嗯。"),
+                ("agent", "想找这款西门子 S7-1200 G2 的国产替换型号，咱们有吗？"),
             ],
             last_caution_note=None,
         )
-        budget = compute_dialogue_budget(core)
-        self.assertTrue(budget.mentioned_buyer)
-        self.assertTrue(budget.mentioned_supplier)
-        self.assertTrue(budget.mentioned_model)
-        self.assertEqual(budget.phrase_counts["想问下"], 2)
-        self.assertEqual(budget.last_opener, "哎")
-        hint = budget.render_hint()
-        self.assertIn("公司名与型号全称", hint)
-        self.assertIn("想问下", hint)
-        self.assertIn("本轮句首禁「哎」", hint)
+        with patch.dict("os.environ", {"INQUIRY_DECOUPLED_CHAT": "1", "VOICE_BRAIN_LED": "1"}):
+            text = render_situation_message(core)
+        self.assertIn("已经问过的问题", text)
+        self.assertIn("×2", text, "同一问题的变体被聚类计数")
+        self.assertIn("不要换个说法再问", text)
 
-        policy = TurnPolicyEngine(supplier_short="显控科技", opening_line="喂您好")
-        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1"}):
-            sit_robot, _ = prepare_brain_led_messages(
-                core, policy=policy, user_text="你这边是机器人吗？"
-            )
-        self.assertIn("语音选型助手", sit_robot or "")
-        self.assertIn("严禁自称真人", sit_robot or "")
-        self.assertIn("本轮句首禁「哎」", sit_robot or "")
-        self.assertIn("<r>", sit_robot or "")
+    def test_no_questions_no_asked_line(self) -> None:
+        ledger, task = self._ledger_with_progress()
+        core = SimpleNamespace(ledger=ledger, call_task=task, turns=[("agent", "喂您好。")], last_caution_note=None)
+        with patch.dict("os.environ", {"INQUIRY_DECOUPLED_CHAT": "1", "VOICE_BRAIN_LED": "1"}):
+            text = render_situation_message(core)
+        self.assertNotIn("已经问过的问题", text)
+
+    def test_budget_dataclass_shape(self) -> None:
+        self.assertEqual(DialogueBudget().render_hint(), "")
 
 
 if __name__ == "__main__":
