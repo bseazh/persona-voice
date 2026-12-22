@@ -84,5 +84,55 @@ class BuildTurnContextTests(unittest.TestCase):
         self.assertEqual(chat_context_signature(left), chat_context_signature(right))
 
 
+class UnifiedFourSlotAssemblerTests(unittest.TestCase):
+    """4 槽位统一 Deep Module 行为测试：结构化槽位 + <r> 一键开关 + 双薄 Adapter 同构。"""
+
+    def test_four_slots_and_turn_read_tag_toggle(self) -> None:
+        from services.conversation.call_state import CallSettings, CallState
+        from services.conversation.context import assemble_turn_context
+
+        core = _core(with_caution="对方在打探预算")
+        core.call_state = CallState(settings=CallSettings(enable_turn_read_tag=False))
+        core.call_state.repeat_guard = "【严禁重复】不要重复刚才那句"
+
+        assembled = assemble_turn_context(core, consume_repeat_guard=True)
+        self.assertNotIn("<r>", assembled.situation_text, "关闭开关后不得再要求吐 <r>")
+        self.assertIn("红线提醒：对方在打探预算", assembled.situation_text)
+        self.assertTrue(assembled.repeat_guard_fired)
+        self.assertIsNone(core.call_state.repeat_guard, "复读反例单次消费即清")
+        slots = assembled.to_slots_trace()
+        self.assertFalse(slots["enable_turn_read_tag"])
+        self.assertTrue(slots["repeat_guard_fired"])
+        self.assertGreater(slots["task_brief_chars"], 100)
+
+    def test_openai_and_livekit_adapters_project_identical_dynamic_system_messages(self) -> None:
+        from services.conversation.context import assemble_turn_context
+
+        class _FakeItem:
+            def __init__(self, role: str, text_content: str) -> None:
+                self.role = role
+                self.text_content = text_content
+
+        class _FakeChatCtx:
+            def __init__(self) -> None:
+                self.items: list[_FakeItem] = [_FakeItem("system", "STATIC_HEAD")]
+
+            def add_message(self, *, role: str, content: str) -> None:
+                self.items.append(_FakeItem(role, content))
+
+            def truncate(self, *, max_items: int) -> None:
+                if len(self.items) > max_items:
+                    self.items = [self.items[0]] + self.items[-(max_items - 1):]
+
+        core = _core(with_caution="对方催促付定金")
+        assembled = assemble_turn_context(core)
+
+        openai_sys = [m["content"] for m in assembled.to_openai_messages() if m["role"] == "system"][1:]
+        chat_ctx = _FakeChatCtx()
+        assembled.apply_to_livekit_chat_ctx(chat_ctx)
+        livekit_sys = [i.text_content for i in chat_ctx.items if i.role == "system"][1:]
+        self.assertEqual(openai_sys, livekit_sys, "两个薄 Adapter 投影的动态系统消息必须逐字一致")
+
+
 if __name__ == "__main__":
     unittest.main()

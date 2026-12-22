@@ -437,6 +437,7 @@ class ConsultationAssistant(Agent):
             ),
             goal_brief=ledger_goal_brief(ledger) if ledger is not None else {},
             ledger_turn_id=getattr(core, 'turn_id', None),
+            slots=trace.get('slots'),
         )
         if journal is not None:
             journal.emit(TURN_CONTEXT_SNAPSHOT, payload)
@@ -631,6 +632,7 @@ class ConsultationAssistant(Agent):
             outcome_u = begin_turn(
                 _core_u, policy=self.turn_policy, user_text=latest_text,
                 remaining_seconds=None, interruption_streak=interruption_streak,
+                prepare_context=False,
             )
             plan = outcome_u.plan
             decision = plan.decision
@@ -674,12 +676,10 @@ class ConsultationAssistant(Agent):
                     content=interruption_message(decision.interruption_directive, last_interrupted_played),
                 )
 
-        # brain-led（1.3/1.7/1.9）：开关打开时用共用准备段拼「通话情况 + 本轮准则」，
-        # 与统一回合函数逐字同源；两种消息各自只维护一条、有变化原位换新（R4 语义）。
-        # 注入点在 plan_turn 之后：状态类准则要看 opening/interrupted 的当轮判定。
-        # 没有编排器（core 为 None）就没有账本与档案，准备段跳过。
+        # 固定 4 槽位统一上下文装配（Deep Module）→ 真机 LiveKit 薄 Adapter 投影。
+        # 彻底消除原先 begin_turn + llm_node 双算与手写前缀扫描。
         if _core_u is not None and not ivr_llm_turn:
-            from services.conversation.turn import prepare_brain_led_messages
+            from services.conversation.context import assemble_turn_context
 
             _core = _core_u
             _deadline = getattr(self.controller, 'phone_deadline', None) if self.controller else None
@@ -690,34 +690,22 @@ class ConsultationAssistant(Agent):
             )
             _silent_due = bool(getattr(self.controller, 'silent_due', False))
             _thinking_due = bool(getattr(self.controller, 'thinking_due', False))
-            situation_message, guideline_message = prepare_brain_led_messages(
-                _core, policy=self.turn_policy,
+            assembled = assemble_turn_context(
+                _core,
+                policy=self.turn_policy,
                 time_low=bool(getattr(self.controller, 'time_low_due', False)),
-                silent_due=_silent_due, thinking_due=_thinking_due,
-                remaining_seconds=_remaining, limit_seconds=_limit,
-                user_text=latest_text, trace=_trace,
+                silent_due=_silent_due,
+                thinking_due=_thinking_due,
+                remaining_seconds=_remaining,
+                limit_seconds=_limit,
+                last_interrupted_played=last_interrupted_played,
+                consume_repeat_guard=False,
             )
+            _trace.update(state=assembled.state, slots=assembled.to_slots_trace())
             if self.controller is not None and (_silent_due or _thinking_due):
-                # due 标志只服务这一轮，消费即清。
                 self.controller.silent_due = False
                 self.controller.thinking_due = False
-            for _prefix, _content in (('【通话情况】', situation_message), ('【本轮准则】', guideline_message)):
-                _existing = next(
-                    (item for item in reversed(chat_ctx.items)
-                     if getattr(item, 'role', None) == 'system'
-                     and (getattr(item, 'text_content', '') or '').startswith(_prefix)),
-                    None,
-                )
-                if _content:
-                    if _existing is None:
-                        chat_ctx.add_message(role='system', content=_content)
-                    elif _existing.text_content != _content:
-                        chat_ctx.items.remove(_existing)
-                        chat_ctx.add_message(role='system', content=_content)
-                elif _existing is not None:
-                    chat_ctx.items.remove(_existing)
-            _max_items = _settings_u.history_max_items if _settings_u is not None else HISTORY_MAX_ITEMS
-            chat_ctx.truncate(max_items=_max_items)
+            assembled.apply_to_livekit_chat_ctx(chat_ctx)
 
         import random
         generated=[]

@@ -352,6 +352,7 @@ def begin_turn(
     remaining_seconds: float | None = None,
     interruption_streak: int = 0,
     plan: "TurnPlan | None" = None,
+    prepare_context: bool = True,
 ) -> TurnOutcome:
     """buyer-talk 5.4（B2）：一轮的②「开始一轮」——决策落地与主脑输入拼装。
 
@@ -382,7 +383,7 @@ def begin_turn(
         outcome.interrupted_marked = mark_interrupted_history(core, interruption_streak)
         if outcome.interrupted_marked:
             outcome.events.append({"step": "interrupted_tag"})
-    if policy is not None and core is not None:
+    if prepare_context and policy is not None and core is not None:
         from services.conversation.rules import WRAPUP_MARGIN_S
 
         time_low = remaining_seconds is not None and remaining_seconds < WRAPUP_MARGIN_S
@@ -489,11 +490,10 @@ async def run_turn(
         if outcome.interrupted_marked:
             outcome.events.append({"step": "interrupted_tag"})
 
-    # ── brain-led 准备段（1.3/1.7/1.9）：通话情况 + 状态准则，写在本轮 core 上 ──
-    # 真机 llm_node 用同一个 prepare 函数拼出逐字相同的消息后注入 chat_ctx。
+    # ── 固定 4 槽位统一上下文装配（Deep Module 唯一入口）──
     trace: dict = {}
     if policy is not None:
-        # buyer-talk 5.4：40 秒只留一个名字（rules.WRAPUP_MARGIN_S）。
+        from services.conversation.context import assemble_turn_context
         from services.conversation.rules import WRAPUP_MARGIN_S as _WRAPUP
 
         time_low = remaining_seconds is not None and remaining_seconds < _WRAPUP
@@ -501,12 +501,17 @@ async def run_turn(
             getattr(getattr(core, "call_task", None), "guardrails", None),
             "max_duration_seconds", None,
         )
-        situation, guideline = prepare_brain_led_messages(
-            core, policy=policy, time_low=time_low,
-            remaining_seconds=remaining_seconds, limit_seconds=limit_seconds,
-            user_text=user_text, trace=trace,
+        assembled = assemble_turn_context(
+            core,
+            policy=policy,
+            time_low=time_low,
+            remaining_seconds=remaining_seconds,
+            limit_seconds=limit_seconds,
+            consume_repeat_guard=False,
         )
-        core.turn_situation, core.turn_guideline = situation, guideline
+        core.turn_situation = assembled.situation_text
+        core.turn_guideline = assembled.guideline_text
+        trace.update(state=assembled.state, slots=assembled.to_slots_trace())
         core.turn_trace.update(trace)
 
     # ── 2. 记账与主脑调用 ──

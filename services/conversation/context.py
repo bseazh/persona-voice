@@ -306,6 +306,156 @@ def build_static_system_prompt(core, decoupled: bool = True) -> str:
     return build_chat_brain_prompt(core.call_task)
 
 
+@dataclass(frozen=True)
+class AssembledTurnContext:
+    """固定 4 槽位统一上下文装配结果（Deep Module 唯一产出，两端只做薄投影）。
+
+    - Slot 1 ``task_brief``：整通不变的静态任务简报（身份/标的/Goal启发/底牌/护栏/准则）；
+    - Slot 2 ``history``：按 ``params.history_turns`` 统一裁剪的真实对话历史；
+    - Slot 3 ``situation_card`` / ``situation_text``：单次扫描生成的结构化动态事实卡；
+    - Slot 4 ``guideline_text`` / ``line_events``：非语义线路突发事件（状态准则/打断/复读反例）。
+    """
+
+    task_brief: str
+    history: tuple[tuple[str, str], ...]
+    situation_card: SituationCard
+    situation_text: str
+    guideline_text: str | None = None
+    line_events: tuple[str, ...] = ()
+    state: str | None = None
+    repeat_guard_fired: bool = False
+    enable_turn_read_tag: bool = True
+    params: TurnParams = field(default_factory=TurnParams)
+
+    def to_openai_messages(self) -> list[dict[str, str]]:
+        """Adapter 2：投影为文字/模拟/评测侧 OpenAI messages。"""
+        messages: list[dict[str, str]] = [{"role": "system", "content": self.task_brief}]
+        for role, text in self.history:
+            messages.append({"role": "assistant" if role == "agent" else "user", "content": text})
+        if self.situation_text:
+            messages.append({"role": "system", "content": self.situation_text})
+        if self.guideline_text:
+            messages.append({"role": "system", "content": self.guideline_text})
+        for ev in self.line_events:
+            messages.append({"role": "system", "content": ev})
+        return messages
+
+    def apply_to_livekit_chat_ctx(self, chat_ctx) -> None:
+        """Adapter 1：投影为真机 LiveKit chat_ctx（统一原位替换与历史裁剪）。"""
+        for prefix, content in (("【通话情况】", self.situation_text), ("【本轮准则】", self.guideline_text)):
+            existing = next(
+                (item for item in reversed(chat_ctx.items)
+                 if getattr(item, "role", None) == "system"
+                 and (getattr(item, "text_content", "") or "").startswith(prefix)),
+                None,
+            )
+            if content:
+                if existing is None:
+                    chat_ctx.add_message(role="system", content=content)
+                elif existing.text_content != content:
+                    chat_ctx.items.remove(existing)
+                    chat_ctx.add_message(role="system", content=content)
+            elif existing is not None:
+                chat_ctx.items.remove(existing)
+        for ev in self.line_events:
+            chat_ctx.add_message(role="system", content=ev)
+        chat_ctx.truncate(max_items=self.params.history_turns)
+
+    def to_slots_trace(self) -> dict[str, Any]:
+        """原生 4 槽位白盒摘要，直接写入 turn_context_snapshot。"""
+        return {
+            "task_brief_chars": len(self.task_brief),
+            "history_turns": len(self.history),
+            "situation_card": self.situation_card.to_trace_dict(),
+            "guideline_state": self.state,
+            "line_events_count": len(self.line_events) + (1 if self.guideline_text else 0),
+            "repeat_guard_fired": self.repeat_guard_fired,
+            "enable_turn_read_tag": self.enable_turn_read_tag,
+        }
+
+
+def assemble_turn_context(
+    core,
+    *,
+    policy=None,
+    time_low: bool = False,
+    silent_due: bool = False,
+    thinking_due: bool = False,
+    remaining_seconds: float | None = None,
+    limit_seconds: float | None = None,
+    interruption_directive: str | None = None,
+    last_interrupted_played: str = "",
+    consume_repeat_guard: bool = False,
+    params: TurnParams | None = None,
+) -> AssembledTurnContext:
+    """唯一 4 槽位上下文装配 Deep Module（真机与文字侧共用同一实现）。"""
+    from services.conversation.turn import (
+        active_guideline_state,
+        guideline_message_for,
+        last_interrupted_played_from_core,
+    )
+
+    state_obj = getattr(core, "call_state", None)
+    settings = getattr(state_obj, "settings", None)
+    history_max = settings.history_max_items if settings is not None else HISTORY_MAX_ITEMS
+    enable_read_tag = True if settings is None else bool(settings.enable_turn_read_tag)
+    resolved_params = params or TurnParams(history_turns=history_max)
+
+    task_brief = build_static_system_prompt(core)
+    raw_turns = getattr(core, "turns", None) or []
+    history = tuple((r, t) for r, t in raw_turns[-resolved_params.history_turns:])
+
+    state = active_guideline_state(
+        policy, time_low=time_low, silent_due=silent_due, thinking_due=thinking_due,
+    )
+    just_now = None
+    played_text = last_interrupted_played
+    if state == "interrupted":
+        if not played_text:
+            played_text = last_interrupted_played_from_core(core)
+        if played_text:
+            just_now = f"你上一句只说到「{played_text[:40]}」就被打断"
+
+    card = build_situation_card(
+        core,
+        remaining_seconds=remaining_seconds,
+        limit_seconds=limit_seconds,
+        just_now=just_now,
+    )
+    situation_text = card.render(enable_turn_read_tag=enable_read_tag)
+    guideline_text = guideline_message_for(
+        getattr(core, "call_task", None), state, played_text=played_text,
+    )
+
+    line_events: list[str] = []
+    if interruption_directive:
+        line_events.append(interruption_message(interruption_directive, last_interrupted_played))
+
+    repeat_guard_fired = False
+    if consume_repeat_guard:
+        guard = state_obj.take_repeat_guard() if state_obj is not None else None
+        if guard is None and state_obj is None:
+            guard = getattr(core, "repeat_guard", None)
+            if guard:
+                core.repeat_guard = None
+        if guard:
+            repeat_guard_fired = True
+            line_events.append(guard)
+
+    return AssembledTurnContext(
+        task_brief=task_brief,
+        history=history,
+        situation_card=card,
+        situation_text=situation_text,
+        guideline_text=guideline_text,
+        line_events=tuple(line_events),
+        state=state,
+        repeat_guard_fired=repeat_guard_fired,
+        enable_turn_read_tag=enable_read_tag,
+        params=resolved_params,
+    )
+
+
 def build_turn_context(
     core,
     directive=None,
@@ -418,6 +568,7 @@ def turn_context_snapshot_payload(
     chat_summary: dict,
     goal_brief: dict,
     ledger_turn_id: int | None,
+    slots: dict | None = None,
 ) -> dict:
     """进 LLM 前的白盒快照：这一轮主脑收到了什么、代码为什么这么拼。"""
     payload = {
@@ -436,6 +587,8 @@ def turn_context_snapshot_payload(
         "goal_before": goal_brief,
         "ledger_turn_id": ledger_turn_id,
     }
+    if slots is not None:
+        payload["slots"] = slots
     return payload
 
 
@@ -468,6 +621,7 @@ def text_turn_context_payload(core, messages: list[dict[str, str]] | None) -> di
         ),
         goal_brief=ledger_goal_brief(ledger) if ledger is not None else {},
         ledger_turn_id=trace.get("ledger_turn_id", getattr(core, "turn_id", None)),
+        slots=trace.get("slots"),
     )
 
 
