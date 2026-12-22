@@ -39,7 +39,7 @@
 
 重构的规格和计划在 `docs/refactor/spec.md` 与 `docs/refactor/plan.md`。
 
-- **如无必要、勿增实体（防膨胀铁律）**：新增能力优先并入职责最贴近的已有模块，不轻易新建碎文件；所有提示词与业务话术只允许归属 3 处（`services/task/profiles/*.json`、`services/conversation/prompt_builder.py`、`services/conversation/turn_mode.py`），输出流清洗统一放 `services/conversation/de_robotize.py`。增删核心文件须同步更新 [`docs/ARCHITECTURE_INDEX.md`](docs/ARCHITECTURE_INDEX.md)。
+- **如无必要、勿增实体（防膨胀铁律）**：新增能力优先并入职责最贴近的已有模块，不轻易新建碎文件；所有提示词与业务话术只允许归属 3 处（`services/task/profiles/*.json`、`services/conversation/prompt_builder.py`、`services/conversation/context.py`），输出流清洗统一放 `services/conversation/de_robotize.py`。增删核心文件须同步更新 [`docs/ARCHITECTURE_INDEX.md`](docs/ARCHITECTURE_INDEX.md)。
 - **回合逻辑只写一份。** 新的回合逻辑写进统一的回合函数，不要在 `llm_node`、`step_live_session`、`TextSimRunner` 里各加一份。统一回合函数落地之前，改动回合行为必须三处同步，并在提交说明里写明。
 - **新增一条回合规则，必须合并或删除一条旧规则**，并登记到规则清单。目标是把规则降到 10 条以内。
 - **不新增切源码式的测试。** 不用 `ast.parse` 加 `exec` 执行方法源码，不读源码后断言某行文字存在。测试一律通过接口验证行为。
