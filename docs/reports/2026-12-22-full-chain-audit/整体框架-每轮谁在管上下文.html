@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>一轮对话，谁说了算 · persona-voice 上下文框架总览</title>
+<meta name="description" content="用线上同款模型回放三通真机电话后看到的框架：每轮上下文由谁拼、谁拍板、白盒数据、问题在哪、改哪里最省力。" />
+<style>
+:root {
+  --parchment: #f5f4ed;
+  --ivory: #faf9f5;
+  --warm-sand: #e8e6dc;
+  --brand: #1B365D;
+  --brand-light: #2D5A8A;
+  --near-black: #141413;
+  --dark-warm: #3d3d3a;
+  --olive: #504e49;
+  --stone: #6b6a64;
+  --border: #e8e6dc;
+  --border-soft: #e5e3d8;
+  --tag-08: #EEF2F7;
+  --tag-14: #E4ECF5;
+  --tag-22: #D0DCE9;
+  --serif: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", Georgia, serif;
+  --sans: var(--serif);
+  --mono: "SF Mono", Menlo, Consolas, "Songti SC", monospace;
+  --whisper: 0 4px 24px rgba(0, 0, 0, 0.05);
+  --accent: var(--brand);
+  --radius: 6px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--parchment); color: var(--near-black); }
+body {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: 0.35px;
+  -webkit-font-smoothing: antialiased;
+}
+strong { font-weight: 500; }
+a { color: var(--brand); text-decoration: none; border-bottom: 1px solid currentColor; }
+code, .mono { font-family: var(--mono); font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.shell { max-width: 1120px; margin: 0 auto; padding: 64px 56px 96px; }
+
+.eyebrow-row {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px;
+  font-size: 12px; font-weight: 500; letter-spacing: 1.2px; color: var(--olive);
+  border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.eyebrow-row b { color: var(--near-black); font-weight: 500; }
+
+.hero { display: grid; grid-template-columns: 1.4fr 0.6fr; gap: 48px; align-items: end; margin-bottom: 64px; }
+.hero h1 { font-weight: 500; font-size: clamp(40px, 5.4vw, 64px); line-height: 1.12; letter-spacing: 0; margin-bottom: 20px; }
+.hero h1 .ink { color: var(--brand); }
+.hero .tagline { font-size: 19px; font-weight: 500; line-height: 1.5; color: var(--olive); max-width: 34ch; }
+.hero-tokens { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.hero-tokens .row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  background: var(--ivory); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px;
+  font-size: 12px; color: var(--olive); font-variant-numeric: tabular-nums;
+}
+.hero-tokens .row b { color: var(--brand); font-weight: 500; font-size: 15px; letter-spacing: 0; white-space: nowrap; }
+
+.manifesto {
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  padding: 40px 0 36px; margin-bottom: 56px;
+  display: grid; grid-template-columns: 1fr 270px; gap: 48px; align-items: end;
+}
+.manifesto p { font-size: 19px; font-weight: 400; line-height: 1.65; letter-spacing: 0.05em; max-width: 58ch; }
+.manifesto p .ink { color: var(--brand); }
+.manifesto .sig { font-size: 12px; font-weight: 500; color: var(--stone); letter-spacing: 1.2px; line-height: 1.6; }
+
+.metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 72px; }
+.metric { padding: 18px 18px 20px 0; border-right: 1px solid var(--border-soft); }
+.metric:last-child { border-right: none; }
+.metric .v { font-size: 26px; font-weight: 500; color: var(--brand); line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.metric .l { font-size: 12px; font-weight: 500; color: var(--olive); margin-top: 8px; line-height: 1.55; }
+
+.chapter { margin-bottom: 80px; }
+.section-num { font-size: 14px; font-weight: 500; color: var(--brand); letter-spacing: 1.2px; font-variant-numeric: tabular-nums; }
+.section-title { font-size: 30px; font-weight: 500; line-height: 1.2; letter-spacing: 0.4px; margin: 6px 0 14px; }
+.section-lede { font-size: 16px; font-weight: 500; line-height: 1.55; color: var(--olive); max-width: 64ch; margin-bottom: 28px; }
+.body { font-size: 14px; line-height: 1.6; max-width: 72ch; }
+.body + .body { margin-top: 12px; }
+h3 { font-size: 17px; font-weight: 500; line-height: 1.3; margin: 28px 0 10px; }
+
+.figure { margin: 24px 0 12px; }
+.figure { overflow-x: auto; }
+.figure svg { width: 100%; height: auto; display: block; }
+.scroll { overflow-x: auto; }
+table.duty, table.map { min-width: 760px; }
+.toc { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 12px; font-weight: 500; margin: -24px 0 48px; letter-spacing: 0.35px; }
+.toc a { color: var(--olive); border-bottom: none; }
+.toc a b { color: var(--brand); font-weight: 500; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.figure figcaption { font-size: 12px; font-weight: 500; color: var(--olive); line-height: 1.5; margin-top: 10px; letter-spacing: 0.35px; }
+svg text { font-family: var(--serif); fill: var(--near-black); letter-spacing: 0.2px; }
+svg .t-sub { fill: var(--olive); }
+svg .t-stone { fill: var(--olive); }
+svg .t-ink { fill: var(--brand); font-weight: 500; }
+svg .t-mono { font-family: var(--mono); letter-spacing: 0; }
+svg .box { fill: var(--ivory); stroke: var(--border); }
+svg .box-ink { fill: var(--tag-14); stroke: var(--brand); }
+svg .box-over { fill: var(--ivory); stroke: var(--olive); stroke-dasharray: 5 4; }
+svg .box-miss { fill: var(--ivory); stroke: var(--olive); stroke-dasharray: 2 4; }
+svg .box-sand { fill: var(--warm-sand); stroke: var(--border); }
+svg .bar-ink { fill: var(--brand); }
+svg .bar-mid { fill: var(--brand-light); }
+svg .bar-tag { fill: var(--tag-22); }
+svg .bar-stone { fill: var(--stone); }
+svg .bar-sand { fill: var(--warm-sand); }
+svg .bar-tag08 { fill: var(--tag-08); }
+svg .rule { stroke: var(--border); }
+svg .arrow { stroke: var(--brand); stroke-width: 1.2; fill: none; }
+svg .arrow-soft { stroke: var(--stone); stroke-width: 1.1; fill: none; stroke-dasharray: 3 3; }
+
+ul.dash { list-style: none; margin: 10px 0 0; }
+ul.dash li { padding-left: 18px; position: relative; margin-bottom: 6px; }
+ul.dash li::before { content: "—"; position: absolute; left: 0; color: var(--brand); }
+
+.tag { display: inline-block; font-size: 12px; font-weight: 500; letter-spacing: 0.6px; padding: 1px 7px; border-radius: 4px; background: var(--tag-14); color: var(--brand); white-space: nowrap; line-height: 1.6; }
+.tag.over { background: transparent; color: var(--olive); border: 1px dashed var(--olive); }
+.tag.miss { background: transparent; color: var(--olive); border: 1px dotted var(--olive); }
+.tag.sand { background: var(--warm-sand); color: var(--dark-warm); }
+
+table.duty { width: 100%; border-collapse: collapse; margin: 16px 0 8px; font-size: 14px; line-height: 1.5; }
+table.duty th { text-align: left; font-weight: 500; color: var(--olive); font-size: 12px; letter-spacing: 0.8px; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--border); vertical-align: bottom; }
+table.duty td { padding: 14px 14px 14px 0; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+table.duty td:first-child { font-weight: 500; width: 150px; }
+table.duty .now { color: var(--near-black); }
+table.duty .should { color: var(--olive); display: block; margin-top: 4px; font-size: 13px; }
+table.duty td b { font-weight: 500; color: var(--brand); }
+
+table.map { width: 100%; border-collapse: collapse; margin: 16px 0 8px; font-size: 14px; line-height: 1.5; }
+table.map th { text-align: left; font-weight: 500; color: var(--olive); font-size: 12px; letter-spacing: 0.8px; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--border); }
+table.map td { padding: 13px 14px 13px 0; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+table.map td.n { color: var(--brand); font-weight: 500; width: 28px; font-variant-numeric: tabular-nums; }
+table.map td.where { width: 300px; }
+table.map .step { color: var(--olive); font-size: 14px; display: block; margin-top: 3px; }
+table.map td.where code { font-size: 13px; }
+
+.code { background: var(--ivory); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; font-family: var(--mono); font-size: 14px; line-height: 1.6; letter-spacing: 0; white-space: pre-wrap; color: var(--dark-warm); margin: 14px 0; overflow-wrap: anywhere; }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+.footer { border-top: 1px solid var(--border); padding-top: 28px; font-size: 14px; font-weight: 500; color: var(--olive); letter-spacing: 0.6px; line-height: 1.7; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+.footer b { color: var(--near-black); font-weight: 500; }
+
+@page { size: A4; margin: 12mm 12mm; }
+@media print {
+  .shell { max-width: none; padding: 0; }
+  .chapter { break-before: auto; margin-bottom: 28px; }
+  #ch2, #ch4 { break-before: page; }
+  .figure, table.duty, table.map, .metrics, .code, .footer { break-inside: avoid; }
+  h2, h3, .section-num, .section-lede { break-after: avoid; }
+  .hero h1 { font-size: 40px; }
+  .hero { margin-bottom: 24px; grid-template-columns: 1.4fr 0.6fr; }
+  .hero .tagline { font-size: 17px; }
+  .eyebrow-row { margin-bottom: 20px; }
+  .manifesto { margin-bottom: 20px; grid-template-columns: 1fr 250px; padding: 26px 0 22px; }
+  .manifesto p { font-size: 16px; }
+  .metrics { grid-template-columns: repeat(3, 1fr); margin-bottom: 24px; }
+  .metric { padding: 12px 16px 12px 0; }
+  .section-title { font-size: 24px; }
+  .section-lede { font-size: 14px; margin-bottom: 16px; }
+  .body { font-size: 13px; }
+  h3 { margin: 16px 0 6px; font-size: 15px; }
+  .code { font-size: 12px; padding: 10px 12px; }
+  table.map td { padding: 9px 12px 9px 0; }
+  table.map .step, table.duty .should { font-size: 12px; }
+  table.duty td { padding: 10px 12px 10px 0; }
+  .footer { margin-top: 18px; font-size: 12px; }
+  .toc { display: none; }
+  .figure svg { min-width: 0; }
+  .figure { overflow: visible; }
+  .scroll { overflow: visible; }
+  table.duty, table.map { min-width: 0; }
+}
+@media (max-width: 900px) {
+  .shell { padding: 40px 24px 64px; }
+  .hero, .manifesto, .two { grid-template-columns: 1fr; }
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .figure svg { min-width: 960px; }
+  .metric { border-right: none; border-bottom: 1px solid var(--border-soft); }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<div class="eyebrow-row" data-od-id="eyebrow">
+  <span>persona-voice · 上下文框架总览</span>
+  <span><b>2026-12-22</b> · 分支 feat/whitebox-dialogue · 数据来自白盒 trace</span>
+</div>
+
+<header class="hero" data-od-id="hero">
+  <div class="hero-copy">
+    <h1>一轮对话，<span class="ink">谁说了算</span></h1>
+    <p class="tagline">用线上同款模型回放三通真机电话之后，看到的框架：每轮上下文由谁拼、谁拍板、问题落在哪一层、改哪里最省力。</p>
+  </div>
+  <div class="hero-tokens">
+    <div class="row"><span>主脑</span><b>deepseek-v4.1-flash-1214</b></div>
+    <div class="row"><span>回放</span><b>现状 6 通 · 对照 24 通</b></div>
+    <div class="row"><span>静态头</span><b>1,081 字</b></div>
+  </div>
+</header>
+
+<nav class="toc" data-od-id="toc" aria-label="章节">
+  <a href="#ch1"><b>01</b>一通电话的三段</a>
+  <a href="#ch2"><b>02</b>每一轮上下文怎么拼</a>
+  <a href="#ch3"><b>03</b>每一轮谁负责</a>
+  <a href="#ch4"><b>04</b>白盒数据</a>
+  <a href="#ch5"><b>05</b>改哪里最省力</a>
+</nav>
+
+<section class="manifesto" data-od-id="manifesto">
+  <p>现在的上下文，是四路信息往主脑的输入里塞纸条：档案（整通不变的静态头）、对话历史、账本（每轮变成【通话情况】）、代码按关键词做的判断。主脑只负责把纸条连成一句话。白盒看到的三个毛病——念台词、翻来覆去、不接话——<span class="ink">都不是主脑笨，而是纸条本身写错了、写重了，或者该给的没给。</span></p>
+  <div class="sig">依据：现状 6 通的逐轮快照<br>对照：5 个变体 × 3 份台词本 × 2 通</div>
+</section>
+
+<div class="metrics" data-od-id="metrics">
+  <div class="metric"><div class="v">79–87%</div><div class="l">每轮输入里静态头占的字数</div></div>
+  <div class="metric"><div class="v">11 / 13</div><div class="l">合信那通收到同一句「还没聊到」的轮数</div></div>
+  <div class="metric"><div class="v">25 句</div><div class="l">6 通里被逐字念出的台词</div></div>
+  <div class="metric"><div class="v">7 条</div><div class="l">正则，决定这轮再塞哪段模板</div></div>
+  <div class="metric"><div class="v">0 处</div><div class="l">记录「我问过什么、问了几次」</div></div>
+  <div class="metric"><div class="v">3 处</div><div class="l">写着同一批台词：档案、turn_mode、buyer_facts</div></div>
+</div>
+
+<section class="chapter" id="ch1" data-od-id="ch1">
+  <div class="section-num">01</div>
+  <h2 class="section-title">一通电话的三段：每段的产物是什么</h2>
+  <p class="section-lede">拨号前把客户需求变成「这通要问清什么」的账本；通话中每轮往主脑输入里拼上下文；通话后核验、交付、入库回放。你问的三样东西各归一段。</p>
+  <figure class="figure" data-od-id="fig1">
+    <svg viewBox="0 0 960 312" role="img" aria-label="一通电话分拨号前、通话中、通话后三段，每段由谁处理、产出什么">
+      <defs>
+        <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1B365D"/></marker>
+      </defs>
+      <text x="8" y="16" class="t-ink" font-size="12" letter-spacing="1.2">拨号前</text>
+      <text x="336" y="16" class="t-ink" font-size="12" letter-spacing="1.2">通话中</text>
+      <text x="664" y="16" class="t-ink" font-size="12" letter-spacing="1.2">通话后</text>
+
+      <rect x="8" y="30" width="308" height="40" class="box"/><text x="20" y="55" font-size="13">客户需求（一段话）或现成档案</text>
+      <line x1="162" y1="70" x2="162" y2="92" class="arrow" marker-end="url(#ah)"/>
+      <text x="172" y="87" class="t-sub" font-size="12">LLM 解析 + 追问</text>
+      <rect x="8" y="94" width="308" height="64" class="box"/>
+      <text x="20" y="116" font-size="13">问卷 / 档案 InquiryTaskSpec</text>
+      <text x="20" y="135" class="t-sub" font-size="12">objective · buyer_facts · guidelines · goals</text>
+      <text x="20" y="151" class="t-sub" font-size="12">这一步决定「这通电话要搞清楚什么」</text>
+      <line x1="162" y1="158" x2="162" y2="180" class="arrow" marker-end="url(#ah)"/>
+      <text x="172" y="175" class="t-sub" font-size="12">compile_call_tasks</text>
+      <rect x="8" y="182" width="308" height="40" class="box"/><text x="20" y="207" font-size="13">每家供应商一份任务 CallTaskSpec</text>
+
+      <line x1="316" y1="202" x2="332" y2="202" class="arrow" marker-end="url(#ah)"/>
+
+      <rect x="336" y="30" width="308" height="40" class="box"/><text x="348" y="55" font-size="13">开场即建账本 GoalLedger.from_call_task</text>
+      <rect x="336" y="94" width="308" height="64" class="box-ink"/>
+      <text x="348" y="118" font-size="13" font-weight="500">每一轮：拼上下文 → 主脑 → 清洗</text>
+      <text x="348" y="137" class="t-sub" font-size="12">拆开见 02。本图关注的就是这一格。</text>
+      <rect x="336" y="182" width="308" height="40" class="box"/><text x="348" y="207" font-size="13">回合状态机 TurnPolicyEngine + CallState</text>
+      <text x="336" y="244" class="t-sub" font-size="12">状态机只有 4 条规则、8 个状态字段：开场是否已说、</text>
+      <text x="336" y="262" class="t-sub" font-size="12">连喂次数、被打断、看门狗触发、结束请求、垫音次数、</text>
+      <text x="336" y="280" class="t-sub" font-size="12">复读反例。都是「机制」，不含业务。</text>
+      <text x="336" y="304" class="t-ink" font-size="12">ReAct 编排器已不在通话链路里，只剩 consultation_voice.py:366 一行注释。</text>
+
+      <line x1="644" y1="202" x2="660" y2="202" class="arrow" marker-end="url(#ah)"/>
+
+      <rect x="664" y="30" width="288" height="64" class="box"/>
+      <text x="676" y="55" font-size="13">账本结果 → 核验（verifier）→ 比价 / 交付</text>
+      <text x="676" y="75" class="t-sub" font-size="12">价格数字只能来自对方原话</text>
+      <rect x="664" y="114" width="288" height="40" class="box"/><text x="676" y="139" font-size="13">事件、逐字稿、白盒快照入库</text>
+      <rect x="664" y="182" width="288" height="40" class="box"/><text x="676" y="207" font-size="13">inspect_call_trace.py 一轮一卡回放</text>
+    </svg>
+    <figcaption>图 1 · 三段各有明确的负责人和产物。本页只展开中间那一段。</figcaption>
+  </figure>
+  <div class="two">
+    <p class="body"><strong>Brain</strong> 其实是两个：主脑管「说」，看着上下文决定这一句；记账脑管「听」，把对方说的话记成账本事实。两边各调各的模型，互不指挥。</p>
+    <p class="body"><strong>问卷变成 goal</strong> 发生在拨号前：需求文字被解析成档案，档案里的目标随任务进入账本，开场那一刻账本就有了要问的清单。</p>
+  </div>
+</section>
+
+<section class="chapter" id="ch2" data-od-id="ch2">
+  <div class="section-num">02</div>
+  <h2 class="section-title">每一轮：上下文是怎么拼出来的</h2>
+  <p class="section-lede">左边四路信息，按固定顺序拼成主脑这一轮收到的 messages。虚线框是白盒看出问题的地方：写成了台词、把事实变成了待办、替主脑做了语义判断。</p>
+  <figure class="figure" data-od-id="fig2">
+    <svg viewBox="0 0 960 548" role="img" aria-label="每一轮主脑输入的流水线：档案、对话历史、账本、代码判断四路汇成 messages，再经主脑和出口清洗">
+      <defs>
+        <marker id="ah2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1B365D"/></marker>
+        <marker id="ah2s" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#504e49"/></marker>
+      </defs>
+
+      <rect x="8" y="24" width="256" height="96" class="box-over"/>
+      <text x="20" y="46" font-size="13" font-weight="500">档案 JSON（人设）</text>
+      <text x="20" y="65" class="t-sub" font-size="12">objective · buyer_facts</text>
+      <text x="20" y="82" class="t-sub" font-size="12">guidelines 8 条，6 条整通生效</text>
+      <text x="20" y="108" class="t-ink" font-size="12">越界：写了台词、待办顺序、承诺</text>
+
+      <rect x="8" y="140" width="256" height="72" class="box"/>
+      <text x="20" y="162" font-size="13" font-weight="500">对话历史 core.turns</text>
+      <text x="20" y="181" class="t-sub" font-size="12">最近 20 条：双方说过的话</text>
+      <text x="20" y="200" class="t-sub" font-size="12">正常：逐轮累积</text>
+
+      <rect x="8" y="232" width="256" height="96" class="box-over"/>
+      <text x="20" y="254" font-size="13" font-weight="500">账本 GoalLedger</text>
+      <text x="20" y="273" class="t-sub" font-size="12">记账脑听对方这句 → 提取 → 记账</text>
+      <text x="20" y="290" class="t-sub" font-size="12">真机上慢 2.5 – 4.5 秒</text>
+      <text x="20" y="316" class="t-ink" font-size="12">变味：事实成了「还没聊到」待办</text>
+
+      <rect x="8" y="348" width="256" height="168" class="box"/>
+      <text x="20" y="370" font-size="13" font-weight="500">代码判断（不经主脑）</text>
+      <text x="20" y="392" class="t-sub" font-size="12">① TurnPolicyEngine：开场、连喂、嗯</text>
+      <text x="20" y="408" class="t-sub" font-size="12">正常，都是非语义的机制</text>
+      <text x="20" y="430" class="t-sub" font-size="12">② turn_mode 7 条正则</text>
+      <text x="20" y="446" class="t-sub" font-size="12">「这句话像什么」→ 换一段模板</text>
+      <text x="20" y="462" class="t-ink" font-size="12">越界：替主脑做语义判断</text>
+      <text x="20" y="484" class="t-sub" font-size="12">③ compute_dialogue_budget</text>
+      <text x="20" y="500" class="t-ink" font-size="12">→ 表达约束：补丁，禁词晚一拍</text>
+
+      <rect x="332" y="24" width="310" height="492" class="box"/>
+      <text x="346" y="48" font-size="13" font-weight="500">这一轮主脑收到的 messages（按顺序）</text>
+      <line x1="346" y1="60" x2="628" y2="60" class="rule"/>
+      <text x="346" y="85" font-size="12" class="t-mono">system</text><text x="412" y="85" font-size="12">静态头 1,081 字，整通不变</text>
+      <line x1="346" y1="108" x2="628" y2="108" class="rule"/>
+      <text x="346" y="150" font-size="12" class="t-mono">user / assistant</text><text x="346" y="169" font-size="12">历史 4 → 23 条</text>
+      <line x1="346" y1="190" x2="628" y2="190" class="rule"/>
+      <text x="346" y="214" font-size="12" class="t-mono">system</text><text x="412" y="214" font-size="12">【通话情况】129 – 240 字</text>
+      <text x="346" y="233" class="t-sub" font-size="12">已记下 · 还没聊到 · 进度 · 正则选的模板</text>
+      <line x1="346" y1="254" x2="628" y2="254" class="rule"/>
+      <text x="346" y="286" font-size="12" class="t-mono">system</text><text x="412" y="286" font-size="12">【表达约束】</text>
+      <text x="346" y="305" class="t-sub" font-size="12">公司名只说一次 · 禁用词 · 句首禁词</text>
+      <line x1="346" y1="326" x2="628" y2="326" class="rule"/>
+      <text x="346" y="350" font-size="12" class="t-mono">system</text><text x="412" y="350" font-size="12">打断指令、复读反例（偶发）</text>
+      <text x="346" y="392" class="t-sub" font-size="12">合计 1,229 – 1,375 字</text>
+      <text x="346" y="414" class="t-sub" font-size="12">其中真正的对话只有 18 – 132 字</text>
+      <text x="346" y="440" class="t-ink" font-size="12">静态头每轮都占 79 – 87%</text>
+      <text x="346" y="490" class="t-sub" font-size="12">拼装只有一份：context.build_turn_context</text>
+
+      <line x1="264" y1="80" x2="330" y2="80" class="arrow" marker-end="url(#ah2)"/>
+      <line x1="264" y1="176" x2="330" y2="150" class="arrow" marker-end="url(#ah2)"/>
+      <polyline points="264,280 300,280 300,214 330,214" class="arrow" marker-end="url(#ah2)"/>
+      <polyline points="264,392 314,392 314,350 330,350" class="arrow" marker-end="url(#ah2)"/>
+      <polyline points="264,438 292,438 292,208 324,208" class="arrow" marker-end="url(#ah2)"/>
+      <polyline points="264,490 322,490 322,286 330,286" class="arrow" marker-end="url(#ah2)"/>
+
+      <line x1="642" y1="200" x2="728" y2="200" class="arrow" marker-end="url(#ah2)"/>
+      <rect x="732" y="150" width="212" height="92" class="box-ink"/>
+      <text x="746" y="182" font-size="15" font-weight="500">主脑（LLM）</text>
+      <text x="746" y="204" class="t-sub" font-size="12">决定这一句怎么说</text>
+      <text x="746" y="222" class="t-sub" font-size="12">先写一行不播报的 &lt;r&gt; 判读</text>
+      <line x1="838" y1="242" x2="838" y2="268" class="arrow" marker-end="url(#ah2)"/>
+      <rect x="732" y="270" width="212" height="92" class="box"/>
+      <text x="746" y="302" font-size="15" font-weight="500">出口清洗</text>
+      <text x="746" y="324" class="t-sub" font-size="12">剥 &lt;r&gt; · 去机器腔 · 复读守卫</text>
+      <text x="746" y="342" class="t-sub" font-size="12">只改字，不改意思</text>
+      <line x1="838" y1="362" x2="838" y2="388" class="arrow" marker-end="url(#ah2)"/>
+      <rect x="732" y="390" width="212" height="56" class="box-sand"/>
+      <text x="746" y="423" font-size="15" font-weight="500">送 TTS / 文字回复</text>
+
+      <polyline points="838,446 838,534 487,534 487,520" class="arrow-soft" marker-end="url(#ah2s)"/>
+      <text x="510" y="530" class="t-sub" font-size="12">下一轮，这句话和对方的回应作为「历史」再进来</text>
+    </svg>
+    <figcaption>图 2 · 四路信息汇成一份 messages。三个虚线框就是白盒定位到的问题：档案、账本渲染、正则分流。</figcaption>
+  </figure>
+  <h3>拿白盒里的一轮对着看</h3>
+  <p class="body">显控张经理那通第 4 轮，对方说「你这边是机器人吗？」。正则判成 robot_identity_check，于是【通话情况】被换成一段 168 字的模板，里面写着一句完整的台词「我是深圳觅拓的语音选型助手，帮同事先电话初筛下，方便留个微信让我们同事发您需求清单吗？」。主脑照着念了出来，还顺带自己提了加微信——询价在那一轮就结束了，5 项目标 0 项记到。</p>
+  <div class="code" data-od-id="code1">对方      ：你这边是机器人吗？
+回合模式  ：respond_only / robot_identity_check        ← 正则拍的板
+  【通话情况】…简短坦诚回应「我是深圳觅拓的语音选型助手，帮同事先电话初筛下，方便留个微信…」
+主脑原话  ：我是觅拓的语音选型助手，帮同事先电话初筛下。方便留个微信，让我们同事发您需求清单吗？   ← 一字不差
+账本(后)  ：已记 0 项 ｜ 还缺 5 项</div>
+</section>
+
+<section class="chapter" id="ch3" data-od-id="ch3">
+  <div class="section-num">03</div>
+  <h2 class="section-title">每一轮到底谁负责：现在和应该</h2>
+  <p class="section-lede">把一轮拆成五件事，逐件看谁在拍板。粗体是现在的实际负责人，灰字是应该的样子。</p>
+  <div class="scroll"><table class="duty" data-od-id="duty">
+    <thead><tr><th>这一轮的这件事</th><th>代码（状态机 + 正则）</th><th>主脑</th><th>记账脑</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>能不能开口</td>
+        <td><span class="now"><b>现在</b>：开场固定句、连喂阶梯、「嗯」不回</span><span class="should">应该：保留。都是非语义的机制</span></td>
+        <td><span class="should">其余情况由它说</span></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>这一轮说什么</td>
+        <td><span class="now"><b>现在</b>：先用正则选一段模板，再塞「还没聊到」清单和禁词</span><span class="should">应该：只给事实，不替它判断这句话「像什么」</span></td>
+        <td><span class="now">在模板和清单的框里填话</span><span class="should">应该：唯一负责人。看着事实和对话决定说什么</span></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>记住了什么</td>
+        <td></td>
+        <td></td>
+        <td><span class="now"><b>现在</b>：只记对方说的（哪个目标答了、值多少）</span><span class="should">应该：连「我问过什么、问了几次、对方没答」一起记</span></td>
+      </tr>
+      <tr>
+        <td>对方直接发问</td>
+        <td><span class="now"><b>现在</b>：正则命中才有专门模板，没命中不管</span><span class="should">应该：不管</span></td>
+        <td><span class="now">没命中时可能不答，接着问自己的</span><span class="should">应该：一条规则就够——先回应对方刚说的话，再推进</span></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>什么时候结束</td>
+        <td><span class="now"><b>现在</b>：时间余量、再见必挂、账本判定</span><span class="should">应该：保留为兜底</span></td>
+        <td><span class="should">应该：自己判断聊完了没有</span></td>
+        <td></td>
+      </tr>
+    </tbody>
+  </table></div>
+  <p class="body">一句话概括：机制归代码，说话归主脑，记账归记账脑。<span class="tag over">越界</span> 代码用正则做了语义判断、档案写了台词；<span class="tag miss">缺失</span> 没有人记「我问过什么」。你之前记得的 ReAct——「每轮先推理再选下一步动作」——现在不在通话链路里，那一层职责已经并进了主脑的一次调用。</p>
+</section>
+
+<section class="chapter" id="ch4" data-od-id="ch4">
+  <div class="section-num">04</div>
+  <h2 class="section-title">白盒数据说了什么</h2>
+  <p class="section-lede">以下四张图都来自现状 6 通的逐轮快照和对照实验的 trace，没有估算值。</p>
+
+  <figure class="figure" data-od-id="fig3">
+    <svg viewBox="0 0 960 250" role="img" aria-label="静态头 1081 字的分块：通话准则 436、我方已知背景 228、身份与任务 170、核实标的 117、沟通底线 67、偏好 58">
+      <text x="8" y="16" class="t-ink" font-size="12">静态头 1,081 字怎么分（整通不变，每轮都读一遍）</text>
+      <text x="8" y="46" font-size="12">【通话准则】</text><rect x="150" y="32" width="600" height="18" class="bar-ink"/><text x="758" y="46" font-size="12">436</text>
+      <text x="8" y="78" font-size="12">我方已知背景</text><rect x="150" y="64" width="314" height="18" class="bar-ink"/><text x="472" y="78" font-size="12">228</text>
+      <text x="8" y="110" font-size="12">身份 + 任务</text><rect x="150" y="96" width="234" height="18" class="bar-ink"/><text x="392" y="110" font-size="12">170</text>
+      <text x="8" y="142" font-size="12">本次核实标的</text><rect x="150" y="128" width="161" height="18" class="bar-ink"/><text x="319" y="142" font-size="12">117</text>
+      <text x="8" y="174" font-size="12">沟通底线</text><rect x="150" y="160" width="92" height="18" class="bar-ink"/><text x="250" y="174" font-size="12">67</text>
+      <text x="8" y="206" font-size="12">偏好</text><rect x="150" y="192" width="80" height="18" class="bar-ink"/><text x="238" y="206" font-size="12">58</text>
+      <text x="8" y="236" class="t-sub" font-size="12">通话准则里 6 句带引号的整句台词；任务那一句里写着「再依次确认有没有国产替代、推荐哪款型号、含税价格多少…」的顺序。</text>
+    </svg>
+    <figcaption>图 3 · 四成的静态头是准则，其中一半是可以直接念出口的句子。</figcaption>
+  </figure>
+
+  <figure class="figure" data-od-id="fig4">
+    <svg viewBox="0 0 960 352" role="img" aria-label="显控张经理那通 6 轮、合信那通 13 轮，每轮主脑输入里静态头、通话情况、对话历史的字数构成">
+      <text x="150" y="16" class="t-ink" font-size="12">显控张经理那通（6 轮）</text>
+      <text x="560" y="16" class="t-ink" font-size="12">合信那通（13 轮）</text>
+      <g font-size="12">
+        <text x="100" y="54" text-anchor="end" class="t-stone">第 1 轮</text><rect x="150" y="42" width="259" height="14" class="bar-ink"/><rect x="409" y="42" width="36" height="14" class="bar-tag"/><rect x="445" y="42" width="4" height="14" class="bar-stone"/>
+        <text x="100" y="80" text-anchor="end" class="t-stone">第 2 轮</text><rect x="150" y="68" width="259" height="14" class="bar-ink"/><rect x="409" y="68" width="36" height="14" class="bar-tag"/><rect x="445" y="68" width="7" height="14" class="bar-stone"/>
+        <text x="100" y="106" text-anchor="end" class="t-stone">第 3 轮</text><rect x="150" y="94" width="259" height="14" class="bar-ink"/><rect x="409" y="94" width="31" height="14" class="bar-tag"/><rect x="440" y="94" width="7" height="14" class="bar-stone"/>
+        <text x="100" y="132" text-anchor="end" class="t-stone">第 4 轮</text><rect x="150" y="120" width="259" height="14" class="bar-ink"/><rect x="409" y="120" width="40" height="14" class="bar-tag"/><rect x="449" y="120" width="9" height="14" class="bar-stone"/>
+        <text x="100" y="158" text-anchor="end" class="t-stone">第 5 轮</text><rect x="150" y="146" width="259" height="14" class="bar-ink"/><rect x="409" y="146" width="58" height="14" class="bar-tag"/><rect x="467" y="146" width="11" height="14" class="bar-stone"/>
+        <text x="100" y="184" text-anchor="end" class="t-stone">第 6 轮</text><rect x="150" y="172" width="259" height="14" class="bar-ink"/><rect x="409" y="172" width="58" height="14" class="bar-tag"/><rect x="467" y="172" width="13" height="14" class="bar-stone"/>
+      </g>
+      <g font-size="12">
+        <text x="544" y="46" text-anchor="end" class="t-stone">第 1 轮</text><rect x="560" y="36" width="259" height="11" class="bar-ink"/><rect x="819" y="36" width="31" height="11" class="bar-tag"/><rect x="850" y="36" width="6" height="11" class="bar-stone"/>
+        <text x="544" y="64" text-anchor="end" class="t-stone">第 2 轮</text><rect x="560" y="54" width="259" height="11" class="bar-ink"/><rect x="819" y="54" width="31" height="11" class="bar-tag"/><rect x="850" y="54" width="7" height="11" class="bar-stone"/>
+        <text x="544" y="82" text-anchor="end" class="t-stone">第 3 轮</text><rect x="560" y="72" width="259" height="11" class="bar-ink"/><rect x="819" y="72" width="33" height="11" class="bar-tag"/><rect x="852" y="72" width="8" height="11" class="bar-stone"/>
+        <text x="544" y="100" text-anchor="end" class="t-stone">第 4 轮</text><rect x="560" y="90" width="259" height="11" class="bar-ink"/><rect x="819" y="90" width="33" height="11" class="bar-tag"/><rect x="852" y="90" width="10" height="11" class="bar-stone"/>
+        <text x="544" y="118" text-anchor="end" class="t-stone">第 5 轮</text><rect x="560" y="108" width="259" height="11" class="bar-ink"/><rect x="819" y="108" width="33" height="11" class="bar-tag"/><rect x="852" y="108" width="12" height="11" class="bar-stone"/>
+        <text x="544" y="136" text-anchor="end" class="t-stone">第 6 轮</text><rect x="560" y="126" width="259" height="11" class="bar-ink"/><rect x="819" y="126" width="33" height="11" class="bar-tag"/><rect x="852" y="126" width="13" height="11" class="bar-stone"/>
+        <text x="544" y="154" text-anchor="end" class="t-stone">第 7 轮</text><rect x="560" y="144" width="259" height="11" class="bar-ink"/><rect x="819" y="144" width="35" height="11" class="bar-tag"/><rect x="854" y="144" width="16" height="11" class="bar-stone"/>
+        <text x="544" y="172" text-anchor="end" class="t-stone">第 8 轮</text><rect x="560" y="162" width="259" height="11" class="bar-ink"/><rect x="819" y="162" width="35" height="11" class="bar-tag"/><rect x="854" y="162" width="19" height="11" class="bar-stone"/>
+        <text x="544" y="190" text-anchor="end" class="t-stone">第 9 轮</text><rect x="560" y="180" width="259" height="11" class="bar-ink"/><rect x="819" y="180" width="37" height="11" class="bar-tag"/><rect x="856" y="180" width="21" height="11" class="bar-stone"/>
+        <text x="544" y="208" text-anchor="end" class="t-stone">第 11 轮</text><rect x="560" y="198" width="259" height="11" class="bar-ink"/><rect x="819" y="198" width="37" height="11" class="bar-tag"/><rect x="856" y="198" width="24" height="11" class="bar-stone"/>
+        <text x="544" y="226" text-anchor="end" class="t-stone">第 12 轮</text><rect x="560" y="216" width="259" height="11" class="bar-ink"/><rect x="819" y="216" width="37" height="11" class="bar-tag"/><rect x="856" y="216" width="26" height="11" class="bar-stone"/>
+        <text x="544" y="244" text-anchor="end" class="t-stone">第 13 轮</text><rect x="560" y="234" width="259" height="11" class="bar-ink"/><rect x="819" y="234" width="35" height="11" class="bar-tag"/><rect x="854" y="234" width="30" height="11" class="bar-stone"/>
+        <text x="544" y="262" text-anchor="end" class="t-stone">第 14 轮</text><rect x="560" y="252" width="259" height="11" class="bar-ink"/><rect x="819" y="252" width="35" height="11" class="bar-tag"/><rect x="854" y="252" width="32" height="11" class="bar-stone"/>
+      </g>
+      <g font-size="12">
+        <rect x="150" y="296" width="14" height="10" class="bar-ink"/><text x="170" y="305">静态头（恒定 1,081 字）</text>
+        <rect x="320" y="296" width="14" height="10" class="bar-tag"/><text x="340" y="305">通话情况</text>
+        <rect x="420" y="296" width="14" height="10" class="bar-stone"/><text x="440" y="305">对话历史</text>
+        <text x="560" y="305" class="t-sub">两组同一比例尺</text>
+      </g>
+    </svg>
+    <figcaption>图 4 · 每一轮主脑读到的绝大多数是同一份静态头；真正的对话到第 14 轮也只有 132 字。</figcaption>
+  </figure>
+
+  <div class="two">
+    <figure class="figure" data-od-id="fig5">
+      <svg viewBox="0 0 440 250" role="img" aria-label="66 轮里主脑出口 64 轮、固定句 2 轮">
+        <text x="8" y="16" class="t-ink" font-size="12">这一轮从哪个出口说话（6 通 66 轮）</text>
+        <text x="8" y="48" font-size="12">主脑</text><rect x="72" y="34" width="300" height="18" class="bar-ink"/><text x="380" y="48" font-size="12">64</text>
+        <text x="8" y="80" font-size="12">固定句</text><rect x="72" y="66" width="9" height="18" class="bar-sand"/><text x="89" y="80" font-size="12">2</text>
+        <text x="8" y="112" class="t-sub" font-size="12">状态机几乎不抢话：只在对方喊「喂」时接一句。</text>
+      </svg>
+      <figcaption>图 5 · 出口：状态机几乎不抢话，只在对方喊「喂」时接一句。</figcaption>
+    </figure>
+    <figure class="figure" data-od-id="fig6">
+      <svg viewBox="0 0 440 250" role="img" aria-label="正则把对方的话判成：默认账本事实 36、纯回应反问 10、纯回应身份 8、转微信 8、纯回应机器人 2">
+        <text x="8" y="16" class="t-ink" font-size="12">正则把对方这句判成什么（64 轮里）</text>
+        <text x="8" y="46" font-size="12">默认 · 账本事实</text><rect x="150" y="32" width="252" height="16" class="bar-mid"/><text x="410" y="46" font-size="12">36</text>
+        <text x="8" y="72" font-size="12">纯回应 · 反问</text><rect x="150" y="58" width="70" height="16" class="bar-mid"/><text x="228" y="72" font-size="12">10</text>
+        <text x="8" y="98" font-size="12">纯回应 · 问身份</text><rect x="150" y="84" width="56" height="16" class="bar-mid"/><text x="214" y="98" font-size="12">8</text>
+        <text x="8" y="124" font-size="12">转微信收尾</text><rect x="150" y="110" width="56" height="16" class="bar-mid"/><text x="214" y="124" font-size="12">8</text>
+        <text x="8" y="150" font-size="12">纯回应 · 机器人</text><rect x="150" y="136" width="14" height="16" class="bar-mid"/><text x="172" y="150" font-size="12">2</text>
+        <text x="8" y="184" class="t-sub" font-size="12">判成「默认」的 36 轮，主脑都会收到同一句「还没聊到：5 项」；</text>
+        <text x="8" y="202" class="t-sub" font-size="12">其余 28 轮收到的是正则选中的一段模板。</text>
+      </svg>
+      <figcaption>图 6 · 正则分流：28 轮被换成模板，36 轮收到同一句「还没聊到」。</figcaption>
+    </figure>
+  </div>
+
+  <figure class="figure" data-od-id="fig7">
+    <svg viewBox="0 0 960 350" role="img" aria-label="五个变体的对照：逐字念台词 25、29、10、0、0；合信通重复问 12、13、13、14、10；正面回答机器人问题 2、2、2、0、2；5分钟内承诺 5、5、5、3、5">
+      <g font-size="12">
+        <rect x="150" y="14" width="14" height="10" class="bar-ink"/><text x="170" y="23">逐字念台词（6 通，句）</text>
+        <rect x="340" y="14" width="14" height="10" class="bar-mid"/><text x="360" y="23">合信通重复问「有没有替代」（2 通，次）</text>
+        <rect x="640" y="14" width="14" height="10" class="bar-stone"/><text x="660" y="23">正面回答「是不是机器人」（显控张 2 通）</text>
+        <rect x="150" y="32" width="14" height="10" class="bar-tag"/><text x="170" y="41">「5分钟内」承诺（6 通，次）</text>
+      </g>
+      <line x1="60" y1="280" x2="940" y2="280" class="rule"/>
+      <g>
+        <rect x="80" y="96.7" width="26" height="183.3" class="bar-ink"/><text x="93" y="90" text-anchor="middle" font-size="12">25</text>
+        <rect x="110" y="192" width="26" height="88" class="bar-mid"/><text x="123" y="186" text-anchor="middle" font-size="12">12</text>
+        <rect x="140" y="265.3" width="26" height="14.7" class="bar-stone"/><text x="153" y="259" text-anchor="middle" font-size="12">2</text>
+        <rect x="170" y="243.3" width="26" height="36.7" class="bar-tag"/><text x="183" y="237" text-anchor="middle" font-size="12">5</text>
+        <text x="138" y="300" text-anchor="middle" font-size="12">A 现状</text>
+
+        <rect x="256" y="67.3" width="26" height="212.7" class="bar-ink"/><text x="269" y="61" text-anchor="middle" font-size="12">29</text>
+        <rect x="286" y="185" width="26" height="95" class="bar-mid"/><text x="299" y="179" text-anchor="middle" font-size="12">13</text>
+        <rect x="316" y="265.3" width="26" height="14.7" class="bar-stone"/><text x="329" y="259" text-anchor="middle" font-size="12">2</text>
+        <rect x="346" y="243.3" width="26" height="36.7" class="bar-tag"/><text x="359" y="237" text-anchor="middle" font-size="12">5</text>
+        <text x="314" y="300" text-anchor="middle" font-size="12">B 去掉「还没聊到」</text>
+
+        <rect x="432" y="206.7" width="26" height="73.3" class="bar-ink"/><text x="445" y="200" text-anchor="middle" font-size="12">10</text>
+        <rect x="462" y="185" width="26" height="95" class="bar-mid"/><text x="475" y="179" text-anchor="middle" font-size="12">13</text>
+        <rect x="492" y="265.3" width="26" height="14.7" class="bar-stone"/><text x="505" y="259" text-anchor="middle" font-size="12">2</text>
+        <rect x="522" y="243.3" width="26" height="36.7" class="bar-tag"/><text x="535" y="237" text-anchor="middle" font-size="12">5</text>
+        <text x="490" y="300" text-anchor="middle" font-size="12">C 档案去台词</text>
+
+        <rect x="638" y="177.3" width="26" height="102.7" class="bar-mid"/><text x="651" y="171" text-anchor="middle" font-size="12">14</text>
+        <rect x="678" y="258" width="26" height="22" class="bar-tag"/><text x="691" y="252" text-anchor="middle" font-size="12">3</text>
+        <text x="654" y="300" text-anchor="middle" font-size="12">D 关掉正则分流</text>
+        <text x="621" y="274" text-anchor="middle" font-size="12" class="t-stone">0</text><text x="681" y="274" text-anchor="middle" font-size="12" class="t-stone">0</text>
+
+        <rect x="814" y="206.7" width="26" height="73.3" class="bar-mid"/><text x="827" y="200" text-anchor="middle" font-size="12">10</text>
+        <rect x="844" y="265.3" width="26" height="14.7" class="bar-stone"/><text x="857" y="259" text-anchor="middle" font-size="12">2</text>
+        <rect x="874" y="243.3" width="26" height="36.7" class="bar-tag"/><text x="887" y="237" text-anchor="middle" font-size="12">5</text>
+        <text x="846" y="300" text-anchor="middle" font-size="12">E 加「你已问过什么」</text>
+        <text x="793" y="274" text-anchor="middle" font-size="12" class="t-stone">0</text>
+      </g>
+      <text x="60" y="318" class="t-sub" font-size="12">每格是同一剧本 2 通的合计。只改一处都不够：去台词要档案和 turn_mode 一起去（C 到 D 才归零）；去掉清单止不住重复问；</text>
+      <text x="60" y="338" class="t-sub" font-size="12">关掉正则后主脑不答机器人问题（D 的 0）；「5分钟内」每个变体都在。</text>
+    </svg>
+    <figcaption>图 7 · 边界对照实验。每格 2 通 × 3 份真机台词本，线上同款模型，不改仓库代码。</figcaption>
+  </figure>
+</section>
+
+<section class="chapter" id="ch5" data-od-id="ch5">
+  <div class="section-num">05</div>
+  <h2 class="section-title">问题出在哪一层，改哪里最省力</h2>
+  <p class="section-lede">六条建议不是六个新功能，是把三处越界的纸条收回去、把一张缺的纸条补上。按「先改数据、再删代码、最后补事实」排，前面的做完就能用同一套台词本量出变化。</p>
+  <div class="scroll"><table class="map" data-od-id="map">
+    <thead><tr><th></th><th>白盒看到的问题</th><th>改哪里</th><th>类型</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1</td><td>整句台词被逐字念出；说了兑现不了的「5分钟内同事加您微信」；任务句自带待办顺序</td><td class="where"><code>services/task/profiles/plc_replacement.json</code><span class="step">guidelines 的 do 里 6 句引号台词改成规则；buyer_facts 的 followup_eta / wechat_mode 按真实情况改；objective 去掉「再依次确认…」</span></td><td><span class="tag">改数据</span></td></tr>
+      <tr><td class="n">2</td><td>同一批台词在代码里又写了一遍，并用 7 条正则决定这轮塞哪段</td><td class="where"><code>services/conversation/turn_mode.py</code><span class="step">删 classify_turn_mode 和两段模板；档案加载时校验「不许有引号整句」</span></td><td><span class="tag">删代码</span></td></tr>
+      <tr><td class="n">3</td><td>【通话情况】是一份整通不变的「还没聊到」清单；没有「我问过什么、几次、开场是否已确认身份」</td><td class="where"><code>services/ledger/goal_manager/snapshot.py</code> · render_call_situation<span class="step">一个函数：去「还没聊到」，加「已记到」「账本记到第几句」「你已问过什么、几次」。所有每轮事实都从这里过</span></td><td><span class="tag">改一处</span></td></tr>
+      <tr><td class="n">4</td><td>对方的直接发问没人管：有模板就念模板，没模板就不答</td><td class="where">静态头留两条规则<span class="step">「先回应对方刚说的话再推进」「被问身份或是不是机器人时如实答」——是规则，不是台词</span></td><td><span class="tag">改数据</span></td></tr>
+      <tr><td class="n">5</td><td>禁词补丁永远晚一拍，只把口头禅挤到下一个词</td><td class="where"><code>turn_mode.py</code> · compute_dialogue_budget<span class="step">删逐轮禁词和句首禁词，只留「公司名、型号全称整通只说一次」</span></td><td><span class="tag">删代码</span></td></tr>
+      <tr><td class="n">6</td><td>复读守卫文字侧当场重生成、真机只能下一轮提醒，两边行为不一样</td><td class="where"><code>services/conversation/turn.py</code> · _maybe_regenerate_repeat<span class="step">文字侧改成和真机一样下一轮注入；真机不加缓冲、不加延迟</span></td><td><span class="tag">改一处</span></td></tr>
+    </tbody>
+  </table></div>
+  <h3>最方便的两个入口</h3>
+  <ul class="dash">
+    <li><strong>档案 JSON</strong>：不用写代码。台词、承诺、待办顺序三样都在这一个文件里，改完直接回放就能量。</li>
+    <li><strong>render_call_situation</strong>：每轮的事实只从这一个函数出来。清单换成「已记到 + 问过什么」，主脑第一次能看到自己问过什么。
+  </ul>
+  <h3>最终应该是什么样</h3>
+  <p class="body">机制归代码：什么时候能开口、要不要等、到没到时间。事实归账本：对方答了什么、我问过什么、开场确认过没有。说话归主脑：看着事实和对话，像采购本人一样——对方问什么先答什么，记到了就往下走，问过没答的不换个说法再问。每一句都能回放出「看到了什么、说了什么、为什么」。</p>
+  <div class="code" data-od-id="code2">改完后的验收，还是同一条命令：
+scripts/sim_call.py --profile-path … --supplier-name 显控科技 --script-file scripts/sim-scripts/&lt;台词本&gt;.json --brain-model deepseek-v4.1-flash-1214
+scripts/inspect_call_trace.py &lt;id&gt; --events-file data/sim-calls/&lt;目录&gt;/trace-*.json
+然后重画图 7：逐字念台词应为 0，重复问应明显下降，机器人问题应被正面回答，承诺只说真能做到的。</div>
+</section>
+
+<footer class="footer" data-od-id="footer">
+  <div><b>数据来源</b><br />data/sim-calls/20261222-whitebox-plc-r2（现状 6 通）<br />data/sim-calls/20261222-whitebox-ab（对照 24 通）</div>
+  <div><b>配套文档</b><br />whitebox-findings.md · 问题清单与实验<br />report.md · 白盒前后对比<br />zcode-architecture-review.md · 审查</div>
+  <div><b>台词本</b><br />scripts/sim-scripts/<br />显控张经理 6 句 · 显控付经理 5 句 · 合信总机 19 句<br />2026-12-22 · feat/whitebox-dialogue</div>
+</footer>
+
+</div>
+</body>
+</html>
