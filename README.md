@@ -89,6 +89,8 @@ INQUIRY_CHAT_MODEL=deepseek-v4.1-flash-1214 INQUIRY_L1_LIVE_MODEL=deepseek-v4.1-
 
 ## 目录
 
+> 文件级职责索引、提示词 3 点归属与「如无必要、勿增实体」防膨胀规范见 [docs/ARCHITECTURE_INDEX.md](docs/ARCHITECTURE_INDEX.md)。
+
 ```text
 persona-voice/
 ├── services/agent/          Python AI Agent（语音路线、回合入口分派、静音看门狗）

@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FREQ_PATH = ROOT / "data" / "phrase-freq.json"
 
 # (pattern, replacement, tag_name) —— 按先后顺序执行，保证自然口语且不破坏原意
@@ -21,7 +21,12 @@ ROBOTIC_RULES: tuple[tuple[re.Pattern[str], str, str], ...] = (
     (re.compile(r"请问这边是"), "是", "请问这边是"),
     (re.compile(r"请问你们这边是"), "是", "请问你们这边是"),
     (re.compile(r"我这边是"), "我是", "我这边是"),
-    (re.compile(r"请问贵司|贵司|贵公司"), "你们这边", "贵司"),
+    (re.compile(r"请问贵司|贵司|贵公司"), "你们", "贵司"),
+    (re.compile(r"对应款"), "替换型号", "对应款"),
+    (re.compile(r"不过先问一句[，,\s]*"), "", "不过先问一句"),
+    (re.compile(r"[，,\s]*先不打扰您了[。！!，,\s]*"), "，", "先不打扰您了"),
+    (re.compile(r"真人跟您沟通"), "语音选型助手跟您初筛", "真人跟您沟通"),
+    (re.compile(r"(?:稍后)?用这个号加您(?:微信)?"), "让我同事用工作微信加您", "用这个号加您"),
     (re.compile(r"请问还有什么可以帮您[的吗？?。！!]*"), "", "客服反问腔"),
     (re.compile(r"好[的]?[，,\s]*我记一下[。，,\s]*"), "行，", "好我记一下"),
     (re.compile(r"烦请告知"), "麻烦说下", "烦请告知"),
@@ -59,7 +64,8 @@ def de_robotize_text(text: str) -> tuple[str, list[str]]:
         if word in out:
             hits.append(word)
     # 清理替换可能留下的多余标点
-    out = re.sub(r"[，,]{2,}", "，", out).strip()
+    out = re.sub(r"[，,]{2,}", "，", out)
+    out = re.sub(r"^[，,]+", "", out).strip()
     return out, hits
 
 
@@ -77,17 +83,34 @@ _STREAM_TRIGGERS: tuple[str, ...] = (
     "智能询价助手",
 )
 
+# 2-3 字高频禁词或红线短语：允许从 1 字精确前缀暂扣，彻底消除跨 chunk 漏网（如「贵|司」「对|应款」「真|人跟您沟通」）。
+_SHORT_STREAM_TRIGGERS: tuple[tuple[str, int], ...] = (
+    ("贵司", 1),
+    ("贵公司", 1),
+    ("请问贵司", 2),
+    ("对应款", 1),
+    ("不过先问一句", 1),
+    ("先不打扰您了", 1),
+    ("真人跟您沟通", 1),
+    ("用这个号加您", 1),
+    ("稍后用这个号加您", 1),
+)
+
 
 def holdback_length(text: str) -> int:
     """流式安全刷新点：返回需要暂扣的尾部长度（最长触发词前缀）。
 
     只在尾部可能被截断成半条机器人腔规则时暂扣，其余情况返回 0——不引入额外时延。
-    只暂扣长度 ≥4 的前缀：像「您好」这种过短前缀几乎不可能是被截断的规则，
-    扣住反而会把「您好，」和后面的句子黏成一片，改变流式分片。
+    普通长规则暂扣长度 ≥4 的前缀（避免「您好」等普通词被黏连）；
+    对「贵司 / 对应款 / 真人跟您沟通 / 用这个号加您」等高频禁词按精确最小前缀暂扣。
     """
     best = 0
     for trigger in _STREAM_TRIGGERS:
         for k in range(4, len(trigger)):
+            if text.endswith(trigger[:k]):
+                best = max(best, k)
+    for trigger, min_k in _SHORT_STREAM_TRIGGERS:
+        for k in range(min_k, len(trigger)):
             if text.endswith(trigger[:k]):
                 best = max(best, k)
     return best
@@ -126,9 +149,9 @@ class PhraseFrequencyTracker:
         self.path = path
 
     def _load(self) -> dict[str, Any]:
-        if not self.path.exists():
-            return {"total_turns": 0, "robotic_hits": {}, "openers_4char": {}}
         try:
+            if not self.path.exists():
+                return {"total_turns": 0, "robotic_hits": {}, "openers_4char": {}}
             return json.loads(self.path.read_text(encoding="utf-8"))
         except Exception:
             return {"total_turns": 0, "robotic_hits": {}, "openers_4char": {}}
@@ -154,3 +177,98 @@ class PhraseFrequencyTracker:
             tmp.replace(self.path)
         except OSError:
             pass
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 单轮隐藏判读 `<r>...</r>` 流式剥离与防泄露清洗（原 stream_filter.py 并入本文件，
+# 统一作为「输出流清洗」单模块，真机与文字评测共用）
+# ─────────────────────────────────────────────────────────────────────────────
+
+_READ_OPEN_TAG = "<r>"
+_READ_CLOSE_TAG = "</r>"
+MAX_READ_TAG_CHARS = 60
+_FULL_READ_TAG_RE = re.compile(r"<r>(.*?)</r>", re.DOTALL)
+_STRAY_READ_TAG_RE = re.compile(r"</?r>")
+
+
+class TurnReadStreamFilter:
+    """逐 chunk 流式剥离句首 `<r>...</r>` 隐藏判读段的状态机（0ms 首字直通 + 超长熔断）。"""
+
+    def __init__(self, *, max_tag_chars: int = MAX_READ_TAG_CHARS) -> None:
+        self.max_tag_chars = max_tag_chars
+        self._state: str = "INIT"  # INIT | IN_TAG | PASSTHROUGH
+        self._buf: str = ""
+        self.read_note: str | None = None
+        self.aborted: bool = False
+
+    def feed(self, chunk: str) -> str:
+        if not chunk:
+            return ""
+        if self._state == "PASSTHROUGH":
+            return _STRAY_READ_TAG_RE.sub("", chunk)
+
+        self._buf += chunk
+
+        if self._state == "INIT":
+            stripped = self._buf.lstrip()
+            if not stripped:
+                return ""
+            if stripped.startswith(_READ_OPEN_TAG):
+                self._state = "IN_TAG"
+                self._buf = stripped[len(_READ_OPEN_TAG) :]
+            elif _READ_OPEN_TAG.startswith(stripped):
+                return ""
+            else:
+                out = _STRAY_READ_TAG_RE.sub("", self._buf)
+                self._buf = ""
+                self._state = "PASSTHROUGH"
+                return out
+
+        close_idx = self._buf.find(_READ_CLOSE_TAG)
+        if close_idx != -1:
+            note = self._buf[:close_idx].strip()
+            self.read_note = note or None
+            rest = self._buf[close_idx + len(_READ_CLOSE_TAG) :].lstrip(" \t\r\n")
+            self._buf = ""
+            self._state = "PASSTHROUGH"
+            return _STRAY_READ_TAG_RE.sub("", rest)
+
+        if len(self._buf) > self.max_tag_chars:
+            self.aborted = True
+            self.read_note = self._buf[: self.max_tag_chars].strip() or None
+            self._buf = ""
+            self._state = "PASSTHROUGH"
+            return ""
+
+        return ""
+
+    def flush(self) -> str:
+        if self._state == "INIT":
+            out = _STRAY_READ_TAG_RE.sub("", self._buf)
+            self._buf = ""
+            self._state = "PASSTHROUGH"
+            return out
+        if self._state == "IN_TAG":
+            if self._buf.strip() and self.read_note is None:
+                self.read_note = self._buf.strip()[: self.max_tag_chars]
+            self.aborted = True
+            self._buf = ""
+            self._state = "PASSTHROUGH"
+            return ""
+        return ""
+
+
+def strip_turn_read_tag(text: str) -> tuple[str, str | None]:
+    """整句剥离 `<r>...</r>` 隐藏判读段，返回 `(清洗后正文, read_note)`。"""
+    if not text:
+        return text, None
+    flt = TurnReadStreamFilter()
+    cleaned = flt.feed(text) + flt.flush()
+    read_note = flt.read_note
+    if "<r>" in cleaned or "</r>" in cleaned:
+        m = _FULL_READ_TAG_RE.search(cleaned)
+        if m and read_note is None:
+            read_note = m.group(1).strip() or None
+        cleaned = _FULL_READ_TAG_RE.sub("", cleaned)
+        cleaned = _STRAY_READ_TAG_RE.sub("", cleaned)
+    return cleaned.strip(), read_note

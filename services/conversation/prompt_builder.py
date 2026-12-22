@@ -92,16 +92,27 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     facts = call_task.buyer_facts
     if facts is not None:
         for label, v in (
+            ("联系人姓氏", f"姓{facts.caller_surname.strip()}" if getattr(facts, "caller_surname", "").strip() else ""),
+            ("来电原因", getattr(facts, "call_reason", "")),
             ("数量", facts.quantity),
             ("租期/周期", facts.rental_plan),
             ("到位时间", facts.need_by),
             ("用途", facts.usage),
             ("配置要求", facts.spec_floor),
             ("交付与发票", facts.delivery_invoice),
+            ("加微信备注", getattr(facts, "wechat_remark", "")),
+            ("发资料时效", getattr(facts, "followup_eta", "")),
             ("备注", facts.notes or ""),
         ):
             if v and v.strip():
                 fact_bits.append(f"{label}：{v.strip()}")
+        has_persona_wechat = bool(
+            getattr(facts, "caller_surname", "").strip()
+            or getattr(facts, "wechat_remark", "").strip()
+            or getattr(facts, "followup_eta", "").strip()
+        )
+        if has_persona_wechat and getattr(facts, "wechat_mode", "ask_callee_for_colleague") == "ask_callee_for_colleague":
+            fact_bits.append("加微信方式：主叫号不能登微信，请核对对方微信号/手机号，由同事用工作微信添加")
     facts_text = "；".join(fact_bits) if fact_bits else "具体细节拉群或微信发正式需求单对接"
 
     # 动态护栏

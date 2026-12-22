@@ -450,7 +450,7 @@ class RunTurnPostprocessTests(unittest.TestCase):
         outcome = asyncio.run(run_turn(
             core, brain, policy=policy, user_text="月租多少", mode="sequential",
         ))
-        self.assertEqual(outcome.reply, "你们这边要几台？")
+        self.assertEqual(outcome.reply, "你们要几台？")
         self.assertIn("de_robotize", [e["step"] for e in outcome.events])
 
 

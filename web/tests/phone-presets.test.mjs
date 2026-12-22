@@ -26,13 +26,21 @@ test("describeWhitelistNumber labels approved PLC suppliers and line types", () 
 test("buyerFactEntriesForTemplate omits rental-only labels for PLC template", () => {
   const entries = buyerFactEntriesForTemplate({
     company: "深圳市觅拓机器人科技有限公司",
+    caller_surname: "何",
+    call_reason: "新项目智能分选设备评估国产PLC替代，首批测试2到5台",
     usage: "智能分选设备测试单元",
     delivery_invoice: "需要开具 13% 增值税专票",
+    wechat_remark: "觅拓PLC选型",
+    followup_eta: "5分钟内",
   });
   const labels = entries.map((e) => e.label);
   assert.ok(labels.includes("买方公司"));
+  assert.ok(labels.includes("联系人姓氏"));
+  assert.ok(labels.includes("一句话来电原因"));
   assert.ok(labels.includes("用途与场景"));
   assert.ok(labels.includes("交付与开票"));
+  assert.ok(labels.includes("加微信备注"));
+  assert.ok(labels.includes("发资料时效"));
   assert.ok(!labels.includes("租期计划"));
 });
 

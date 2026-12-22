@@ -184,7 +184,7 @@ HELLO_ECHO_REPLY = "哎，在的，您说。"
 # R9 迭代：第 1/2 次纯「喂」的极短物理轻应（无业务内容的电话气口，非台词样本）。
 HELLO_STEP1_REPLY = "哎，在的。"
 HELLO_STEP2_REPLY = "哎，听得到，您说。"
-HELLO_STEP3_WECHAT_HANGUP = "可能信号不太好，我用这个号加您微信聊哈，先挂啦。"
+HELLO_STEP3_WECHAT_HANGUP = "可能信号不太好，稍后让我同事微信联系您，先挂啦。"
 INTERRUPTED_TAG = "（被打断，后半句对方没听到）"
 
 

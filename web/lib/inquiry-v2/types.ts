@@ -137,6 +137,11 @@ export interface BuyerFactsView {
   spec_floor?: string;
   delivery_invoice?: string;
   notes?: string | null;
+  caller_surname?: string;
+  call_reason?: string;
+  wechat_mode?: "ask_callee_for_colleague" | "caller_same_number";
+  wechat_remark?: string;
+  followup_eta?: string;
 }
 
 export interface PromptConfigView {

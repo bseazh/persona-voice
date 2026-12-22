@@ -214,7 +214,12 @@ def prepare_brain_led_messages(
     """
     from services.conversation.context import render_situation_message
     from services.conversation.rules import brain_led_enabled
-    from services.conversation.turn_mode import classify_turn_mode, respond_only_message
+    from services.conversation.turn_mode import (
+        classify_turn_mode,
+        compute_dialogue_budget,
+        respond_only_message,
+        wechat_handoff_message,
+    )
 
     if not brain_led_enabled():
         return None, None
@@ -228,16 +233,24 @@ def prepare_brain_led_messages(
         if played_text:
             just_now = f"你上一句只说到「{played_text[:40]}」就被打断"
 
-    # P2：分离「对话反应」与「目标推进」——对方在喊喂、问身份/号段、质疑复读时
-    # 进入 respond_only 纯回应模式，本轮不把 Goal 缺项清单塞进主脑上下文。
+    budget_hint = compute_dialogue_budget(core).render_hint()
+    call_task = getattr(core, "call_task", None)
+    read_tag_hint = "先写<r>意图|状态|重点</r>（≤15字，不播报）再说口语正文。"
+
+    # P2 + 真人化改造：分离「纯回应 / 转微信收尾 / 目标推进」——
+    # 对方喊喂、问身份、质疑机器人、要求加微信时，本轮不把 Goal 缺项清单塞进主脑上下文。
     # 只判当轮明确传入的 user_text（避免误读 core.turns 里上一轮残留的「喂」）；
     # 看门狗静音/思考催问和快到时限收尾始终保留准则。
     if user_text is not None and state not in ("time_low", "silent", "thinking"):
         turn_mode = classify_turn_mode(user_text)
+        if turn_mode.mode == "wechat_handoff":
+            situation = wechat_handoff_message(call_task, budget_hint=budget_hint)
+            return f"{situation}\n{read_tag_hint}", None
         if turn_mode.mode == "respond_only":
-            situation = respond_only_message(turn_mode.reason)
-            guideline = None
-            return situation, guideline
+            situation = respond_only_message(
+                turn_mode.reason, call_task=call_task, budget_hint=budget_hint
+            )
+            return f"{situation}\n{read_tag_hint}", None
 
     situation = render_situation_message(
         core,
@@ -245,7 +258,10 @@ def prepare_brain_led_messages(
         limit_seconds=limit_seconds,
         just_now=just_now,
     )
-    guideline = guideline_message_for(getattr(core, "call_task", None), state, played_text=played_text)
+    if situation:
+        extra = f"\n{budget_hint}\n{read_tag_hint}" if budget_hint else f"\n{read_tag_hint}"
+        situation = f"{situation}{extra}"
+    guideline = guideline_message_for(call_task, state, played_text=played_text)
     return situation, guideline
 
 
@@ -302,11 +318,15 @@ def postprocess_reply(
     避免把本轮自己刚写进轨迹的回复误标成「被打断」）。
     返回 (处理后文本, 触发记录)。
     """
-    record: dict = {"interrupted_tagged": False, "robotic_hits": [], "soft_cut": False}
+    record: dict = {"interrupted_tagged": False, "robotic_hits": [], "soft_cut": False, "turn_read": None}
     if mark_history:
         record["interrupted_tagged"] = mark_interrupted_history(core, interruption_streak)
     if not reply:
         return reply, record
+    from services.conversation.de_robotize import strip_turn_read_tag
+
+    reply, read_note = strip_turn_read_tag(reply)
+    record["turn_read"] = read_note
     cut = reply
     if not brain_led_enabled():
         # brain-led（1.7/N5）：开关打开时不再做被打断后的软截断——它和
@@ -360,6 +380,8 @@ async def _apply_postprocess(
     if record["robotic_hits"]:
         outcome.robotic_hits = list(record["robotic_hits"])
         outcome.events.append({"step": "de_robotize", "hits": list(record["robotic_hits"])})
+    if record.get("turn_read"):
+        outcome.events.append({"step": "voice.turn_read", "note": record["turn_read"]})
     reply, hangup, regenerated = await _maybe_regenerate_repeat(
         core, brain, directive, snapshot, reply
     )
@@ -814,9 +836,13 @@ def finish_turn_streaming(
     流式无法回滚重生成：复读只做检测并把反例交给下一轮（与 finish_turn 的
     重生成语义对齐：不让同一句再出现）。返回 (正文, 下一轮反例或 None)。
     """
+    from services.conversation.de_robotize import strip_turn_read_tag
     from services.conversation.turn import detect_verbatim_repeat, repeat_guard_text
 
-    raw_text = (reply or "")[:TRANSCRIPT_MAX_CHARS]
+    cleaned_reply, read_note = strip_turn_read_tag(reply or "")
+    raw_text = cleaned_reply[:TRANSCRIPT_MAX_CHARS]
+    if read_note and journal is not None:
+        journal.emit("voice.turn_read", {"turn_id": turn_id, "note": read_note})
     if freq_tracker is not None and raw_text:
         freq_tracker.record_turn(raw_text)
     if robotic_hits and journal is not None:

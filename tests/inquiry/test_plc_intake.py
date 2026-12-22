@@ -45,6 +45,37 @@ class PlcProfileIntakeTests(unittest.TestCase):
         serialized = call_task.model_dump_json()
         self.assertNotIn("6ES7214", serialized)
         self.assertNotIn("0XB0", serialized)
+        # 开票项只扣核心 Goal（口语化「专票」，不写死过细税率官腔）。
+        invoice_field = next(f for f in spec.target_fields if f.id == "invoice_support")
+        self.assertEqual(invoice_field.label, "能否开专票")
+        self.assertNotIn("13%", invoice_field.question_hint or "")
+
+    def test_intake_extracts_surname_and_keeps_oral_universal_prompts(self) -> None:
+        from services.task.main_agent.intake import build_dynamic_compile_prompt
+
+        # 固定模板命中时，原文姓氏自动覆盖 buyer_facts.caller_surname
+        out_plc = parse_requirement_universal(
+            "我姓林，深圳觅拓做智能分选设备，想找西门子 S7-1200 G2 的国产 PLC 替代。",
+            mode="offline",
+        )
+        self.assertIsNotNone(out_plc.spec.buyer_facts)
+        self.assertEqual(out_plc.spec.buyer_facts.caller_surname, "林")
+
+        # 未知行业离线兜底模板 0 处「贵司」，且同样提取姓氏
+        out_uni = parse_requirement_universal(
+            "联系人陈工，需要深圳办公室每周两次保洁服务报价。",
+            mode="offline",
+        )
+        self.assertIsNotNone(out_uni.spec.buyer_facts)
+        self.assertEqual(out_uni.spec.buyer_facts.caller_surname, "陈")
+        for f in out_uni.spec.target_fields:
+            self.assertNotIn("贵司", f.question_hint or "")
+
+        # DeepSeek 动态编译提示词显式包含去 AI 味口语约束与核心 Goal 减法规则
+        compile_prompt = build_dynamic_compile_prompt("帮我找深圳 CNC 铝合金打样工厂")
+        self.assertIn("口语化去 AI 味", compile_prompt)
+        self.assertIn("能否开专票", compile_prompt)
+        self.assertIn("核心决策 Goal", compile_prompt)
 
     def test_detect_verbatim_repeat_catches_repeated_tail_question(self) -> None:
         from services.conversation.turn import detect_verbatim_repeat

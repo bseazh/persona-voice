@@ -204,7 +204,10 @@ def build_dynamic_compile_prompt(user_text: str, *, feedback: str | None = None)
         "3. 其余字段的 depends_on 只能引用 fields 里已出现的 id；\n"
         "4. scope 用 offer 表达每个报价方案一行，不要随意用 offer_term"
         "（除非需求天然按租期/分期分组）；\n"
-        "5. 所有 id 用小写 snake_case，禁止重复。"
+        "5. 所有 id 用小写 snake_case，禁止重复；\n"
+        "6. 口语化去 AI 味：label 简短抓核心（如「能否开专票」，不要写「能否开具13%增值税专用发票」）；"
+        "question_hint 必须是真人同行打电话的大白话短句（≤18字），严禁出现「贵司/烦请/承接/是否可以/相应」等书面腔；\n"
+        "7. 只列核心决策 Goal，不把过细的追问脚本写死进字段，给外呼主脑留出自然发散和来回接话的空间。"
     )
 
 
@@ -758,7 +761,7 @@ def _compile_universal_template(
             priority=FieldPriority.REQUIRED,
             order=10,
             completion_hint="明确答复能或不能承接",
-            question_hint="请问贵司能承接这个需求吗？",
+            question_hint="你们这边能做这个吗？",
         ),
         FieldSpec(
             id="offer_specification",
@@ -853,7 +856,7 @@ def _harden_supplier_root_fields(spec: InquiryTaskSpec) -> None:
         if contract not in field.completion_hint:
             field.completion_hint = f"{field.completion_hint}（{contract}）".strip()
         if not field.question_hint:
-            field.question_hint = f"贵司{field.label.replace('能否', '').replace('是否', '')}吗？"
+            field.question_hint = f"你们{field.label.replace('能否', '').replace('是否', '')}吗？"
 
 
 def _spec_from_compile_payload(
@@ -1052,6 +1055,30 @@ def _offline_clarify(
     return captured, questions
 
 
+_SURNAME_RE = re.compile(
+    r"(?:我姓|本人姓|联系人[：:\s]*)([\u4e00-\u9fff])(?:先生|女士|总|工|经理)?"
+)
+
+
+def _apply_persona_from_text(spec: InquiryTaskSpec, text: str) -> None:
+    """从用户原文轻量提取联系人姓氏等人设信息，写入 buyer_facts（固定模板与通用解析共用）。"""
+    clean = (text or "").strip()
+    if not clean:
+        return
+    m = _SURNAME_RE.search(clean)
+    if not m:
+        return
+    surname = m.group(1).strip()
+    if not surname:
+        return
+    from services.task.schemas.buyer_facts import BuyerFacts
+
+    if spec.buyer_facts is None:
+        spec.buyer_facts = BuyerFacts(caller_surname=surname)
+    else:
+        spec.buyer_facts.caller_surname = surname
+
+
 def parse_requirement(
     user_text: str,
     *,
@@ -1064,6 +1091,7 @@ def parse_requirement(
     text = (user_text or "").strip()
     overrides = dict(user_overrides or {})
     _apply_internal_overrides(spec, overrides)
+    _apply_persona_from_text(spec, text)
     captured, questions = _offline_clarify(spec, text, overrides)
     if edited_fields is not None:
         spec = apply_edited_fields(spec, edited_fields)
@@ -1213,7 +1241,8 @@ def build_intake_prompt(
         "规则：\n"
         f"1. clarifications 数量 ≤ {MAX_CLARIFICATION_QUESTIONS}；\n"
         "2. constraints 只填用户文本能确定的字段，禁止编造；\n"
-        "3. internal_budget 属于敏感内部信息，只在用户明说时输出，绝不下发给供应商。"
+        "3. internal_budget 属于敏感内部信息，只在用户明说时输出，绝不下发给供应商；\n"
+        "4. clarifications 的 question 和 options 必须简短口语（如「需要专票」而非「需要开具13%增值税专用发票」），禁用「贵司/烦请/相应」。"
     )
 
 
@@ -1353,6 +1382,7 @@ def parse_requirement_universal(
 
     if mode == "offline":
         spec, captured = _compile_universal_template(text, overrides)
+        _apply_persona_from_text(spec, text)
         if edited_fields is not None:
             spec = apply_edited_fields(spec, edited_fields)
         questions = _build_universal_clarifications(
@@ -1388,6 +1418,7 @@ def parse_requirement_universal(
             spec, questions, captured = _spec_from_compile_payload(
                 payload, text, overrides
             )
+            _apply_persona_from_text(spec, text)
         except (LLMIntakeError, SpecValidationError) as exc:
             feedback = str(exc)[:600]
             last_error = exc

@@ -148,7 +148,7 @@ def _goal_state(core: PhoneSessionCore, directive: NextDirective) -> dict[str, A
 def _offline_opening(core: PhoneSessionCore) -> str:
     directive = select_next(core.ledger, remaining_seconds=600)
     focus = directive.focus_goal.label if directive.focus_goal else "合作意向"
-    return f"您好，想跟贵司了解一下{focus}的情况，方便说下吗？"
+    return f"您好，想跟你们了解一下{focus}的情况，方便说下吗？"
 
 
 async def start_live_session(

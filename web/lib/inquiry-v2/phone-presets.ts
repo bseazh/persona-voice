@@ -85,12 +85,17 @@ export function lineTypeBadge(lineType: LineType): string {
 
 const BUYER_FACT_LABELS: Record<string, string> = {
   company: "买方公司",
+  caller_surname: "联系人姓氏",
+  call_reason: "一句话来电原因",
   quantity: "数量",
   rental_plan: "租期计划",
   need_by: "到位时间",
   usage: "用途与场景",
   spec_floor: "规格参考",
   delivery_invoice: "交付与开票",
+  wechat_mode: "加微信方式",
+  wechat_remark: "加微信备注",
+  followup_eta: "发资料时效",
   notes: "补充说明",
 };
 

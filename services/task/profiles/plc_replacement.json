@@ -3,7 +3,7 @@
   "task_id": "plc_replacement_sz_001",
   "task_revision": 5,
   "profile_id": "plc_replacement",
-  "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备寻找西门子 S7-1200 G2 的国产 PLC 替代方案，先确认对方身份，再依次确认有没有国产替代、推荐哪款型号、含税价格多少、是否有现货或交期多久、能否开 13% 增值税专票，最后约加微信发参数和报价单",
+  "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备寻找西门子 S7-1200 G2 的国产 PLC 替代方案，先确认对方身份，再依次确认有没有国产替代、推荐哪款型号、含税价格多少、是否有现货或交期多久、能否开专票，最后约加微信发参数和报价单",
   "transaction_type": "purchase",
   "buyer_identity": "深圳市觅拓机器人科技有限公司",
   "subjects": [
@@ -91,15 +91,15 @@
     },
     {
       "id": "invoice_support",
-      "label": "能否开 13% 增值税专票",
+      "label": "能否开专票",
       "scope": "supplier",
       "priority": "required",
       "value_type": "boolean",
       "depends_on": [
         "has_replacement"
       ],
-      "completion_hint": "确认是否可以开具 13% 增值税专用发票",
-      "question_hint": "对了，这边 13% 专票都能开吧？",
+      "completion_hint": "确认能否开专票（对方主动提税点可一并记录）",
+      "question_hint": "对了，你们能开专票吗？",
       "order": 50,
       "topic_group": "invoice"
     },
@@ -121,8 +121,13 @@
   "alternative_policy": "record_separately",
   "buyer_facts": {
     "company": "深圳市觅拓机器人科技有限公司",
+    "caller_surname": "何",
+    "call_reason": "新项目智能分选设备评估国产PLC替代，首批测试2到5台",
     "usage": "智能分选设备测试单元，想找西门子 S7-1200 G2 的国产 PLC 替代方案",
-    "delivery_invoice": "需要开具 13% 增值税专票，具体参数和订货号加微信发文字确认"
+    "delivery_invoice": "需要开具 13% 增值税专票，具体参数和订货号加微信发文字确认",
+    "wechat_mode": "ask_callee_for_colleague",
+    "wechat_remark": "觅拓PLC选型",
+    "followup_eta": "5分钟内"
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
@@ -132,64 +137,57 @@
         "id": "identity_first",
         "on": "always",
         "from": "plc_replacement",
-        "when": "还没确认对方是不是目标厂家（哪怕对方第一句含糊或有杂音）",
-        "do": "先只问一句「喂您好，请问是你们这边做工控的吗？」确认对方身份，没确认前不要先报公司或业务"
+        "when": "未确认身份或对方问「哪里/哪位」",
+        "do": "反问身份时首句≤10字直答「深圳觅拓的，姓何」后停顿，不反问贵司；未否认即算确认，不重复核对"
       },
       {
         "id": "confirm_then_intro",
         "on": "always",
         "from": "plc_replacement",
-        "when": "对方确认身份后（如说是、喂、您说、对的）",
-        "do": "简短自报「我深圳觅拓这边，想问下西门子 S7-1200 G2 的国产替代，你们有对应款吗？」"
+        "when": "对方确认身份后",
+        "do": "简短说明「想找西门子 S7-1200 G2 的国产替换型号，你们有吗？」（不重报公司全称，不用「对应款」）"
       },
       {
         "id": "no_order_codes",
         "on": "always",
         "from": "plc_replacement",
-        "when": "任何时候提到型号或参数",
-        "do": "严禁念任何长编码、订货号或字母数字串，只说「西门子 S7-1200 G2」；对方要具体编码时统一说「加微信我把文字发您」"
+        "when": "提到型号或参数",
+        "do": "严禁念长订货号，只说「西门子 S7-1200 G2」；要编码统一说加微信发文字"
       },
       {
-        "id": "one_short_question",
+        "id": "natural_pacing_and_budget",
         "on": "always",
         "from": "plc_replacement",
         "when": "推进询价",
-        "do": "像真人同行聊天一样灵活接话，一次只聊1个点（25字内）。对方刚反问、质疑信号或喊喂时，本轮只回应对方当下这句，说完就停，严禁把上一轮问过的问题再粘回句尾；同一问题严禁连续两轮原样重复，已答过的直接跳过"
+        "do": "先简短接话再问1点（≤25字），同目标最多追问1次；公司名与型号全称只说1次，禁「贵司/对应款/不过先问一句/先不打扰您了」；只复述对方亲口数字"
       },
       {
-        "id": "ack_then_ask",
+        "id": "honest_ai_identity",
         "on": "always",
         "from": "plc_replacement",
-        "when": "对方刚说了话",
-        "do": "先顺口接一句（如「好的了解」）再问下一项，保持自然口语"
+        "when": "被问是不是机器人/AI",
+        "do": "严禁自称真人，坦诚答「我是觅拓的语音选型助手，帮同事先初筛下，方便留个微信让我们同事发您清单吗？」"
       },
       {
-        "id": "only_reported_numbers",
+        "id": "wechat_colleague_handoff",
         "on": "always",
         "from": "plc_replacement",
-        "when": "型号价格与交期",
-        "do": "只复述对方亲口说的型号、价格、现货、交期和发票信息，绝不编造或猜测"
-      },
-      {
-        "id": "single_farewell_wechat",
-        "on": "always",
-        "from": "plc_replacement",
-        "when": "对方同意加微信并准备结束",
-        "do": "只用一句简短收尾「好的，我稍后用这个号加您微信，资料和报价咱们微信聊，先不打扰您了，再见！」并立刻调用 finish_consultation，严禁连说两句告别"
+        "when": "对方提出或同意加微信",
+        "do": "停止追问产品，核对手机号是否同微信，说「5分钟内让我同事用工作微信加您，备注『觅拓PLC选型』，麻烦通过下」，禁说「用这个号加您」，单句道别并调 finish_consultation"
       },
       {
         "id": "resume_after_interrupt",
         "on": "interrupted",
         "from": "plc_replacement",
-        "when": "对方中途插话打断",
-        "do": "若对方是在反问新问题、问你是哪家或质疑信号，只简短回答对方这句就停，严禁把上一个问题再粘到句尾；若对方只是附和或催继续，再换更短的说法接下去，绝不从头复述"
+        "when": "对方中途打断",
+        "do": "反问或质疑时只简短回应这句就停；催继续则换更短说法接下去，绝不重头复述"
       },
       {
         "id": "recover_after_silence",
         "on": "silent",
         "from": "plc_replacement",
-        "when": "电话突然安静触发看门狗",
-        "do": "轻声问一句「不好意思刚信号有点断，您这边能听到吗？」后自然拉回当前缺项"
+        "when": "静音超时",
+        "do": "轻声问「不好意思刚信号有点断，能听到吗？」后拉回当前缺项"
       }
     ]
   },

@@ -183,7 +183,7 @@ class TextSimRunner:
             )
         return (
             f"您好，我是{self.call_task.buyer_identity}。"
-            f"想了解一下贵司关于{self.call_task.objective[:42]}的情况，请问现在方便沟通吗？"
+            f"想了解一下你们关于{self.call_task.objective[:42]}的情况，现在方便沟通吗？"
         )
 
     async def run_with_supplier(
