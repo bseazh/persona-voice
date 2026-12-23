@@ -347,10 +347,14 @@
 | `services/task/schemas/prompt_config.py` | `tests/inquiry/test_brain_led_dialogue.py`（19）、`tests/inquiry/test_checkpointer.py`（4）、`tests/inquiry/test_dialogue_profile.py`（11）、`tests/inquiry/test_discovery.py`（35）、`tests/inquiry/test_dynamic_subgoal.py`（17）、`tests/inquiry/test_feedback_advisor.py`（8）、`tests/inquiry/test_feishu_idempotency.py`（6）、`tests/inquiry/test_goal_manager.py`（12）、`tests/inquiry/test_intake_options.py`（10）、`tests/inquiry/test_l1_e2e.py`（21）、`tests/inquiry/test_livekit_adapter.py`（17）、`tests/inquiry/test_m10_llm_driven.py`（5）、`tests/inquiry/test_m85_hardening.py`（15）、`tests/inquiry/test_m9a.py`（7）、`tests/inquiry/test_m9b.py`（15）、`tests/inquiry/test_m9d.py`（20）、`tests/inquiry/test_m9g_naturalness.py`（6）、`tests/inquiry/test_main_agent.py`（30）、`tests/inquiry/test_plc_intake.py`（4）、`tests/inquiry/test_schemas.py`（9）、`tests/inquiry/test_simulated_call.py`（26）、`tests/inquiry/test_task_queue.py`（24）、`tests/inquiry/test_turn_mode.py`（10）、`tests/inquiry/test_verifier_compare.py`（32） |
 | `services/task/tools/discovery.py` | `tests/inquiry/test_bocha_discovery.py`（3）、`tests/inquiry/test_discovery.py`（35）、`tests/inquiry/test_m9a.py`（7） |
 | `web/app/api/consult-agent/route.ts` | `web/tests/consult-agent-route.test.mjs`（5） |
+| `web/app/api/inquiry-v2/calls/[callId]/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
+| `web/app/api/inquiry-v2/compare/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
+| `web/app/api/inquiry-v2/intake/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/app/api/inquiry-v2/phone/dial/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/phone/hangup/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/phone/readiness/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/phone/status/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
+| `web/app/api/inquiry-v2/prompt-preview/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（10） |
 | `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/phone-guardrails.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
@@ -362,26 +366,22 @@
 
 ## 3. 没有任何测试引用的源码文件
 
-共 38 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
+共 34 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
 
 - `services/agent/qwen_stt.py`
 - `web/app/api/consult-phone/route.ts`
 - `web/app/api/consult/events/route.ts`
 - `web/app/api/consult/feishu-pending/route.ts`
 - `web/app/api/inquiry-v2/calls/[callId]/recording/route.ts`
-- `web/app/api/inquiry-v2/calls/[callId]/route.ts`
 - `web/app/api/inquiry-v2/calls/route.ts`
 - `web/app/api/inquiry-v2/clarify/route.ts`
-- `web/app/api/inquiry-v2/compare/route.ts`
 - `web/app/api/inquiry-v2/discover/route.ts`
 - `web/app/api/inquiry-v2/feedback/analyze/route.ts`
 - `web/app/api/inquiry-v2/feedback/apply/route.ts`
-- `web/app/api/inquiry-v2/intake/route.ts`
 - `web/app/api/inquiry-v2/login/logout/route.ts`
 - `web/app/api/inquiry-v2/login/route.ts`
 - `web/app/api/inquiry-v2/plan/route.ts`
 - `web/app/api/inquiry-v2/profiles/route.ts`
-- `web/app/api/inquiry-v2/prompt-preview/route.ts`
 - `web/app/api/inquiry-v2/publish-feishu/route.ts`
 - `web/app/api/inquiry-v2/queue/next/route.ts`
 - `web/app/api/inquiry-v2/run/route.ts`
@@ -403,7 +403,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（75 个文件，共 831 条用例）
+## 4. 测试文件清单（76 个文件，共 836 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -475,6 +475,7 @@
 | `web/tests/call-archive.test.mjs` | 10 | `web/lib/inquiry-v2/call-archive.ts` |
 | `web/tests/calls-export.test.mjs` | 4 | `web/lib/inquiry-v2/calls-export.ts` |
 | `web/tests/consult-agent-route.test.mjs` | 5 | `web/app/api/consult-agent/route.ts` |
+| `web/tests/core-api-routes.test.mjs` | 5 | `web/app/api/inquiry-v2/calls/[callId]/route.ts`、`web/app/api/inquiry-v2/compare/route.ts`、`web/app/api/inquiry-v2/intake/route.ts`、`web/app/api/inquiry-v2/prompt-preview/route.ts` |
 | `web/tests/m10-prompt-config.test.mjs` | 4 | `web/lib/inquiry-v2/prompt-preview.ts` |
 | `web/tests/m8-phone-guardrails.test.mjs` | 9 | `web/app/api/inquiry-v2/phone/dial/route.ts`、`web/app/api/inquiry-v2/phone/hangup/route.ts`、`web/app/api/inquiry-v2/phone/readiness/route.ts`、`web/app/api/inquiry-v2/phone/status/route.ts`、`web/lib/inquiry-v2/phone-guardrails.ts` |
 | `web/tests/m85-export.test.mjs` | 6 | `web/lib/inquiry-v2/rehearsal.ts`、`web/lib/inquiry-v2/report-export.ts` |

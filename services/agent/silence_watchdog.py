@@ -38,6 +38,7 @@ class SilenceWatchdog:
     def __init__(self, config: WatchdogConfig | None = None) -> None:
         self.config = config or WatchdogConfig()
         self.ai_speaking = False
+        self.ai_thinking = False
         self.user_speaking = False
         self.silence_since: float | None = None
         self._pending_interrupt = False
@@ -52,6 +53,18 @@ class SilenceWatchdog:
 
     def note_ai_speaking(self, speaking: bool, now: float | None = None) -> None:
         self._note_speaking("ai", bool(speaking), now)
+
+    def note_ai_thinking(self, thinking: bool, now: float | None = None) -> None:
+        """主脑生成中（llm_node 运行中）暂停看门狗计时，防止思考超 1.5s 误触发续说。"""
+        self.ai_thinking = bool(thinking)
+        if self.ai_thinking:
+            self.silence_since = None
+            self._cycle_step = 0
+            self._last_check_at = None
+        elif not self.ai_speaking and not self.user_speaking:
+            self.silence_since = time.monotonic() if now is None else now
+            self._cycle_step = 0
+            self._last_check_at = None
 
     def note_user_speaking(self, speaking: bool, now: float | None = None) -> None:
         self._note_speaking("user", bool(speaking), now)
@@ -94,7 +107,7 @@ class SilenceWatchdog:
         now = time.monotonic() if now is None else now
         if self.closed or self.wrapup_started:
             return None
-        if self.ai_speaking or self.user_speaking or self.silence_since is None:
+        if self.ai_speaking or self.ai_thinking or self.user_speaking or self.silence_since is None:
             return None
         elapsed = now - self.silence_since
         cfg = self.config

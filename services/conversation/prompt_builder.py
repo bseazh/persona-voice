@@ -163,6 +163,11 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     from services.task.schemas.prompt_config import PromptPreferences
 
     prefs_obj = config.preferences if config is not None else PromptPreferences()
-    return head + "\n" + render_preferences_text(prefs_obj)
+    spoken_style = (
+        "电话口语：每轮1句（15到30字）说完即停；先报意向，问细节再展开；"
+        "不复述对方的话；没听清或被打断直接极短接话（如「喂，能听到吗？」），不扯信号问题；"
+        "被问是否机器人坦诚说是采购语音助手。"
+    )
+    return head + spoken_style + "\n\n" + render_preferences_text(prefs_obj)
 
 

@@ -144,7 +144,7 @@ class R10_FillerMinCharsTests(unittest.TestCase):
 
 class R11_AudioFillerDelayTests(unittest.TestCase):
     def test_audio_filler_delay_constant(self) -> None:
-        self.assertEqual(rules.AUDIO_FILLER_DELAY_S, 0.18)
+        self.assertEqual(rules.AUDIO_FILLER_DELAY_S, 1.2)
 
 
 class R12_AudioFillerCapTests(unittest.TestCase):

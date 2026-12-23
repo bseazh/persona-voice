@@ -49,6 +49,7 @@ from services.conversation.context import TurnParams  # noqa: E402
 from services.conversation.rules import (  # noqa: E402
     FALSE_INTERRUPTION_TIMEOUT_S,
     FAREWELL_FORCE_CLOSE_S,
+    AUDIO_FILLER_MAX_PER_CALL,
     HELLO_HANGUP_FORCE_CLOSE_S,
     HISTORY_MAX_ITEMS,
     INTERRUPTION_MIN_WORDS,
@@ -287,10 +288,12 @@ def build_turn_latency_payload(metrics, user_stage=None, *, turn_id=None,
     return payload
 
 
+END_CALL_FORCE_CLOSE_S = 1.0
+
 # brain-led（2.4 修复）：代码让主脑开口的几种情形——没有对方的新发言，是代码用
 # session.generate_reply(instructions=...) 请主脑说一句。每项是（原因，指令开头，指令后半）。
 PROACTIVE_REPLY_INSTRUCTIONS = (
-    ('watchdog_resume', '刚才好像断了一下', '，接着把没说完的说完。'),
+    ('watchdog_resume', '对方停顿未接话', '，极短问一句「喂，能听到吗？」或1句简短接话，不提信号问题。'),
     ('watchdog_check', '对方很久没出声', '，问一句「还在吗」。'),
     ('watchdog_giveup', '对方可能已经不在了', '：道谢告别并结束通话。'),
     ('time_limit', '电话即将到达时长上限', '。现在收尾。'),
@@ -355,6 +358,7 @@ class ConsultationAssistant(Agent):
         self.ivr = IvrNavigator()
         self._last_ivr_text = ""
         self.filler_count = 0
+        self._audio_filler_count = 0
         self.filler_pool = None
         self._turn_filler_eligible = False
         self._turn_filler_user_text = ""
@@ -608,6 +612,7 @@ class ConsultationAssistant(Agent):
             decoupled
             and self.filler_pool is not None
             and getattr(self.filler_pool, 'enabled', False)
+            and self._audio_filler_count < AUDIO_FILLER_MAX_PER_CALL
             and len(latest_text) >= TURN_FILLER_MIN_CHARS
         )
         # brain-led（2.4 修复）：看门狗、到时限收尾这些「代码请主脑开口」的几轮没有对方的新发言。
@@ -751,6 +756,9 @@ class ConsultationAssistant(Agent):
         )
         read_filter = TurnReadStreamFilter()
         pending_text = ""
+        _wd_thinking = getattr(self.controller, 'silence_watchdog', None) if self.controller else None
+        if _wd_thinking is not None and hasattr(_wd_thinking, 'note_ai_thinking'):
+            _wd_thinking.note_ai_thinking(True)
         try:
             while True:
                 if first_pull and filler_budget_ok:
@@ -838,6 +846,8 @@ class ConsultationAssistant(Agent):
             cancelled=True
             raise
         finally:
+            if _wd_thinking is not None and hasattr(_wd_thinking, 'note_ai_thinking'):
+                _wd_thinking.note_ai_thinking(False)
             raw_joined = ''.join(generated)
             raw_text = strip_turn_read_tag(raw_joined)[0][:TRANSCRIPT_MAX_CHARS]
             repeat_guard_u = None
@@ -918,6 +928,7 @@ class ConsultationAssistant(Agent):
             if picked is not None:
                 filler_id, filler_text, filler_frames = picked
                 self._audio_filler_fired = True
+                self._audio_filler_count += 1
                 filler_used = True
                 self._last_filler_text = filler_text
                 first_audio_ms = round((time.monotonic() - started) * 1000, 1)
@@ -984,7 +995,7 @@ class ConsultationAssistant(Agent):
         # close_room 内部先跑 before_close（flush v2_call_result <20KB）再发 closed；
         # await sleep(0) 让 force_close_after_farewell 立刻置位 finishing=True，
         # 配合 llm_node 顶部守卫彻底阻止告别后再多说一句话。
-        asyncio.create_task(controller.force_close_after_farewell(0.5, f'llm_end_call:{reason[:60]}'))
+        asyncio.create_task(controller.force_close_after_farewell(END_CALL_FORCE_CLOSE_S, f'llm_end_call:{reason[:60]}'))
         await asyncio.sleep(0)
         return '正在挂断电话'
 
