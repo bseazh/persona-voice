@@ -29,7 +29,7 @@ _IVR_PROMPT_RE = re.compile(
 
 _EXTENSION_PROMPT_RE = re.compile(r"(播分机|拨分机|分机号|输入分机|直拨分机)")
 _SALES_MENU_RE = re.compile(
-    r"(?:业务咨询|商务询价|商务咨询|销售部|销售咨询|销售|采购|租赁|产品选型|产品咨询)"
+    r"(?:业务咨询|商务询价|商务咨询|购买(?:及|与)?(?:其他)?咨询|销售部|销售咨询|销售|采购|租赁|产品选型|产品咨询)"
     r"[^，。；\n]{0,8}?请?[按拨]\s*([0-9零一二三四五六七八九\*#])"
 )
 _OPERATOR_MENU_RE = re.compile(
@@ -46,6 +46,11 @@ _IVR_HOLD_RE = re.compile(
 # 仅含非目标选项（技术/售后/报修/投诉/财务/人事/英文）的分段菜单识别
 _NON_TARGET_MENU_RE = re.compile(
     r"(技术咨询|技术支持|售后服务|产品报修|报修|维修|投诉|建议|财务|人事|招聘|英文|English)"
+)
+
+# 对端 PBX 未检测到 DTMF 按键时的超时提示（用于触发单次通道回退 inband <-> rfc4733）
+_IVR_KEY_TIMEOUT_RE = re.compile(
+    r"(?:按键超时|未检测到按键|输入超时|您没有按键|没有收到您的按键)"
 )
 
 MAX_PRESSES = 5
@@ -87,6 +92,14 @@ def is_ivr_hold_announcement(text: str | None) -> bool:
     return bool(_IVR_HOLD_RE.search(clean))
 
 
+def is_ivr_key_timeout(text: str | None) -> bool:
+    """判定对方本段语音是否提示按键超时/未检测到按键。"""
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    return bool(_IVR_KEY_TIMEOUT_RE.search(clean))
+
+
 def is_non_target_menu_only(text: str | None) -> bool:
     """判定对方本段 IVR 语音是否仅含非目标选项（无销售/人工/分机选项）。"""
     clean = (text or "").strip()
@@ -123,6 +136,7 @@ class IvrNavigator:
     last_menu_text: str = ""
     stuck_rounds: int = 0
     waited_non_target_chunks: int = 0
+    fallback_used: bool = False
     history: list[dict] = field(default_factory=list)
 
     def note_menu_heard(self, menu_text: str, *, now: float | None = None) -> tuple[bool, str | None]:
@@ -225,14 +239,27 @@ class IvrNavigator:
         })
         return True, digits
 
+    def alternate_dtmf_mode(self, current_mode: str) -> str | None:
+        """按键超时后切换另一条 DTMF 通道（inband <-> rfc4733），每段 IVR 最多回退一次。"""
+        if self.fallback_used:
+            return None
+        self.fallback_used = True
+        return "rfc4733" if current_mode == "inband" else "inband"
+
     def on_human_turn(self, text: str | None) -> bool:
         """非 IVR 语音到达时退出 IVR 静默态，返回是否刚刚完成切换。"""
         if not self.active:
             return False
-        if is_ivr_prompt(text) or is_ivr_hold_announcement(text):
+        if is_ivr_prompt(text) or is_ivr_hold_announcement(text) or is_ivr_key_timeout(text):
             return False
         self.active = False
+        self.started_at = None
+        self.stuck_rounds = 0
+        self.last_menu_text = ""
+        self.last_digits = None
+        self.last_press_at = None
         self.waited_non_target_chunks = 0
+        self.fallback_used = False
         return True
 
     def ivr_system_message(self, menu_text: str) -> str:

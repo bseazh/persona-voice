@@ -542,5 +542,144 @@ class IvrCall2RegressionTests(unittest.TestCase):
         self.assertEqual(session.generate_reply.call_count, 1)
 
 
+class IvrCall9AndFallbackTests(unittest.TestCase):
+    """TDD 回归：复现 Call #7/#8（雷赛按键超时）与 Call #9（西门子转回主菜单超时及购买咨询菜单）。"""
+
+    def test_on_human_turn_resets_timer_and_menu_state_so_reentry_does_not_timeout(self) -> None:
+        nav = IvrNavigator()
+        ok1, _ = nav.validate_and_record("7", "订单支持请按7", reason="llm_choice", now=0.0)
+        ok2, _ = nav.validate_and_record("2", "常规查询请按2", reason="llm_choice", now=10.0)
+        self.assertTrue(ok1 and ok2)
+        nav.fallback_used = True
+        nav.stuck_rounds = 1
+        nav.waited_non_target_chunks = 1
+
+        self.assertTrue(nav.on_human_turn("喂你好，西门子订单支持，请问有什么帮您？"))
+        self.assertFalse(nav.active)
+        self.assertIsNone(nav.started_at)
+        self.assertEqual(nav.stuck_rounds, 0)
+        self.assertEqual(nav.last_menu_text, "")
+        self.assertIsNone(nav.last_digits)
+        self.assertIsNone(nav.last_press_at)
+        self.assertEqual(nav.waited_non_target_chunks, 0)
+        self.assertFalse(nav.fallback_used)
+        # 单通累计按键数与历史保留
+        self.assertEqual(nav.press_count, 2)
+        self.assertEqual(len(nav.history), 2)
+
+        # >45s 后回到主菜单不得触发 ivr_timeout
+        ok_heard, err_heard = nav.note_menu_heard("购买及其他咨询请按五", now=60.0)
+        self.assertTrue(ok_heard)
+        self.assertIsNone(err_heard)
+        ok3, d3 = nav.validate_and_record("5", "购买及其他咨询请按五", reason="rule_sales_menu", now=61.0)
+        self.assertTrue(ok3)
+        self.assertEqual(d3, "5")
+
+    def test_rule_digits_recognizes_siemens_purchase_menu(self) -> None:
+        nav = IvrNavigator()
+        self.assertTrue(is_ivr_prompt("购买及其他咨询请按五"))
+        self.assertEqual(nav.rule_digits("购买及其他咨询请按五"), ("5", "rule_sales_menu"))
+
+    def test_is_ivr_key_timeout_and_alternate_dtmf_mode(self) -> None:
+        from services.conversation.ivr import is_ivr_key_timeout
+
+        self.assertTrue(is_ivr_key_timeout("按键超时。您好，欢迎致电雷赛智能客户服务中心，商务咨询请按1。"))
+        self.assertTrue(is_ivr_key_timeout("未检测到按键，请重新输入。"))
+        self.assertTrue(is_ivr_key_timeout("输入超时，请按1。"))
+        self.assertTrue(is_ivr_key_timeout("您没有按键。"))
+        self.assertTrue(is_ivr_key_timeout("没有收到您的按键。"))
+        self.assertFalse(is_ivr_key_timeout("喂你好，请问有什么可以帮您？"))
+
+        nav = IvrNavigator()
+        self.assertEqual(nav.alternate_dtmf_mode("inband"), "rfc4733")
+        self.assertTrue(nav.fallback_used)
+        self.assertIsNone(nav.alternate_dtmf_mode("rfc4733"))
+
+        nav2 = IvrNavigator()
+        self.assertEqual(nav2.alternate_dtmf_mode("rfc4733"), "inband")
+        self.assertIsNone(nav2.alternate_dtmf_mode("inband"))
+
+    def test_llm_node_key_timeout_falls_back_to_rfc4733_once_and_stays_silent(self) -> None:
+        import sys
+        import time
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        agent_dir = str(root / "services" / "agent")
+        if agent_dir not in sys.path:
+            sys.path.insert(0, agent_dir)
+
+        from services.agent.consultation_voice import ConsultationAssistant
+
+        class _FakeItem:
+            def __init__(self, role: str, text_content: str) -> None:
+                self.role = role
+                self.text_content = text_content
+                self.content = [text_content]
+                self.id = f"id-{role}-{len(text_content)}"
+                self.interrupted = False
+
+        class _FakeChatCtx:
+            def __init__(self) -> None:
+                self.items: list[_FakeItem] = [_FakeItem("system", "STATIC_HEAD")]
+
+            def add_message(self, *, role: str, content: str) -> None:
+                self.items.append(_FakeItem(role, content))
+
+            def truncate(self, *, max_items: int) -> None:
+                pass
+
+        class _FakeBrain:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def stream(self, _req):
+                self.calls += 1
+                yield "不应在按键超时回退时开口"
+
+        events: list[tuple[str, dict]] = []
+        journal = SimpleNamespace(emit=lambda name, payload=None: events.append((name, payload or {})))
+        participant = SimpleNamespace(publish_dtmf=AsyncMock())
+        room = SimpleNamespace(local_participant=participant)
+        ctrl = SimpleNamespace(
+            finishing=False, closed=False, journal=journal, session=None,
+            ctx=SimpleNamespace(room=room),
+            force_close_after_farewell=AsyncMock(),
+        )
+        assistant = ConsultationAssistant(ctrl)
+        assistant.chat_brain = _FakeBrain()
+
+        # 模拟 70s 前已通过 inband 按下 "1"
+        t_old = time.monotonic() - 70.0
+        ok, _ = assistant.ivr.validate_and_record(
+            "1", "您好，欢迎致电雷赛智能客户服务中心，商务咨询请按1。", reason="rule_sales_menu", now=t_old,
+        )
+        self.assertTrue(ok)
+
+        async def _run_turn(user_text: str) -> list[str]:
+            ctx = _FakeChatCtx()
+            ctx.add_message(role="user", content=user_text)
+            return [c async for c in assistant.llm_node(ctx, tools=[], model_settings=None)]
+
+        timeout_prompt = "按键超时。您好，欢迎致电雷赛智能客户服务中心，商务咨询请按1。"
+        with patch.dict(os.environ, {"VOICE_DTMF_MODE": "inband"}):
+            out1 = asyncio.run(_run_turn(timeout_prompt))
+            self.assertEqual(out1, [], "按键超时回退时必须保持静默")
+            self.assertEqual(assistant.chat_brain.calls, 0, "按键超时回退时不得调用主脑")
+            self.assertEqual(participant.publish_dtmf.await_count, 1)
+            self.assertEqual(participant.publish_dtmf.await_args_list[0].kwargs, {"code": 1, "digit": "1"})
+            fb_events = [p for name, p in events if name == "dtmf_sent" and p.get("reason") == "key_timeout_fallback"]
+            self.assertEqual(len(fb_events), 1)
+            self.assertEqual(fb_events[0]["mode"], "rfc4733")
+            self.assertEqual(fb_events[0]["digits"], "1")
+
+            # 第二次收到按键超时不得再次触发回退
+            out2 = asyncio.run(_run_turn(timeout_prompt))
+            self.assertEqual(out2, [])
+            self.assertEqual(participant.publish_dtmf.await_count, 1)
+            fb_events_2 = [p for name, p in events if name == "dtmf_sent" and p.get("reason") == "key_timeout_fallback"]
+            self.assertEqual(len(fb_events_2), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

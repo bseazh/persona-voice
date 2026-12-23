@@ -478,7 +478,11 @@ class ConsultationAssistant(Agent):
         - handled_immediately=True：已完成规则直拨或熔断挂断，本轮不再调 LLM；
         - is_ivr_llm_turn=True：已注入 IVR 静默选键系统提示，交由 LLM 调 send_dtmf。
         """
-        from services.conversation.ivr import is_ivr_hold_announcement, is_ivr_prompt
+        from services.conversation.ivr import (
+            is_ivr_hold_announcement,
+            is_ivr_key_timeout,
+            is_ivr_prompt,
+        )
 
         # 防 LiveKit 工具回环：send_dtmf 刚在当前 user 轮执行完毕，不再触发二次 LLM 生成/连环按键。
         for item in reversed(getattr(chat_ctx, 'items', []) or []):
@@ -492,6 +496,25 @@ class ConsultationAssistant(Agent):
         ext = getattr(sup, 'extension', None) if sup is not None else None
         if ext and not self.ivr.known_extension:
             self.ivr.known_extension = ext
+
+        if latest_text and is_ivr_key_timeout(latest_text) and self.ivr.last_digits:
+            from services.agent.dtmf import resolve_dtmf_mode, send_dtmf_digits
+            current_mode = resolve_dtmf_mode()
+            alt_mode = self.ivr.alternate_dtmf_mode(current_mode)
+            if alt_mode is not None:
+                self.ivr.started_at = time.monotonic()
+                room = getattr(getattr(self.controller, 'ctx', None), 'room', None)
+                if room is not None:
+                    res = await send_dtmf_digits(room, self.ivr.last_digits, mode=alt_mode)
+                    self.ivr.last_press_at = time.monotonic()
+                    if journal is not None:
+                        journal.emit('dtmf_sent', {
+                            'digits': self.ivr.last_digits,
+                            'reason': 'key_timeout_fallback',
+                            'mode': res.get('mode'),
+                            'press_count': self.ivr.press_count,
+                        })
+                return True, False
 
         if latest_text and is_ivr_prompt(latest_text):
             self._last_ivr_text = latest_text
