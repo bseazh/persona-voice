@@ -5,7 +5,7 @@
   "profile_id": "plc_replacement",
   "objective": "为深圳市觅拓机器人科技有限公司的智能分选设备寻找西门子 S7-1200 G2 的国产 PLC 替代方案，把能不能替代、推荐型号、价格与票据这些事跟对方自然聊清楚",
   "transaction_type": "purchase",
-  "buyer_identity": "深圳市觅拓机器人科技有限公司",
+  "buyer_identity": "深圳觅拓",
   "subjects": [
     {
       "id": "plc_s7_1200_g2",
@@ -121,7 +121,7 @@
   "alternative_policy": "record_separately",
   "buyer_facts": {
     "company": "深圳市觅拓机器人科技有限公司",
-    "caller_surname": "何",
+    "caller_surname": "",
     "call_reason": "新项目智能分选设备评估国产PLC替代，首批测试2到5台",
     "usage": "智能分选设备测试单元，想找西门子 S7-1200 G2 的国产 PLC 替代方案",
     "delivery_invoice": "需要开专票，具体参数和订货号加微信发文字确认",
@@ -139,7 +139,7 @@
         "on": "always",
         "from": "plc_replacement",
         "when": "未确认身份或问哪里/哪位",
-        "do": "简短报公司简称加姓氏说完就停；没否认不再核对身份"
+        "do": "被问来历时简短报「深圳觅拓」即可，不报姓氏，说完等对方反应；未否认不再核对"
       },
       {
         "id": "confirm_then_intro",
@@ -160,7 +160,7 @@
         "on": "always",
         "from": "plc_replacement",
         "when": "对方提出或同意加微信",
-        "do": "不再追问产品；未说清同号再核对手机，已说清直接约同事工作微信加与备注；主叫号不登微信；道别收尾"
+        "do": "不再追问产品；有我方微信号直接报，否则要对方微信号或手机号约同事加并说备注；不问座机/400是否同号；主叫号不登微信；道别收尾"
       }
     ]
   },

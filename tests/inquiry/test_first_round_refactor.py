@@ -69,7 +69,7 @@ class OpeningSkipTests(unittest.TestCase):
             mode="offline",
         )
         prompt = build_chat_brain_prompt(compile_call_tasks(intake.spec)[0])
-        self.assertIn("深圳觅拓机器人采购这边", prompt, "buyer_identity 动态渲染")
+        self.assertIn("你是「深圳觅拓」", prompt, "buyer_identity 动态渲染")
         self.assertIn("优易电脑租赁", prompt, "供应商短名动态渲染")
         self.assertIn("低配版", prompt, "标的动态渲染")
 

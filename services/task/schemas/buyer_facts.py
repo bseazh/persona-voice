@@ -25,6 +25,7 @@ class BuyerFacts(BaseModel):
         default="ask_callee_for_colleague",
         description="加微信方式：ask_callee_for_colleague（默认，主叫SIM不可登微信，由同事工作微信加对方）或 caller_same_number",
     )
+    colleague_wechat_id: str = Field(default="", description="我方同事工作微信号（配置后可直接报给对方添加）")
     wechat_remark: str = Field(default="", description="加微信好友验证备注，如「觅拓PLC选型」")
     followup_eta: str = Field(default="", description="预计加微信/发资料时效，如「5分钟内」")
 

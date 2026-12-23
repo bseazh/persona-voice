@@ -356,5 +356,64 @@ class SharedBaseGuidelinesTests(unittest.TestCase):
         self.assertIn("no_order_codes", ids)
 
 
+class SelfIntroAndLandlineWechatTests(unittest.TestCase):
+    """简化自报家门（仅报深圳觅拓、不报姓氏）+ 座机/400 加微信双选项契约。"""
+
+    def test_self_intro_drops_surname_and_uses_short_company_name(self) -> None:
+        from services.conversation.prompt_builder import build_chat_brain_prompt
+
+        plc_spec = load_profile("plc_replacement")
+        self.assertEqual(plc_spec.buyer_identity, "深圳觅拓")
+        self.assertIsNotNone(plc_spec.buyer_facts)
+        self.assertEqual(plc_spec.buyer_facts.caller_surname, "")
+
+        plc_task = compile_call_tasks(plc_spec)[0]
+        plc_prompt = build_chat_brain_prompt(plc_task)
+        self.assertIn("你是「深圳觅拓」", plc_prompt)
+        self.assertNotIn("联系人姓氏", plc_prompt)
+        self.assertNotIn("姓何", plc_prompt)
+
+        identity_g = next(g for g in plc_spec.prompt_config.guidelines if g.id == "identity_first")
+        self.assertIn("深圳觅拓", identity_g.do)
+        self.assertIn("不报姓氏", identity_g.do)
+
+        dual_spec = load_profile("workstation_rental_dual")
+        self.assertEqual(dual_spec.buyer_identity, "深圳觅拓")
+
+    def test_colleague_wechat_id_schema_and_prompt_rendering_two_options(self) -> None:
+        from services.conversation.prompt_builder import build_chat_brain_prompt
+        from services.task.schemas.buyer_facts import BuyerFacts
+
+        # 默认字段为空，向后兼容旧档案
+        default_facts = BuyerFacts()
+        self.assertEqual(default_facts.colleague_wechat_id, "")
+
+        # 未配置我方微信号时：不渲染「我方微信号」，提示要对方微信号/手机号并禁问座机/400同号
+        plc_spec = load_profile("plc_replacement")
+        plc_task = compile_call_tasks(plc_spec)[0]
+        prompt_without_id = build_chat_brain_prompt(plc_task)
+        self.assertNotIn("我方微信号：", prompt_without_id)
+        self.assertIn("座机/400", prompt_without_id)
+        self.assertIn("微信号", prompt_without_id)
+
+        # 配置了我方同事工作微信号时：渲染「我方微信号」并说明可直接报给对方添加
+        spec_with_id = plc_spec.model_copy(deep=True)
+        spec_with_id.buyer_facts.colleague_wechat_id = "mituo_sales_01"
+        task_with_id = compile_call_tasks(spec_with_id)[0]
+        self.assertEqual(task_with_id.buyer_facts.colleague_wechat_id, "mituo_sales_01")
+        prompt_with_id = build_chat_brain_prompt(task_with_id)
+        self.assertIn("我方微信号：mituo_sales_01", prompt_with_id)
+        self.assertIn("座机/400", prompt_with_id)
+        self.assertLessEqual(len(prompt_with_id), 1200, f"带我方微信号后整通不变块超预算：{len(prompt_with_id)} 字")
+
+    def test_wechat_pitch_guidelines_handle_landline_with_two_options(self) -> None:
+        for pid in ("workstation_rental_dual", "plc_replacement"):
+            spec = load_profile(pid)
+            wechat_g = next(g for g in spec.prompt_config.guidelines if g.id == "wechat_pitch")
+            self.assertIn("座机/400", wechat_g.do, f"{pid}.wechat_pitch 必须明确禁止问座机/400是否同号")
+            self.assertIn("我方微信号", wechat_g.do, f"{pid}.wechat_pitch 必须包含报我方微信号选项")
+            self.assertIn("对方微信号或手机号", wechat_g.do, f"{pid}.wechat_pitch 必须包含要对方微信号或手机号选项")
+
+
 if __name__ == "__main__":
     unittest.main()

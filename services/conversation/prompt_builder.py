@@ -121,19 +121,29 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
             ("用途", facts.usage),
             ("配置要求", facts.spec_floor),
             ("交付与发票", facts.delivery_invoice),
+            ("我方微信号", getattr(facts, "colleague_wechat_id", "")),
             ("加微信备注", getattr(facts, "wechat_remark", "")),
             ("发资料时效", getattr(facts, "followup_eta", "")),
             ("备注", facts.notes or ""),
         ):
             if v and v.strip():
                 fact_bits.append(f"{label}：{v.strip()}")
+        colleague_wx = getattr(facts, "colleague_wechat_id", "").strip()
         has_persona_wechat = bool(
             getattr(facts, "caller_surname", "").strip()
+            or colleague_wx
             or getattr(facts, "wechat_remark", "").strip()
             or getattr(facts, "followup_eta", "").strip()
         )
         if has_persona_wechat and getattr(facts, "wechat_mode", "ask_callee_for_colleague") == "ask_callee_for_colleague":
-            fact_bits.append("加微信方式：主叫号不能登微信，请核对对方微信号/手机号，由同事用工作微信添加")
+            if colleague_wx:
+                fact_bits.append(
+                    "加微信方式：主叫号不登微信；可直接报我方工作微信号让对方添加，或要对方微信号/手机号由同事添加，切勿问座机/400是否同号"
+                )
+            else:
+                fact_bits.append(
+                    "加微信方式：主叫号不登微信；请要对方微信号或手机号由同事工作微信添加，切勿问座机/400是否微信同号"
+                )
     facts_text = "；".join(fact_bits) if fact_bits else "具体细节拉群或微信发正式需求单对接"
 
     # 动态护栏
