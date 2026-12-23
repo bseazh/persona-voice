@@ -43,7 +43,7 @@ def synthesize_dtmf_pcm(
     sample_rate: int = 16000,
     tone_ms: int = 160,
     gap_ms: int = 120,
-    amplitude: float = 0.35,
+    amplitude: float = 0.55,
 ) -> bytes:
     """合成 ITU-T Q.23 16-bit signed mono PCM 双音多频音频字节流。"""
     digits = normalize_digits(raw_digits)

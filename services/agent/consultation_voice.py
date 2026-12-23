@@ -480,6 +480,13 @@ class ConsultationAssistant(Agent):
         """
         from services.conversation.ivr import is_ivr_hold_announcement, is_ivr_prompt
 
+        # 防 LiveKit 工具回环：send_dtmf 刚在当前 user 轮执行完毕，不再触发二次 LLM 生成/连环按键。
+        for item in reversed(getattr(chat_ctx, 'items', []) or []):
+            if getattr(item, 'role', None) == 'user':
+                break
+            if getattr(item, 'type', None) == 'function_call_output' and getattr(item, 'name', None) == 'send_dtmf':
+                return True, False
+
         core = getattr(getattr(self, 'orchestrator', None), 'core', None)
         sup = getattr(getattr(core, 'call_task', None), 'supplier', None)
         ext = getattr(sup, 'extension', None) if sup is not None else None
@@ -494,6 +501,13 @@ class ConsultationAssistant(Agent):
                     journal.emit('ivr_abort', {'reason': err, 'press_count': self.ivr.press_count})
                 if self.controller is not None:
                     asyncio.create_task(self.controller.force_close_after_farewell(0.5, f'ivr_no_human:{err}'))
+                return True, False
+
+            if self.ivr.in_cooldown():
+                if journal is not None:
+                    journal.emit('ivr_cooldown_silent', {
+                        'press_count': self.ivr.press_count, 'text': latest_text[:60],
+                    })
                 return True, False
 
             rule = self.ivr.rule_digits(latest_text)

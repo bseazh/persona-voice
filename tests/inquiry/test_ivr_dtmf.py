@@ -59,7 +59,8 @@ class IvrDetectionAndRulesTests(unittest.TestCase):
         sup = SupplierRef(supplier_id="s1", name="测试厂", phone="075512345678", extension="8001#")
         nav = IvrNavigator(known_extension=sup.extension)
         self.assertEqual(nav.rule_digits("请播分机号码，查号请拨零"), ("8001#", "known_extension"))
-        self.assertIsNone(nav.rule_digits("商务询价请按2"))
+        self.assertEqual(nav.rule_digits("商务询价请按2"), ("2", "rule_sales_menu"))
+        self.assertIsNone(nav.rule_digits("投诉与建议请按3"))
 
     def test_normalize_digits_handles_chinese_words(self) -> None:
         self.assertEqual(normalize_digits(" 8001 井号键 "), "8001#")
@@ -280,6 +281,102 @@ class IvrHoldAndLlmNodeE2ETests(unittest.TestCase):
         self.assertEqual(assistant.chat_brain.calls, 1)
         self.assertIn("王经理您好", "".join(out3))
         self.assertTrue(any(name == "ivr_exited_to_human" for name, _ in events))
+
+
+class IvrLiveBugRegressionTests(unittest.TestCase):
+    """TDD 回归：复现真机 21555e53 & c8fe9cae 暴露的 IVR 连环按键与插嘴 Bug。"""
+
+    def test_rule_digits_matches_business_sales_and_operator_menu(self) -> None:
+        nav = IvrNavigator()
+        hit = nav.rule_digits("业务咨询请按1，售后服务请按2，转人工请按0。")
+        self.assertIsNotNone(hit, "标准业务咨询/销售菜单应直接由规则命中，不漏给 LLM")
+        self.assertEqual(hit[0], "1")
+
+        nav2 = IvrNavigator()
+        hit2 = nav2.rule_digits("售后服务请按2，转人工请按0。")
+        self.assertIsNotNone(hit2, "无销售选项时应直接由规则命中转人工")
+        self.assertEqual(hit2[0], "0")
+
+    def test_post_press_cooldown_ignores_split_tail_menu_chunk(self) -> None:
+        nav = IvrNavigator()
+        ok, digits = nav.validate_and_record("1", "业务咨询请按1，", reason="业务咨询", now=10.0)
+        self.assertTrue(ok)
+        self.assertEqual(digits, "1")
+        self.assertTrue(nav.in_cooldown(now=10.8), "刚按完键 0.8s 内收到同句切碎尾段必须处于冷却静默")
+        self.assertFalse(nav.in_cooldown(now=14.0), "超过冷却窗口后应允许下一级菜单按键")
+
+    def test_llm_node_after_send_dtmf_tool_output_stays_silent(self) -> None:
+        """复现 c8fe9cae：send_dtmf 返回后 LiveKit 二次调 llm_node 时必须完全静默、不再调主脑。"""
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        agent_dir = str(root / "services" / "agent")
+        if agent_dir not in sys.path:
+            sys.path.insert(0, agent_dir)
+
+        from services.agent.consultation_voice import ConsultationAssistant
+
+        class _FakeItem:
+            def __init__(self, *, role: str | None = None, text_content: str = "", item_type: str = "message", name: str = "") -> None:
+                self.type = item_type
+                self.role = role
+                self.text_content = text_content
+                self.content = [text_content] if text_content else []
+                self.name = name
+                self.id = f"id-{item_type}-{name or role}"
+                self.interrupted = False
+
+        class _FakeChatCtx:
+            def __init__(self) -> None:
+                self.items = [
+                    _FakeItem(role="system", text_content="STATIC_HEAD"),
+                    _FakeItem(role="user", text_content="业务咨询请按1，"),
+                    _FakeItem(item_type="function_call", name="send_dtmf"),
+                    _FakeItem(item_type="function_call_output", name="send_dtmf", text_content="已发送按键 1"),
+                ]
+
+            def add_message(self, *, role: str, content: str) -> None:
+                self.items.append(_FakeItem(role=role, text_content=content))
+
+            def truncate(self, *, max_items: int) -> None:
+                pass
+
+        class _FakeBrain:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def stream(self, _req):
+                self.calls += 1
+                yield "不应在 send_dtmf 后开口"
+
+        journal = SimpleNamespace(emit=lambda *_a, **_kw: None)
+        ctrl = SimpleNamespace(
+            finishing=False, closed=False, journal=journal, session=None,
+            ctx=SimpleNamespace(room=SimpleNamespace(local_participant=SimpleNamespace(publish_dtmf=AsyncMock()))),
+            force_close_after_farewell=AsyncMock(),
+        )
+        assistant = ConsultationAssistant(ctrl)
+        assistant.chat_brain = _FakeBrain()
+        assistant.ivr.validate_and_record("1", "业务咨询请按1，", reason="业务咨询")
+
+        ctx = _FakeChatCtx()
+        out = asyncio.run(self._collect(assistant.llm_node(ctx, tools=[], model_settings=None)))
+        self.assertEqual(out, [], "send_dtmf 工具返回后的二次 llm_node 必须静默返回空流")
+        self.assertEqual(assistant.chat_brain.calls, 0, "send_dtmf 后不得再调主脑导致连环按键或对着 IVR 说话")
+        ctrl.force_close_after_farewell.assert_not_called()
+
+    @staticmethod
+    async def _collect(agen) -> list[str]:
+        return [c async for c in agen]
+
+    def test_inband_dtmf_default_amplitude_is_clear_and_audible(self) -> None:
+        import struct
+
+        pcm = synthesize_dtmf_pcm("1")
+        samples = struct.unpack(f"<{len(pcm) // 2}h", pcm)
+        peak = max(abs(s) for s in samples)
+        self.assertGreaterEqual(peak, 14000, f"inband DTMF 峰值过低 ({peak})，手机听筒难以听清")
 
 
 if __name__ == "__main__":

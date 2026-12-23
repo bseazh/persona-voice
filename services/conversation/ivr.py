@@ -28,6 +28,14 @@ _IVR_PROMPT_RE = re.compile(
 )
 
 _EXTENSION_PROMPT_RE = re.compile(r"(播分机|拨分机|分机号|输入分机|直拨分机)")
+_SALES_MENU_RE = re.compile(
+    r"(?:业务咨询|商务询价|商务咨询|销售部|销售咨询|销售|采购|租赁|产品选型|产品咨询)"
+    r"[^，。；\n]{0,8}?请?[按拨]\s*([0-9零一二三四五六七八九\*#])"
+)
+_OPERATOR_MENU_RE = re.compile(
+    r"(?:人工服务|转人工|人工坐席|人工台|人工|总机|查号)"
+    r"[^，。；\n]{0,8}?请?[按拨]\s*([0-9零一二三四五六七八九\*#])"
+)
 
 # 企业总机转接/排队过渡播报：处于 IVR 静默态时收到此类语音应继续静默等待，不得开口与播报对话。
 _IVR_HOLD_RE = re.compile(
@@ -38,6 +46,7 @@ _IVR_HOLD_RE = re.compile(
 MAX_PRESSES = 5
 MAX_STUCK_ROUNDS = 2
 MAX_IVR_SECONDS = 45.0
+PRESS_COOLDOWN_S = 3.0
 SAME_MENU_JACCARD = 0.70
 
 
@@ -88,9 +97,11 @@ class IvrNavigator:
     max_presses: int = MAX_PRESSES
     max_stuck_rounds: int = MAX_STUCK_ROUNDS
     max_ivr_seconds: float = MAX_IVR_SECONDS
+    press_cooldown_s: float = PRESS_COOLDOWN_S
 
     active: bool = False
     started_at: float | None = None
+    last_press_at: float | None = None
     press_count: int = 0
     last_digits: str | None = None
     last_menu_text: str = ""
@@ -107,18 +118,31 @@ class IvrNavigator:
             return False, "ivr_timeout"
         return True, None
 
+    def in_cooldown(self, *, now: float | None = None) -> bool:
+        """刚发完按键后的静默冷却窗：忽略 ASR 切碎的同句菜单尾段，避免 1 秒内连按两键。"""
+        if self.last_press_at is None or self.press_cooldown_s <= 0:
+            return False
+        ts = time.monotonic() if now is None else now
+        return (ts - self.last_press_at) < self.press_cooldown_s
+
     def rule_digits(self, menu_text: str) -> tuple[str, str] | None:
-        """已知分机号规则优先：当配置了 extension 且听到「拨分机号」提示时直接返回。"""
-        if not self.known_extension:
-            return None
-        if not _EXTENSION_PROMPT_RE.search(menu_text or ""):
-            return None
-        digits = normalize_digits(self.known_extension)
-        if not VALID_DTMF_RE.fullmatch(digits):
-            return None
-        if self.last_digits == digits:
-            return None
-        return digits, "known_extension"
+        """规则优先直拨（0ms 静默发键，不进 LLM）：
+        1) 已知分机号 + 听到「拨分机号」提示；
+        2) 明确商务/销售/业务咨询菜单选项；
+        3) 无销售选项时，明确转人工/总机/查号菜单选项。
+        """
+        text = menu_text or ""
+        if self.known_extension and _EXTENSION_PROMPT_RE.search(text):
+            digits = normalize_digits(self.known_extension)
+            if VALID_DTMF_RE.fullmatch(digits) and self.last_digits != digits:
+                return digits, "known_extension"
+        for pattern, reason in ((_SALES_MENU_RE, "rule_sales_menu"), (_OPERATOR_MENU_RE, "rule_operator_menu")):
+            match = pattern.search(text)
+            if match:
+                digits = normalize_digits(match.group(1))
+                if VALID_DTMF_RE.fullmatch(digits):
+                    return digits, reason
+        return None
 
     def validate_and_record(
         self,
@@ -162,6 +186,7 @@ class IvrNavigator:
 
         self.press_count += 1
         self.last_digits = digits
+        self.last_press_at = ts
         if menu_text:
             self.last_menu_text = menu_text
         self.history.append({
