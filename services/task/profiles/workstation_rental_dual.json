@@ -223,7 +223,7 @@
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
-    "opening_template": "喂你好，请问你们这边工作站出租吗？",
+    "opening_template": "你好，请问是{supplier_short}吗？",
     "guidelines": [
       {
         "id": "ack_then_ask",
@@ -251,7 +251,7 @@
         "on": "always",
         "from": "规则2+风格6+9",
         "when": "用词和交期",
-        "do": "说「现货」不说「现机」；交期说「付款后X天到」；显卡报型号不念中文数字"
+        "do": "说「现货」不说「现机」；交期说「付款后X天到」；简称4070/4090不重念工作站、不念中文数字"
       },
       {
         "id": "only_reported_numbers",
@@ -328,7 +328,7 @@
         "on": "opening",
         "from": "D2新写",
         "when": "开场来意还没说出口",
-        "do": "先把来意1句话说清（问细节再展开配置），不主动说哪家，顺口接对方的话"
+        "do": "对方已报公司名不再核对；先把来意1句话说清（问细节再展开配置），不主动说哪家，顺口接对方的话"
       },
       {
         "id": "interrupted_ack",

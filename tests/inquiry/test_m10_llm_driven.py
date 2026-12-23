@@ -42,14 +42,14 @@ class M10PromptConfigSchemaTests(unittest.TestCase):
         self.assertIsNotNone(cfg)
         assert cfg is not None
         self.assertEqual(cfg.decision_mode, "llm_driven")
-        self.assertIn("工作站出租吗", cfg.opening_template)
+        self.assertEqual(cfg.opening_template, "你好，请问是{supplier_short}吗？")
 
     def test_prompt_config_overrides_default_opening(self) -> None:
         spec = parse_requirement_universal(DUAL_REQUEST, mode="offline").spec
         task = compile_call_tasks(spec)[0]
         # 阶段 6.5：旧版提示词已删除，开场模板经 agent.py v2_opening 注入真机；
         # 断言默认开场与供应商在编译后的任务里原样可用。
-        self.assertIn("工作站出租吗", task.prompt_config.opening_template)
+        self.assertEqual(task.prompt_config.opening_template, "你好，请问是{supplier_short}吗？")
         self.assertEqual(task.supplier.name, "优易电脑租赁（深圳）有限公司")
         prompt = build_chat_brain_prompt(task)
         self.assertIn("优易电脑租赁", prompt, "供应商短名渲染进 chat brain 提示词")

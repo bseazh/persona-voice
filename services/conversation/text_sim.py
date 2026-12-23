@@ -180,22 +180,10 @@ class TextSimRunner:
         policy.interruption_streak = policy.interruption_streak + 1 if "（被打断" in last_agent else 0
 
     def _opening_line(self) -> str:
-        """回给提出人第 5 条：优先用档案的开场模板；没有模板的任务沿用原句。
+        """优先用档案的开场模板；与真机 agent.py 共用 prompt_builder.render_opening_template。"""
+        from services.conversation.prompt_builder import render_opening_template
 
-        占位符替换与真机 agent.py 同款（{supplier_name} / {buyer_identity}）。
-        """
-        config = getattr(self.call_task, "prompt_config", None)
-        template = (getattr(config, "opening_template", "") or "").strip() if config else ""
-        if template:
-            return (
-                template
-                .replace("{supplier_name}", self.call_task.supplier.name)
-                .replace("{buyer_identity}", self.call_task.buyer_identity)
-            )
-        return (
-            f"您好，我是{self.call_task.buyer_identity}。"
-            f"想了解一下你们关于{self.call_task.objective[:42]}的情况，现在方便沟通吗？"
-        )
+        return render_opening_template(self.call_task)
 
     async def run_with_supplier(
         self,

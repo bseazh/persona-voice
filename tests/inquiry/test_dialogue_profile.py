@@ -161,5 +161,63 @@ class DualProfileTests(unittest.TestCase):
             self.assertLessEqual(len(line), 60, f"{g.id} 状态准则过长：{len(line)} 字")
 
 
+class OpeningAndWordingTuningTests(unittest.TestCase):
+    """开场确认公司名 + 简称型号 + 静态预算约束。"""
+
+    def test_workstation_dual_opening_is_short_company_confirmation(self) -> None:
+        from services.conversation.prompt_builder import render_opening_template
+
+        task = compile_call_tasks(load_profile("workstation_rental_dual"))[0]
+        rendered = render_opening_template(task)
+        self.assertEqual(rendered, "你好，请问是优易电脑租赁吗？")
+        self.assertLessEqual(len(rendered), 16)
+        self.assertNotIn("{supplier_short}", rendered)
+        self.assertNotIn("{supplier_name}", rendered)
+
+    def test_plc_replacement_opening_is_concise_company_confirmation(self) -> None:
+        from services.conversation.prompt_builder import render_opening_template
+        from services.task.schemas import SupplierRef
+
+        spec = load_profile("plc_replacement")
+        task = compile_call_tasks(
+            spec,
+            [SupplierRef(supplier_id="samkoon_sz", name="显控科技（深圳）", phone="13802559061")],
+        )[0]
+        rendered = render_opening_template(task)
+        self.assertEqual(rendered, "你好，请问是显控科技吗？")
+        self.assertLessEqual(len(rendered), 16)
+        self.assertNotIn("{supplier_short}", rendered)
+
+    def test_workstation_dual_short_model_naming_and_skip_reconfirm_company(self) -> None:
+        import os
+
+        from services.conversation.prompt_builder import build_chat_brain_prompt
+
+        task = compile_call_tasks(load_profile("workstation_rental_dual"))[0]
+        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1"}):
+            prompt = build_chat_brain_prompt(task)
+        self.assertLessEqual(len(prompt), 1200, f"整通不变块超预算：{len(prompt)} 字")
+        always_text = render_always_guidelines(task.prompt_config)
+        self.assertIn("4070", always_text)
+        self.assertIn("4090", always_text)
+
+        opening_g = next(g for g in task.prompt_config.guidelines if g.id == "opening_intent")
+        self.assertIn("先把来意", opening_g.do)
+        self.assertTrue(
+            any(kw in opening_g.do for kw in ("已报公司", "报了公司", "公司名")),
+            f"opening_intent 缺少「对方已报公司名不再核对」约束：{opening_g.do}",
+        )
+        self.assertLessEqual(len(f"- {opening_g.when}→{opening_g.do}"), 60)
+
+    def test_text_sim_opening_renders_supplier_short(self) -> None:
+        from services.conversation.text_sim import TextSimRunner
+
+        task = compile_call_tasks(load_profile("workstation_rental_dual"))[0]
+        runner = TextSimRunner(task)
+        opening = runner._opening_line()
+        self.assertEqual(opening, "你好，请问是优易电脑租赁吗？")
+        self.assertNotIn("{supplier_short}", opening)
+
+
 if __name__ == "__main__":
     unittest.main()

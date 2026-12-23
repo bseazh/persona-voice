@@ -295,12 +295,8 @@ async def persona_voice(ctx: JobContext) -> None:
         from services.task.schemas import CallTaskSpec
         v2_task = CallTaskSpec.model_validate(configuration['call_task_spec'])
         if v2_task.prompt_config and v2_task.prompt_config.opening_template.strip():
-            v2_opening = (
-                v2_task.prompt_config.opening_template
-                .replace('{supplier_name}', v2_task.supplier.name)
-                .replace('{buyer_identity}', v2_task.buyer_identity)
-                .strip()
-            )
+            from services.conversation.prompt_builder import render_opening_template
+            v2_opening = render_opening_template(v2_task).strip()
         channel_mode = channel_mode_for_room(ctx.room.name)  # FR-010: sim-ai-* 真机记为 l3_sip_phone
         orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
         orch_ref['core'] = orchestrator.core  # R7：供 turn_latency 回填 turn_id。

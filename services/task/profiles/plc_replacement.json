@@ -131,7 +131,7 @@
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
-    "opening_template": "喂您好，请问是{supplier_short}这边吗？",
+    "opening_template": "你好，请问是{supplier_short}吗？",
     "guidelines": [
       {
         "id": "identity_first",
