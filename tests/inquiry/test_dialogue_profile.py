@@ -464,5 +464,48 @@ class Call1AuditFixesTests(unittest.TestCase):
         self.assertLessEqual(len(prompt), 1200, f"带11位我方微信号后超预算：{len(prompt)} 字")
 
 
+class ModelQuestionNoPrematureWechatTests(unittest.TestCase):
+    """TDD：复现 Call #1（显控胡经理）对方问「哪个型号啊？」时抢先甩微信不答型号的缺陷。"""
+
+    def test_plc_subject_requirements_do_not_induce_premature_wechat(self) -> None:
+        spec = load_profile("plc_replacement")
+        req_blob = json.dumps(spec.subjects[0].requirements, ensure_ascii=False)
+        self.assertNotIn("加微信", req_blob, "subjects.requirements 不得含加微信诱因，避免一问型号就甩微信")
+        self.assertNotIn("不口播", req_blob, "subjects.requirements 不得写不口播，避免误导模型不敢重说 S7-1200 G2")
+        no_order = next(g for g in spec.prompt_config.guidelines if g.id == "no_order_codes")
+        self.assertIn("勿提前提微信", no_order.do)
+
+    def test_whitebox_hard_rule_flags_premature_wechat_on_model_question(self) -> None:
+        from services.conversation.simulated_call import check_whitebox_hard_rules
+
+        bad_trace = [
+            {
+                "kind": "voice.turn_context_snapshot",
+                "payload": {"turn_seq": 2, "user_text": "嗯，哪个型号啊？", "slots": {"task_brief_chars": 1150}},
+            },
+            {
+                "kind": "voice.turn_output_snapshot",
+                "payload": {"turn_seq": 2, "tts_text": "具体订货号我这边不念，方便的话加个微信，我发文字资料给您核对。"},
+            },
+        ]
+        violations = check_whitebox_hard_rules(bad_trace)
+        self.assertTrue(
+            any("premature_wechat_on_model_question" in v for v in violations),
+            f"对方仅问「哪个型号啊？」却甩微信不答型号必须命中白盒硬规则，实际: {violations}",
+        )
+
+        good_trace = [
+            {
+                "kind": "voice.turn_context_snapshot",
+                "payload": {"turn_seq": 2, "user_text": "嗯，哪个型号啊？", "slots": {"task_brief_chars": 1150}},
+            },
+            {
+                "kind": "voice.turn_output_snapshot",
+                "payload": {"turn_seq": 2, "tts_text": "西门子 S7-1200 G2，想问下你们有能平替的国产 PLC 吗？"},
+            },
+        ]
+        self.assertEqual(check_whitebox_hard_rules(good_trace), [])
+
+
 if __name__ == "__main__":
     unittest.main()

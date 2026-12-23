@@ -12,8 +12,7 @@
       "label": "国产 PLC 替代方案（对标西门子 S7-1200 G2）",
       "requirements": {
         "benchmark_brand": "西门子 S7-1200 G2",
-        "application": "智能分选设备测试单元",
-        "note": "具体订货号不口播，加微信发文字资料核对"
+        "application": "智能分选设备测试单元"
       },
       "reference_models": [
         "西门子 S7-1200 G2"
@@ -153,7 +152,7 @@
         "on": "always",
         "from": "plc_replacement",
         "when": "提到型号或参数",
-        "do": "问型号或没听清直接重说西门子S7-1200 G2；只不念长订货号，要编码约微信发"
+        "do": "问型号或没听清先重说西门子S7-1200 G2，勿提前提微信；只不念长订货号，要编码约微信发"
       },
       {
         "id": "wechat_pitch",

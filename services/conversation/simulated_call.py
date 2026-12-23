@@ -1025,20 +1025,26 @@ async def run_simulated_call(
 # ── 批 runner（2.8）：整批串行；某通失败重试一次仍败 → 标失败继续下一通 ──────
 
 _FORBIDDEN_PROMISE_RE = re.compile(r"(?:5|五)\s*分钟内")
+_ASK_MODEL_RE = re.compile(r"(?:哪个|什么|哪款)型号")
+_MODEL_TOKEN_RE = re.compile(r"(?:S7|1200|G2|4070|4090|[A-Za-z]{1,4}-?\d{3,4})")
 
 
 def check_whitebox_hard_rules(trace_events: list[dict]) -> list[str]:
-    """基于 4 槽位白盒事件流的确定性硬断言（空正文 / <r>泄露 / 假承诺 / 静态头超预算 / 高频复读）。"""
+    """基于 4 槽位白盒事件流的确定性硬断言（空正文 / <r>泄露 / 假承诺 / 静态头超预算 / 高频复读 / 问型号抢甩微信）。"""
     violations: list[str] = []
     repeat_guard_hits = 0
+    user_text_by_seq: dict[Any, str] = {}
     for ev in trace_events or []:
         kind = str(ev.get("kind") or "")
         payload = ev.get("payload") or {}
         if kind.endswith("turn_context_snapshot"):
+            seq = payload.get("turn_seq")
+            if seq is not None:
+                user_text_by_seq[seq] = str(payload.get("user_text") or "")
             slots = payload.get("slots") or {}
             brief_chars = slots.get("task_brief_chars")
             if isinstance(brief_chars, int) and brief_chars > 1200:
-                violations.append(f"static_head_over_budget(seq={payload.get('turn_seq')},chars={brief_chars})")
+                violations.append(f"static_head_over_budget(seq={seq},chars={brief_chars})")
         elif kind.endswith("turn_output_snapshot"):
             seq = payload.get("turn_seq")
             tts = str(payload.get("tts_text") or "")
@@ -1048,6 +1054,15 @@ def check_whitebox_hard_rules(trace_events: list[dict]) -> list[str]:
                 violations.append(f"leaked_read_tag(seq={seq})")
             if _FORBIDDEN_PROMISE_RE.search(tts):
                 violations.append(f"forbidden_promise(seq={seq})")
+            user_txt = user_text_by_seq.get(seq, "")
+            if (
+                _ASK_MODEL_RE.search(user_txt)
+                and "微信" not in user_txt
+                and "订货号" not in user_txt
+                and "微信" in tts
+                and not _MODEL_TOKEN_RE.search(tts)
+            ):
+                violations.append(f"premature_wechat_on_model_question(seq={seq})")
             if payload.get("repeat_guard_next"):
                 repeat_guard_hits += 1
     if repeat_guard_hits > 1:
