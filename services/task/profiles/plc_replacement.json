@@ -131,63 +131,36 @@
   },
   "prompt_config": {
     "decision_mode": "llm_driven",
+    "inherit_base_guidelines": true,
     "opening_template": "你好，请问是{supplier_short}吗？",
     "guidelines": [
       {
         "id": "identity_first",
         "on": "always",
         "from": "plc_replacement",
-        "when": "未确认身份或对方问「哪里/哪位」",
-        "do": "被问来历时，第一句先简短报出自己是谁——公司简称加自己的姓氏，说完就停等对方反应；对方没否认就不再核对身份"
+        "when": "未确认身份或问哪里/哪位",
+        "do": "简短报公司简称加姓氏说完就停；没否认不再核对身份"
       },
       {
         "id": "confirm_then_intro",
         "on": "always",
         "from": "plc_replacement",
         "when": "对方确认身份后",
-        "do": "对方确认后，用一句话说明来电目的：想给设备用的对标型号找国产替代；不重复报公司全称，不用「对应款」这种词"
+        "do": "一句说清来意：给设备对标型号找国产替代；不重报公司全称，不用「对应款」"
       },
       {
         "id": "no_order_codes",
         "on": "always",
         "from": "plc_replacement",
         "when": "提到型号或参数",
-        "do": "型号只说到对标型号这一级，不念长订货号；对方要具体编码或参数，就约加微信发文字确认"
+        "do": "只说到对标型号这一级，不念长订货号；要编码或参数约加微信发文字"
       },
       {
-        "id": "natural_pacing_and_budget",
-        "on": "always",
-        "from": "plc_replacement",
-        "when": "推进询价",
-        "do": "先接住对方刚说的话，再说自己的事；每句口语简短，一般一两句话 30 字内说完，对方忙或赶时间时控制在 25 字内；一轮只问一件事；同一个问题对方没答就不换说法再问；公司名和对标型号全称整通只说一次；数字只复述对方亲口说过的"
-      },
-      {
-        "id": "honest_ai_identity",
-        "on": "always",
-        "from": "plc_replacement",
-        "when": "被问是不是机器人/AI",
-        "do": "被问是不是机器人或AI时如实答：是帮同事先做电话初筛的语音助手；不自称真人，一两句说完就停"
-      },
-      {
-        "id": "wechat_colleague_handoff",
+        "id": "wechat_pitch",
         "on": "always",
         "from": "plc_replacement",
         "when": "对方提出或同意加微信",
-        "do": "对方提出或同意加微信后，不再追问产品问题；对方还没说清是否同号时再核对手机号，已经说清同号就直接确认同事用工作微信加与备注，不重复反问；对方问微信号就说明主叫号登不了微信；说完一句道别就结束"
-      },
-      {
-        "id": "resume_after_interrupt",
-        "on": "interrupted",
-        "from": "plc_replacement",
-        "when": "对方中途打断",
-        "do": "被打断后先回应对方插的那句话，只回应一句就停；对方让继续再用更短的说法接上，不从头复述"
-      },
-      {
-        "id": "recover_after_silence",
-        "on": "silent",
-        "from": "plc_replacement",
-        "when": "静音超时",
-        "do": "静音超时就轻声问一句对方还在不在，等对方回应再继续"
+        "do": "不再追问产品；未说清同号再核对手机，已说清直接约同事工作微信加与备注；主叫号不登微信；道别收尾"
       }
     ]
   },

@@ -924,12 +924,65 @@ def _spec_from_compile_payload(
     return spec, questions, captured
 
 
+BASE_GUIDELINES_FILE = PROFILES_DIR / "_base_phone_guidelines.json"
+
+
+def _load_base_guidelines() -> list[dict[str, Any]]:
+    if not BASE_GUIDELINES_FILE.exists():
+        return []
+    raw = json.loads(BASE_GUIDELINES_FILE.read_text(encoding="utf-8"))
+    items = raw.get("guidelines") or []
+    return [dict(item) for item in items if isinstance(item, dict)]
+
+
+def merge_base_guidelines(raw: dict[str, Any]) -> dict[str, Any]:
+    """Merge shared universal phone guidelines when a profile opts in via inherit_base_guidelines.
+
+    Base guidelines come first in declared order; an industry guideline with the same ``id``
+    replaces the base entry in-place without duplicating ``id``; new industry ``id``s are appended.
+    """
+    prompt_cfg = raw.get("prompt_config")
+    if not isinstance(prompt_cfg, dict) or not prompt_cfg.get("inherit_base_guidelines"):
+        return raw
+
+    base_items = _load_base_guidelines()
+    if not base_items:
+        return raw
+
+    industry_items = [dict(g) for g in (prompt_cfg.get("guidelines") or []) if isinstance(g, dict)]
+    merged: list[dict[str, Any]] = [dict(g) for g in base_items]
+    index_by_id = {g.get("id"): idx for idx, g in enumerate(merged) if g.get("id")}
+    for item in industry_items:
+        gid = item.get("id")
+        if gid and gid in index_by_id:
+            merged[index_by_id[gid]] = item
+        else:
+            if gid:
+                index_by_id[gid] = len(merged)
+            merged.append(item)
+
+    result = dict(raw)
+    new_prompt_cfg = dict(prompt_cfg)
+    new_prompt_cfg["guidelines"] = merged
+    result["prompt_config"] = new_prompt_cfg
+    return result
+
+
+def load_profile_from_path(profile_path: str | Path) -> InquiryTaskSpec:
+    path = Path(profile_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Unknown inquiry profile path: {path}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return InquiryTaskSpec.model_validate(merge_base_guidelines(raw))
+
+
 def load_profile(profile_id: str) -> InquiryTaskSpec:
+    if not profile_id or profile_id.startswith("_"):
+        raise FileNotFoundError(f"Unknown inquiry profile: {profile_id}")
     path = PROFILES_DIR / f"{profile_id}.json"
     if not path.exists():
         raise FileNotFoundError(f"Unknown inquiry profile: {profile_id}")
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    return InquiryTaskSpec.model_validate(raw)
+    return load_profile_from_path(path)
 
 
 PROFILE_DISPLAY_ORDER = ("plc_replacement", "workstation_rental_dual", "workstation_rental")
@@ -939,8 +992,10 @@ def list_profiles() -> list[InquiryTaskSpec]:
     """Load all inquiry profiles from services/task/profiles/, PLC first."""
     found: dict[str, InquiryTaskSpec] = {}
     for path in sorted(PROFILES_DIR.glob("*.json")):
+        if path.name.startswith("_"):
+            continue
         try:
-            spec = InquiryTaskSpec.model_validate(json.loads(path.read_text(encoding="utf-8")))
+            spec = load_profile_from_path(path)
             found[spec.profile_id] = spec
         except Exception:  # noqa: BLE001 — skip malformed extra profile files
             continue

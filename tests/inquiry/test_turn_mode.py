@@ -74,8 +74,8 @@ class ProfileContentTests(unittest.TestCase):
         self.assertEqual((spec.buyer_facts.followup_eta or "").strip(), "",
                          "「5分钟内同事加微信」是兑现不了的承诺，已清空")
         guideline = {g.id: g for g in spec.prompt_config.guidelines}
-        self.assertIn("如实答", guideline["honest_ai_identity"].do, "被问是不是机器人→如实答（规则不是台词）")
-        self.assertIn("先接住", guideline["natural_pacing_and_budget"].do, "先回应对方刚说的话（规则不是台词）")
+        self.assertIn("如实答", guideline["ai_honesty"].do, "被问是不是机器人→如实答（规则不是台词）")
+        self.assertIn("先接住", guideline["ack_then_ask"].do, "先回应对方刚说的话（规则不是台词）")
 
     def test_both_profiles_load_through_the_validator(self) -> None:
         for profile in ("plc_replacement", "workstation_rental_dual", "workstation_rental"):

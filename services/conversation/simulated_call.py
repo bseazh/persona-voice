@@ -834,10 +834,9 @@ def load_default_task() -> CallTaskSpec:
 
 def load_task_from_profile_path(profile_path: str | Path) -> CallTaskSpec:
     from services.task.main_agent import compile_call_tasks
-    from services.task.schemas import InquiryTaskSpec
+    from services.task.main_agent.intake import load_profile_from_path
 
-    raw = json.loads(Path(profile_path).read_text(encoding="utf-8"))
-    return compile_call_tasks(InquiryTaskSpec.model_validate(raw))[0]
+    return compile_call_tasks(load_profile_from_path(profile_path))[0]
 
 
 async def run_simulated_call(

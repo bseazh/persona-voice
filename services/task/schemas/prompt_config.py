@@ -67,6 +67,10 @@ class PromptConfig(BaseModel):
         description="Opening line template; supports {supplier_name} / {buyer_identity}",
     )
     decision_mode: Literal["llm_driven", "strict_selector"] = "llm_driven"
+    inherit_base_guidelines: bool = Field(
+        default=False,
+        description="声明 True 时加载阶段自动合并 _base_phone_guidelines.json 通用电话准则",
+    )
     guidelines: list[Guideline] = Field(default_factory=list)
     preferences: PromptPreferences = Field(default_factory=PromptPreferences)
     knowledge_base: bool = Field(

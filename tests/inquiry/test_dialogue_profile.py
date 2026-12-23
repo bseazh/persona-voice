@@ -97,8 +97,8 @@ class DualProfileTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.raw = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
-        cls.config = cls.raw["prompt_config"]
+        cls.spec = load_profile("workstation_rental_dual")
+        cls.config = cls.spec.prompt_config.model_dump(by_alias=True)
 
     def test_guideline_table_shape(self) -> None:
         guidelines = self.config["guidelines"]
@@ -217,6 +217,143 @@ class OpeningAndWordingTuningTests(unittest.TestCase):
         opening = runner._opening_line()
         self.assertEqual(opening, "你好，请问是优易电脑租赁吗？")
         self.assertNotIn("{supplier_short}", opening)
+
+
+class SharedBaseGuidelinesTests(unittest.TestCase):
+    """跨行业通用电话准则抽离到 _base_phone_guidelines.json，各行业档案只声明差异项。"""
+
+    BASE_PATH = ROOT / "services" / "task" / "profiles" / "_base_phone_guidelines.json"
+    PROFILES_DIR = ROOT / "services" / "task" / "profiles"
+
+    def test_base_guidelines_file_exists_and_excluded_from_list_profiles(self) -> None:
+        from services.task.main_agent.intake import list_profiles
+
+        self.assertTrue(self.BASE_PATH.exists(), "共享通用准则文件 _base_phone_guidelines.json 必须存在")
+        base_raw = json.loads(self.BASE_PATH.read_text(encoding="utf-8"))
+        self.assertIsInstance(base_raw.get("guidelines"), list)
+        self.assertGreaterEqual(len(base_raw["guidelines"]), 14)
+
+        listed_ids = [spec.profile_id for spec in list_profiles()]
+        self.assertNotIn("_base_phone_guidelines", listed_ids)
+        self.assertFalse(any(pid.startswith("_") for pid in listed_ids))
+        self.assertIn("plc_replacement", listed_ids)
+        self.assertIn("workstation_rental_dual", listed_ids)
+        self.assertIn("workstation_rental", listed_ids)
+
+    def test_both_profiles_inherit_universal_guidelines_and_isolate_industry_rules(self) -> None:
+        dual = load_profile("workstation_rental_dual")
+        plc = load_profile("plc_replacement")
+        dual_map = {g.id: g for g in dual.prompt_config.guidelines}
+        plc_map = {g.id: g for g in plc.prompt_config.guidelines}
+
+        for name, gmap in (("workstation_rental_dual", dual_map), ("plc_replacement", plc_map)):
+            for universal_id in (
+                "ack_then_ask",
+                "answer_first",
+                "plain_short",
+                "ai_honesty",
+                "wechat_pitch",
+                "wrong_number",
+                "opening_intent",
+                "interrupted_ack",
+                "silent_resume",
+                "still_there",
+                "time_low_wrapup",
+            ):
+                self.assertIn(universal_id, gmap, f"{name} 应继承通用准则 {universal_id}")
+            self.assertIn("刚才说过啦", gmap["answer_first"].do, f"{name} 应包含被重复问来历时礼貌重答、不说「刚才说过啦」的规则")
+            self.assertIn("采购语音助手", gmap["ai_honesty"].do, f"{name} 应继承如实答采购语音助手准则")
+
+        # 行业专属准则互相隔离
+        dual_blob = json.dumps([g.model_dump() for g in dual.prompt_config.guidelines], ensure_ascii=False)
+        plc_blob = json.dumps([g.model_dump() for g in plc.prompt_config.guidelines], ensure_ascii=False)
+        self.assertIn("4070", dual_blob)
+        self.assertNotIn("4070", plc_blob)
+        self.assertNotIn("4090", plc_blob)
+        self.assertIn("不念长订货号", plc_blob)
+        self.assertNotIn("不念长订货号", dual_blob)
+
+        # 原始行业档案本身不再重复写通用准则
+        raw_dual_ids = {
+            g["id"]
+            for g in json.loads((self.PROFILES_DIR / "workstation_rental_dual.json").read_text(encoding="utf-8"))[
+                "prompt_config"
+            ]["guidelines"]
+        }
+        raw_plc_ids = {
+            g["id"]
+            for g in json.loads((self.PROFILES_DIR / "plc_replacement.json").read_text(encoding="utf-8"))[
+                "prompt_config"
+            ]["guidelines"]
+        }
+        for universal_id in ("ai_honesty", "wrong_number", "interrupted_ack", "time_low_wrapup"):
+            self.assertNotIn(universal_id, raw_dual_ids)
+            self.assertNotIn(universal_id, raw_plc_ids)
+
+    def test_industry_guideline_overrides_base_in_place_without_duplicate_id(self) -> None:
+        from services.task.main_agent.intake import merge_base_guidelines
+
+        base_raw = json.loads(self.BASE_PATH.read_text(encoding="utf-8"))
+        base_ids = [g["id"] for g in base_raw["guidelines"]]
+        wechat_idx = base_ids.index("wechat_pitch")
+
+        sample = {
+            "prompt_config": {
+                "inherit_base_guidelines": True,
+                "guidelines": [
+                    {
+                        "id": "wechat_pitch",
+                        "on": "always",
+                        "when": "对方要加微信",
+                        "do": "行业定制微信交接规则",
+                    },
+                    {
+                        "id": "custom_industry_rule",
+                        "on": "always",
+                        "when": "提到行业术语",
+                        "do": "使用本行业通俗说法",
+                    },
+                ],
+            }
+        }
+        merged = merge_base_guidelines(sample)
+        merged_guidelines = merged["prompt_config"]["guidelines"]
+        merged_ids = [g["id"] for g in merged_guidelines]
+
+        self.assertEqual(len(merged_ids), len(set(merged_ids)), "覆盖同名 id 不得产生重复")
+        self.assertEqual(merged_ids[wechat_idx], "wechat_pitch", "覆盖同名 id 应保持原有顺序位置")
+        self.assertEqual(merged_guidelines[wechat_idx]["do"], "行业定制微信交接规则")
+        self.assertEqual(merged_ids[-1], "custom_industry_rule", "新增行业准则应追加在末尾")
+
+        # 未声明 inherit_base_guidelines 的旧档案（如 workstation_rental）不被意外注入
+        legacy = load_profile("workstation_rental")
+        self.assertIsNone(legacy.prompt_config)
+
+    def test_merged_static_prompts_and_state_guidelines_within_budget(self) -> None:
+        import os
+
+        from services.conversation.prompt_builder import build_chat_brain_prompt
+
+        for pid in ("workstation_rental_dual", "plc_replacement"):
+            task = compile_call_tasks(load_profile(pid))[0]
+            with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1"}):
+                total = len(build_chat_brain_prompt(task))
+            self.assertLessEqual(total, 1200, f"{pid} 合并后整通不变块超预算：{total} 字")
+            for g in task.prompt_config.guidelines:
+                if g.on == "always":
+                    continue
+                line = f"- {g.when}→{g.do}"
+                self.assertLessEqual(len(line), 60, f"{pid}.{g.id} 状态准则过长：{len(line)} 字")
+
+    def test_load_task_from_profile_path_merges_base_guidelines(self) -> None:
+        from services.conversation.simulated_call import load_task_from_profile_path
+
+        task = load_task_from_profile_path(self.PROFILES_DIR / "plc_replacement.json")
+        ids = {g.id for g in task.prompt_config.guidelines}
+        self.assertIn("answer_first", ids)
+        self.assertIn("ai_honesty", ids)
+        self.assertIn("time_low_wrapup", ids)
+        self.assertIn("no_order_codes", ids)
 
 
 if __name__ == "__main__":
