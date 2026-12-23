@@ -415,5 +415,54 @@ class SelfIntroAndLandlineWechatTests(unittest.TestCase):
             self.assertIn("对方微信号或手机号", wechat_g.do, f"{pid}.wechat_pitch 必须包含要对方微信号或手机号选项")
 
 
+class Call1AuditFixesTests(unittest.TestCase):
+    """Call #1 (518925d8) 复盘根因回归：没听清允许重说型号 + 手机优先我方加对方。"""
+
+    def test_dialogue_budget_hint_allows_re_statement_when_callee_asks_or_missed(self) -> None:
+        from services.conversation.context import DialogueBudget
+
+        hint = DialogueBudget(mentioned_buyer=True, mentioned_model=True).render_hint()
+        self.assertIn("非追问", hint)
+        self.assertIn("没听清", hint)
+        self.assertIn("如实重说", hint)
+        self.assertNotIn("勿再重复全称", hint)
+
+    def test_plc_replacement_allows_model_restatement_and_concise_intro(self) -> None:
+        spec = load_profile("plc_replacement")
+        gmap = {g.id: g for g in spec.prompt_config.guidelines}
+        self.assertEqual(len(spec.prompt_config.guidelines), 19)
+
+        intro = gmap["confirm_then_intro"].do
+        self.assertIn("25字内", intro)
+        self.assertIn("S7-1200 G2", intro)
+
+        no_codes = gmap["no_order_codes"].do
+        self.assertIn("没听清", no_codes)
+        self.assertIn("重说", no_codes)
+        self.assertIn("S7-1200 G2", no_codes)
+        self.assertIn("不念长订货号", no_codes)
+
+    def test_wechat_handoff_prioritizes_adding_mobile_callee_over_dictating_our_id(self) -> None:
+        from services.conversation.prompt_builder import build_chat_brain_prompt
+
+        for pid in ("workstation_rental_dual", "plc_replacement"):
+            spec = load_profile(pid)
+            self.assertEqual(len(spec.prompt_config.guidelines), 19)
+            wechat_g = next(g for g in spec.prompt_config.guidelines if g.id == "wechat_pitch")
+            self.assertIn("手机", wechat_g.do)
+            self.assertIn("道别", wechat_g.do)
+            self.assertIn("仅座机/400", wechat_g.do)
+            self.assertIn("分段报", wechat_g.do)
+
+        plc_spec = load_profile("plc_replacement").model_copy(deep=True)
+        plc_spec.buyer_facts.colleague_wechat_id = "13660199577"
+        prompt = build_chat_brain_prompt(compile_call_tasks(plc_spec)[0])
+        self.assertIn("手机同号", prompt)
+        self.assertIn("勿报我方号", prompt)
+        self.assertIn("仅座机/400", prompt)
+        self.assertIn("分段报", prompt)
+        self.assertLessEqual(len(prompt), 1200, f"带11位我方微信号后超预算：{len(prompt)} 字")
+
+
 if __name__ == "__main__":
     unittest.main()

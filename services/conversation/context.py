@@ -62,7 +62,7 @@ class DialogueBudget:
             mentioned.append("型号全称")
         if not mentioned:
             return ""
-        return f"【表达约束】已提过{'与'.join(mentioned)}，改用「我们/咱们/这款」勿再重复全称。"
+        return f"【表达约束】已提过{'与'.join(mentioned)}，非追问改用「我们/咱们/这款」；对方没听清或追问时如实重说。"
 
 
 def _short_buyer_name(identity: str) -> str:

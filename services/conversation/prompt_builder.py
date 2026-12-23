@@ -138,11 +138,11 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
         if has_persona_wechat and getattr(facts, "wechat_mode", "ask_callee_for_colleague") == "ask_callee_for_colleague":
             if colleague_wx:
                 fact_bits.append(
-                    "加微信方式：主叫号不登微信；可直接报我方工作微信号让对方添加，或要对方微信号/手机号由同事添加，切勿问座机/400是否同号"
+                    "加微信方式：主叫不登微信；手机同号应下同事加道别，勿报我方号；仅座机/400或对方要才分段报我方微信号"
                 )
             else:
                 fact_bits.append(
-                    "加微信方式：主叫号不登微信；请要对方微信号或手机号由同事工作微信添加，切勿问座机/400是否微信同号"
+                    "加微信方式：主叫不登微信；手机同号应下同事加道别；座机/400则要对方微信号或手机号，勿问同号"
                 )
     facts_text = "；".join(fact_bits) if fact_bits else "具体细节拉群或微信发正式需求单对接"
 
