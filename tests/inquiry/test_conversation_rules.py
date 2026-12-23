@@ -124,9 +124,9 @@ class R07_SkipExtractionTests(unittest.TestCase):
 
 class R08_TextFillerTimeoutTests(unittest.TestCase):
     def test_text_filler_window_constant(self) -> None:
-        self.assertEqual(rules.TEXT_FILLER_TIMEOUT_S, 1.0)
+        self.assertEqual(rules.TEXT_FILLER_TIMEOUT_S, 1.5)
         self.assertTrue(
-            any("R-08" in r["merged_from"] and "TEXT_FILLER_TIMEOUT_S=1.0" in r["threshold"] for r in RULES),
+            any("R-08" in r["merged_from"] and "TEXT_FILLER_TIMEOUT_S=1.5" in r["threshold"] for r in RULES),
             "文字垫音窗口必须仍登记在清单里（现并入 R-06）",
         )
 

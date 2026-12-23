@@ -32,8 +32,8 @@ INTERRUPTION_MIN_WORDS = 2
 FALSE_INTERRUPTION_TIMEOUT_S = 1.2
 # R-14 decoupled 模式历史滑动窗口（consultation_voice VOICE_HISTORY_MAX_ITEMS 默认）。
 HISTORY_MAX_ITEMS = 20
-# R-08 文字垫音窗口：首字超 1.0s 未到则先垫一句（VOICE_TIMEOUT_FILLER_S 默认）。
-TEXT_FILLER_TIMEOUT_S = 1.0
+# R-08 文字垫音窗口：首字超 1.5s 未到则先垫一句（VOICE_TIMEOUT_FILLER_S 默认；高于音频微垫音 1.2s）。
+TEXT_FILLER_TIMEOUT_S = 1.5
 # R-09 文字垫音整通上限 2 次。
 TEXT_FILLER_MAX_PER_CALL = 2
 # R-10 垫音资格的对方话长下限：文字垫音 ≥4 字；音频微垫音资格 ≥3 字。
@@ -122,12 +122,12 @@ RULES: list[dict] = [
      "source": "services/conversation/rules.py should_skip_extraction",
      "test": "tests/inquiry/test_conversation_rules.py::R07"},
     {"id": "R-06", "name": "静音看门狗与垫音资格", "merged_from": ["R-08", "R-09", "R-10", "R-11", "R-12"],
-     "desc": "文字垫音：首字超 1.0s 先垫一句、整通最多 2 次、对方话 ≥4 字才垫；"
+     "desc": "文字垫音：首字超 1.5s 先垫一句、整通最多 2 次、对方话 ≥4 字才垫；"
              "音频微垫音：1.2s 竞态窗口、整通最多 2 次、硬顶 420ms（尾部 20ms 淡出）、≥3 字有资格、≥10 字归 long 分类；"
              "静音看门狗（2.4 新并入本条，不新增条目）：双方都不出声时 打断后 1.5s 主脑接话（on=silent）、"
              "6s 垫一声、8s 问「还在吗」（整通问句最多 2 次）→ 没人应收尾；任何一方开口计时即清零；"
              "看门狗让主脑开口的那一轮不走回合策略（对方没有新发言，事件记 proactive_*）",
-     "threshold": "TEXT_FILLER_TIMEOUT_S=1.0 / TEXT_FILLER_MAX_PER_CALL=2 / TEXT_FILLER_MIN_USER_CHARS=4 / "
+     "threshold": "TEXT_FILLER_TIMEOUT_S=1.5 / TEXT_FILLER_MAX_PER_CALL=2 / TEXT_FILLER_MIN_USER_CHARS=4 / "
                   "TURN_FILLER_MIN_CHARS=3 / AUDIO_FILLER_DELAY_S=1.2 / AUDIO_FILLER_MAX_PER_CALL=2 / AUDIO_FILLER_MAX_MS=420 / "
                   "AUDIO_FILLER_LONG_MIN_CHARS=10 / "
                   "WATCHDOG resume=1.5s filler=6s check=8s recheck=8s max_checks=2 / "

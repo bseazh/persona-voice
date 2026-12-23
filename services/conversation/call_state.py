@@ -10,6 +10,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from services.conversation.rules import HISTORY_MAX_ITEMS, TEXT_FILLER_TIMEOUT_S
+
 
 def _env_flag(name: str, default: str = "0") -> bool:
     return os.getenv(name, default).strip().lower() in ("1", "true", "yes")
@@ -24,8 +26,8 @@ class CallSettings:
     brain_led_audio: bool = True
     audio_watchdog: bool = True
     timeout_filler: bool = True
-    timeout_filler_s: float = 1.0
-    history_max_items: int = 20
+    timeout_filler_s: float = TEXT_FILLER_TIMEOUT_S
+    history_max_items: int = HISTORY_MAX_ITEMS
     # <r> 隐藏判读标签开关：默认关闭（省 ~70ms 延迟并杜绝只吐 <r> 空正文；4 槽位白盒已完整记录决策），
     # 如需开启可设 VOICE_TURN_READ_TAG=1。
     enable_turn_read_tag: bool = False
@@ -33,13 +35,13 @@ class CallSettings:
     @classmethod
     def from_env(cls) -> "CallSettings":
         try:
-            timeout_filler_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", "1.0"))
+            timeout_filler_s = float(os.getenv("VOICE_TIMEOUT_FILLER_S", str(TEXT_FILLER_TIMEOUT_S)))
         except ValueError:
-            timeout_filler_s = 1.0
+            timeout_filler_s = TEXT_FILLER_TIMEOUT_S
         try:
-            history_max_items = int(os.getenv("VOICE_HISTORY_MAX_ITEMS", "20"))
+            history_max_items = int(os.getenv("VOICE_HISTORY_MAX_ITEMS", str(HISTORY_MAX_ITEMS)))
         except ValueError:
-            history_max_items = 20
+            history_max_items = HISTORY_MAX_ITEMS
         return cls(
             brain_led=True,
             decoupled=True,

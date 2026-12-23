@@ -56,16 +56,19 @@ def de_robotize_text(text: str) -> tuple[str, list[str]]:
         return text, []
     out = text
     hits: list[str] = []
+    replaced = False
     for pattern, repl, tag in ROBOTIC_RULES:
         if pattern.search(out):
             out = pattern.sub(repl, out)
             hits.append(tag)
+            replaced = True
     for word in DETECT_ONLY_WORDS:
         if word in out:
             hits.append(word)
-    # 清理替换可能留下的多余标点
-    out = re.sub(r"[，,]{2,}", "，", out)
-    out = re.sub(r"^[，,]+", "", out).strip()
+    # 仅在发生机器腔替换时清理可能留下的多余/句首标点，避免流式单 chunk 里的自然逗号停顿被误剥离
+    if replaced:
+        out = re.sub(r"[，,]{2,}", "，", out)
+        out = re.sub(r"^[，,]+", "", out).strip()
     return out, hits
 
 

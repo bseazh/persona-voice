@@ -52,7 +52,8 @@ class M9BBuyerFactsPromptTests(unittest.TestCase):
         self.assertIn("我方已知背景", prompt)
         self.assertIn("低配 2 台 + 高配 1 台", prompt)
         self.assertIn("机器人仿真与 AI 模型训练", prompt)
-        self.assertIn("13% 增值税专票", prompt)
+        self.assertIn("需要开专票", prompt)
+        self.assertNotIn("13%", prompt)
         self.assertIn("绝不编造", prompt)
         self.assertIn("不透露预算底价或其他家报价", prompt)
 

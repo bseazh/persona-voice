@@ -767,7 +767,7 @@ class ConsultationAssistant(Agent):
                     try:
                         chunk = await asyncio.wait_for(asyncio.shield(next_task), timeout=filler_timeout_s)
                     except asyncio.TimeoutError:
-                        # 超 VOICE_TIMEOUT_FILLER_S（默认 1.0s）仍未出首字：先垫一句简短口语盖住空白（整通限 2 次）
+                        # 超 VOICE_TIMEOUT_FILLER_S（默认 1.5s）仍未出首字：先垫一句简短口语盖住空白（整通限 2 次）
                         _cs_u.filler_count = (getattr(_cs_u, 'filler_count', 0) or 0) + 1
                         # R4 改动 1：垫词精简为单字（避免垫音本身又拖长首包）
                         filler = random.choice(("嗯，", "哎，"))

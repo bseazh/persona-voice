@@ -219,7 +219,7 @@
     "need_by": "2 周内到位",
     "usage": "机器人仿真与 AI 模型训练",
     "spec_floor": "低配 i7/i9 或至强 + 64G 内存 + 2TB 固态；高配至强/线程撕裂者 + 128G 内存 + 4TB 固态；可接受准新机",
-    "delivery_invoice": "送货深圳南山，需要 13% 增值税专票"
+    "delivery_invoice": "送货深圳南山，需要开专票"
   },
   "prompt_config": {
     "decision_mode": "llm_driven",

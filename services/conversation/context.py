@@ -156,6 +156,39 @@ def compute_dialogue_budget(core: Any) -> DialogueBudget:
     return budget
 
 
+_ASCII_TOKEN_CHAR_RE = re.compile(r"[A-Za-z0-9\-]")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[。！？!?；;])")
+_CLAUSE_SEP_RE = re.compile(r"[。！？!?；;，,、]")
+
+
+def _trim_asked_question(q: str, max_chars: int = 22) -> str:
+    """将已问问题收敛到 ≤max_chars（或为保完整型号略放宽），不劈断 ASCII 型号也不残留半截前缀。"""
+    text = (q or "").strip()
+    if len(text) <= max_chars:
+        return text
+
+    parts = [p.strip("，,、 ") for p in _SENTENCE_SPLIT_RE.split(text) if p.strip("，,、 ")]
+    if len(parts) > 1 and 4 <= len(parts[-1]) <= max_chars:
+        return parts[-1]
+
+    for m in _CLAUSE_SEP_RE.finditer(text):
+        cand = text[m.end() :].lstrip("，,。！？!?；;、 ")
+        if 4 <= len(cand) <= max_chars:
+            return cand
+
+    start = len(text) - max_chars
+    if (
+        start > 0
+        and _ASCII_TOKEN_CHAR_RE.match(text[start - 1])
+        and _ASCII_TOKEN_CHAR_RE.match(text[start])
+    ):
+        left = start
+        while left > 0 and _ASCII_TOKEN_CHAR_RE.match(text[left - 1]) and (start - left) < 12:
+            left -= 1
+        start = left
+    return text[start:].lstrip("，,。！？!?；;、 ")
+
+
 @dataclass(frozen=True)
 class SituationCard:
     """Slot 3 · 结构化动态事实卡（单次扫描生成，原生进入白盒快照与文本渲染）。"""
@@ -184,7 +217,7 @@ class SituationCard:
         if self.caution_note:
             lines.append(f"红线提醒：{self.caution_note}")
         if self.asked_questions:
-            parts = [f"「{q[-22:]}」" + (f"×{n}" if n > 1 else "") for q, n in self.asked_questions[:6]]
+            parts = [f"「{_trim_asked_question(q)}」" + (f"×{n}" if n > 1 else "") for q, n in self.asked_questions[:6]]
             lines.append("你在这通电话里已经问过的问题（按先后）：" + "；".join(parts) + "。问过而对方还没答的，不要换个说法再问。")
         if not lines:
             lines.append("（账本还没记到内容，先听对方说什么，以对话为准）")
@@ -202,7 +235,7 @@ class SituationCard:
             "followup": list(self.followup[:4]),
             "just_now": self.just_now,
             "caution_note": self.caution_note,
-            "asked_questions": [{"q": q[-22:], "count": n} for q, n in self.asked_questions[:6]],
+            "asked_questions": [{"q": _trim_asked_question(q), "count": n} for q, n in self.asked_questions[:6]],
             "mentioned": {
                 "buyer": self.budget.mentioned_buyer,
                 "supplier": self.budget.mentioned_supplier,

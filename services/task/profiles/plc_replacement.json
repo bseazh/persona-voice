@@ -124,7 +124,7 @@
     "caller_surname": "何",
     "call_reason": "新项目智能分选设备评估国产PLC替代，首批测试2到5台",
     "usage": "智能分选设备测试单元，想找西门子 S7-1200 G2 的国产 PLC 替代方案",
-    "delivery_invoice": "需要开具 13% 增值税专票，具体参数和订货号加微信发文字确认",
+    "delivery_invoice": "需要开专票，具体参数和订货号加微信发文字确认",
     "wechat_mode": "ask_callee_for_colleague",
     "wechat_remark": "觅拓PLC选型",
     "followup_eta": ""
