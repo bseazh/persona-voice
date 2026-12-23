@@ -526,6 +526,14 @@ class ConsultationAssistant(Agent):
                             })
                     return True, False
 
+            if self.ivr.should_wait_for_more_menu(latest_text):
+                if journal is not None:
+                    journal.emit('ivr_wait_more_menu', {
+                        'waited_chunks': self.ivr.waited_non_target_chunks,
+                        'text': latest_text[:60],
+                    })
+                return True, False
+
             msg = self.ivr.ivr_system_message(latest_text)
             existing = next(
                 (item for item in reversed(chat_ctx.items)
@@ -1342,6 +1350,9 @@ class VoiceController:
             return
         while not self.closed:
             await asyncio.sleep(WATCHDOG_POLL_S)
+            ivr = getattr(getattr(self, 'assistant', None), 'ivr', None)
+            if getattr(ivr, 'active', False):
+                continue
             action = None
             try:
                 action = wd.poll()

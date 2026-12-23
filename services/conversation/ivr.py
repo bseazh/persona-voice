@@ -43,11 +43,17 @@ _IVR_HOLD_RE = re.compile(
     r"人工坐席忙|坐席全忙|电话正在接通)"
 )
 
+# 仅含非目标选项（技术/售后/报修/投诉/财务/人事/英文）的分段菜单识别
+_NON_TARGET_MENU_RE = re.compile(
+    r"(技术咨询|技术支持|售后服务|产品报修|报修|维修|投诉|建议|财务|人事|招聘|英文|English)"
+)
+
 MAX_PRESSES = 5
 MAX_STUCK_ROUNDS = 2
 MAX_IVR_SECONDS = 45.0
 PRESS_COOLDOWN_S = 3.0
 SAME_MENU_JACCARD = 0.70
+MAX_WAIT_NON_TARGET_CHUNKS = 2
 
 
 def normalize_digits(raw: str | None) -> str:
@@ -81,6 +87,16 @@ def is_ivr_hold_announcement(text: str | None) -> bool:
     return bool(_IVR_HOLD_RE.search(clean))
 
 
+def is_non_target_menu_only(text: str | None) -> bool:
+    """判定对方本段 IVR 语音是否仅含非目标选项（无销售/人工/分机选项）。"""
+    clean = (text or "").strip()
+    if not clean or not is_ivr_prompt(clean):
+        return False
+    if _EXTENSION_PROMPT_RE.search(clean) or _SALES_MENU_RE.search(clean) or _OPERATOR_MENU_RE.search(clean):
+        return False
+    return bool(_NON_TARGET_MENU_RE.search(clean))
+
+
 def should_listen_for_ivr(phone: str | None, extension: str | None = None) -> bool:
     """仅对 400 热线、区号座机（0 开头）或配置了分机号的号码启用首句静听，直拨手机保持 0s 接通即说。"""
     if extension and extension.strip():
@@ -106,6 +122,7 @@ class IvrNavigator:
     last_digits: str | None = None
     last_menu_text: str = ""
     stuck_rounds: int = 0
+    waited_non_target_chunks: int = 0
     history: list[dict] = field(default_factory=list)
 
     def note_menu_heard(self, menu_text: str, *, now: float | None = None) -> tuple[bool, str | None]:
@@ -143,6 +160,17 @@ class IvrNavigator:
                 if VALID_DTMF_RE.fullmatch(digits):
                     return digits, reason
         return None
+
+    def should_wait_for_more_menu(self, menu_text: str) -> bool:
+        """分段播报的 IVR 菜单首段仅为非目标选项时先静默等下一段，最多等 2 段防死等。"""
+        if self.rule_digits(menu_text) is not None:
+            return False
+        if not is_non_target_menu_only(menu_text):
+            return False
+        if self.waited_non_target_chunks >= MAX_WAIT_NON_TARGET_CHUNKS:
+            return False
+        self.waited_non_target_chunks += 1
+        return True
 
     def validate_and_record(
         self,
@@ -187,6 +215,7 @@ class IvrNavigator:
         self.press_count += 1
         self.last_digits = digits
         self.last_press_at = ts
+        self.waited_non_target_chunks = 0
         if menu_text:
             self.last_menu_text = menu_text
         self.history.append({
@@ -203,6 +232,7 @@ class IvrNavigator:
         if is_ivr_prompt(text) or is_ivr_hold_announcement(text):
             return False
         self.active = False
+        self.waited_non_target_chunks = 0
         return True
 
     def ivr_system_message(self, menu_text: str) -> str:

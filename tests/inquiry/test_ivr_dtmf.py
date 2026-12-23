@@ -379,5 +379,168 @@ class IvrLiveBugRegressionTests(unittest.TestCase):
         self.assertGreaterEqual(peak, 14000, f"inband DTMF 峰值过低 ({peak})，手机听筒难以听清")
 
 
+class IvrCall2RegressionTests(unittest.TestCase):
+    """TDD 回归：复现 Call #2（英威腾 400 c4f1d86a）暴露的看门狗插嘴与首段非目标菜单抢按。"""
+
+    def test_should_wait_for_more_menu_non_target_cap_and_reset(self) -> None:
+        from services.conversation.ivr import is_non_target_menu_only
+
+        self.assertTrue(is_non_target_menu_only("技术咨询请按1。"))
+        self.assertTrue(is_non_target_menu_only("产品报修请按3。"))
+        self.assertTrue(is_non_target_menu_only("投诉与建议请按4。"))
+        self.assertFalse(is_non_target_menu_only("技术咨询请按1，商务询价请按2。"))
+        self.assertFalse(is_non_target_menu_only("售后服务请按2，转人工请按0。"))
+        self.assertFalse(is_non_target_menu_only("请拨分机号码"))
+        self.assertFalse(is_non_target_menu_only("喂你好，请问技术咨询吗？"))
+
+        nav = IvrNavigator()
+        self.assertTrue(nav.should_wait_for_more_menu("技术咨询请按1。"))
+        self.assertEqual(nav.waited_non_target_chunks, 1)
+        self.assertTrue(nav.should_wait_for_more_menu("产品报修请按3。"))
+        self.assertEqual(nav.waited_non_target_chunks, 2)
+        # 最多等 2 段，第 3 段不再死等，交回 LLM 兜底
+        self.assertFalse(nav.should_wait_for_more_menu("投诉与建议请按4。"))
+
+        # 按键成功后计数清零
+        ok, _ = nav.validate_and_record("2", "商务询价请按2。", reason="rule_sales_menu", now=10.0)
+        self.assertTrue(ok)
+        self.assertEqual(nav.waited_non_target_chunks, 0)
+
+        # 退出到人工后计数同样清零
+        self.assertTrue(nav.should_wait_for_more_menu("技术咨询请按1。"))
+        self.assertEqual(nav.waited_non_target_chunks, 1)
+        self.assertTrue(nav.on_human_turn("喂你好，销售部。"))
+        self.assertEqual(nav.waited_non_target_chunks, 0)
+
+    def test_llm_node_waits_on_non_target_chunk_then_presses_sales_on_chunk_2(self) -> None:
+        """真实 400 分段播报：Chunk 1「技术咨询请按1。」静默等待，Chunk 2「商务询价请按2。」0ms 按 2。"""
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        agent_dir = str(root / "services" / "agent")
+        if agent_dir not in sys.path:
+            sys.path.insert(0, agent_dir)
+
+        from services.agent.consultation_voice import ConsultationAssistant
+
+        class _FakeItem:
+            def __init__(self, role: str, text_content: str) -> None:
+                self.role = role
+                self.text_content = text_content
+                self.content = [text_content]
+                self.id = f"id-{role}-{len(text_content)}"
+                self.interrupted = False
+
+        class _FakeChatCtx:
+            def __init__(self) -> None:
+                self.items: list[_FakeItem] = [_FakeItem("system", "STATIC_HEAD")]
+
+            def add_message(self, *, role: str, content: str) -> None:
+                self.items.append(_FakeItem(role, content))
+
+            def truncate(self, *, max_items: int) -> None:
+                pass
+
+        class _FakeBrain:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def stream(self, _req):
+                self.calls += 1
+                yield "不应在首段非目标菜单调主脑"
+
+        events: list[tuple[str, dict]] = []
+        journal = SimpleNamespace(emit=lambda name, payload=None: events.append((name, payload or {})))
+        participant = SimpleNamespace(publish_dtmf=AsyncMock())
+        room = SimpleNamespace(local_participant=participant)
+        ctrl = SimpleNamespace(
+            finishing=False, closed=False, journal=journal, session=None,
+            ctx=SimpleNamespace(room=room),
+            force_close_after_farewell=AsyncMock(),
+        )
+        assistant = ConsultationAssistant(ctrl)
+        assistant.chat_brain = _FakeBrain()
+
+        async def _run_turn(user_text: str) -> list[str]:
+            ctx = _FakeChatCtx()
+            ctx.add_message(role="user", content=user_text)
+            return [c async for c in assistant.llm_node(ctx, tools=[], model_settings=None)]
+
+        # Chunk 1: 非目标菜单项 → 静默等待，不调 LLM、不发键
+        out1 = asyncio.run(_run_turn("技术咨询请按1。"))
+        self.assertEqual(out1, [])
+        self.assertEqual(assistant.chat_brain.calls, 0, "首段非目标菜单不得提前进 LLM 抢按 1")
+        self.assertEqual(participant.publish_dtmf.await_count, 0)
+        self.assertTrue(any(name == "ivr_wait_more_menu" for name, _ in events))
+
+        # Chunk 2: 商务询价请按2 → 0ms 规则直按 2，不调 LLM
+        out2 = asyncio.run(_run_turn("商务询价请按2。"))
+        self.assertEqual(out2, [])
+        self.assertEqual(assistant.chat_brain.calls, 0)
+        self.assertEqual([c.kwargs["digit"] for c in participant.publish_dtmf.await_args_list], ["2"])
+        self.assertEqual(assistant.ivr.waited_non_target_chunks, 0)
+
+    def test_watchdog_loop_suppressed_while_ivr_active(self) -> None:
+        """IVR 转接等待（ivr.active == True）期间，SilenceWatchdog 不得轮询或触发 filler/check/giveup。"""
+        import sys
+        from pathlib import Path
+        from unittest.mock import MagicMock
+
+        root = Path(__file__).resolve().parents[2]
+        agent_dir = str(root / "services" / "agent")
+        if agent_dir not in sys.path:
+            sys.path.insert(0, agent_dir)
+
+        import services.agent.consultation_voice as cv
+        from services.agent.consultation_voice import VoiceController
+
+        events: list[tuple[str, dict]] = []
+        journal = SimpleNamespace(emit=lambda name, payload=None: events.append((name, payload or {})))
+        session = SimpleNamespace(generate_reply=MagicMock(), say=MagicMock())
+        ctx = SimpleNamespace(room=None)
+        ctrl = VoiceController(ctx, session, journal)
+
+        wd = SimpleNamespace(
+            poll=MagicMock(return_value="check"),
+            silence_since=0.0,
+            checks_total=0,
+            note_wrapup=MagicMock(),
+        )
+        ctrl.silence_watchdog = wd
+        nav = IvrNavigator()
+        nav.active = True
+        ctrl.assistant = SimpleNamespace(ivr=nav, _turn_id=lambda: 1, filler_pool=None)
+
+        async def _run_while_ivr_active() -> None:
+            task = asyncio.create_task(ctrl._watchdog_loop())
+            await asyncio.sleep(0.05)
+            ctrl.closed = True
+            await task
+
+        with patch.object(cv, "WATCHDOG_POLL_S", 0.01):
+            asyncio.run(_run_while_ivr_active())
+
+        self.assertEqual(wd.poll.call_count, 0, "ivr.active=True 时不得调用 wd.poll()")
+        self.assertEqual(session.generate_reply.call_count, 0, "ivr.active=True 时不得触发看门狗发言")
+
+        # 退出 IVR 后看门狗恢复正常轮询与触发
+        ctrl.closed = False
+        nav.active = False
+        wd.poll.side_effect = ["check", None, None, None, None]
+
+        async def _run_after_ivr_exit() -> None:
+            task = asyncio.create_task(ctrl._watchdog_loop())
+            await asyncio.sleep(0.05)
+            ctrl.closed = True
+            await task
+
+        with patch.object(cv, "WATCHDOG_POLL_S", 0.01):
+            asyncio.run(_run_after_ivr_exit())
+
+        self.assertGreaterEqual(wd.poll.call_count, 1)
+        self.assertEqual(session.generate_reply.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
