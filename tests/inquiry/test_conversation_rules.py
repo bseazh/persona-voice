@@ -60,6 +60,22 @@ class RuleRegistryTests(unittest.TestCase):
                     f"{entry['id']} 指向的用例类 {ref}_* 已不存在",
                 )
 
+    def test_ccgpt_p0_thresholds_consolidated_into_canonical_9_rules(self) -> None:
+        """CCGPT 3.0 P0 阈值与分级熔断收口进既有 9 条规则，不新增第 10 个编号。"""
+        self.assertEqual(len(RULES), 9)
+        by_id = {entry["id"]: entry for entry in RULES}
+        self.assertEqual(rules.OPENING_LEAD_SILENCE_S, 0.8)
+        self.assertEqual(rules.BARGE_IN_GUARD_S, 2.0)
+        self.assertEqual(rules.BACKCHANNEL_MAX_CHARS, 2)
+        self.assertEqual(rules.VAD_TIMEOUT_S, 0.25)
+        self.assertIn("F_assistant", by_id["R-02"]["threshold"])
+        self.assertIn("E_hostile", by_id["R-02"]["threshold"])
+        self.assertIn("F_wrong_number", by_id["R-02"]["threshold"])
+        self.assertIn("VAD_TIMEOUT_S=0.25", by_id["R-06"]["threshold"])
+        self.assertIn("OPENING_LEAD_SILENCE_S=0.8", by_id["R-07"]["threshold"])
+        self.assertIn("BARGE_IN_GUARD_S=2.0", by_id["R-08"]["threshold"])
+        self.assertIn("BACKCHANNEL_MAX_CHARS=2", by_id["R-08"]["threshold"])
+
 
 def _opened_engine() -> TurnPolicyEngine:
     eng = TurnPolicyEngine(supplier_short="优易电脑租赁")
