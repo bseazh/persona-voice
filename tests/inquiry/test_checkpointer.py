@@ -56,6 +56,11 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "skill_groups",
                     "skill_items",
                     "plugin_configs",
+                    "crm_leads",
+                    "crm_blacklist",
+                    "redial_jobs",
+                    "outreach_logs",
+                    "kb_candidates",
                 },
             )
 
