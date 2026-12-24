@@ -68,6 +68,10 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "risk_rules",
                     "qa_templates",
                     "call_time_rules",
+                    "knowledge_bases",
+                    "kb_items",
+                    "intention_groups",
+                    "prompt_templates",
                 },
             )
 

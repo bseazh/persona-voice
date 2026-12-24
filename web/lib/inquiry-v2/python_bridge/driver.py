@@ -1645,6 +1645,180 @@ def _cmd_call_time_save(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "call_time": save_call_time_rule(raw_rule, db_path=db_path)}
 
 
+# ---------------------------------------------------------------------------
+# CCGPT S3: Knowledge bases, sentence-boundary chunking, intentions, templates
+# ---------------------------------------------------------------------------
+
+
+def _cmd_kb_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    kb_id = payload.get("kb_id") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        bases = store.list_knowledge_bases()
+        items = store.list_kb_items(kb_id=kb_id)
+    return {"ok": True, "bases": bases, "items": items}
+
+
+def _cmd_kb_base_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        kb = store.save_knowledge_base(
+            name=str(payload.get("name") or ""),
+            description=str(payload.get("description") or ""),
+            kb_id=payload.get("kb_id"),
+            sort_order=int(payload.get("sort_order") or 0),
+        )
+    return {"ok": True, "kb": kb}
+
+
+def _cmd_kb_base_delete(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    kb_id = str(payload.get("kb_id") or "").strip()
+    if not kb_id:
+        raise ValueError("payload requires non-empty `kb_id`")
+    db_path = payload.get("db_path") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        deleted = store.delete_knowledge_base(kb_id)
+    return {"ok": True, "deleted": deleted}
+
+
+def _cmd_kb_item_add_qa(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    kb_id = str(payload.get("kb_id") or "").strip()
+    if not kb_id:
+        raise ValueError("payload requires non-empty `kb_id`")
+    with KnowledgeStore(db_path=db_path) as store:
+        item = store.add_qa_item(
+            kb_id,
+            question=str(payload.get("question") or ""),
+            answer=str(payload.get("answer") or ""),
+        )
+    return {"ok": True, "item": item}
+
+
+def _cmd_kb_item_add_doc(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    kb_id = str(payload.get("kb_id") or "").strip()
+    if not kb_id:
+        raise ValueError("payload requires non-empty `kb_id`")
+    with KnowledgeStore(db_path=db_path) as store:
+        chunks = store.add_document(
+            kb_id,
+            title=str(payload.get("title") or ""),
+            content=str(payload.get("content") or ""),
+            max_chars=int(payload.get("max_chars") or 500),
+            overlap=int(payload.get("overlap") or 50),
+        )
+    return {"ok": True, "chunks": chunks}
+
+
+def _cmd_kb_item_delete(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    item_id = str(payload.get("item_id") or "").strip()
+    if not item_id:
+        raise ValueError("payload requires non-empty `item_id`")
+    db_path = payload.get("db_path") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        deleted = store.delete_kb_item(item_id)
+    return {"ok": True, "deleted": deleted}
+
+
+def _cmd_kb_search(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    query = str(payload.get("query") or "")
+    kb_id = payload.get("kb_id") or None
+    limit = int(payload.get("limit") or 10)
+    with KnowledgeStore(db_path=db_path) as store:
+        results = store.search_kb(query, kb_id=kb_id, limit=limit)
+    return {"ok": True, "results": results}
+
+
+def _cmd_intentions_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    scope = payload.get("scope") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        groups = store.list_intention_groups(scope=scope)
+    return {"ok": True, "groups": groups}
+
+
+def _cmd_intentions_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        group = store.save_intention_group(
+            group_id=payload.get("group_id"),
+            name=str(payload.get("name") or ""),
+            scope=payload.get("scope") or "public",
+            fallback_grade=str(payload.get("fallback_grade") or "C"),
+            tags=payload.get("tags"),
+        )
+    return {"ok": True, "group": group}
+
+
+def _cmd_intentions_delete(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    group_id = str(payload.get("group_id") or "").strip()
+    if not group_id:
+        raise ValueError("payload requires non-empty `group_id`")
+    db_path = payload.get("db_path") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        deleted = store.delete_intention_group(group_id)
+    return {"ok": True, "deleted": deleted}
+
+
+def _cmd_prompt_templates_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    category = payload.get("category") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        templates = store.list_prompt_templates(category=category)
+    return {"ok": True, "templates": templates}
+
+
+def _cmd_prompt_templates_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    db_path = payload.get("db_path") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        tpl = store.save_prompt_template(
+            template_id=payload.get("template_id"),
+            name=str(payload.get("name") or ""),
+            category=str(payload.get("category") or "outbound"),
+            description=str(payload.get("description") or ""),
+            content=str(payload.get("content") or ""),
+        )
+    return {"ok": True, "template": tpl}
+
+
+def _cmd_prompt_templates_delete(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.knowledge_store import KnowledgeStore
+
+    template_id = str(payload.get("template_id") or "").strip()
+    if not template_id:
+        raise ValueError("payload requires non-empty `template_id`")
+    db_path = payload.get("db_path") or None
+    with KnowledgeStore(db_path=db_path) as store:
+        deleted = store.delete_prompt_template(template_id)
+    return {"ok": True, "deleted": deleted}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -1703,6 +1877,19 @@ COMMANDS = {
     "qa_templates_list": _cmd_qa_templates_list,
     "qa_templates_save": _cmd_qa_templates_save,
     "call_time_save": _cmd_call_time_save,
+    "kb_list": _cmd_kb_list,
+    "kb_base_save": _cmd_kb_base_save,
+    "kb_base_delete": _cmd_kb_base_delete,
+    "kb_item_add_qa": _cmd_kb_item_add_qa,
+    "kb_item_add_doc": _cmd_kb_item_add_doc,
+    "kb_item_delete": _cmd_kb_item_delete,
+    "kb_search": _cmd_kb_search,
+    "intentions_list": _cmd_intentions_list,
+    "intentions_save": _cmd_intentions_save,
+    "intentions_delete": _cmd_intentions_delete,
+    "prompt_templates_list": _cmd_prompt_templates_list,
+    "prompt_templates_save": _cmd_prompt_templates_save,
+    "prompt_templates_delete": _cmd_prompt_templates_delete,
 }
 
 

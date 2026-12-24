@@ -84,7 +84,20 @@ export type DriverCommand =
   | "risk_rules_save"
   | "qa_templates_list"
   | "qa_templates_save"
-  | "call_time_save";
+  | "call_time_save"
+  | "kb_list"
+  | "kb_base_save"
+  | "kb_base_delete"
+  | "kb_item_add_qa"
+  | "kb_item_add_doc"
+  | "kb_item_delete"
+  | "kb_search"
+  | "intentions_list"
+  | "intentions_save"
+  | "intentions_delete"
+  | "prompt_templates_list"
+  | "prompt_templates_save"
+  | "prompt_templates_delete";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -926,3 +939,123 @@ export const qaTemplatesSave = (body: {
 export const callTimeSave = (body: {
   rule: Partial<CallTimeRuleOut> & { windows: string[] };
 }) => runDriver<{ ok: boolean; call_time: CallTimeRuleOut }>("call_time_save", body);
+
+// CCGPT S3: Knowledge bases, chunking, intention tag groups, and prompt templates.
+export interface KnowledgeBaseOut {
+  kb_id: string;
+  name: string;
+  description: string;
+  sort_order: number;
+  item_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KbItemOut {
+  item_id: string;
+  kb_id: string;
+  kind: "qa" | "doc_chunk";
+  title: string;
+  question: string;
+  content: string;
+  chunk_index: number;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KbSearchResultOut {
+  id: string;
+  kb_id: string;
+  source: string;
+  title: string;
+  question: string;
+  content: string;
+  score: number;
+}
+
+export interface IntentionTagOut {
+  grade: "A" | "B" | "C" | "D" | "E" | "F";
+  label: string;
+  color: string;
+  keywords: string[];
+}
+
+export interface IntentionGroupOut {
+  group_id: string;
+  name: string;
+  scope: "personal" | "public";
+  is_default: boolean;
+  fallback_grade: string;
+  tags: IntentionTagOut[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromptTemplateOut {
+  template_id: string;
+  name: string;
+  category: string;
+  description: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export const kbList = (body?: { kb_id?: string }) =>
+  runDriver<{ ok: boolean; bases: KnowledgeBaseOut[]; items: KbItemOut[] }>("kb_list", body ?? {});
+
+export const kbBaseSave = (body: {
+  kb_id?: string;
+  name: string;
+  description?: string;
+  sort_order?: number;
+}) => runDriver<{ ok: boolean; kb: KnowledgeBaseOut }>("kb_base_save", body);
+
+export const kbBaseDelete = (body: { kb_id: string }) =>
+  runDriver<{ ok: boolean; deleted: boolean }>("kb_base_delete", body);
+
+export const kbItemAddQa = (body: { kb_id: string; question: string; answer: string }) =>
+  runDriver<{ ok: boolean; item: KbItemOut }>("kb_item_add_qa", body);
+
+export const kbItemAddDoc = (body: {
+  kb_id: string;
+  title: string;
+  content: string;
+  max_chars?: number;
+  overlap?: number;
+}) => runDriver<{ ok: boolean; chunks: KbItemOut[] }>("kb_item_add_doc", body);
+
+export const kbItemDelete = (body: { item_id: string }) =>
+  runDriver<{ ok: boolean; deleted: boolean }>("kb_item_delete", body);
+
+export const kbSearch = (body: { query: string; kb_id?: string; limit?: number }) =>
+  runDriver<{ ok: boolean; results: KbSearchResultOut[] }>("kb_search", body);
+
+export const intentionsList = (body?: { scope?: string }) =>
+  runDriver<{ ok: boolean; groups: IntentionGroupOut[] }>("intentions_list", body ?? {});
+
+export const intentionsSave = (body: {
+  group_id?: string;
+  name: string;
+  scope?: "personal" | "public";
+  fallback_grade?: string;
+  tags?: IntentionTagOut[];
+}) => runDriver<{ ok: boolean; group: IntentionGroupOut }>("intentions_save", body);
+
+export const intentionsDelete = (body: { group_id: string }) =>
+  runDriver<{ ok: boolean; deleted: boolean }>("intentions_delete", body);
+
+export const promptTemplatesList = (body?: { category?: string }) =>
+  runDriver<{ ok: boolean; templates: PromptTemplateOut[] }>("prompt_templates_list", body ?? {});
+
+export const promptTemplatesSave = (body: {
+  template_id?: string;
+  name: string;
+  category?: string;
+  description?: string;
+  content: string;
+}) => runDriver<{ ok: boolean; template: PromptTemplateOut }>("prompt_templates_save", body);
+
+export const promptTemplatesDelete = (body: { template_id: string }) =>
+  runDriver<{ ok: boolean; deleted: boolean }>("prompt_templates_delete", body);

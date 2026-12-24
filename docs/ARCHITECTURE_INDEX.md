@@ -33,6 +33,7 @@
 | `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）、P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`）与 P4 CRM/重呼/触达/KB 审核（`crm_leads`、`crm_blacklist`、`redial_jobs`、`outreach_logs`、`kb_candidates`） |
 | `services/task/agent_store.py` | CCGPT S1 一等公民智能体与分组持久化（`agent_groups`/`agents` 表、内置 `profiles/*.json` 模板克隆、发布前置校验） |
 | `services/task/campaign_store.py` | CCGPT S2 外呼任务编排（未发布 `draft` Agent 拒绝启动）、14 种呼叫状态统计聚合、风控时段/频次预检与质检模板 CRUD（`campaign_groups`/`campaigns`/`risk_rules`/`qa_templates`/`call_time_rules`） |
+| `services/task/knowledge_store.py` | CCGPT S3 知识库分组、QA 与中文句界长文档自动切片（≤500 字/50 字重叠）、离线检索（含 P4 已审核 `kb_candidates`）、意向标签组与提示词模板 CRUD（`knowledge_bases`/`kb_items`/`intention_groups`/`prompt_templates`） |
 
 ### 2. 对话循环与回合引擎（`services/conversation/`）
 | 文件 | 一句话职责 |
@@ -102,6 +103,10 @@
 | `web/lib/inquiry-v2/workbench-helpers.ts` | CCGPT S2 工作台纯函数（14 种呼叫状态矩阵构造、外呼任务草稿校验、呼叫时段格式化校验） |
 | `web/app/api/inquiry-v2/workbench/route.ts` | CCGPT S2 工作台 REST 接口（`GET/POST /api/inquiry-v2/workbench`：任务/14 状态统计/风控/呼叫时段/质检模板） |
 | `web/app/consult-v2/workbench/*` | CCGPT S2 工作台全套 8 个子页（`outbound`/`stat`/`settings`/`risk`/`redial`/`blacklist`/`push`/`records`），统一挂载 S1 `ConsoleShell` |
+| `web/lib/inquiry-v2/s3-helpers.ts` | CCGPT S3 纯函数（中文句界切片预览、5 Tab 组件库计数、A–F 颜色配置、内网元信息 IP 拦截） |
+| `web/app/api/inquiry-v2/knowledge/route.ts` / `intentions/route.ts` | CCGPT S3 知识库/切片/检索/提示词模板与意向标签组 REST 接口 |
+| `web/app/consult-v2/agents/knowledge/page.tsx` / `tools/page.tsx` / `intentions/page.tsx` | CCGPT S3 知识库、5 Tab 组件库（技能/插件/提示词模板/音色/数据调用）、个人/公共 A–F 意向标签库 |
+| `web/app/consult-v2/lines/page.tsx` | CCGPT S3 线路列表与五层放行体检页（直连 `/api/inquiry-v2/phone/readiness`） |
 | `web/app/consult-v2/home/page.tsx` | CCGPT 风格轻盈新首页（Hero + 呼出/呼入切换 + 9 张 A–F KPI 横滑卡 + 一句话需求输入卡） |
 | `web/app/consult-v2/crm/page.tsx` | CCGPT P4 CRM 与触达闭环 4 Tab 管理页（公海线索 / 定时重呼队列 / 触达日志 / 知识库候选审核） |
 | `web/app/consult-v2/calls/page.tsx` | 通话记录页 + 抽屉（录音与点头像跳句回放 / 气泡 `asr_latency_ms` / 顶部 `tts_cost_cny_est` + A–F 徽章与 SVG 雷达图 + 实时质检 / 结论 / **白盒逐轮账单** / 逐字稿） |

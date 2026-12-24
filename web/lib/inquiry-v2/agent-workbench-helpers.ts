@@ -96,6 +96,9 @@ export function buildMegaNavGroups(): MegaNavGroup[] {
       placement: "main",
       subItems: [
         { label: "智能体列表", href: "/consult-v2/agents" },
+        { label: "知识库", href: "/consult-v2/agents/knowledge" },
+        { label: "组件库", href: "/consult-v2/agents/tools" },
+        { label: "意向标签", href: "/consult-v2/agents/intentions" },
         { label: "技能市场", href: "/consult-v2/skills" },
       ],
     },
@@ -111,7 +114,10 @@ export function buildMegaNavGroups(): MegaNavGroup[] {
       label: "线路·通知",
       href: "/consult-v2/phone",
       placement: "footer",
-      subItems: [{ label: "真机测试与线路", href: "/consult-v2/phone" }],
+      subItems: [
+        { label: "线路与网关体检", href: "/consult-v2/lines" },
+        { label: "真机测试与拨号", href: "/consult-v2/phone" },
+      ],
     },
   ];
 }
