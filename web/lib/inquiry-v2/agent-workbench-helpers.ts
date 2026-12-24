@@ -74,9 +74,17 @@ export function buildMegaNavGroups(): MegaNavGroup[] {
     {
       id: "workbench",
       label: "工作台",
-      href: "/consult-v2/calls",
+      href: "/consult-v2/workbench/outbound",
       placement: "main",
       subItems: [
+        { label: "外呼任务", href: "/consult-v2/workbench/outbound" },
+        { label: "呼出记录", href: "/consult-v2/workbench/records" },
+        { label: "统计看板", href: "/consult-v2/workbench/stat" },
+        { label: "呼叫设置", href: "/consult-v2/workbench/settings" },
+        { label: "风控策略", href: "/consult-v2/workbench/risk" },
+        { label: "定时重呼", href: "/consult-v2/workbench/redial" },
+        { label: "黑名单", href: "/consult-v2/workbench/blacklist" },
+        { label: "推送转接", href: "/consult-v2/workbench/push" },
         { label: "通话记录", href: "/consult-v2/calls" },
         { label: "对比质检", href: "/consult-v2/eval" },
       ],
