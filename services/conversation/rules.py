@@ -293,7 +293,6 @@ _HOSTILE_KEYWORDS: tuple[str, ...] = (
     "投诉你们",
     "工信部投诉",
     "举报你们",
-    "12321",
     "滚蛋",
     "滚开",
     "滚远",
@@ -302,13 +301,25 @@ _HOSTILE_KEYWORDS: tuple[str, ...] = (
 )
 # 独立祈使「滚」（严禁误伤工业词「滚珠丝杠/滚筒/滚轮/滚动/滚轴」）。
 _STANDALONE_GUN_RE = re.compile(r"(?:^|[，,。！!？?\s])滚(?:[！!。？?\s吧啊呐了]|$)")
+# 12321 投诉威胁：必须有非数字边界且伴随举报/投诉上下文（严禁误伤含 12321 的手机号/微信号/报价）。
+_HOSTILE_12321_RE = re.compile(r"(?<!\d)12321(?!\d)")
+_HOSTILE_12321_CONTEXT_CUES: tuple[str, ...] = (
+    "投诉",
+    "举报",
+    "工信部",
+    "报警",
+    "打12321",
+    "向12321",
+    "去12321",
+)
 
-# 明确打错号 / 私人号码 / 非目标公司词库（0ms 致歉挂断标 F_wrong_number）。
-_WRONG_NUMBER_KEYWORDS: tuple[str, ...] = (
+# 明确打错号 / 查无此人 / 非目标公司强特征词库（0ms 致歉挂断标 F_wrong_number）。
+_STRONG_WRONG_NUMBER_KEYWORDS: tuple[str, ...] = (
     "打错了",
     "打错电话",
     "打错号码",
     "打错了吧",
+    "拨错了",
     "找错人",
     "你找错了",
     "你们找错了",
@@ -320,22 +331,42 @@ _WRONG_NUMBER_KEYWORDS: tuple[str, ...] = (
     "不是这个公司",
     "不是这公司",
     "不是那家公司",
-    "这是私人手机",
+)
+# 私人/个人号码声明（须以「我这是私人…/这是私人…」出现，且不含 B2B 留联/转座机/加微信上下文）。
+_PRIVATE_PHONE_WRONG_NUMBER_CUES: tuple[str, ...] = (
     "我这是私人",
+    "这是私人手机",
     "这是私人号码",
-    "我的私人号码",
-    "私人电话",
+    "这是私人电话",
+    "我这是个人",
     "这是个人手机",
     "这是个人电话",
+    "这是个人号码",
+)
+_CONTACT_HANDOFF_GUARDS: tuple[str, ...] = (
+    "微信",
+    "同号",
+    "加我",
+    "座机",
+    "400",
+    "邮箱",
+    "不方便留",
+    "不能留",
+    "分机",
+    "前台",
 )
 
-# B2B 部分拒绝 / 替代方案 / 租期或账期条件词（出现任一词时绝不触发 biz_reject_soft_guide）。
+# B2B 部分拒绝 / 替代方案 / 起租门槛或租期条件词（出现任一词时绝不触发 biz_reject_soft_guide）。
 _PARTIAL_REJECTION_GUARDS: tuple[str, ...] = (
     "但是",
     "不过",
     "但有",
     "但可",
     "倒是",
+    "只有",
+    "最少",
+    "至少",
+    "以上",
     "可以先",
     "可以做",
     "可以租",
@@ -361,12 +392,14 @@ _PARTIAL_REJECTION_GUARDS: tuple[str, ...] = (
     "不需要预付",
     "不需要运费",
 )
+# 「只做整机销售 / 只做销售」属于完整拒租原因而非部分可租型号，予以放行；其余「只做…」按部分拒绝保护拦截。
+_SALES_ONLY_FULL_REJECT_RE = re.compile(r"只做[^，,。；;]{0,6}(?:销售|买卖)")
 _PARTIAL_SKU_CONTRAST_RE = re.compile(
     r"(?:不做|没有|没)\s*[A-Za-z0-9\-]+.*(?:只做|只有|但|有|可以)"
 )
 
-# 普通无意向 / 业务不匹配软拒绝词库（注入单轮 Slot 4 注意力，绝不 0ms 直挂）。
-_SOFT_BIZ_REJECT_KEYWORDS: tuple[str, ...] = (
+# 普通无意向 / 业务不匹配核心软拒绝词库（注入单轮 Slot 4 注意力，绝不 0ms 直挂）。
+_SOFT_BIZ_REJECT_CORE_KEYWORDS: tuple[str, ...] = (
     "不做租赁",
     "不搞租赁",
     "不做出租",
@@ -390,9 +423,28 @@ _SOFT_BIZ_REJECT_KEYWORDS: tuple[str, ...] = (
     "没兴趣",
     "不感兴趣",
     "没有兴趣",
-    "不需要",
-    "不用了",
     "不考虑",
+)
+# 泛化礼貌拒词（「不需要/不用了」）：需排除 B2B 费用免除或资料转微信等配合语境。
+_GENERIC_REFUSAL_KEYWORDS: tuple[str, ...] = ("不需要", "不用了")
+_COOPERATIVE_WAIVER_GUARDS: tuple[str, ...] = (
+    "微信",
+    "配置",
+    "包送",
+    "包邮",
+    "免费",
+    "免押",
+    "押金",
+    "定金",
+    "预付",
+    "运费",
+    "收费",
+    "加钱",
+    "另外",
+    "额外",
+    "手续费",
+    "担保",
+    "发票",
 )
 
 
@@ -452,6 +504,8 @@ def is_hostile_utterance(text: str) -> bool:
         return False
     if any(kw in t for kw in _HOSTILE_KEYWORDS):
         return True
+    if _HOSTILE_12321_RE.search(t) and any(cue in t for cue in _HOSTILE_12321_CONTEXT_CUES):
+        return True
     return bool(_STANDALONE_GUN_RE.search(t))
 
 
@@ -460,11 +514,15 @@ def is_explicit_wrong_number(text: str) -> bool:
     t = (text or "").strip()
     if not t:
         return False
-    return any(kw in t for kw in _WRONG_NUMBER_KEYWORDS)
+    if any(kw in t for kw in _STRONG_WRONG_NUMBER_KEYWORDS):
+        return True
+    if any(cue in t for cue in _PRIVATE_PHONE_WRONG_NUMBER_CUES):
+        return not any(guard in t for guard in _CONTACT_HANDOFF_GUARDS)
+    return False
 
 
 def is_soft_business_rejection(text: str) -> bool:
-    """普通业务无意向或不做该业务（排除部分型号拒绝与条件替代，防误杀 B2B 询价）。"""
+    """普通业务无意向或不做该业务（排除部分型号拒绝、起租条件与费用免除，防误杀 B2B 询价）。"""
     t = (text or "").strip()
     if not t:
         return False
@@ -472,13 +530,19 @@ def is_soft_business_rejection(text: str) -> bool:
         return False
     if any(guard in t for guard in _PARTIAL_REJECTION_GUARDS):
         return False
+    if "只做" in t and not _SALES_ONLY_FULL_REJECT_RE.search(t):
+        return False
     if _PARTIAL_SKU_CONTRAST_RE.search(t):
         return False
     if any(ch.isdigit() for ch in t) and any(
-        marker in t for marker in ("只做", "有现货", "有现机", "可以租", "可以做", "有两台", "有货")
+        marker in t for marker in ("有现货", "有现机", "可以租", "可以做", "有两台", "有货")
     ):
         return False
-    return any(kw in t for kw in _SOFT_BIZ_REJECT_KEYWORDS)
+    if any(kw in t for kw in _SOFT_BIZ_REJECT_CORE_KEYWORDS):
+        return True
+    if any(kw in t for kw in _GENERIC_REFUSAL_KEYWORDS):
+        return not any(guard in t for guard in _COOPERATIVE_WAIVER_GUARDS)
+    return False
 
 
 # ─────────────────────────────────────────────────────────────────────────────

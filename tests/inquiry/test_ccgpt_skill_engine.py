@@ -273,11 +273,24 @@ class GradedCircuitBreakerTests(unittest.TestCase):
         # 工业词汇（滚珠丝杠/滚筒）绝不误判为暴躁「滚」
         self.assertFalse(is_hostile_utterance("我们做滚珠丝杠和滚筒配件的"))
 
+        # 含 12321 子串的手机号/微信号/报价绝不误判为工信部 12321 投诉；明确 12321 举报威胁才熔断
+        self.assertFalse(is_hostile_utterance("我手机号是 13812321567，你加微信吧"))
+        self.assertFalse(is_hostile_utterance("整套年租报价 12321 元含税"))
+        self.assertTrue(is_hostile_utterance("再打我向12321举报投诉你们"))
+        self.assertEqual(
+            policy.evaluate_user_turn("再打我向12321举报投诉你们").disposition,
+            "E_hostile",
+        )
+        self.assertFalse(
+            policy.evaluate_user_turn("我手机号是 13812321567，你加微信吧").should_hangup
+        )
+
     def test_explicit_wrong_number_triggers_apology_and_f_wrong_number(self) -> None:
         samples = (
             "你打错了，我这是私人手机号",
             "没有这个人，你们打错了",
             "不是这家公司",
+            "我这是私人电话，不是卖电脑的",
         )
         direct_engine = SkillEngine()
         policy = TurnPolicyEngine(enable_graded_breakers=True)
@@ -298,11 +311,27 @@ class GradedCircuitBreakerTests(unittest.TestCase):
                 self.assertEqual(decision.disposition, "F_wrong_number")
                 self.assertEqual(decision.matched_skill_id, "wrong_number_hangup")
 
+        # B2B 正常留联/公司规定不留私人号绝不误触发 F_wrong_number
+        contact_replies = (
+            "公司规定不方便留私人电话，打400座机吧",
+            "微信加我私人电话就行",
+            "这是个人手机，微信同号你直接搜",
+            "我的私人号码不能留，您发公司邮箱吧",
+        )
+        for text in contact_replies:
+            with self.subTest(contact_text=text):
+                self.assertFalse(is_explicit_wrong_number(text))
+                d_contact = policy.evaluate_user_turn(text)
+                self.assertFalse(d_contact.should_hangup)
+                self.assertIsNone(d_contact.disposition)
+
     def test_soft_business_rejection_injects_attention_without_hangup(self) -> None:
         samples = (
             "我们不做租赁业务的",
             "暂时没兴趣，不需要",
             "我们只卖新机不租",
+            "我们只卖新机，不做租赁",
+            "我们只做整机销售，不做租赁",
         )
         direct_engine = SkillEngine()
         policy = TurnPolicyEngine(enable_graded_breakers=True)
@@ -324,12 +353,19 @@ class GradedCircuitBreakerTests(unittest.TestCase):
                 self.assertEqual(decision.matched_skill_id, "biz_reject_soft_guide")
 
     def test_b2b_partial_rejection_never_triggers_soft_rejection_or_hangup(self) -> None:
-        """Review Focus #1：部分拒绝/替代型号绝不能误触发 biz_reject_soft_guide。"""
+        """Review Focus #1：部分拒绝/替代型号/起租门槛/费用免除绝不能误触发 biz_reject_soft_guide。"""
         partials = (
             "我们不做 4070，只做 4090，现在有现货",
             "没有 4070 但是有 4090 可以租",
             "不做短租，不过半年以上可以做",
             "没有租赁不过可以先试用",
+            "我们不做这个型号，只做高配工作站",
+            "外省不租，只做深圳本地",
+            "单台不租，最少三台",
+            "我们没有这个型号，只有工作站高配版",
+            "深圳同城包送，不需要另外加钱",
+            "免押金不需要担保",
+            "地址先不用了，你先把配置单发微信",
         )
         direct_engine = SkillEngine()
         policy = TurnPolicyEngine(enable_graded_breakers=True)
