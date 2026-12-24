@@ -254,7 +254,7 @@
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | 路由 /api/inquiry-v2/voice/tts：GET、POST |
 | `web/app/api/inquiry-v2/workbench/route.ts` | 路由 /api/inquiry-v2/workbench：GET、POST |
 
-### web/app（页面与布局）（25 个）
+### web/app（页面与布局）（26 个）
 
 | 文件 | 说明 |
 |---|---|
@@ -268,6 +268,7 @@
 | `web/app/consult-v2/crm/page.tsx` | 页面 /consult-v2/crm |
 | `web/app/consult-v2/eval/page.tsx` | 页面 /consult-v2/eval |
 | `web/app/consult-v2/home/page.tsx` | 页面 /consult-v2/home |
+| `web/app/consult-v2/lines/page.tsx` | 页面 /consult-v2/lines |
 | `web/app/consult-v2/login/page.tsx` | 页面 /consult-v2/login |
 | `web/app/consult-v2/page.tsx` | 页面 /consult-v2 |
 | `web/app/consult-v2/phone/page.tsx` | 页面 /consult-v2/phone |
