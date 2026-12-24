@@ -21,22 +21,44 @@ import asyncio
 import hashlib
 import json
 import os
+import random
 import re
 import sys
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from livekit import rtc
+try:
+    from livekit import rtc  # type: ignore
+except ImportError:  # pragma: no cover - allows pure-Python SkillAudioVariantPool usage in CI
+    rtc = None  # type: ignore
 
-from opening_audio import (
-    CACHE_VERSION,
-    engine_voice_signature,
-    load_wav,
-    pcm_to_frames,
-    render_pcm,
-    save_wav,
-)
+try:
+    from opening_audio import (
+        CACHE_VERSION,
+        engine_voice_signature,
+        load_wav,
+        pcm_to_frames,
+        render_pcm,
+        save_wav,
+    )
+except ImportError:
+    try:
+        from .opening_audio import (  # type: ignore
+            CACHE_VERSION,
+            engine_voice_signature,
+            load_wav,
+            pcm_to_frames,
+            render_pcm,
+            save_wav,
+        )
+    except ImportError:  # pragma: no cover - allows pure-Python SkillAudioVariantPool import
+        CACHE_VERSION = ""  # type: ignore
+        engine_voice_signature = None  # type: ignore
+        load_wav = None  # type: ignore
+        pcm_to_frames = None  # type: ignore
+        render_pcm = None  # type: ignore
+        save_wav = None  # type: ignore
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -246,3 +268,33 @@ class FillerAudioPool:
         self._last_filler_id = chosen_id
         text, frames = self._clips[chosen_id]
         return chosen_id, text, list(frames)
+
+
+class SkillAudioVariantPool:
+    """Per-skill pre/post audio variant pool capped at 100 entries with anti-repeat."""
+
+    def __init__(
+        self,
+        variants: list[str],
+        *,
+        max_variants: int = 100,
+    ) -> None:
+        limit = max(1, min(100, int(max_variants)))
+        cleaned = [str(v).strip() for v in (variants or []) if str(v).strip()]
+        self.variants: list[str] = cleaned[:limit]
+        self._last_item: str | None = None
+        self._rng = random.Random()
+
+    def pick_next(self) -> str | None:
+        """Pick one audio variant; never repeats adjacent items when len >= 2."""
+        if not self.variants:
+            return None
+        if len(self.variants) == 1:
+            self._last_item = self.variants[0]
+            return self.variants[0]
+        candidates = [v for v in self.variants if v != self._last_item]
+        if not candidates:
+            candidates = self.variants
+        chosen = self._rng.choice(candidates)
+        self._last_item = chosen
+        return chosen
