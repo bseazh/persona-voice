@@ -295,12 +295,13 @@ class LedgerWrapupRemovedTests(unittest.TestCase):
         )
 
     def test_on_ledger_hard_hangup_no_canned_farewell(self) -> None:
-        """1.6/N2：开关打开时打错号不再回固定告别语、不再强制收尾——主脑照常回话，
-        账本照旧记下 CALL_REJECTED（记账不动，取消的只是强制路径）。
-
-        替身主脑不读 directive（真主脑的语义）：DeterministicDemoResponder 自带
-        hard_hangup 告别分支，用它测不出「主脑是否被账本压掉」。"""
+        """1.6/N2 + CCGPT 3.0 Spec §3.3 & §4.3.3（AGENTS.md §4.8）：
+        - 普通业务不匹配（NOT_MATCHED，如「我们只卖不租，不做租赁」）仍不被账本硬压掉，
+          主脑照常回话（并带 Slot 4 软引导），账本照旧记下 supplier_not_matched；
+        - 明确打错号（「你打错了，我们不是这家公司」）由 CCGPT 0ms wrong_number_hangup Skill
+          直接致歉并挂断（WRONG_NUMBER_APOLOGY_REPLY，0 次 LLM 调用，hangup_reason=wrong_number）。"""
         from services.conversation.live_session import drive_turn
+        from services.conversation.rules import WRONG_NUMBER_APOLOGY_REPLY
 
         calls: list[tuple[str, str]] = []
 
@@ -308,18 +309,28 @@ class LedgerWrapupRemovedTests(unittest.TestCase):
             call_count = 0
 
             async def reply(self, core, directive, snapshot):
-                type(self).call_count += 1
+                self.call_count += 1
                 calls.append((directive.action if directive else "", "好的，明白您这边的情况。"))
                 return "好的，明白您这边的情况。", None
 
+        # 1) NOT_MATCHED 业务不匹配：主脑照常被调用，不被账本固定语压掉
         with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1", "INQUIRY_DECOUPLED_CHAT": "1"}), \
                 patch("services.conversation.live_session._build_responder", return_value=DirectiveBlindResponder()), \
                 patch("services.conversation.live_session._build_extractor", return_value=HeuristicRuleExtractor()):
-            result = asyncio.run(drive_turn(self._state(), "你打错了，我们不是这家公司"))
-        self.assertEqual(result["agent_reply"], "好的，明白您这边的情况。", "主脑照常回话，不被账本压掉")
+            mismatch_result = asyncio.run(drive_turn(self._state(), "我们只卖不租，不做租赁"))
+        self.assertEqual(mismatch_result["agent_reply"], "好的，明白您这边的情况。", "业务不匹配仍由主脑回话，不被账本压掉")
         self.assertTrue(calls, "主脑确实被调用")
-        # 账本照旧记（记账不动）：CALL_REJECTED 已进账本，挂断原因可查。
-        self.assertEqual(result["hangup_reason"], "wrong_number", "记账侧不受开关影响")
+        self.assertEqual(mismatch_result["hangup_reason"], "supplier_not_matched", "记账侧照旧记下不匹配")
+
+        # 2) 明确打错号：CCGPT 0ms wrong_number_hangup Skill 直接致歉挂断，0 次 LLM 调用
+        calls.clear()
+        with patch.dict(os.environ, {"VOICE_BRAIN_LED": "1", "INQUIRY_DECOUPLED_CHAT": "1"}), \
+                patch("services.conversation.live_session._build_responder", return_value=DirectiveBlindResponder()), \
+                patch("services.conversation.live_session._build_extractor", return_value=HeuristicRuleExtractor()):
+            wrong_result = asyncio.run(drive_turn(self._state(), "你打错了，我们不是这家公司"))
+        self.assertEqual(wrong_result["agent_reply"], WRONG_NUMBER_APOLOGY_REPLY)
+        self.assertEqual(calls, [], "明确打错号由 0ms Skill 直接致歉挂断，不调主脑 LLM")
+        self.assertEqual(wrong_result["hangup_reason"], "wrong_number")
 
 
     def test_wrapup_instructions_on_is_short(self) -> None:

@@ -1029,7 +1029,7 @@ class TurnPolicyEngine:
         opening_line: str = "",
         call_state=None,
         skill_overrides: dict[str, dict[str, Any]] | None = None,
-        enable_graded_breakers: bool = False,
+        enable_graded_breakers: bool = True,
     ) -> None:
         self.buyer_short = buyer_short
         self.biz_short = biz_short

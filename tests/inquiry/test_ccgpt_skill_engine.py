@@ -385,23 +385,43 @@ class GradedCircuitBreakerTests(unittest.TestCase):
                 self.assertIsNone(decision.attention_note)
                 self.assertIsNone(decision.disposition)
 
-    def test_default_turn_policy_gates_graded_breakers_until_enabled(self) -> None:
+    def test_default_turn_policy_enables_graded_breakers_and_supports_disable_override(self) -> None:
+        # Task 3：默认 enable_graded_breakers=True，明确打错号 0ms 触发 wrong_number_hangup
         default_policy = TurnPolicyEngine(supplier_short="优易")
         default_policy.mark_opening_delivered()
         d_default = default_policy.evaluate_user_turn("你打错了，不是这家公司")
-        self.assertFalse(d_default.should_hangup)
-        self.assertIsNone(d_default.canned_reply)
+        self.assertTrue(d_default.should_hangup)
+        self.assertEqual(d_default.canned_reply, WRONG_NUMBER_APOLOGY_REPLY)
+        self.assertEqual(d_default.disposition, "F_wrong_number")
 
-        # 显式 skill_overrides 启用单条规则时也可生效
-        override_policy = TurnPolicyEngine(
+        # 显式 enable_graded_breakers=False 可整体关闭分级熔断
+        disabled_policy = TurnPolicyEngine(supplier_short="优易", enable_graded_breakers=False)
+        disabled_policy.mark_opening_delivered()
+        d_disabled = disabled_policy.evaluate_user_turn("你打错了，不是这家公司")
+        self.assertFalse(d_disabled.should_hangup)
+        self.assertIsNone(d_disabled.canned_reply)
+
+        # 关闭分级熔断时，显式 skill_overrides 启用单条规则仍可生效
+        override_enable_policy = TurnPolicyEngine(
             supplier_short="优易",
+            enable_graded_breakers=False,
             skill_overrides={"wrong_number_hangup": {"enabled": True}},
         )
-        override_policy.mark_opening_delivered()
-        d_override = override_policy.evaluate_user_turn("你打错了，不是这家公司")
+        override_enable_policy.mark_opening_delivered()
+        d_override = override_enable_policy.evaluate_user_turn("你打错了，不是这家公司")
         self.assertTrue(d_override.should_hangup)
         self.assertEqual(d_override.canned_reply, WRONG_NUMBER_APOLOGY_REPLY)
         self.assertEqual(d_override.disposition, "F_wrong_number")
+
+        # 默认开启时，显式 skill_overrides 关闭单条规则可放行至 LLM
+        override_disable_policy = TurnPolicyEngine(
+            supplier_short="优易",
+            skill_overrides={"wrong_number_hangup": {"enabled": False}},
+        )
+        override_disable_policy.mark_opening_delivered()
+        d_off = override_disable_policy.evaluate_user_turn("你打错了，不是这家公司")
+        self.assertFalse(d_off.should_hangup)
+        self.assertIsNone(d_off.canned_reply)
 
     def test_legacy_hello_ladder_opening_and_call_state_sync_preserved(self) -> None:
         state = CallState()

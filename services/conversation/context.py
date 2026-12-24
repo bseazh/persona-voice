@@ -329,6 +329,13 @@ def build_turn_system_messages(core, *, interruption_directive: str | None = Non
             core.repeat_guard = None
     if guard:
         messages.append(guard)
+    attention = state.take_pending_attention() if state is not None else None
+    if attention is None and state is None:
+        attention = getattr(core, "pending_attention", None)
+        if attention:
+            core.pending_attention = None
+    if attention:
+        messages.append(attention)
     return messages
 
 
@@ -357,6 +364,7 @@ class AssembledTurnContext:
     line_events: tuple[str, ...] = ()
     state: str | None = None
     repeat_guard_fired: bool = False
+    attention_fired: bool = False
     enable_turn_read_tag: bool = True
     params: TurnParams = field(default_factory=TurnParams)
 
@@ -403,6 +411,7 @@ class AssembledTurnContext:
             "guideline_state": self.state,
             "line_events_count": len(self.line_events) + (1 if self.guideline_text else 0),
             "repeat_guard_fired": self.repeat_guard_fired,
+            "attention_fired": self.attention_fired,
             "enable_turn_read_tag": self.enable_turn_read_tag,
         }
 
@@ -419,6 +428,7 @@ def assemble_turn_context(
     interruption_directive: str | None = None,
     last_interrupted_played: str = "",
     consume_repeat_guard: bool = False,
+    consume_attention: bool = True,
     params: TurnParams | None = None,
 ) -> AssembledTurnContext:
     """唯一 4 槽位上下文装配 Deep Module（真机与文字侧共用同一实现）。"""
@@ -475,6 +485,23 @@ def assemble_turn_context(
             repeat_guard_fired = True
             line_events.append(guard)
 
+    attention_fired = False
+    if consume_attention:
+        attention = state_obj.take_pending_attention() if state_obj is not None else None
+        if attention is None and state_obj is None:
+            attention = getattr(core, "pending_attention", None)
+            if attention:
+                core.pending_attention = None
+    else:
+        attention = (
+            state_obj.pending_attention
+            if state_obj is not None
+            else getattr(core, "pending_attention", None)
+        )
+    if attention:
+        attention_fired = True
+        line_events.append(attention)
+
     return AssembledTurnContext(
         task_brief=task_brief,
         history=history,
@@ -484,6 +511,7 @@ def assemble_turn_context(
         line_events=tuple(line_events),
         state=state,
         repeat_guard_fired=repeat_guard_fired,
+        attention_fired=attention_fired,
         enable_turn_read_tag=enable_read_tag,
         params=resolved_params,
     )
@@ -536,6 +564,7 @@ _PER_TURN_SYSTEM_KINDS: tuple[tuple[str, str], ...] = (
     ("【通话情况】", "situation"),
     ("【本轮准则】", "guideline"),
     ("【严禁重复】", "repeat_guard"),
+    ("【本轮注意】", "attention"),
 )
 
 
@@ -556,6 +585,7 @@ def summarize_chat_context(items, *, include_static_head: bool = False) -> dict:
         "situation": None,
         "guideline": None,
         "repeat_guard": None,
+        "attention": None,
         "other_system": [],
         "last4": [
             {
