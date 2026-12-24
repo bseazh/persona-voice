@@ -105,7 +105,7 @@ async def main_async(args: argparse.Namespace) -> int:
     )
     lib = sc.load_persona_library()
     persona_ids = [p["id"] for p in lib["personas"]]
-    script_lines = sc.load_script(args.script_file) if args.script_file else None
+    script_cfg = sc.load_script_config(args.script_file) if args.script_file else None
     task = None
     if args.profile_path and args.supplier_name:
         # 不绑名字的话 compile_call_tasks 会用工作站租赁的默认名单，PLC 档案的开场白就成了别家。
@@ -115,11 +115,15 @@ async def main_async(args: argparse.Namespace) -> int:
         })
 
     def supplier_factory(persona: dict, stock: dict, seq: int):
-        if script_lines is None:
+        if script_cfg is None:
             return None
         fallback = sc.SupplierClient(persona, stock, lib, model=supplier_model,
                                       temperature=sc.DEFAULT_SUPPLIER_TEMPERATURE)
-        return sc.ScriptedSupplier(script_lines, fallback=fallback)
+        return sc.ScriptedSupplier(
+            script_cfg["lines"],
+            fallback=fallback,
+            opening_asr=script_cfg["opening_asr"],
+        )
     if args.matrix:
         combos = [
             {"persona_id": pid, "stock_id": sid}
@@ -153,7 +157,7 @@ async def main_async(args: argparse.Namespace) -> int:
         time_budget_seconds=args.time_budget,
         judge=judge,
         echo=echo,
-        supplier_factory=supplier_factory if script_lines is not None else None,
+        supplier_factory=supplier_factory if script_cfg is not None else None,
     )
 
     calls = batch["calls"]

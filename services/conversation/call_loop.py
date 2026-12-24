@@ -15,7 +15,7 @@ from __future__ import annotations
 import time
 from typing import Any, Awaitable, Callable
 
-from services.conversation.rules import FAREWELL_PHRASES
+from services.conversation.rules import FAREWELL_PHRASES, TurnPolicyEngine
 from services.conversation.turn import advance_turn
 from services.task.schemas import HangupReason
 
@@ -28,6 +28,7 @@ END_LEDGER_MUST_END = "ledger_must_end"
 END_AGENT_FAREWELL = "agent_farewell"
 END_MAX_TURNS = "max_turns"
 END_TIME_BUDGET = "time_budget_exhausted"
+END_OPENING_ASSISTANT = "opening_assistant_intercept"
 
 
 def render_opening(call_task) -> str:
@@ -81,6 +82,7 @@ async def run_text_call(
     turn_observer: Callable[[dict[str, Any]], None] | None = None,
     silence_steps: dict[int, list[str]] | None = None,
     time_limit_at: set[int] | None = None,
+    opening_asr_line: str | None = None,
 ) -> dict[str, Any]:
     """跑完一通文字电话，返回逐轮记录与结束原因。
 
@@ -98,6 +100,37 @@ async def run_text_call(
     deadline = started + time_budget_seconds if time_budget_seconds is not None else None
     opening = render_opening(core.call_task)
     core.note_agent_turn(opening)
+    if opening_asr_line:
+        prompt_config = getattr(getattr(core, "call_task", None), "prompt_config", None)
+        skill_overrides = getattr(prompt_config, "skill_overrides", None)
+        call_state = getattr(core, "call_state", None)
+        opening_policy = TurnPolicyEngine(
+            call_state=call_state,
+            skill_overrides=skill_overrides,
+        )
+        opening_outcome = opening_policy.evaluate_opening_asr(opening_asr_line)
+        if opening_outcome.should_hangup:
+            disposition = opening_outcome.disposition or "F_assistant"
+            if getattr(core, "ledger", None) is not None:
+                core.ledger.hangup_reason = HangupReason.VOICEMAIL
+            if call_state is not None:
+                call_state.last_disposition = disposition
+            from services.conversation.context import emit_text_canned_turn
+
+            core.turn_trace = {
+                "user_text": opening_asr_line,
+                "outputs": [],
+                "ledger_turn_id": getattr(core, "turn_id", 0),
+                "policy_action": "hangup",
+                "policy_reason": f"opening_assistant_{disposition}",
+            }
+            emit_text_canned_turn(core, None)
+            return {
+                "opening": opening,
+                "turns": [],
+                "end_reason": END_OPENING_ASSISTANT,
+                "duration_seconds": round(time.monotonic() - started, 1),
+            }
     hello_streak = 0
     interruption_streak = 0
     last_agent_text = opening

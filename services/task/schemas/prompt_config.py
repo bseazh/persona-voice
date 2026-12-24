@@ -6,9 +6,28 @@ CallTaskSpec.prompt_config, so changing the talk-track never touches Python.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
+
+
+CONVERSATION_PRESET_IDS = (
+    "colloquial_short",
+    "confirm_key_facts",
+    "role_boundary",
+    "no_filler_stack",
+)
+ConversationPresetId = Literal[
+    "colloquial_short",
+    "confirm_key_facts",
+    "role_boundary",
+    "no_filler_stack",
+]
+DEFAULT_CONVERSATION_PRESETS: tuple[ConversationPresetId, ...] = (
+    "colloquial_short",
+    "confirm_key_facts",
+    "role_boundary",
+)
 
 
 # 准则的 on 只有六个取值——全是回合控制不用听懂话就知道的状态（brain-led spec D2）。
@@ -73,6 +92,14 @@ class PromptConfig(BaseModel):
     )
     guidelines: list[Guideline] = Field(default_factory=list)
     preferences: PromptPreferences = Field(default_factory=PromptPreferences)
+    conversation_presets: list[ConversationPresetId] = Field(
+        default_factory=lambda: list(DEFAULT_CONVERSATION_PRESETS),
+        description="Modular spoken-conversation presets rendered into the static prompt",
+    )
+    skill_overrides: dict[str, dict[str, Any]] = Field(
+        default_factory=dict,
+        description="Per-profile SkillEngine parameter overrides (e.g. opening/barge_in thresholds)",
+    )
     knowledge_base: bool = Field(
         default=False,
         description="声明了才给主脑挂知识库检索工具与使用说明；留空/False 即不带（N7）",
@@ -89,6 +116,29 @@ class PromptConfig(BaseModel):
                         f"准则 {g.id} 的 {field_name} 里写了整句台词 {hit.group(0)!r}："
                         "只写规则和事实，不写会让主脑照念的句子"
                     )
+        return value
+
+    @field_validator("skill_overrides")
+    @classmethod
+    def _skill_overrides_are_not_scripts(
+        cls, value: dict[str, dict[str, Any]]
+    ) -> dict[str, dict[str, Any]]:
+        def _walk(node: Any, path: str) -> None:
+            if isinstance(node, str):
+                hit = _VERBATIM_LINE_RE.search(node)
+                if hit:
+                    raise ValueError(
+                        f"skill_overrides[{path}] 里写了整句台词 {hit.group(0)!r}："
+                        "只写参数配置，不写会让主脑照念的句子"
+                    )
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    _walk(v, f"{path}.{k}" if path else str(k))
+            elif isinstance(node, (list, tuple, set)):
+                for idx, item in enumerate(node):
+                    _walk(item, f"{path}[{idx}]")
+
+        _walk(value, "")
         return value
 
     def guidelines_for(self, on: str) -> list[Guideline]:

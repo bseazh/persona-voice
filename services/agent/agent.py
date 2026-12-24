@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -32,23 +33,158 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # Phase 1 公共底座（FR-003/FR-006）：回合规则阈值与主脑参数统一从清单/配置对象读取。
+from services.conversation.call_state import CallSettings
 from services.conversation.context import TurnParams
 from services.conversation.rules import (
     FALSE_INTERRUPTION_TIMEOUT_S,
     INTERRUPTION_MIN_WORDS,
+    VAD_TIMEOUT_S,
     WAIT_FOR_HELLO_WINDOW_S,
 )
 
 logger = logging.getLogger("persona-voice-agent")
 
 
-def _build_turn_detector():
-    """R8 Step 5：LiveKit 原生多语言语义判停器（带优雅降级，无权重环境回落 VAD）。"""
+def _resolve_vad_timeout_s(
+    skill_overrides: dict | None = None,
+    settings: CallSettings | None = None,
+) -> float:
+    """解析 VAD / 判停推理超时阈值：skill_overrides > CallSettings.vad_timeout_s > VAD_TIMEOUT_S。"""
+    if isinstance(skill_overrides, dict):
+        vad_cfg = skill_overrides.get("vad")
+        raw = vad_cfg.get("timeout_s") if isinstance(vad_cfg, dict) else None
+        if raw is None:
+            raw = skill_overrides.get("vad_timeout_s")
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw > 0:
+            return float(raw)
+    effective_settings = settings or CallSettings.from_env()
+    val = getattr(effective_settings, "vad_timeout_s", None)
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+        return float(val)
+    return float(VAD_TIMEOUT_S)
+
+
+class TimeoutProtectedTurnDetector:
+    """CCGPT 3.0 P0 #4：异步语义判停超时保护壳（超时或异常立即降级返回 1.0，不阻塞音频流）。"""
+
+    def __init__(self, inner, *, timeout_s: float = VAD_TIMEOUT_S, audit=None) -> None:
+        self._inner = inner
+        self.timeout_s = max(0.01, float(timeout_s))
+        self._audit = audit
+
+    @property
+    def model(self):
+        return getattr(self._inner, "model", None)
+
+    @property
+    def provider(self):
+        return getattr(self._inner, "provider", None)
+
+    def supports_language(self, language: str | None) -> bool:
+        fn = getattr(self._inner, "supports_language", None)
+        return bool(fn(language)) if callable(fn) else True
+
+    async def unlikely_threshold(self, language: str | None) -> float | None:
+        fn = getattr(self._inner, "unlikely_threshold", None)
+        if not callable(fn):
+            return None
+        res = fn(language)
+        if asyncio.iscoroutine(res):
+            return await res
+        return res
+
+    async def predict_end_of_turn(self, chat_ctx, *, timeout: float | None = None) -> float:
+        effective_timeout = (
+            min(self.timeout_s, float(timeout))
+            if isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and timeout > 0
+            else self.timeout_s
+        )
+        started = time.monotonic()
+        try:
+            coro = self._inner.predict_end_of_turn(chat_ctx, timeout=effective_timeout)
+        except TypeError:
+            coro = self._inner.predict_end_of_turn(chat_ctx)
+        try:
+            return float(await asyncio.wait_for(coro, timeout=effective_timeout))
+        except asyncio.TimeoutError:
+            elapsed_ms = round((time.monotonic() - started) * 1000, 1)
+            if callable(self._audit):
+                self._audit("vad_timeout_skipped", {
+                    "stage": "turn_detector",
+                    "timeout_s": effective_timeout,
+                    "elapsed_ms": elapsed_ms,
+                    "reason": "timeout",
+                })
+            return 1.0
+        except Exception as exc:
+            elapsed_ms = round((time.monotonic() - started) * 1000, 1)
+            if callable(self._audit):
+                self._audit("vad_timeout_skipped", {
+                    "stage": "turn_detector",
+                    "timeout_s": effective_timeout,
+                    "elapsed_ms": elapsed_ms,
+                    "reason": type(exc).__name__,
+                })
+            return 1.0
+
+
+def observe_vad_inference_latency(
+    metrics_obj,
+    *,
+    timeout_s: float = VAD_TIMEOUT_S,
+    audit=None,
+) -> bool:
+    """CCGPT 3.0 P0 #4：观测 VADMetrics 推理耗时，超阈值轻量记审计而不阻塞音频流。"""
+    if metrics_obj is None:
+        return False
+    total = getattr(metrics_obj, "inference_duration_total", None)
+    count = getattr(metrics_obj, "inference_count", None)
+    single = getattr(metrics_obj, "inference_duration", None)
+    max_dur = getattr(metrics_obj, "max_inference_duration", None)
+
+    avg_s: float | None = None
+    if (
+        isinstance(total, (int, float))
+        and not isinstance(total, bool)
+        and isinstance(count, (int, float))
+        and not isinstance(count, bool)
+        and count > 0
+    ):
+        avg_s = float(total) / float(count)
+    elif isinstance(single, (int, float)) and not isinstance(single, bool):
+        avg_s = float(single)
+
+    max_s: float | None = (
+        float(max_dur)
+        if isinstance(max_dur, (int, float)) and not isinstance(max_dur, bool)
+        else None
+    )
+    candidates = [v for v in (avg_s, max_s) if v is not None]
+    if not candidates:
+        return False
+    observed_s = max(candidates)
+    if observed_s > float(timeout_s):
+        if callable(audit):
+            audit("vad_timeout_skipped", {
+                "stage": "vad_metrics",
+                "timeout_s": float(timeout_s),
+                "observed_s": round(observed_s, 4),
+                "avg_s": round(avg_s, 4) if avg_s is not None else None,
+                "max_s": round(max_s, 4) if max_s is not None else None,
+            })
+        return True
+    return False
+
+
+def _build_turn_detector(*, timeout_s: float = VAD_TIMEOUT_S, audit=None):
+    """R8 Step 5：LiveKit 原生多语言语义判停器（带优雅降级与超时保护，无权重环境回落 VAD）。"""
     if os.getenv("VOICE_SEMANTIC_EOU", "0").strip().lower() in ("0", "false", "off", "no"):
         return "vad"
     try:
         from livekit.plugins.turn_detector.multilingual import MultilingualModel
-        return MultilingualModel()
+        return TimeoutProtectedTurnDetector(
+            MultilingualModel(), timeout_s=timeout_s, audit=audit
+        )
     except Exception as exc:
         logger.warning("multilingual_turn_detector_unavailable_fallback_vad: %s", exc)
         return "vad"
@@ -170,6 +306,13 @@ async def persona_voice(ctx: JobContext) -> None:
         vad_cache = ctx.proc.userdata.get("vad_cache") if hasattr(ctx, "proc") else None
         vad_silence = profile['vad_silence']
         vad = (vad_cache.get(vad_silence) if isinstance(vad_cache, dict) else None) or _load_silero_vad(vad_silence)
+        _raw_spec = configuration.get('call_task_spec') if isinstance(configuration, dict) else None
+        _raw_overrides = (
+            (_raw_spec.get('prompt_config') or {}).get('skill_overrides')
+            if isinstance(_raw_spec, dict) and isinstance(_raw_spec.get('prompt_config'), dict)
+            else None
+        )
+        vad_timeout_s = _resolve_vad_timeout_s(_raw_overrides)
         session = AgentSession(
             stt=speech_to_text,
             # R4 改动 1：改用泛型 openai.LLM 构造（with_deepseek 不透传 max_tokens/extra_body）。
@@ -188,7 +331,10 @@ async def persona_voice(ctx: JobContext) -> None:
             transcription_timeout=4.0,
             aec_warmup_duration=2.0,
             turn_handling=TurnHandlingOptions(
-                turn_detection=_build_turn_detector(),
+                turn_detection=_build_turn_detector(
+                    timeout_s=vad_timeout_s,
+                    audit=journal.emit if journal else None,
+                ),
                 endpointing={
                     "mode": "dynamic",
                     "min_delay": float(os.getenv("VOICE_ENDPOINT_MIN_S", str(profile['endpoint_min']))),
@@ -205,7 +351,8 @@ async def persona_voice(ctx: JobContext) -> None:
                     "min_words": int(os.getenv("VOICE_INTERRUPTION_MIN_WORDS", str(INTERRUPTION_MIN_WORDS))),
                     "false_interruption_timeout": float(os.getenv("VOICE_FALSE_INTERRUPTION_S", str(FALSE_INTERRUPTION_TIMEOUT_S))),
                     "resume_false_interruption": True,
-                    "discard_audio_if_uninterruptible": True,
+                    # CCGPT 3.0 P0：不可打断播报（开场白）期间继续送 ASR，供 on_opening_asr 并行拦截小助理/语音信箱。
+                    "discard_audio_if_uninterruptible": False,
                 },
                 preemptive_generation={"enabled": preflight_enabled(), "preemptive_tts": False,
                                        "max_retries": 2, "max_speech_duration": 10.0},
@@ -223,6 +370,11 @@ async def persona_voice(ctx: JobContext) -> None:
                 # R4 改动 3：EOU（end_of_turn_delay）只出现在 metrics_collected 的 EOUMetrics
                 # 上（assistant item.metrics 不带），先暂存，随下一条 assistant turn_latency 一起落盘。
                 metrics_obj = getattr(event, 'metrics', None)
+                if type(metrics_obj).__name__ == 'VADMetrics':
+                    observe_vad_inference_latency(
+                        metrics_obj, timeout_s=vad_timeout_s, audit=journal.emit
+                    )
+                    return
                 if type(metrics_obj).__name__ != 'EOUMetrics':
                     return
                 # 对外字段名是 end_of_utterance_delay（内部 _EndOfTurnMetrics 才叫 end_of_turn_delay）
@@ -269,6 +421,12 @@ async def persona_voice(ctx: JobContext) -> None:
         controller.voice_route = route
         controller._r7_last_tts_discard_ms = None  # R7：捕获最近一次 TTS 丢弃毫秒数。
         controller.attach()
+        @session.on('user_input_transcribed')
+        def _opening_asr_intercept(event):
+            transcript = getattr(event, 'transcript', '') or ''
+            is_final = bool(getattr(event, 'is_final', False))
+            if not controller.handle_opening_transcript(transcript, is_final=is_final):
+                controller.handle_barge_in_transcript(transcript, is_final=is_final)
         # R7 改动 5：tee journal.emit 捕获 tts_interrupted_ms（供 turn_interrupted.discarded_ms）。
         _base_emit = journal.emit
         def _r7_emit_capture(action, payload=None):
@@ -396,6 +554,13 @@ async def persona_voice(ctx: JobContext) -> None:
     assistant=ConsultationAssistant(controller,business_instructions,knowledge)
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
+    if (
+        v2_task is not None
+        and v2_task.prompt_config is not None
+        and hasattr(assistant, 'turn_policy')
+        and v2_task.prompt_config.skill_overrides
+    ):
+        assistant.turn_policy.set_skill_overrides(v2_task.prompt_config.skill_overrides)
     # P0-1 Wait-for-Hello：真机（含 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
     # FR-010: sim-ai-* 是真机，接通后等对方先开口在真机上生效。
     from services.conversation.ivr import should_listen_for_ivr
@@ -444,8 +609,15 @@ async def persona_voice(ctx: JobContext) -> None:
             assistant.turn_policy.opening_line = opening_text
         # 0ms 开场音频预缓存：利用振铃期后台渲染/读盘（OPENING_AUDIO_CACHE=1）；
         # 等待窗放宽到 1.5s，保证首通（无磁盘缓存）也能命中渲染结果。
-        from opening_audio import OpeningAudio
-        pre_opening = OpeningAudio(session.tts, opening_text, audit=journal.emit if journal else None)
+        from opening_audio import OpeningAudio, resolve_opening_lead_silence_s
+        lead_silence_s = resolve_opening_lead_silence_s(
+            v2_task.prompt_config.skill_overrides if v2_task and v2_task.prompt_config else None
+        )
+        pre_opening = OpeningAudio(
+            session.tts, opening_text,
+            audit=journal.emit if journal else None,
+            lead_silence_s=lead_silence_s,
+        )
         pre_opening.start()
         # R5：0ms 预缓存微垫音音频池（price/long/general），随开场音频同步在振铃期后台预热。
         if isinstance(assistant, ConsultationAssistant):
@@ -464,7 +636,12 @@ async def persona_voice(ctx: JobContext) -> None:
         if hasattr(assistant, 'turn_policy'):
             assistant.turn_policy.mark_opening_delivered()
         frames = await pre_opening.frames(timeout=1.5)
-        session.say(opening_text, audio=frames, allow_interruptions=False)
+        opening_handle = session.say(opening_text, audio=frames, allow_interruptions=False)
+        if controller is not None:
+            controller.begin_opening_playout(opening_handle)
+            add_done = getattr(opening_handle, 'add_done_callback', None)
+            if callable(add_done):
+                add_done(lambda _h: controller.end_opening_playout())
 
 
 if __name__ == "__main__":

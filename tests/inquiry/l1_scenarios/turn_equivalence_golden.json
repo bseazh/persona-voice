@@ -1,17 +1,14 @@
 {
  "E10_operator_end_and_wrong_number": [
   {
-   "brain_system": [
-    "主脑提示词",
-    "【通话情况】\n（账本还没记到内容，先听对方说什么，以对话为准）"
-   ],
+   "brain_system": [],
    "decision": [
     {
-     "action": "llm",
+     "action": "canned",
      "hello_streak": 0,
      "interruption_streak": 0,
      "kind": "turn_policy_decision",
-     "reason": "normal",
+     "reason": "skill_wrong_number_hangup_F_wrong_number",
      "user_text": "打错了，我们不是这公司。"
     }
    ],
@@ -98,7 +95,7 @@
     "opening_delivered": true
    },
    "repeat_guard_next": false,
-   "reply": "低配月租一千二，含税。",
+   "reply": "不好意思打错了，打扰了。",
    "skipped": false,
    "step": "supplier",
    "user": "打错了，我们不是这公司。"

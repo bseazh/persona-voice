@@ -33,30 +33,83 @@ from services.conversation.rules import (
 )
 
 
+def disposition_to_hangup_reason(disposition: str | None):
+    """将 SkillEngine 处置标签映射为账本 HangupReason 枚举。"""
+    from services.task.schemas import HangupReason
+
+    mapping = {
+        "E_hostile": HangupReason.SUPPLIER_REJECTED,
+        "F_wrong_number": HangupReason.WRONG_NUMBER,
+        "F_assistant": HangupReason.VOICEMAIL,
+    }
+    return mapping.get(disposition or "", HangupReason.TECHNICAL_ERROR)
+
+
+def _set_pending_attention(core, note: str | None) -> None:
+    if core is None or not note:
+        return
+    state = getattr(core, "call_state", None)
+    if state is not None:
+        state.pending_attention = note
+    else:
+        core.pending_attention = note
+
+
+def _clear_pending_attention(core) -> None:
+    if core is None:
+        return
+    state = getattr(core, "call_state", None)
+    if state is not None:
+        state.pending_attention = None
+    elif hasattr(core, "pending_attention"):
+        core.pending_attention = None
+
+
+def _record_turn_disposition(core, decision: TurnDecision) -> None:
+    if core is None:
+        return
+    if getattr(core, "ledger", None) is not None:
+        core.ledger.hangup_reason = disposition_to_hangup_reason(decision.disposition)
+    state = getattr(core, "call_state", None)
+    if state is not None and decision.disposition:
+        state.last_disposition = decision.disposition
+
+
 @dataclass
 class TurnPlan:
     """plan_turn 的归一化决策结果（真机与评测共用同一映射）。"""
 
-    action: str  # 'skip' | 'canned' | 'directive' | 'llm'
+    action: str  # 'skip' | 'hangup' | 'canned' | 'directive' | 'llm'
     reason: str
     decision: TurnDecision
 
 
 def plan_turn(policy: TurnPolicyEngine, latest_user_text: str) -> TurnPlan:
-    """把回合策略决策归一成四类动作（纯函数；不修改除 policy 状态机外的任何状态）。"""
+    """把回合策略决策归一成五类动作（纯函数；不修改除 policy 状态机外的任何状态）。"""
     decision = policy.evaluate_user_turn(latest_user_text)
     if decision.skip_turn:
         action, reason = "skip", "pure_backchannel_ack"
+    elif decision.should_hangup and not decision.canned_reply:
+        action = "hangup"
+        reason = f"skill_{decision.matched_skill_id or 'hangup'}_{decision.disposition or 'immediate'}"
     elif decision.canned_reply is not None:
         action = "canned"
-        reason = (
-            f"hello_ladder_{decision.hello_streak}"
-            + ("_hangup" if decision.should_hangup else ("_boost_volume" if decision.boost_volume else ""))
-        )
+        if decision.matched_skill_id in (None, "hello_ladder", "opening_first_hello"):
+            reason = (
+                f"hello_ladder_{decision.hello_streak}"
+                + ("_hangup" if decision.should_hangup else ("_boost_volume" if decision.boost_volume else ""))
+            )
+        else:
+            reason = f"skill_{decision.matched_skill_id}_{decision.disposition or 'canned'}"
     elif decision.interruption_directive is not None:
         action, reason = "directive", "yield_pass_after_repeated_interruptions"
     else:
-        action, reason = "llm", "normal"
+        action = "llm"
+        reason = (
+            f"skill_attention_{decision.matched_skill_id}"
+            if decision.attention_note and decision.matched_skill_id
+            else "normal"
+        )
     return TurnPlan(action=action, reason=reason, decision=decision)
 
 
@@ -368,19 +421,29 @@ def begin_turn(
     """
     outcome = TurnOutcome()
     if policy is not None and (user_text or plan is not None):
+        state = getattr(core, "call_state", None) if core is not None else None
+        if state is not None:
+            state.canned_played_this_turn = False
         plan = plan or plan_turn(policy, user_text)
         outcome.action, outcome.decision, outcome.plan = plan.action, plan.decision, plan
         if plan.action == "skip":
             outcome.skipped = True
             return outcome
+        if plan.action == "hangup":
+            outcome.reply = ""
+            outcome.should_hangup = True
+            _record_turn_disposition(core, plan.decision)
+            return outcome
         if plan.action == "canned":
+            if state is not None:
+                state.canned_played_this_turn = True
             outcome.reply = plan.decision.canned_reply
             outcome.should_hangup = plan.decision.should_hangup
-            if plan.decision.should_hangup and getattr(core, "ledger", None) is not None:
-                from services.task.schemas import HangupReason
-
-                core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
+            if plan.decision.should_hangup:
+                _record_turn_disposition(core, plan.decision)
             return outcome
+        if plan.decision.attention_note:
+            _set_pending_attention(core, plan.decision.attention_note)
         if core is not None:
             core.interruption_directive = plan.decision.interruption_directive
     if interruption_streak >= 1 and core is not None:
@@ -468,6 +531,9 @@ async def run_turn(
     # 调用方已传入归一决策（plan）时，即使是空话轮也要落地（drive_turn 收口前
     # 对空文本同样跑过 plan_turn 并同步状态）；没有预计算时仍要求有话轮文本。
     if policy is not None and (user_text or plan is not None):
+        state = getattr(core, "call_state", None)
+        if state is not None:
+            state.canned_played_this_turn = False
         plan = plan or plan_turn(policy, user_text)
         outcome.action, outcome.decision, outcome.plan = plan.action, plan.decision, plan
         core.turn_trace.update(policy_action=plan.action, policy_reason=plan.reason)
@@ -475,17 +541,24 @@ async def run_turn(
             outcome.skipped = True
             emit_text_canned_turn(core, None)
             return outcome
+        if plan.action == "hangup":
+            outcome.reply = ""
+            outcome.should_hangup = True
+            _record_turn_disposition(core, plan.decision)
+            emit_text_canned_turn(core, None)
+            return outcome
         if plan.action == "canned":
+            if state is not None:
+                state.canned_played_this_turn = True
             core.note_agent_turn(plan.decision.canned_reply)
             outcome.reply = plan.decision.canned_reply
             outcome.should_hangup = plan.decision.should_hangup
-            if plan.decision.should_hangup and getattr(core, "ledger", None) is not None:
-                # 三级连喂第 3 级的固定句挂断：账本记挂断原因（原 drive_turn 落地逻辑）。
-                from services.task.schemas import HangupReason
-
-                core.ledger.hangup_reason = HangupReason.TECHNICAL_ERROR
+            if plan.decision.should_hangup:
+                _record_turn_disposition(core, plan.decision)
             emit_text_canned_turn(core, plan.decision.canned_reply)
             return outcome
+        if plan.decision.attention_note:
+            _set_pending_attention(core, plan.decision.attention_note)
         core.interruption_directive = plan.decision.interruption_directive
 
     # ── FR-011 处理三：上一句被打断 → 先打「只播到一半」标记，主脑本轮就能看到 ──
@@ -512,6 +585,7 @@ async def run_turn(
             remaining_seconds=remaining_seconds,
             limit_seconds=limit_seconds,
             consume_repeat_guard=False,
+            consume_attention=False,
         )
         core.turn_situation = assembled.situation_text
         core.turn_guideline = assembled.guideline_text
@@ -531,6 +605,7 @@ async def run_turn(
         extract_task = asyncio.create_task(_timed_extract())
         t_reply = time.monotonic()
         reply, hangup = await reply_task
+        _clear_pending_attention(core)
         outcome.llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
         first = getattr(brain, "last_first_token_seconds", None)
         outcome.first_token_ms = round(first * 1000, 1) if first is not None else None
@@ -556,6 +631,7 @@ async def run_turn(
         outcome.extract_ms = round((time.monotonic() - t_extract) * 1000, 1)
     t_reply = time.monotonic()
     reply, hangup = await brain.reply(core, directive, snapshot)
+    _clear_pending_attention(core)
     outcome.llm_ms = round((time.monotonic() - t_reply) * 1000, 1)
     first = getattr(brain, "last_first_token_seconds", None)
     outcome.first_token_ms = round(first * 1000, 1) if first is not None else None
@@ -624,10 +700,14 @@ async def advance_turn(
     # 代码级回合控制器：三级连喂阶梯 + 思考口癖静默（唯一主路径）。
     from services.conversation.prompt_builder import _brief_supplier
     _supplier_short = _brief_supplier(core.call_task.supplier.name)
+    _skill_overrides = getattr(
+        getattr(core.call_task, "prompt_config", None), "skill_overrides", None
+    )
     policy = TurnPolicyEngine(
         supplier_short=_supplier_short,
         opening_line=f"喂您好，是{_supplier_short}那边吧？" if _supplier_short else "",
         call_state=getattr(core, "call_state", None),
+        skill_overrides=_skill_overrides,
     )
     policy.hello_streak = hello_streak
     if any(r == "agent" for r, _ in core.turns[:-1]):
@@ -687,12 +767,37 @@ async def advance_turn(
             "hello_streak": hello_streak,
             "interruption_streak": interruption_streak,
         }
+    if outcome.action == "hangup":
+        hangup_reason = (
+            core.ledger.hangup_reason.value
+            if getattr(core, "ledger", None) is not None and core.ledger.hangup_reason is not None
+            else disposition_to_hangup_reason(
+                outcome.decision.disposition if outcome.decision is not None else None
+            ).value
+        )
+        allowed_done, _ = _can_finish(core)
+        return {
+            "agent_reply": "",
+            "skipped_turn": False,
+            "hangup_reason": hangup_reason,
+            "can_finish": allowed_done or outcome.should_hangup,
+            "guardrails_triggered": guardrails_triggered,
+            "extract_latency_ms": 0.0,
+            "llm_latency_ms": 0.0,
+            "llm_first_token_ms": 0.0,
+            "usage": _zero_usage(),
+            "hello_streak": hello_streak,
+            "interruption_streak": interruption_streak,
+        }
     if outcome.action == "canned":
         if outcome.should_hangup:
-            # 挂断原因已由 run_turn 写入账本（TECHNICAL_ERROR）。
-            from services.task.schemas import HangupReason
-
-            hangup_reason = HangupReason.TECHNICAL_ERROR.value
+            hangup_reason = (
+                core.ledger.hangup_reason.value
+                if getattr(core, "ledger", None) is not None and core.ledger.hangup_reason is not None
+                else disposition_to_hangup_reason(
+                    outcome.decision.disposition if outcome.decision is not None else None
+                ).value
+            )
         allowed_done, _ = _can_finish(core)
         return {
             "agent_reply": outcome.reply or "",

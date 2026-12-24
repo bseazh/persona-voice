@@ -16,7 +16,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services' / 'agent
 
 import opening_audio  # noqa: E402
 from minimax_tts import MinimaxTTS  # noqa: E402
-from opening_audio import OpeningAudio, load_wav, pcm_to_frames, save_wav, wav_path  # noqa: E402
+from opening_audio import (  # noqa: E402
+    OpeningAudio,
+    load_wav,
+    pcm_to_frames,
+    prepend_lead_silence,
+    resolve_opening_lead_silence_s,
+    save_wav,
+    wav_path,
+)
 
 # 环境注入挪到运行期：import 期改 os.environ 会泄漏到同进程 discover 的其他模块。
 _SAVED_ENV: dict[str, str | None] = {}
@@ -78,7 +86,11 @@ class OpeningAudioTests(unittest.IsolatedAsyncioTestCase):
         self.tmp.cleanup()
 
     async def test_disk_hit_needs_no_tts_connection(self):
-        opening = OpeningAudio(self.engine, '带 4070 和 4090 的')
+        events = []
+        opening = OpeningAudio(
+            self.engine, '带 4070 和 4090 的',
+            audit=lambda name, payload: events.append((name, payload)),
+        )
         save_wav(wav_path(opening._key), PCM_10_FRAMES, 24000)
         with mock.patch.object(opening_audio, 'SharedSession',
                                side_effect=AssertionError('cache hit must not open a TTS session')):
@@ -86,7 +98,80 @@ class OpeningAudioTests(unittest.IsolatedAsyncioTestCase):
             frames = await opening.frames(timeout=0)
         self.assertIsNotNone(frames)
         self.assertEqual(opening.source, 'disk')
-        self.assertEqual(len([f async for f in frames]), 10)
+        collected = [f async for f in frames]
+        # CCGPT 3.0 spec §4.3.1: default 0.8s lead silence @ 24kHz = 40 silent 20ms frames + 10 voiced frames.
+        self.assertEqual(len(collected), 50)
+        for silent in collected[:40]:
+            self.assertTrue(all(b == 0 for b in bytes(silent.data)))
+        self.assertEqual(b''.join(bytes(f.data) for f in collected[40:]), PCM_10_FRAMES)
+        self.assertEqual(events[0][1]['duration_s'], 0.2)
+        self.assertEqual(events[0][1]['lead_silence_s'], 0.8)
+
+    async def test_lead_silence_zero_reuses_same_disk_wav_without_tts(self):
+        text = '我们想租几台带 4070 和 4090 的'
+        fake = FakeSession(self.engine)
+        with mock.patch.object(opening_audio, 'SharedSession', lambda engine: fake):
+            default_opening = OpeningAudio(self.engine, text)
+            default_opening.start()
+            default_frames = await default_opening.frames(timeout=2)
+        self.assertIsNotNone(default_frames)
+        self.assertEqual(len([f async for f in default_frames]), 50)
+        # Disk WAV keeps raw speech PCM only (10 frames), invariant across lead_silence_s.
+        self.assertEqual(load_wav(wav_path(default_opening._key), 24000), PCM_10_FRAMES)
+
+        with mock.patch.object(opening_audio, 'SharedSession',
+                               side_effect=AssertionError('lead_silence_s=0 must reuse cached WAV')):
+            # 1) Explicit kwarg lead_silence_s=0.0
+            events = []
+            zero_kw = OpeningAudio(
+                self.engine, text, lead_silence_s=0.0,
+                audit=lambda name, payload: events.append((name, payload)),
+            )
+            self.assertEqual(zero_kw._key, default_opening._key)
+            zero_kw.start()
+            frames_kw = await zero_kw.frames(timeout=1)
+            self.assertEqual(zero_kw.source, 'disk')
+            self.assertEqual(len([f async for f in frames_kw]), 10)
+            self.assertEqual(events[0][1]['duration_s'], 0.2)
+            self.assertEqual(events[0][1]['lead_silence_s'], 0.0)
+
+            # 2) Env override VOICE_OPENING_LEAD_SILENCE_S=0
+            with mock.patch.dict(os.environ, {'VOICE_OPENING_LEAD_SILENCE_S': '0'}):
+                zero_env = OpeningAudio(self.engine, text)
+                self.assertEqual(zero_env._key, default_opening._key)
+                zero_env.start()
+                frames_env = await zero_env.frames(timeout=1)
+                self.assertEqual(zero_env.source, 'disk')
+                self.assertEqual(len([f async for f in frames_env]), 10)
+
+            # 3) Profile skill_overrides={"opening": {"lead_silence_s": 0}}
+            resolved = resolve_opening_lead_silence_s({'opening': {'lead_silence_s': 0}})
+            self.assertEqual(resolved, 0.0)
+            zero_override = OpeningAudio(self.engine, text, lead_silence_s=resolved)
+            self.assertEqual(zero_override._key, default_opening._key)
+            zero_override.start()
+            frames_override = await zero_override.frames(timeout=1)
+            self.assertEqual(zero_override.source, 'disk')
+            self.assertEqual(len([f async for f in frames_override]), 10)
+
+    def test_prepend_lead_silence_and_resolve_clamping(self):
+        padded = prepend_lead_silence(PCM_10_FRAMES, 24000, 0.8)
+        self.assertEqual(len(padded), 19200 * 2 + len(PCM_10_FRAMES))
+        self.assertEqual(padded[:19200 * 2], b'\x00' * (19200 * 2))
+        self.assertEqual(padded[19200 * 2:], PCM_10_FRAMES)
+        self.assertEqual(prepend_lead_silence(PCM_10_FRAMES, 24000, 0.0), PCM_10_FRAMES)
+        self.assertEqual(prepend_lead_silence(PCM_10_FRAMES, 24000, -0.5), PCM_10_FRAMES)
+
+        self.assertEqual(resolve_opening_lead_silence_s({'opening': {'lead_silence_s': -1.0}}), 0.0)
+        self.assertEqual(resolve_opening_lead_silence_s({'opening': {'lead_silence_s': 5.0}}), 3.0)
+        self.assertEqual(resolve_opening_lead_silence_s({'opening_lead_silence_s': 0.5}), 0.5)
+        self.assertEqual(resolve_opening_lead_silence_s(None, default_s=0.4), 0.4)
+        with mock.patch.dict(os.environ, {'VOICE_OPENING_LEAD_SILENCE_S': '1.2'}):
+            self.assertEqual(resolve_opening_lead_silence_s(), 1.2)
+            self.assertEqual(resolve_opening_lead_silence_s(default_s=0.3), 0.3)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('VOICE_OPENING_LEAD_SILENCE_S', None)
+            self.assertEqual(resolve_opening_lead_silence_s(), 0.8)
 
     async def test_render_on_miss_then_cached_for_next_call(self):
         fake = FakeSession(self.engine)
