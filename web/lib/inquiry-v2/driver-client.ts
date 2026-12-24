@@ -96,6 +96,14 @@ function findRepoRoot(): string {
   throw new DriverError("repo_root_not_found", `${DRIVER_REL} missing under any cwd candidate`);
 }
 
+function resolvePythonBin(repoRoot: string): string {
+  const fromEnv = process.env.INQUIRY_PYTHON?.trim();
+  if (fromEnv) return fromEnv;
+  const venvPython = path.join(repoRoot, ".venv-agent/bin/python");
+  if (existsSync(venvPython)) return venvPython;
+  return "python3";
+}
+
 export async function runDriver<T extends { ok: boolean }>(
   command: DriverCommand,
   payload: unknown,
@@ -105,7 +113,7 @@ export async function runDriver<T extends { ok: boolean }>(
   const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>(
     (resolve, reject) => {
       const child = spawn(
-        path.join(repoRoot, ".venv-agent/bin/python"),
+        resolvePythonBin(repoRoot),
         [path.join(repoRoot, DRIVER_REL), command],
         { cwd: repoRoot },
       );
