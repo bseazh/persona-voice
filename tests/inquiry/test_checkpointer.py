@@ -61,6 +61,8 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "redial_jobs",
                     "outreach_logs",
                     "kb_candidates",
+                    "agent_groups",
+                    "agents",
                 },
             )
 

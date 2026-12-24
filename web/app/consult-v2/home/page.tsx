@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { buildDashboardKpiCards, type DashboardKpiInput } from "@/lib/inquiry-v2/crm-helpers";
+import { buildHomeKpiCards, type HomeKpiInput } from "@/lib/inquiry-v2/agent-workbench-helpers";
 
 import { ConsoleShell } from "../console-shell";
 import styles from "./home.module.css";
@@ -21,9 +21,11 @@ const TONE_CLASS: Record<string, string> = {
 export default function ConsultV2HomePage() {
   const router = useRouter();
   const [direction, setDirection] = useState<"outbound" | "inbound">("outbound");
-  const [kpi, setKpi] = useState<DashboardKpiInput | null>(null);
+  const [kpi, setKpi] = useState<HomeKpiInput | null>(null);
   const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [promptText, setPromptText] = useState("");
 
   useEffect(() => {
@@ -53,16 +55,37 @@ export default function ConsultV2HomePage() {
     };
   }, [direction]);
 
-  const cards = buildDashboardKpiCards(kpi);
+  const cards = buildHomeKpiCards(direction, kpi);
 
-  const handleCreateTask = () => {
+  const handleCreateAgent = async () => {
     const trimmed = promptText.trim();
     if (!trimmed) {
-      router.push("/consult-v2");
+      setCreateError("请先输入一句话业务需求，或点击下方模板快速填充。");
       return;
     }
-    const qs = new URLSearchParams({ prompt: trimmed });
-    router.push(`/consult-v2?${qs.toString()}`);
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const res = await fetch("/api/inquiry-v2/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "from_request",
+          request: trimmed,
+          direction,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok || !data?.agent?.agent_id) {
+        setCreateError(data?.detail || data?.error || "生成智能体失败，请稍后重试。");
+        return;
+      }
+      router.push(`/consult-v2/agents/${data.agent.agent_id}`);
+    } catch {
+      setCreateError("网络异常，暂时无法生成智能体。");
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -73,8 +96,8 @@ export default function ConsultV2HomePage() {
           <Link href="/consult-v2/phone" className={styles.pillBtn}>
             真机测试
           </Link>
-          <Link href="/consult-v2" className={`${styles.pillBtn} ${styles.pillBtnPrimary}`}>
-            新建询价任务
+          <Link href="/consult-v2/agents" className={`${styles.pillBtn} ${styles.pillBtnPrimary}`}>
+            创建智能体
           </Link>
         </>
       }
@@ -111,8 +134,8 @@ export default function ConsultV2HomePage() {
 
         <section className={styles.kpiSection} aria-label="核心指标">
           <div className={styles.sectionHeader}>
-            <span>{direction === "outbound" ? "呼出数据概览" : "呼入数据概览"}</span>
-            <span>{loading ? "加载中..." : "空库安全降级"}</span>
+            <span>{direction === "outbound" ? "呼出数据概览（6 项）" : "呼入数据概览（9 项）"}</span>
+            <span>{loading ? "加载中..." : "实时安全指标"}</span>
           </div>
           <div className={styles.kpiRow}>
             {cards.map((card) => (
@@ -128,41 +151,68 @@ export default function ConsultV2HomePage() {
           {error ? <div className={styles.errorNote}>{error}</div> : null}
         </section>
 
-        <section className={styles.promptCard} aria-label="一句话新建询价">
+        <section className={styles.promptCard} aria-label="一句话生成 AI 员工">
+          <div className={styles.promptHeader}>
+            <span className={styles.promptTitle}>一句话生成 AI 员工</span>
+            <span className={styles.promptModeTag}>
+              {direction === "outbound" ? "外呼询价模式" : "呼入接待模式"}
+            </span>
+          </div>
           <textarea
             className={styles.promptTextarea}
-            placeholder="一句话描述询价需求，例如：帮我找 5 家深圳工作站租赁商，询 4090 一年租含专票最低月租和现货情况…"
+            placeholder="一句话描述业务需求，例如：帮我找深圳工作站租赁商，询 4090 一年租含专票最低月租和现货情况…"
             value={promptText}
-            onChange={(e) => setPromptText(e.target.value)}
+            onChange={(e) => {
+              setPromptText(e.target.value);
+              if (createError) setCreateError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void handleCreateAgent();
+              }
+            }}
           />
           <div className={styles.promptFooter}>
             <div className={styles.promptTools}>
               <button
                 type="button"
                 className={styles.aiChip}
-                onClick={() =>
-                  setPromptText("帮我找 5 家深圳实体工作站租赁商，询 RTX 4090 半年租/一年租含 13% 专票月租、押金与现货。")
-                }
+                onClick={() => {
+                  setPromptText("帮我找 5 家深圳实体工作站租赁商，询 RTX 4090 半年租/一年租含 13% 专票月租、押金与现货。");
+                  setCreateError(null);
+                }}
               >
                 工作站模板
               </button>
               <button
                 type="button"
                 className={styles.aiChip}
-                onClick={() =>
-                  setPromptText("对标西门子 S7-1200 G2，联系国产 PLC 供应商确认现货交期、含税单价与技术支持。")
-                }
+                onClick={() => {
+                  setPromptText("对标西门子 S7-1200 G2，联系国产 PLC 供应商确认现货交期、含税单价与技术支持。");
+                  setCreateError(null);
+                }}
               >
                 PLC 替代模板
               </button>
             </div>
-            <button type="button" className={styles.sendBtn} onClick={handleCreateTask}>
-              开始创建任务 →
+            <button
+              type="button"
+              className={styles.sendBtn}
+              disabled={creating}
+              onClick={() => void handleCreateAgent()}
+            >
+              {creating ? "正在生成 AI 员工..." : "生成并进入编辑器 →"}
             </button>
           </div>
+          {createError ? <div className={styles.errorNote}>{createError}</div> : null}
         </section>
 
         <section className={styles.quickLinks} aria-label="快捷入口">
+          <Link href="/consult-v2/agents" className={styles.quickCard}>
+            <span className={styles.quickTitle}>智能体工作台</span>
+            <span className={styles.quickDesc}>分组树、官方模板库与三栏 6-Tab 编排</span>
+          </Link>
           <Link href="/consult-v2/eval" className={styles.quickCard}>
             <span className={styles.quickTitle}>对比质检台</span>
             <span className={styles.quickDesc}>6×6 提示词与模型矩阵、A–F 防自嗨质检</span>
@@ -174,10 +224,6 @@ export default function ConsultV2HomePage() {
           <Link href="/consult-v2/crm" className={styles.quickCard}>
             <span className={styles.quickTitle}>公海与触达</span>
             <span className={styles.quickDesc}>去重导入、黑名单、D 级重呼与 KB 审核</span>
-          </Link>
-          <Link href="/consult-v2/calls" className={styles.quickCard}>
-            <span className={styles.quickTitle}>通话记录</span>
-            <span className={styles.quickDesc}>录音回放、气泡耗时、成本与逐轮账单</span>
           </Link>
         </section>
       </div>

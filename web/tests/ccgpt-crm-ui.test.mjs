@@ -9,14 +9,14 @@ import {
   parseLeadsCsv,
 } from "../lib/inquiry-v2/crm-helpers.ts";
 
-test("buildConsoleNavItems returns 7 unified workspace entries", () => {
+test("buildConsoleNavItems returns 7 unified workspace entries without legacy 任务台", () => {
   const items = buildConsoleNavItems();
   assert.equal(items.length, 7);
   assert.deepEqual(
     items.map((i) => i.href),
     [
-      "/consult-v2/home",
       "/consult-v2",
+      "/consult-v2/agents",
       "/consult-v2/phone",
       "/consult-v2/calls",
       "/consult-v2/eval",
@@ -24,7 +24,8 @@ test("buildConsoleNavItems returns 7 unified workspace entries", () => {
       "/consult-v2/crm",
     ],
   );
-  assert.equal(items[0].label, "首页");
+  assert.equal(items[0].label, "工作台首页");
+  assert.equal(items[1].label, "智能体");
   assert.equal(items[6].label, "公海触达");
 });
 

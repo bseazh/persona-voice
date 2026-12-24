@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { ConsoleShell } from "../console-shell";
 import styles from "../console.module.css";
 import {
   buildCallsCsv,
@@ -528,7 +529,8 @@ export default function CallsSummaryPage() {
   );
 
   return (
-    <div className={styles.page}>
+    <ConsoleShell title="通话记录">
+      <div className={styles.page}>
       <div className={styles.containerWide}>
         <header className={styles.header}>
           <div>
@@ -1027,5 +1029,6 @@ export default function CallsSummaryPage() {
         </div>
       )}
     </div>
+    </ConsoleShell>
   );
 }

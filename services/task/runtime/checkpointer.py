@@ -230,6 +230,30 @@ CREATE TABLE IF NOT EXISTS kb_candidates (
 
 CREATE INDEX IF NOT EXISTS idx_kb_candidates_status
     ON kb_candidates(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_groups (
+    group_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agents (
+    agent_id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL DEFAULT 'default',
+    name TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'outbound',
+    status TEXT NOT NULL DEFAULT 'draft',
+    source_profile_id TEXT NOT NULL DEFAULT '',
+    config_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agents_group_status_updated
+    ON agents(group_id, status, updated_at DESC);
 """
 
 
@@ -1096,6 +1120,216 @@ class SQLiteCheckpointer:
             out.append(cfg)
         return out
 
+    # ------------------------------------------------------------------
+    # Agent Groups & Agents CRUD (CCGPT S1)
+    # ------------------------------------------------------------------
+
+    def save_agent_group(
+        self,
+        group_id: str,
+        *,
+        name: str,
+        description: str = "",
+        sort_order: int = 0,
+        created_at: str | None = None,
+        updated_at: str | None = None,
+    ) -> dict[str, Any]:
+        gid = (group_id or "").strip()
+        if not gid:
+            raise ValueError("group_id is required")
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise ValueError("group name is required")
+        now = updated_at or _utc_now()
+        with self._conn:
+            existing = self._conn.execute(
+                "SELECT created_at FROM agent_groups WHERE group_id = ?",
+                (gid,),
+            ).fetchone()
+            created = created_at or (existing["created_at"] if existing else now)
+            self._conn.execute(
+                """
+                INSERT INTO agent_groups (group_id, name, description, sort_order, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(group_id) DO UPDATE SET
+                    name = excluded.name,
+                    description = excluded.description,
+                    sort_order = excluded.sort_order,
+                    updated_at = excluded.updated_at
+                """,
+                (gid, clean_name, description, int(sort_order), created, now),
+            )
+        return {
+            "group_id": gid,
+            "name": clean_name,
+            "description": description,
+            "sort_order": int(sort_order),
+            "created_at": created,
+            "updated_at": now,
+        }
+
+    def list_agent_groups(self) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            """
+            SELECT group_id, name, description, sort_order, created_at, updated_at
+            FROM agent_groups
+            ORDER BY sort_order ASC, created_at ASC, group_id ASC
+            """
+        ).fetchall()
+        return [
+            {
+                "group_id": row["group_id"],
+                "name": row["name"],
+                "description": row["description"],
+                "sort_order": int(row["sort_order"]),
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    def save_agent(
+        self,
+        agent_id: str,
+        *,
+        group_id: str = "default",
+        name: str,
+        direction: str = "outbound",
+        status: str = "draft",
+        source_profile_id: str = "",
+        config: dict[str, Any] | str | None = None,
+        created_at: str | None = None,
+        updated_at: str | None = None,
+    ) -> dict[str, Any]:
+        aid = (agent_id or "").strip()
+        if not aid:
+            raise ValueError("agent_id is required")
+        now = updated_at or _utc_now()
+        config_json = _serialize_json(config, default="{}")
+        with self._conn:
+            existing = self._conn.execute(
+                "SELECT created_at FROM agents WHERE agent_id = ?",
+                (aid,),
+            ).fetchone()
+            created = created_at or (existing["created_at"] if existing else now)
+            self._conn.execute(
+                """
+                INSERT INTO agents (
+                    agent_id, group_id, name, direction, status,
+                    source_profile_id, config_json, updated_at, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(agent_id) DO UPDATE SET
+                    group_id = excluded.group_id,
+                    name = excluded.name,
+                    direction = excluded.direction,
+                    status = excluded.status,
+                    source_profile_id = excluded.source_profile_id,
+                    config_json = excluded.config_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    aid,
+                    group_id or "default",
+                    name,
+                    direction,
+                    status,
+                    source_profile_id or "",
+                    config_json,
+                    now,
+                    created,
+                ),
+            )
+        return {
+            "agent_id": aid,
+            "group_id": group_id or "default",
+            "name": name,
+            "direction": direction,
+            "status": status,
+            "source_profile_id": source_profile_id or "",
+            "config": _deserialize_json(config_json) or {},
+            "created_at": created,
+            "updated_at": now,
+        }
+
+    def get_agent(self, agent_id: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            """
+            SELECT agent_id, group_id, name, direction, status,
+                   source_profile_id, config_json, created_at, updated_at
+            FROM agents
+            WHERE agent_id = ?
+            """,
+            (agent_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "agent_id": row["agent_id"],
+            "group_id": row["group_id"],
+            "name": row["name"],
+            "direction": row["direction"],
+            "status": row["status"],
+            "source_profile_id": row["source_profile_id"],
+            "config": _deserialize_json(row["config_json"]) or {},
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def list_agents(
+        self,
+        *,
+        group_id: str | None = None,
+        status: str | None = None,
+        direction: str | None = None,
+        query: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if group_id is not None and group_id != "":
+            clauses.append("group_id = ?")
+            params.append(group_id)
+        if status is not None and status != "":
+            clauses.append("status = ?")
+            params.append(status)
+        if direction is not None and direction != "":
+            clauses.append("direction = ?")
+            params.append(direction)
+        if query is not None and query.strip():
+            clauses.append("(name LIKE ? OR agent_id LIKE ?)")
+            like_q = f"%{query.strip()}%"
+            params.extend([like_q, like_q])
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self._conn.execute(
+            f"""
+            SELECT agent_id, group_id, name, direction, status,
+                   source_profile_id, config_json, created_at, updated_at
+            FROM agents
+            {where_sql}
+            ORDER BY updated_at DESC, agent_id ASC
+            """,
+            params,
+        ).fetchall()
+        return [
+            {
+                "agent_id": row["agent_id"],
+                "group_id": row["group_id"],
+                "name": row["name"],
+                "direction": row["direction"],
+                "status": row["status"],
+                "source_profile_id": row["source_profile_id"],
+                "config": _deserialize_json(row["config_json"]) or {},
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    def delete_agent(self, agent_id: str) -> bool:
+        with self._conn:
+            cur = self._conn.execute("DELETE FROM agents WHERE agent_id = ?", (agent_id,))
+            return cur.rowcount > 0
+
     @property
     def connection(self) -> sqlite3.Connection:
         """Expose underlying SQLite connection for cohesive domain stores (e.g. CrmStore)."""
@@ -1345,3 +1579,78 @@ def list_plugin_configs(
 ) -> list[dict[str, Any]]:
     with SQLiteCheckpointer(db_path=db_path) as cp:
         return cp.list_plugin_configs(kind=kind)
+
+
+def save_agent_group(
+    group_id: str,
+    *,
+    name: str,
+    description: str = "",
+    sort_order: int = 0,
+    created_at: str | None = None,
+    updated_at: str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_agent_group(
+            group_id,
+            name=name,
+            description=description,
+            sort_order=sort_order,
+            created_at=created_at,
+            updated_at=updated_at,
+        )
+
+
+def list_agent_groups(*, db_path: str | Path | None = None) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.list_agent_groups()
+
+
+def save_agent(
+    agent_id: str,
+    *,
+    group_id: str = "default",
+    name: str,
+    direction: str = "outbound",
+    status: str = "draft",
+    source_profile_id: str = "",
+    config: dict[str, Any] | str | None = None,
+    created_at: str | None = None,
+    updated_at: str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_agent(
+            agent_id,
+            group_id=group_id,
+            name=name,
+            direction=direction,
+            status=status,
+            source_profile_id=source_profile_id,
+            config=config,
+            created_at=created_at,
+            updated_at=updated_at,
+        )
+
+
+def get_agent(agent_id: str, *, db_path: str | Path | None = None) -> dict[str, Any] | None:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.get_agent(agent_id)
+
+
+def list_agents(
+    *,
+    group_id: str | None = None,
+    status: str | None = None,
+    direction: str | None = None,
+    query: str | None = None,
+    db_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.list_agents(group_id=group_id, status=status, direction=direction, query=query)
+
+
+def delete_agent(agent_id: str, *, db_path: str | Path | None = None) -> bool:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.delete_agent(agent_id)

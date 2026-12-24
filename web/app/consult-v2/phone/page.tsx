@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ConsoleShell } from "../console-shell";
 import styles from "../console.module.css";
 import type { PromptPreviewOut } from "@/lib/inquiry-v2/driver-client";
 import {
@@ -488,7 +489,8 @@ export default function PhoneConsolePage() {
   const selectedEntry = describeWhitelistNumber(targetNumber);
 
   return (
-    <div className={styles.page}>
+    <ConsoleShell title="真机测试与线路">
+      <div className={styles.page}>
       <div className={styles.container}>
         <header className={styles.header}>
           <div>
@@ -1131,5 +1133,6 @@ export default function PhoneConsolePage() {
         )}
       </div>
     </div>
+    </ConsoleShell>
   );
 }

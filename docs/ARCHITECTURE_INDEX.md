@@ -31,6 +31,7 @@
 | `services/task/profiles/plc_replacement.json` | PLC 国产替代场景档案（核心 Goal + 默认人设 + 8 条准则） |
 | `services/task/profiles/workstation_rental_dual.json` | 工作站双档租赁场景档案 |
 | `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）、P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`）与 P4 CRM/重呼/触达/KB 审核（`crm_leads`、`crm_blacklist`、`redial_jobs`、`outreach_logs`、`kb_candidates`） |
+| `services/task/agent_store.py` | CCGPT S1 一等公民智能体与分组持久化（`agent_groups`/`agents` 表、内置 `profiles/*.json` 模板克隆、发布前置校验） |
 
 ### 2. 对话循环与回合引擎（`services/conversation/`）
 | 文件 | 一句话职责 |
@@ -91,7 +92,12 @@
 | `web/app/consult-v2/skills/page.tsx` | CCGPT P2 可视化 Skill 市场与配置台（4 Tab：技能组与规则 / 22×34 能力市场 / 插件·MCP / 对话预设，模块级 `--pv-*` Token） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `ConsoleShell` / `/consult-v2/home` / `/consult-v2/crm` 共用纯函数（7 项侧栏导航、9 张 KPI 卡、CSV 解析与手机号规范化） |
 | `web/app/api/inquiry-v2/crm/route.ts` | CCGPT P4 CRM 公海/黑名单/重呼队列/触达日志/KB 审核/首页 KPI 接口（`GET/POST /api/inquiry-v2/crm`） |
-| `web/app/consult-v2/console-shell.tsx` | 共享 `80px` 折叠侧栏壳子（严格遵循 `ccgpt-design-system.md` `--pv-*` Token，统一挂载全站 7 大工作台） |
+| `web/app/consult-v2/console-shell.tsx` | 共享 `80px` 折叠侧栏壳子 + 悬浮 Mega-Popover 二级菜单（严格遵循 `ccgpt-design-system.md` `--pv-*` Token，统一挂载全站工作台） |
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | CCGPT S1 纯函数（5 组 Mega-Popover 导航、呼出 6 卡/呼入 9 卡 KPI、1,200 字提示词预算、高级语音参数钳制、发布就绪检查与编译预览） |
+| `web/app/api/inquiry-v2/agents/route.ts` / `[agentId]/route.ts` | CCGPT S1 一等公民智能体与分组 REST 接口（列表/筛选/模板克隆/一句话生成/保存/发布/删除） |
+| `web/app/consult-v2/page.tsx` | CCGPT S1 新首页（呼出/呼入切换 + KPI 卡片 + 一句话需求生成智能体草稿） |
+| `web/app/consult-v2/agents/page.tsx` | CCGPT S1 智能体列表页（左侧分组树、筛选栏、列表操作、`+ 创建智能体` 四模式弹窗） |
+| `web/app/consult-v2/agents/[agentId]/page.tsx` | CCGPT S1 三栏 6-Tab 智能体编辑器（`459fr:439fr:256fr`、6 个配置 Tab、编译预览、发布检查与全高`文本测试`抽屉） |
 | `web/app/consult-v2/home/page.tsx` | CCGPT 风格轻盈新首页（Hero + 呼出/呼入切换 + 9 张 A–F KPI 横滑卡 + 一句话需求输入卡） |
 | `web/app/consult-v2/crm/page.tsx` | CCGPT P4 CRM 与触达闭环 4 Tab 管理页（公海线索 / 定时重呼队列 / 触达日志 / 知识库候选审核） |
 | `web/app/consult-v2/calls/page.tsx` | 通话记录页 + 抽屉（录音与点头像跳句回放 / 气泡 `asr_latency_ms` / 顶部 `tts_cost_cny_est` + A–F 徽章与 SVG 雷达图 + 实时质检 / 结论 / **白盒逐轮账单** / 逐字稿） |

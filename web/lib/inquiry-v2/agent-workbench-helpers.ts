@@ -1,0 +1,359 @@
+/**
+ * Pure erasable TypeScript helpers for CCGPT S1 ConsoleShell Mega-Popover,
+ * Home KPI cards (outbound 6 / inbound 9), prompt budget, and voice config clamping.
+ * Zero React/Next/DOM imports so node:test can execute directly.
+ */
+
+export interface MegaNavSubItem {
+  label: string;
+  href: string;
+}
+
+export interface MegaNavGroup {
+  id: "home" | "workbench" | "agents" | "crm" | "lines";
+  label: string;
+  href: string;
+  placement?: "main" | "footer";
+  subItems: MegaNavSubItem[];
+}
+
+export interface HomeKpiInput {
+  direction?: "outbound" | "inbound";
+  total_calls?: number;
+  connected_count?: number;
+  connect_rate?: number;
+  acquisition_cost?: number;
+  avg_duration_s?: number;
+  active_agents?: number;
+  intent_count?: number;
+  grades?: Partial<Record<"A" | "B" | "C" | "D" | "E" | "F", number>>;
+}
+
+export interface HomeKpiCard {
+  key: string;
+  label: string;
+  value: string;
+  hint: string;
+  tone: "primary" | "A" | "B" | "C" | "D" | "E" | "F";
+}
+
+export interface PromptBudgetResult {
+  chars: number;
+  maxChars: number;
+  ok: boolean;
+  overBy: number;
+}
+
+export interface AdvancedVoiceConfigInput {
+  max_pause_ms?: number | null;
+  interruption_ms?: number | null;
+  barge_in_guard_s?: number | null;
+  opening_lead_silence_s?: number | null;
+  tts_speed?: number | null;
+  tts_volume?: number | null;
+}
+
+export interface ClampedAdvancedVoiceConfig {
+  max_pause_ms: number;
+  interruption_ms: number;
+  barge_in_guard_s: number;
+  opening_lead_silence_s: number;
+  tts_speed: number;
+  tts_volume: number;
+}
+
+export function buildMegaNavGroups(): MegaNavGroup[] {
+  return [
+    {
+      id: "home",
+      label: "首页",
+      href: "/consult-v2",
+      placement: "main",
+      subItems: [{ label: "工作台首页", href: "/consult-v2" }],
+    },
+    {
+      id: "workbench",
+      label: "工作台",
+      href: "/consult-v2/calls",
+      placement: "main",
+      subItems: [
+        { label: "通话记录", href: "/consult-v2/calls" },
+        { label: "对比质检", href: "/consult-v2/eval" },
+      ],
+    },
+    {
+      id: "agents",
+      label: "智能体",
+      href: "/consult-v2/agents",
+      placement: "main",
+      subItems: [
+        { label: "智能体列表", href: "/consult-v2/agents" },
+        { label: "技能市场", href: "/consult-v2/skills" },
+      ],
+    },
+    {
+      id: "crm",
+      label: "CRM",
+      href: "/consult-v2/crm",
+      placement: "main",
+      subItems: [{ label: "公海与触达", href: "/consult-v2/crm" }],
+    },
+    {
+      id: "lines",
+      label: "线路·通知",
+      href: "/consult-v2/phone",
+      placement: "footer",
+      subItems: [{ label: "真机测试与线路", href: "/consult-v2/phone" }],
+    },
+  ];
+}
+
+function safeInt(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0;
+}
+
+function safeDurationLabel(v: unknown): string {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return "--";
+  return `${n.toFixed(1)}s`;
+}
+
+function safePercentLabel(rate: unknown, connected: number, total: number): string {
+  if (rate !== undefined && rate !== null) {
+    const n = Number(rate);
+    if (Number.isFinite(n) && n >= 0) {
+      return `${n.toFixed(1)}%`;
+    }
+  }
+  if (total > 0) {
+    return `${((connected / total) * 100).toFixed(1)}%`;
+  }
+  return "--";
+}
+
+function safeCurrencyLabel(cost: unknown): string {
+  if (cost === undefined || cost === null) return "--";
+  const n = Number(cost);
+  if (!Number.isFinite(n) || n < 0) return "--";
+  return `¥${n.toFixed(2)}`;
+}
+
+export function buildHomeKpiCards(
+  direction: "outbound" | "inbound",
+  data: HomeKpiInput | null | undefined,
+): HomeKpiCard[] {
+  const grades = data?.grades ?? {};
+
+  if (direction === "outbound") {
+    const connected = safeInt(data?.connected_count);
+    const totalCalls =
+      data?.total_calls !== undefined && data?.total_calls !== null
+        ? safeInt(data.total_calls)
+        : connected;
+    const intentCount =
+      data?.intent_count !== undefined && data?.intent_count !== null
+        ? safeInt(data.intent_count)
+        : safeInt(grades.A) + safeInt(grades.B);
+
+    return [
+      {
+        key: "total_calls",
+        label: "总呼叫",
+        value: String(totalCalls),
+        hint: "累计外呼次数",
+        tone: "primary",
+      },
+      {
+        key: "connected",
+        label: "总接通",
+        value: String(connected),
+        hint: "已接通线索数",
+        tone: "primary",
+      },
+      {
+        key: "connect_rate",
+        label: "接通率",
+        value: safePercentLabel(data?.connect_rate, connected, totalCalls),
+        hint: "接通 / 总呼叫",
+        tone: "primary",
+      },
+      {
+        key: "acquisition_cost",
+        label: "获客成本",
+        value: safeCurrencyLabel(data?.acquisition_cost),
+        hint: "单意向估算成本",
+        tone: "primary",
+      },
+      {
+        key: "active_agents",
+        label: "在岗数量",
+        value: String(safeInt(data?.active_agents)),
+        hint: "已配置智能体",
+        tone: "primary",
+      },
+      {
+        key: "intent_count",
+        label: "意向客户数量",
+        value: String(intentCount),
+        hint: "A + B 级意向",
+        tone: "A",
+      },
+    ];
+  }
+
+  return [
+    {
+      key: "connected",
+      label: "总接通",
+      value: String(safeInt(data?.connected_count)),
+      hint: "已接通线索数",
+      tone: "primary",
+    },
+    {
+      key: "avg_duration",
+      label: "平均通话时长",
+      value: safeDurationLabel(data?.avg_duration_s),
+      hint: "有效通话均值",
+      tone: "primary",
+    },
+    {
+      key: "active_agents",
+      label: "在岗数量",
+      value: String(safeInt(data?.active_agents)),
+      hint: "已配置智能体",
+      tone: "primary",
+    },
+    { key: "grade_A", label: "A级意向", value: String(safeInt(grades.A)), hint: "明确报价/加微", tone: "A" },
+    { key: "grade_B", label: "B级意向", value: String(safeInt(grades.B)), hint: "可跟进确认", tone: "B" },
+    { key: "grade_C", label: "C级意向", value: String(safeInt(grades.C)), hint: "一般接触", tone: "C" },
+    { key: "grade_D", label: "D级意向", value: String(safeInt(grades.D)), hint: "待定时重呼", tone: "D" },
+    { key: "grade_E", label: "E级意向", value: String(safeInt(grades.E)), hint: "无意向/拒绝", tone: "E" },
+    { key: "grade_F", label: "F级意向", value: String(safeInt(grades.F)), hint: "错号/小助理", tone: "F" },
+  ];
+}
+
+export function checkPromptBudget(text: string, maxChars = 1200): PromptBudgetResult {
+  const chars = String(text ?? "").length;
+  return {
+    chars,
+    maxChars,
+    ok: chars <= maxChars,
+    overBy: Math.max(0, chars - maxChars),
+  };
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (value === undefined || value === null || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function clampAdvancedVoiceConfig(
+  input: AdvancedVoiceConfigInput | null | undefined,
+): ClampedAdvancedVoiceConfig {
+  const src = input ?? {};
+  return {
+    max_pause_ms: Math.round(clampNumber(src.max_pause_ms, 300, 2000, 700)),
+    interruption_ms: Math.round(clampNumber(src.interruption_ms, 200, 1200, 650)),
+    barge_in_guard_s: clampNumber(src.barge_in_guard_s, 0, 5, 2.0),
+    opening_lead_silence_s: clampNumber(src.opening_lead_silence_s, 0, 3, 0.8),
+    tts_speed: clampNumber(src.tts_speed, 0.5, 2.0, 1.0),
+    tts_volume: clampNumber(src.tts_volume, 0.5, 2.0, 1.0),
+  };
+}
+
+export function togglePresetSelection(presets: string[], presetId: string): string[] {
+  const unique = Array.from(new Set(presets.filter(Boolean)));
+  if (unique.includes(presetId)) {
+    return unique.filter((item) => item !== presetId);
+  }
+  return [...unique, presetId];
+}
+
+export interface AgentReadinessCheck {
+  key: "name_non_empty" | "opening_non_empty" | "prompt_budget_ok";
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface AgentReadinessResult {
+  ready: boolean;
+  checks: AgentReadinessCheck[];
+}
+
+export function evaluateAgentReadiness(agent: {
+  name?: string;
+  opening_template?: string;
+  system_prompt?: string;
+}): AgentReadinessResult {
+  const nameOk = String(agent.name ?? "").trim().length > 0;
+  const openingOk = String(agent.opening_template ?? "").trim().length > 0;
+  const budget = checkPromptBudget(String(agent.system_prompt ?? ""), 1200);
+
+  const checks: AgentReadinessCheck[] = [
+    {
+      key: "name_non_empty",
+      label: "智能体名称",
+      ok: nameOk,
+      detail: nameOk ? "已填写名称" : "请填写智能体名称",
+    },
+    {
+      key: "opening_non_empty",
+      label: "开场白模板",
+      ok: openingOk,
+      detail: openingOk ? "开场白已就绪" : "发布前必须填写开场白（opening_template_required）",
+    },
+    {
+      key: "prompt_budget_ok",
+      label: "主提示词长度",
+      ok: budget.ok,
+      detail: budget.ok
+        ? `${budget.chars} / ${budget.maxChars} 字`
+        : `超出 ${budget.overBy} 字（上限 ${budget.maxChars} 字）`,
+    },
+  ];
+
+  return {
+    ready: checks.every((c) => c.ok),
+    checks,
+  };
+}
+
+export function buildCompiledPromptPreview(agent: {
+  name?: string;
+  direction?: string;
+  opening_template?: string;
+  system_prompt?: string;
+  conversation_presets?: string[];
+  skill_ids?: string[];
+  kb_ids?: string[];
+}): string {
+  const dirLabel = agent.direction === "inbound" ? "呼入" : "呼出";
+  const presets = (agent.conversation_presets ?? []).filter(Boolean);
+  const skills = (agent.skill_ids ?? []).filter(Boolean);
+  const kbs = (agent.kb_ids ?? []).filter(Boolean);
+  const opening = String(agent.opening_template ?? "").trim() || "（未设置开场白）";
+  const prompt = String(agent.system_prompt ?? "").trim() || "（未设置系统提示词）";
+
+  return [
+    `# ${agent.name?.trim() || "未命名智能体"} [${dirLabel}]`,
+    "",
+    "## 开场白",
+    opening,
+    "",
+    "## 核心人设与目标提示词",
+    prompt,
+    "",
+    `## 对话预设 (${presets.length})`,
+    presets.length > 0 ? presets.join(", ") : "无",
+    "",
+    `## 挂载技能 (${skills.length})`,
+    skills.length > 0 ? skills.join(", ") : "无",
+    "",
+    `## 知识库绑定 (${kbs.length})`,
+    kbs.length > 0 ? kbs.join(", ") : "无",
+  ].join("\n");
+}

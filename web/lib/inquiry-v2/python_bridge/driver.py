@@ -1362,6 +1362,158 @@ def _cmd_dashboard_kpi(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "kpi": kpi}
 
 
+# ---------------------------------------------------------------------------
+# CCGPT S1: First-class Agents & AgentGroups
+# ---------------------------------------------------------------------------
+
+
+def _cmd_agents_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.agent_store import AgentStore
+    from services.task.main_agent.intake import list_profiles
+
+    db_path = payload.get("db_path") or None
+    group_id = payload.get("group_id") or None
+    status = payload.get("status") or None
+    direction = payload.get("direction") or None
+    search = payload.get("search") or None
+    with AgentStore(db_path=db_path) as store:
+        agents = [
+            a.model_dump(mode="json")
+            for a in store.list_agents(
+                group_id=group_id,
+                status=status,
+                direction=direction,
+                query=search,
+            )
+        ]
+        groups = store.list_groups()
+    profiles = [
+        {"profile_id": spec.profile_id, "objective": spec.objective}
+        for spec in list_profiles()
+    ]
+    return {"ok": True, "agents": agents, "groups": groups, "profiles": profiles}
+
+
+def _cmd_agents_get(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.agent_store import AgentStore
+
+    agent_id = str(payload.get("agent_id") or "").strip()
+    if not agent_id:
+        raise ValueError("payload requires non-empty `agent_id`")
+    db_path = payload.get("db_path") or None
+    with AgentStore(db_path=db_path) as store:
+        agent = store.get_agent(agent_id)
+    if agent is None:
+        return {"ok": False, "error": "agent_not_found"}
+    return {"ok": True, "agent": agent.model_dump(mode="json")}
+
+
+def _cmd_agents_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.agent_store import AgentStore
+
+    db_path = payload.get("db_path") or None
+    raw_agent = payload.get("agent")
+    request_text = payload.get("request")
+    with AgentStore(db_path=db_path) as store:
+        if raw_agent is None and request_text is not None:
+            record = store.create_from_request(
+                str(request_text),
+                name=payload.get("name"),
+                direction=payload.get("direction") or "outbound",
+                group_id=payload.get("group_id") or "default",
+            )
+        else:
+            if not isinstance(raw_agent, dict):
+                raise ValueError("payload requires `agent` object or `request`")
+            agent_id = str(raw_agent.get("agent_id") or "").strip()
+            existing = store.get_agent(agent_id) if agent_id else None
+            if existing is not None:
+                merged = existing.model_dump(mode="json")
+                merged.update(raw_agent)
+                record = store.save_agent(merged)
+            else:
+                record = store.save_agent(raw_agent)
+    return {"ok": True, "agent": record.model_dump(mode="json")}
+
+
+def _cmd_agents_clone_template(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.agent_store import AgentStore
+
+    profile_id = str(payload.get("profile_id") or "").strip()
+    if not profile_id:
+        raise ValueError("payload requires non-empty `profile_id`")
+    db_path = payload.get("db_path") or None
+    with AgentStore(db_path=db_path) as store:
+        record = store.clone_from_profile(
+            profile_id,
+            name=payload.get("name"),
+            group_id=payload.get("group_id") or "default",
+            direction=payload.get("direction") or "outbound",
+        )
+    return {"ok": True, "agent": record.model_dump(mode="json")}
+
+
+def _cmd_agents_publish(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.agent_store import AgentStore
+
+    agent_id = str(payload.get("agent_id") or "").strip()
+    if not agent_id:
+        raise ValueError("payload requires non-empty `agent_id`")
+    db_path = payload.get("db_path") or None
+    with AgentStore(db_path=db_path) as store:
+        try:
+            record = store.publish_agent(agent_id)
+        except ValueError as exc:
+            if str(exc) == "opening_template_required":
+                return {"ok": False, "error": "opening_template_required"}
+            if str(exc).startswith("Unknown agent:"):
+                return {"ok": False, "error": "agent_not_found"}
+            raise
+    return {"ok": True, "agent": record.model_dump(mode="json")}
+
+
+def _cmd_agents_delete(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.agent_store import AgentStore
+
+    agent_id = str(payload.get("agent_id") or "").strip()
+    if not agent_id:
+        raise ValueError("payload requires non-empty `agent_id`")
+    db_path = payload.get("db_path") or None
+    with AgentStore(db_path=db_path) as store:
+        deleted = store.delete_agent(agent_id)
+    return {"ok": True, "deleted": deleted}
+
+
+def _cmd_agent_groups_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.agent_store import AgentStore
+
+    db_path = payload.get("db_path") or None
+    with AgentStore(db_path=db_path) as store:
+        groups = store.list_groups()
+    return {"ok": True, "groups": groups}
+
+
+def _cmd_agent_groups_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from uuid import uuid4
+    from services.task.agent_store import AgentStore
+
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise ValueError("group name is required")
+    group_id = str(payload.get("group_id") or "").strip() or f"grp_{uuid4().hex[:8]}"
+    description = str(payload.get("description") or "")
+    sort_order = int(payload.get("sort_order") or 0)
+    db_path = payload.get("db_path") or None
+    with AgentStore(db_path=db_path) as store:
+        group = store.save_group(
+            group_id,
+            name=name,
+            description=description,
+            sort_order=sort_order,
+        )
+    return {"ok": True, "group": group}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -1403,6 +1555,14 @@ COMMANDS = {
     "kb_candidates_list": _cmd_kb_candidates_list,
     "kb_candidate_review": _cmd_kb_candidate_review,
     "dashboard_kpi": _cmd_dashboard_kpi,
+    "agents_list": _cmd_agents_list,
+    "agents_get": _cmd_agents_get,
+    "agents_save": _cmd_agents_save,
+    "agents_clone_template": _cmd_agents_clone_template,
+    "agents_publish": _cmd_agents_publish,
+    "agents_delete": _cmd_agents_delete,
+    "agent_groups_list": _cmd_agent_groups_list,
+    "agent_groups_save": _cmd_agent_groups_save,
 }
 
 
