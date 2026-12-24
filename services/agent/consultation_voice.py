@@ -1,5 +1,6 @@
 """LiveKit consultation with durable outbox, playback transcripts and explicit ending."""
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -317,6 +318,84 @@ def proactive_reply_reason(chat_ctx) -> str | None:
 
 # 自由对话线（小禾）已删：真机 V2 的实际指令由 llm_node 走 build_chat_brain_prompt
 # 组装；此兜底只防 instructions=None 时 Agent 构造失败，不承载任何业务话术。
+DEFAULT_BACKCHANNEL_PHRASES: tuple[str, ...] = ("嗯嗯", "明白", "对的", "了解", "嗯好", "收到")
+
+
+async def run_with_loading_voice(
+    coro,
+    *,
+    delay_s: float = 0.6,
+    speak_fn,
+    phrase: str = "稍等我查一下哈",
+):
+    """Run an async tool call and speak a single loading cue only if it exceeds delay_s."""
+    tool_task = asyncio.create_task(coro)
+    fired = False
+
+    async def _delayed_speak() -> None:
+        nonlocal fired
+        await asyncio.sleep(max(0.0, float(delay_s)))
+        if tool_task.done() or fired:
+            return
+        fired = True
+        maybe = speak_fn(phrase)
+        if inspect.isawaitable(maybe):
+            await maybe
+
+    delay_task = asyncio.create_task(_delayed_speak())
+    try:
+        return await tool_task
+    finally:
+        if not delay_task.done():
+            delay_task.cancel()
+            try:
+                await delay_task
+            except asyncio.CancelledError:
+                pass
+
+
+class BackchannelController:
+    """Rate-limited, non-repeating listening cues (hard-capped per call)."""
+
+    def __init__(
+        self,
+        *,
+        max_per_call: int = 8,
+        min_user_speaking_s: float = 6.0,
+        min_interval_s: float = 5.0,
+        phrases: tuple[str, ...] | None = None,
+    ) -> None:
+        self.max_per_call = max(0, int(max_per_call))
+        self.min_user_speaking_s = float(min_user_speaking_s)
+        self.min_interval_s = float(min_interval_s)
+        source_phrases = phrases if phrases is not None else DEFAULT_BACKCHANNEL_PHRASES
+        cleaned = tuple(p.strip() for p in source_phrases if p and p.strip())
+        self.phrases: tuple[str, ...] = cleaned or DEFAULT_BACKCHANNEL_PHRASES
+        self.emitted_count = 0
+        self._last_emitted_at: float | None = None
+        self._last_phrase: str | None = None
+        self._cursor = 0
+
+    def maybe_emit(self, speaking_duration_s: float, now: float) -> str | None:
+        if self.emitted_count >= self.max_per_call:
+            return None
+        if speaking_duration_s < self.min_user_speaking_s:
+            return None
+        if self._last_emitted_at is not None and (now - self._last_emitted_at) < self.min_interval_s:
+            return None
+
+        phrase = self.phrases[self._cursor % len(self.phrases)]
+        self._cursor += 1
+        if len(self.phrases) > 1 and phrase == self._last_phrase:
+            phrase = self.phrases[self._cursor % len(self.phrases)]
+            self._cursor += 1
+
+        self.emitted_count += 1
+        self._last_emitted_at = float(now)
+        self._last_phrase = phrase
+        return phrase
+
+
 CONSULTATION_FALLBACK_INSTRUCTIONS = "你是中文电话语音助理，用简短口语回答。"
 
 
@@ -360,6 +439,25 @@ class ConsultationAssistant(Agent):
         self._repeat_guard: str | None = None
         # 全链路白盒：本通第几次真正调用主脑（快照的 turn_seq；不依赖 core.turn_id，见 _emit_context_snapshot）。
         self._turn_seq = 0
+        # CCGPT P1 Task 4：可选倾听附和控制器（受 VOICE_BACKCHANNEL_ENABLED=0 默认关闭门控）。
+        self.backchannel = BackchannelController()
+
+    def maybe_emit_backchannel(
+        self,
+        speaking_duration_s: float,
+        now: float | None = None,
+    ) -> str | None:
+        """在开启 VOICE_BACKCHANNEL_ENABLED 时按节流规则返回一条倾听附和并累计计数。"""
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        call_state = getattr(core, 'call_state', None)
+        settings = getattr(call_state, 'settings', None)
+        if not bool(getattr(settings, 'backchannel_enabled', False)):
+            return None
+        ts = time.monotonic() if now is None else float(now)
+        phrase = self.backchannel.maybe_emit(speaking_duration_s, now=ts)
+        if phrase is not None and call_state is not None:
+            call_state.backchannel_count = int(getattr(call_state, 'backchannel_count', 0)) + 1
+        return phrase
 
     def note_ai_speech_started(self, now: float | None = None) -> None:
         """记录 AI 本段语音开始播报（用于 2s 起手防打断保护与听讲语气词过滤）。"""
