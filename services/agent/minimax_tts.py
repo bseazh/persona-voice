@@ -24,8 +24,10 @@ do not raise for the phone route).
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 import json
 import logging
+import math
 import os
 import time
 import uuid
@@ -47,6 +49,39 @@ _TAIL_FLUSH_CHARS = 220
 
 DEFAULT_BIDI_WS_URL = "wss://api.minimax.cn/ws/v1/t2a_v2_bidi"
 DEFAULT_MODEL = "speech-2.8-hd"
+DYNAMIC_SOUND_TAGS_EXTRA_LATENCY_MS = 150
+DEFAULT_TTS_UNIT_PRICE_PER_1K_CHARS = 0.03
+
+
+@dataclass(frozen=True)
+class TtsOptions:
+    """TTS 可选增强开关（默认全关以保最低首音延迟）。"""
+
+    numeric_normalization: bool = False
+    dynamic_sound_tags: bool = False
+
+    @property
+    def estimated_extra_latency_ms(self) -> int:
+        return DYNAMIC_SOUND_TAGS_EXTRA_LATENCY_MS if self.dynamic_sound_tags else 0
+
+
+def estimate_tts_cost_cny(
+    chars: int,
+    *,
+    unit_price_per_1k_chars: float = DEFAULT_TTS_UNIT_PRICE_PER_1K_CHARS,
+) -> float:
+    """按字符数估算 TTS 费用（人民币）；异常或非正输入一律安全返回 0.0。"""
+    if isinstance(chars, bool) or not isinstance(chars, (int, float)):
+        return 0.0
+    if isinstance(unit_price_per_1k_chars, bool) or not isinstance(
+        unit_price_per_1k_chars, (int, float)
+    ):
+        return 0.0
+    if not math.isfinite(chars) or not math.isfinite(unit_price_per_1k_chars):
+        return 0.0
+    if chars <= 0 or unit_price_per_1k_chars <= 0:
+        return 0.0
+    return round((chars / 1000.0) * unit_price_per_1k_chars, 6)
 
 _BACKPRESSURE_STATUS = 2205  # soft: too much queued text, keep the session
 _RATE_LIMIT_STATUS = 1002    # RPM: soft per-event, resend after backoff

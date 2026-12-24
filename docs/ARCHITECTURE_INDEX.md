@@ -24,13 +24,13 @@
 ### 1. 大脑前一步：需求解析与任务编译（`services/task/`）
 | 文件 | 一句话职责 |
 |---|---|
-| `services/task/main_agent/intake.py` | 自由文本需求解析与 DeepSeek 动态编译（含去 AI 味口语约束、核心 Goal 校验、联系人姓氏人设提取） |
+| `services/task/main_agent/intake.py` | 自由文本需求解析与 DeepSeek 动态编译（含去 AI 味口语约束、核心 Goal 校验、联系人姓氏人设提取、`extract_asr_hotwords` 自动热词抽取） |
 | `services/task/main_agent/compiler.py` | 将 `InquiryTaskSpec` + 供应商列表编译为逐通 `CallTaskSpec` |
 | `services/task/schemas/buyer_facts.py` | 买方反问底牌与人设契约（姓氏、来电原因、同事加微信模式、备注、时效） |
 | `services/task/schemas/prompt_config.py` | 档案 `guidelines` / `preferences` / 模块化 `conversation_presets` / `skill_overrides` 契约 |
 | `services/task/profiles/plc_replacement.json` | PLC 国产替代场景档案（核心 Goal + 默认人设 + 8 条准则） |
 | `services/task/profiles/workstation_rental_dual.json` | 工作站双档租赁场景档案 |
-| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话与 P3 质检/对比矩阵持久化（`qa_reports`、`eval_runs` 表） |
+| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵持久化（`qa_reports`、`eval_runs` 表）与跨通供应商记忆（`supplier_memories` 表） |
 
 ### 2. 对话循环与回合引擎（`services/conversation/`）
 | 文件 | 一句话职责 |
@@ -40,8 +40,9 @@
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
 | `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量、零 LiveKit 声明式 `SkillEngine`（`on_opening_asr`/`on_user_asr`/`on_barge_in`/`on_timer`/`on_ai_output`）与 `TurnPolicyEngine`（线路保护/连喂阶梯/分级熔断/软拒绝注意/听讲词防误打断） |
 | `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装（≤1,200 字预算，支持模块化 `conversation_presets` 渲染，仅保留主脑主导唯一路径）；`render_opening_template`（真机与文字侧共用开场白渲染） |
-| `services/conversation/call_state.py` | 唯一权威 `CallState`（含 `pending_attention` / `last_disposition` / `canned_played_this_turn`）与不可变 `CallSettings.from_env()`（含 `opening_lead_silence_s` / `barge_in_guard_s` / `backchannel_max_chars` / `vad_timeout_s` / `enable_turn_read_tag` 等开关，回合代码零裸 `os.getenv`） |
-| `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（把快照事件拼成「一轮一卡」） |
+| `services/conversation/call_state.py` | 唯一权威 `CallState`（含 `pending_attention` / `last_disposition` / `canned_played_this_turn` / `caller_profile` / `backchannel_count` / `tts_chars_total` / `tts_cost_cny_est`）、`CallerProfile` / `infer_caller_profile` 与不可变 `CallSettings.from_env()`（含 `opening_lead_silence_s` / `barge_in_guard_s` / `backchannel_enabled` / `backchannel_max_chars` / `vad_timeout_s` / `enable_turn_read_tag` 等开关，回合代码零裸 `os.getenv`） |
+| `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（含单轮 `asr_latency_ms`）与 `summarize_call_telemetry`（汇总 `tts_chars_total` / `tts_cost_cny_est`，与 TS `call-archive.ts` 对齐） |
+| `services/conversation/supplier_memory.py` | 跨通供应商记忆（`SupplierMemory` / `get(phone, *, task_id=None)` / `record(...)`，接入 SQLite `supplier_memories`，支持 TTL 过期与异常 0ms 降级） |
 | `services/conversation/brain.py` | LLM 主脑调用抽象（LiveKit 与 OpenAI 兼容 SSE 共用接口） |
 | `services/conversation/live_session.py` | 无状态 Web/评测逐轮会话引擎（委托 `turn.advance_turn`） |
 | `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口（支持 `opening_asr_line` 开场并行小助理拦截 `END_OPENING_ASSISTANT`）；主脑出口（`OpenAICompatibleResponder.reply`）剥 `<r>` 隐藏判读、去机器腔、埋白盒快照 |
@@ -56,7 +57,9 @@
 | `services/ledger/goal_manager/ledger.py` / `snapshot.py` | 目标账本状态机与 `render_call_situation` 事实快照（已记到 / 账本记到第 N 句 / 后续确认）；「还没聊到」清单已删（2026-12-22），「你已问过什么」由 `context.render_situation_message` 追加 |
 | `services/agent/opening_audio.py` | 开场白预缓存 MiniMax TTS 与 0.8s 静音前导拼接（磁盘仅缓存裸 TTS WAV，支持跨 `opening_lead_silence_s` 复用） |
 | `services/agent/agent.py` | LiveKit 房间入口、ASR/TTS/VAD/Wait-for-Hello 装配、开场不可打断期间并行 `on_opening_asr` 小助理拦截（`F_assistant`） |
-| `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底 + 2s 启播防误打断/`<=2` 字听讲词过滤 + 垫音同步与异步 VAD 超时保护）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
+| `services/agent/qwen_streaming_stt.py` | Qwen 流式 STT 与可插拔 ASR Adapter（`AsrAdapterInfo` / `create_asr_adapter`，支持 `qwen` / `tencent_8k` / `funasr` / `mock` + 热词与 `asr_latency_ms` 记录） |
+| `services/agent/minimax_tts.py` | MiniMax 双向流式 TTS、`TtsOptions` 延迟开关（`numeric_normalization` / `dynamic_sound_tags`）与 `estimate_tts_cost_cny` 成本估算 |
+| `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底 + 2s 启播防误打断/`<=2` 字听讲词过滤 + 垫音同步与异步 VAD 超时保护 + `run_with_loading_voice` 加载中语音 + `BackchannelController` 倾听附和）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
 | `services/delivery/verifier/grounded_verifier.py` | 防幻觉终检（逐字稿证据校验） |
 
 ### 3.1 自测与回放脚本（`scripts/`）

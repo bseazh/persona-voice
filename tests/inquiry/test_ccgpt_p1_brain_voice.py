@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from services.conversation import supplier_memory
+from services.conversation import archive, supplier_memory
 from services.conversation.call_state import (
     CallSettings,
     CallState,
@@ -316,6 +316,126 @@ class SupplierMemoryTests(unittest.TestCase):
         )
         facts_card = build_situation_card(core)
         self.assertEqual(facts_card.supplier_memory_summary, "月租=880元")
+
+
+class ArchiveTelemetryTests(unittest.TestCase):
+    def test_build_turn_trace_surfaces_asr_latency_ms_and_tts_cost(self) -> None:
+        events = [
+            {
+                "seq": 1,
+                "kind": "voice.turn_context_snapshot",
+                "turn_id": 1,
+                "payload": {
+                    "turn_seq": 1,
+                    "turn_id": 1,
+                    "entry": "unified",
+                    "user_text": "有现货，月租九百。",
+                    "policy_action": "llm",
+                },
+            },
+            {
+                "seq": 2,
+                "kind": "voice.turn_output_snapshot",
+                "turn_id": 1,
+                "payload": {
+                    "turn_seq": 1,
+                    "turn_id": 1,
+                    "raw_llm_text": "好的，那含税吗？",
+                    "tts_text": "好的，那含税吗？",
+                    "final": True,
+                },
+            },
+            {
+                "seq": 3,
+                "kind": "voice.turn_latency",
+                "turn_id": 1,
+                "payload": {
+                    "e2e_latency": 1.2,
+                    "transcription_delay": 0.245,
+                },
+            },
+            {
+                "seq": 4,
+                "kind": "voice.turn_context_snapshot",
+                "turn_id": 2,
+                "payload": {
+                    "turn_seq": 2,
+                    "turn_id": 2,
+                    "entry": "unified",
+                    "user_text": "含税的。",
+                    "policy_action": "llm",
+                },
+            },
+            {
+                "seq": 5,
+                "kind": "voice.turn_output_snapshot",
+                "turn_id": 2,
+                "payload": {
+                    "turn_seq": 2,
+                    "turn_id": 2,
+                    "raw_llm_text": "被丢弃的重复句",
+                    "tts_text": "被丢弃的重复句",
+                    "final": False,
+                },
+            },
+            {
+                "seq": 6,
+                "kind": "voice.turn_output_snapshot",
+                "turn_id": 2,
+                "payload": {
+                    "turn_seq": 2,
+                    "turn_id": 2,
+                    "raw_llm_text": "明白，谢谢。",
+                    "tts_text": "明白，谢谢。",
+                    "final": True,
+                },
+            },
+            {
+                "seq": 7,
+                "kind": "voice.turn_latency",
+                "turn_id": 2,
+                "payload": {
+                    "e2e_latency": 0.9,
+                    "asr_latency_ms": 180.5,
+                },
+            },
+        ]
+
+        cards = archive.build_turn_trace(events)
+        self.assertEqual(len(cards), 2)
+        self.assertEqual(cards[0].get("asr_latency_ms"), 245.0)
+        self.assertEqual(cards[1].get("asr_latency_ms"), 180.5)
+
+        telemetry = archive.summarize_call_telemetry(events)
+        # final=True texts: "好的，那含税吗？" (8 chars) + "明白，谢谢。" (6 chars) = 14 chars
+        self.assertEqual(telemetry["tts_chars_total"], 14)
+        self.assertEqual(telemetry["tts_cost_cny_est"], round((14 / 1000.0) * 0.03, 6))
+        self.assertEqual(
+            telemetry["turn_asr_latency_ms"],
+            [
+                {"turn_seq": 1, "turn_id": 1, "asr_latency_ms": 245.0},
+                {"turn_seq": 2, "turn_id": 2, "asr_latency_ms": 180.5},
+            ],
+        )
+
+        # Explicit voice.call_cost event overrides derived tts_cost_cny_est.
+        events_with_cost = [
+            *events,
+            {
+                "seq": 8,
+                "kind": "voice.call_cost",
+                "turn_id": 2,
+                "payload": {"tts_chars_total": 1000, "tts_cost_cny_est": 0.03},
+            },
+        ]
+        override_telemetry = archive.summarize_call_telemetry(events_with_cost)
+        self.assertEqual(override_telemetry["tts_chars_total"], 1000)
+        self.assertEqual(override_telemetry["tts_cost_cny_est"], 0.03)
+
+        rendered = archive.render_turn_trace(cards, telemetry=telemetry)
+        self.assertIn("asr_latency_ms 245.0ms", rendered)
+        self.assertIn("tts_chars_total=14", rendered)
+        self.assertIn(f"tts_cost_cny_est={telemetry['tts_cost_cny_est']}", rendered)
 
 
 if __name__ == "__main__":

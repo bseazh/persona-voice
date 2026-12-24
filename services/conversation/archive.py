@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -86,6 +87,8 @@ def finalize(
     *,
     reason: str,
     duration_seconds: float | None = None,
+    tts_chars_total: int | None = None,
+    tts_cost_cny_est: float | None = None,
 ) -> dict[str, Any] | None:
     """挂断时写一条归档事件（带录音位置）。journal 为空时什么都不做。"""
     if journal is None:
@@ -103,6 +106,10 @@ def finalize(
     }
     if duration_seconds is not None:
         payload["duration_seconds"] = round(max(0.0, duration_seconds), 1)
+    if tts_chars_total is not None:
+        payload["tts_chars_total"] = tts_chars_total
+    if tts_cost_cny_est is not None:
+        payload["tts_cost_cny_est"] = tts_cost_cny_est
     journal.emit("call_archive", payload)
     return payload
 
@@ -155,6 +162,114 @@ def trace_events(events: Iterable[dict]) -> list[dict]:
             })
     picked.sort(key=lambda e: (e["seq"] is None, e["seq"] or 0))
     return picked
+
+
+def _finite_non_negative(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return float(value)
+
+
+def _extract_asr_latency_ms(payload: Any) -> float | None:
+    """从延迟事件中提取 asr_latency_ms（与 TS call-archive.ts 同口径）。"""
+    if not isinstance(payload, dict):
+        return None
+    direct_ms = _finite_non_negative(payload.get("asr_latency_ms"))
+    if direct_ms is None:
+        direct_ms = _finite_non_negative(payload.get("asr_ms"))
+    if direct_ms is not None:
+        return round(direct_ms, 1)
+
+    metrics = payload.get("metrics")
+    if isinstance(metrics, dict):
+        metric_ms = _finite_non_negative(metrics.get("asr_latency_ms"))
+        if metric_ms is None:
+            metric_ms = _finite_non_negative(metrics.get("asr_ms"))
+        if metric_ms is not None:
+            return round(metric_ms, 1)
+        metric_delay_s = _finite_non_negative(metrics.get("transcription_delay"))
+        if metric_delay_s is not None:
+            return round(metric_delay_s * 1000.0, 1)
+
+    delay_s = _finite_non_negative(payload.get("transcription_delay"))
+    if delay_s is not None:
+        return round(delay_s * 1000.0, 1)
+    return None
+
+
+def _estimate_cost_cny(chars: int, unit_price_per_1k_chars: float = 0.03) -> float:
+    if isinstance(chars, bool) or not isinstance(chars, (int, float)):
+        return 0.0
+    if isinstance(unit_price_per_1k_chars, bool) or not isinstance(
+        unit_price_per_1k_chars, (int, float)
+    ):
+        return 0.0
+    if not math.isfinite(chars) or not math.isfinite(unit_price_per_1k_chars):
+        return 0.0
+    if chars <= 0 or unit_price_per_1k_chars <= 0:
+        return 0.0
+    return round((chars / 1000.0) * unit_price_per_1k_chars, 6)
+
+
+def summarize_call_telemetry(
+    events: Iterable[dict],
+    *,
+    unit_price_per_1k_chars: float = 0.03,
+) -> dict[str, Any]:
+    """汇总整通遥测：tts_chars_total、tts_cost_cny_est 与每轮 asr_latency_ms。
+
+    字段名与 `web/lib/inquiry-v2/call-archive.ts` 对齐。
+    """
+    event_list = list(events)
+    tts_chars_total = 0
+    explicit_chars: int | None = None
+    explicit_cost: float | None = None
+
+    for event in event_list:
+        kind = event.get("kind") or ""
+        payload = resolve_payload(event.get("payload")) or {}
+        if not isinstance(payload, dict):
+            continue
+        if kind == "voice.turn_output_snapshot":
+            if payload.get("final") is False:
+                continue
+            tts_text = payload.get("tts_text")
+            if isinstance(tts_text, str):
+                tts_chars_total += len(tts_text)
+        elif kind == "voice.call_cost":
+            raw_chars = _finite_non_negative(payload.get("tts_chars_total"))
+            if raw_chars is not None:
+                explicit_chars = int(raw_chars)
+            raw_cost = _finite_non_negative(payload.get("tts_cost_cny_est"))
+            if raw_cost is None and isinstance(payload.get("cost_ledger"), dict):
+                raw_cost = _finite_non_negative(payload["cost_ledger"].get("tts_cost_cny_est"))
+            if raw_cost is not None:
+                explicit_cost = raw_cost
+
+    if explicit_chars is not None:
+        tts_chars_total = explicit_chars
+    tts_cost_cny_est = (
+        explicit_cost
+        if explicit_cost is not None
+        else _estimate_cost_cny(tts_chars_total, unit_price_per_1k_chars)
+    )
+
+    turn_asr_latency_ms: list[dict[str, Any]] = []
+    for card in build_turn_trace(event_list):
+        if card.get("asr_latency_ms") is not None:
+            turn_asr_latency_ms.append({
+                "turn_seq": card.get("turn_seq"),
+                "turn_id": card.get("turn_id"),
+                "asr_latency_ms": card["asr_latency_ms"],
+            })
+
+    return {
+        "tts_chars_total": tts_chars_total,
+        "tts_cost_cny_est": tts_cost_cny_est,
+        "turn_asr_latency_ms": turn_asr_latency_ms,
+    }
 
 
 def build_turn_trace(events: Iterable[dict]) -> list[dict]:
@@ -228,6 +343,9 @@ def build_turn_trace(events: Iterable[dict]) -> list[dict]:
             card = _latest(lambda c: c["latency"] is None and c["output"] is not None)
             if card is not None:
                 card["latency"] = payload
+                asr_ms = _extract_asr_latency_ms(payload)
+                if asr_ms is not None:
+                    card["asr_latency_ms"] = asr_ms
                 card["seq"][1] = event["seq"]
         elif kind in ("voice.goal_manager_updated", "voice.v2_extract_latency"):
             turn_id = payload.get("turn_id")
@@ -258,7 +376,12 @@ def _body(text: Any) -> str:
     return text.split("\n", 1)[1] if "\n" in text else text
 
 
-def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
+def render_turn_trace(
+    cards: list[dict],
+    *,
+    static_head: bool = False,
+    telemetry: dict[str, Any] | None = None,
+) -> str:
     """把一轮一卡渲染成纯文本（CLI 输出；不依赖终端宽度）。"""
     if not cards:
         return "（没有可回放的回合：这通电话没有 turn_context_snapshot 事件，或发生在白盒监控上线前）"
@@ -330,8 +453,14 @@ def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
                        + ("（被打断）" if played.get("interrupted") else "")
                        + (f"  垫音「{played.get('filler_text')}」" if played.get("filler_text") else ""))
         if latency:
-            out.append("时延      ：" + " / ".join(
-                f"{k} {latency[k]}s" for k in ("e2e_latency", "llm_node_ttft", "tts_node_ttfb") if latency.get(k) is not None))
+            parts = [
+                f"{k} {latency[k]}s"
+                for k in ("e2e_latency", "llm_node_ttft", "tts_node_ttfb")
+                if latency.get(k) is not None
+            ]
+            if card.get("asr_latency_ms") is not None:
+                parts.append(f"asr_latency_ms {card['asr_latency_ms']}ms")
+            out.append("时延      ：" + " / ".join(parts))
         after = card.get("goal_after") or {}
         if after:
             out.append(f"账本(后)  ：已记 {len(after.get('confirmed', []))} 项："
@@ -344,4 +473,9 @@ def render_turn_trace(cards: list[dict], *, static_head: bool = False) -> str:
             out.append(f"账本(后)  ：+{ledger.get('extract_latency') or 0:.2f}s 提取，已答 {ledger.get('done')}/{ledger.get('total')}"
                        + ("：" + "；".join(f"{g.get('label')}={g.get('value')}" for g in changed[:4]) if changed else ""))
         out.append("")
+    if telemetry:
+        out.append(
+            f"整通成本  ：tts_chars_total={telemetry.get('tts_chars_total', 0)}"
+            f" ｜ tts_cost_cny_est={telemetry.get('tts_cost_cny_est', 0.0)}"
+        )
     return "\n".join(out)

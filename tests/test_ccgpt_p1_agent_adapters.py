@@ -205,5 +205,37 @@ class LoadingVoiceAndBackchannelTests(unittest.TestCase):
         self.assertEqual(enabled_state.backchannel_count, 1)
 
 
+class TtsOptionsAndCostTests(unittest.TestCase):
+    def test_tts_options_default_off_and_dynamic_tags_report_150ms(self) -> None:
+        from minimax_tts import TtsOptions
+
+        default_opts = TtsOptions()
+        self.assertFalse(default_opts.numeric_normalization)
+        self.assertFalse(default_opts.dynamic_sound_tags)
+        self.assertEqual(default_opts.estimated_extra_latency_ms, 0)
+
+        norm_only = TtsOptions(numeric_normalization=True)
+        self.assertTrue(norm_only.numeric_normalization)
+        self.assertFalse(norm_only.dynamic_sound_tags)
+        self.assertEqual(norm_only.estimated_extra_latency_ms, 0)
+
+        tags_on = TtsOptions(dynamic_sound_tags=True)
+        self.assertTrue(tags_on.dynamic_sound_tags)
+        self.assertEqual(tags_on.estimated_extra_latency_ms, 150)
+
+    def test_estimate_tts_cost_cny_handles_zero_and_negative_safely(self) -> None:
+        from minimax_tts import estimate_tts_cost_cny
+
+        self.assertEqual(estimate_tts_cost_cny(0), 0.0)
+        self.assertEqual(estimate_tts_cost_cny(-250), 0.0)
+        self.assertEqual(estimate_tts_cost_cny(1000, unit_price_per_1k_chars=0.0), 0.0)
+        self.assertEqual(estimate_tts_cost_cny(1000, unit_price_per_1k_chars=-0.03), 0.0)
+        self.assertEqual(estimate_tts_cost_cny(1000, unit_price_per_1k_chars=math.nan), 0.0)
+        self.assertEqual(estimate_tts_cost_cny(1000, unit_price_per_1k_chars=math.inf), 0.0)
+        self.assertEqual(estimate_tts_cost_cny(True), 0.0)  # type: ignore[arg-type]
+        self.assertEqual(estimate_tts_cost_cny(1000), 0.03)
+        self.assertEqual(estimate_tts_cost_cny(500, unit_price_per_1k_chars=0.04), 0.02)
+
+
 if __name__ == "__main__":
     unittest.main()
