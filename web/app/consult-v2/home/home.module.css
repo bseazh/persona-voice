@@ -1,0 +1,257 @@
+.container {
+  max-width: 1033px;
+  margin: 0 auto;
+  padding: 28px 0 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.pillBtn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 100px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid #e8e8e8;
+  background: #ffffff;
+  color: #303133;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pillBtnPrimary {
+  background: #4f7afd;
+  border-color: #4f7afd;
+  color: #ffffff;
+  box-shadow: 1px 3px 6px rgba(79, 122, 253, 0.16);
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.heroTitle {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #303133;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.heroGradient {
+  background: linear-gradient(62.96deg, #3ebcfd 4.68%, #587afb 34.09%, #6e6efb 65.68%, #a566fe 96.17%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.heroSubtitle {
+  font-size: 14px;
+  color: #7f838f;
+  margin: 0;
+}
+
+.directionRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.directionPill {
+  height: 32px;
+  padding: 0 18px;
+  border-radius: 100px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  background: #f5f7fa;
+  color: #606266;
+  cursor: pointer;
+}
+
+.directionPillActive {
+  background: #ffffff;
+  border-color: #4f7afd;
+  color: #4f7afd;
+  box-shadow: 0 2px 6px rgba(79, 122, 253, 0.12);
+}
+
+.kpiSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #7f838f;
+}
+
+.kpiRow {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+}
+
+.kpiCard {
+  flex: 0 0 170px;
+  height: 148px;
+  padding: 21px;
+  background: #ffffff;
+  border: 1px solid #eef1f6;
+  border-radius: 12px;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.kpiLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #606266;
+}
+
+.kpiValue {
+  font-size: 30px;
+  font-weight: 700;
+  color: #4f7afd;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.kpiHint {
+  font-size: 12px;
+  color: #8e929e;
+}
+
+.toneA { color: #33b028; }
+.toneB { color: #4f7afd; }
+.toneC { color: #7f838f; }
+.toneD { color: #ffb025; }
+.toneE { color: #ff5050; }
+.toneF { color: #6e6efb; }
+
+.promptCard {
+  background: #ffffff;
+  border: 1px solid #e5ebff;
+  border-radius: 12px;
+  height: 150px;
+  padding: 17px 21px;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.promptTextarea {
+  width: 100%;
+  flex: 1;
+  border: none;
+  outline: none;
+  resize: none;
+  font-size: 14px;
+  color: #303133;
+  background: transparent;
+  font-family: inherit;
+}
+
+.promptTextarea::placeholder {
+  color: #8e929e;
+}
+
+.promptFooter {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.promptTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aiChip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 100px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #ffffff;
+  border: 1px solid #6e6efb;
+  color: #587afb;
+  cursor: pointer;
+}
+
+.sendBtn {
+  height: 28px;
+  padding: 0 16px;
+  border-radius: 100px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  background: #4f7afd;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 1px 3px 6px rgba(79, 122, 253, 0.16);
+}
+
+.quickLinks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.quickCard {
+  background: #ffffff;
+  border: 1px solid #eef1f6;
+  border-radius: 12px;
+  padding: 16px;
+  text-decoration: none;
+  color: #303133;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.quickCard:hover {
+  border-color: #4f7afd;
+  box-shadow: 0 3px 8px rgba(79, 122, 253, 0.1);
+}
+
+.quickTitle {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.quickDesc {
+  font-size: 12px;
+  color: #7f838f;
+}
+
+.errorNote {
+  font-size: 12px;
+  color: #ff5050;
+  text-align: center;
+}
