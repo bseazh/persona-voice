@@ -249,10 +249,12 @@
 | `web/app/api/inquiry-v2/voice/asr/route.ts` | 路由 /api/inquiry-v2/voice/asr：POST |
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | 路由 /api/inquiry-v2/voice/tts：GET、POST |
 
-### web/app（页面与布局）（12 个）
+### web/app（页面与布局）（14 个）
 
 | 文件 | 说明 |
 |---|---|
+| `web/app/consult-v2/agents/[agentId]/page.tsx` | 页面 /consult-v2/agents/[agentId] |
+| `web/app/consult-v2/agents/page.tsx` | 页面 /consult-v2/agents |
 | `web/app/consult-v2/calls/page.tsx` | 页面 /consult-v2/calls |
 | `web/app/consult-v2/console-shell.tsx` | console-shell.tsx /consult-v2 |
 | `web/app/consult-v2/crm/page.tsx` | 页面 /consult-v2/crm |
