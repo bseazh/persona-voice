@@ -398,6 +398,13 @@ class AssembledTurnContext:
                     chat_ctx.add_message(role="system", content=content)
             elif existing is not None:
                 chat_ctx.items.remove(existing)
+        stale_attention = [
+            item for item in chat_ctx.items
+            if getattr(item, "role", None) == "system"
+            and (getattr(item, "text_content", "") or "").startswith("【本轮注意】")
+        ]
+        for item in stale_attention:
+            chat_ctx.items.remove(item)
         for ev in self.line_events:
             chat_ctx.add_message(role="system", content=ev)
         chat_ctx.truncate(max_items=self.params.history_turns)

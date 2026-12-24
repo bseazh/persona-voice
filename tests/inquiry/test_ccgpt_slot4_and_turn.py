@@ -188,11 +188,19 @@ class Slot4AttentionTests(unittest.TestCase):
         )
         self.assertEqual(summary["attention"], BIZ_REJECT_ATTENTION_TEXT)
 
-        # Next assemble_turn_context has zero stale attention
+        # Next assemble_turn_context has zero stale attention (and strips prior 【本轮注意】 from persistent LiveKit chat_ctx)
         assembled2 = assemble_turn_context(core, policy=policy)
         self.assertFalse(assembled2.attention_fired)
         self.assertNotIn(BIZ_REJECT_ATTENTION_TEXT, assembled2.line_events)
         self.assertFalse(assembled2.to_slots_trace()["attention_fired"])
+
+        assembled2.apply_to_livekit_chat_ctx(fake_ctx)
+        ctx_texts2 = [item.text_content for item in fake_ctx.items if item.role == "system"]
+        self.assertFalse(any(t.startswith("【本轮注意】") for t in ctx_texts2))
+        summary2 = summarize_chat_context(
+            [(item.role, item.text_content, False, None) for item in fake_ctx.items]
+        )
+        self.assertIsNone(summary2["attention"])
 
     def test_stub_brain_not_calling_build_turn_context_still_clears_pending_attention(self) -> None:
         core = _make_core()
