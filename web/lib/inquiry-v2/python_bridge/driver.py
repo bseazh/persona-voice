@@ -77,11 +77,14 @@ from services.task.main_agent.feedback_advisor import (  # noqa: E402
     recompile_remaining_call_tasks,
 )
 from services.task.runtime.checkpointer import (  # noqa: E402
+    list_eval_runs as cp_list_eval_runs,
     list_tasks as cp_list_tasks,
     load_sessions as cp_load_sessions,
     load_task as cp_load_task,
     normalize_status,
     restore_checkpoint as cp_restore_checkpoint,
+    save_eval_run as cp_save_eval_run,
+    save_qa_report as cp_save_qa_report,
     save_session as cp_save_session,
     save_task as cp_save_task,
     task_queue_next as cp_task_queue_next,
@@ -970,6 +973,188 @@ def _cmd_prompt_preview(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _load_sim_script_turns(script_name: str) -> list[str]:
+    """Load customer turns from ROOT/scripts/sim-scripts/<script_name> with traversal guard."""
+    name = str(script_name or "").strip()
+    if (
+        not name
+        or not name.endswith(".json")
+        or "/" in name
+        or "\\" in name
+        or ".." in name
+        or Path(name).name != name
+    ):
+        raise ValueError(f"invalid script_name: {script_name!r}")
+    sim_dir = (ROOT / "scripts" / "sim-scripts").resolve()
+    target = (sim_dir / name).resolve()
+    if target.parent != sim_dir or not target.is_file():
+        raise ValueError(f"script not found: {name!r}")
+    data = json.loads(target.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"script file must contain a JSON object: {name!r}")
+    turns: list[str] = []
+    opening_asr = str(data.get("opening_asr") or "").strip()
+    if opening_asr:
+        turns.append(opening_asr)
+    raw_lines = data.get("lines")
+    if isinstance(raw_lines, list):
+        for line in raw_lines:
+            text = str(line or "").strip()
+            if text:
+                turns.append(text)
+    return turns
+
+
+def _cmd_qa_analyze(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P3: customer-only anti-self-bias A-F QA + 5-dimension radar CallScore."""
+    from services.conversation.scoring import evaluate_call_qa, score_call
+
+    call_id = str(payload.get("call_id") or "").strip()
+    if not call_id:
+        raise ValueError("payload requires non-empty `call_id`")
+    turns = payload.get("turns")
+    if not isinstance(turns, list):
+        raise ValueError("payload requires `turns` array")
+    raw_duration = payload.get("duration_s")
+    if isinstance(raw_duration, bool) or not isinstance(raw_duration, (int, float)):
+        raise ValueError("payload requires numeric `duration_s`")
+    duration_s = float(raw_duration)
+
+    pre_disposition = payload.get("pre_disposition")
+    if pre_disposition is not None:
+        pre_disposition = str(pre_disposition)
+
+    extraction_schema = payload.get("extraction_schema")
+    if extraction_schema is not None and not isinstance(extraction_schema, dict):
+        raise ValueError("`extraction_schema` must be an object")
+
+    default_grade = str(payload.get("default_grade") or "C")
+    qa_report = evaluate_call_qa(
+        call_id,
+        turns,
+        duration_s=duration_s,
+        pre_disposition=pre_disposition,
+        extraction_schema=extraction_schema,
+        default_grade=default_grade,  # type: ignore[arg-type]
+    )
+
+    raw_result = payload.get("result")
+    score_result = dict(raw_result) if isinstance(raw_result, dict) else {}
+    score_result.setdefault("duration_s", duration_s)
+    if pre_disposition is not None:
+        score_result.setdefault("pre_disposition", pre_disposition)
+    score_result.setdefault("qa_grade", qa_report.grade)
+    call_score = score_call(call_id, transcript=turns, result=score_result)
+
+    out: dict[str, Any] = {
+        "ok": True,
+        "qa_report": asdict(qa_report),
+        "score": asdict(call_score),
+    }
+    if payload.get("save"):
+        db_path = payload.get("db_path") or None
+        cp_save_qa_report(call_id, qa_report, score=call_score, db_path=db_path)
+        out["saved"] = True
+    return out
+
+
+def _cmd_eval_compare(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P3: run <= 6x6 prompt x model comparison matrix (offline deterministic safe)."""
+    from services.conversation.simulated_call import run_comparison_matrix
+
+    prompts = payload.get("prompts")
+    if not isinstance(prompts, list):
+        raise ValueError("payload requires `prompts` array")
+    models = payload.get("models")
+    if not isinstance(models, list):
+        raise ValueError("payload requires `models` array")
+
+    script_name = str(payload.get("script_name") or "").strip()
+    script_turns = payload.get("script_turns")
+    if script_turns is None:
+        script_turns = _load_sim_script_turns(script_name) if script_name else []
+    elif not isinstance(script_turns, list):
+        raise ValueError("`script_turns` must be an array")
+
+    comparison_result = run_comparison_matrix(prompts, models, script_turns)
+    result_dict = asdict(comparison_result)
+
+    if payload.get("save"):
+        db_path = payload.get("db_path") or None
+        cp_save_eval_run(
+            comparison_result.run_id,
+            script_name=script_name or "inline",
+            prompt_count=len(prompts),
+            model_count=len(models),
+            ok_cells=comparison_result.ok_cells,
+            error_cells=comparison_result.error_cells,
+            summary={
+                "total_cells": comparison_result.total_cells,
+                "ok_cells": comparison_result.ok_cells,
+                "error_cells": comparison_result.error_cells,
+            },
+            db_path=db_path,
+        )
+
+    return {"ok": True, "result": result_dict}
+
+
+def _cmd_eval_boundary_step(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P3: simulate one boundary event (no_response / noise / hangup) via SkillEngine."""
+    from services.conversation.simulated_call import simulate_boundary_event
+
+    event = str(payload.get("event") or "").strip()
+    if not event:
+        raise ValueError("payload requires non-empty `event`")
+    raw_state = payload.get("state")
+    if raw_state is not None and not isinstance(raw_state, dict):
+        raise ValueError("`state` must be an object")
+
+    state_copy: dict[str, Any] = {
+        "silence_hits": int((raw_state or {}).get("silence_hits", 0) or 0),
+    }
+    result = simulate_boundary_event(event, state=state_copy)  # type: ignore[arg-type]
+    # Never serialize state_copy["engine"] (SkillEngine instance) back to JSON.
+    safe_state = {
+        "silence_hits": int(state_copy.get("silence_hits", 0) or 0),
+    }
+    return {"ok": True, "result": result, "state": safe_state}
+
+
+def _cmd_eval_scripts_list(_payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P3: list built-in simulation scripts under scripts/sim-scripts/*.json."""
+    sim_dir = ROOT / "scripts" / "sim-scripts"
+    scripts: list[dict[str, Any]] = []
+    if sim_dir.is_dir():
+        for path in sorted(sim_dir.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            lines = data.get("lines") if isinstance(data.get("lines"), list) else []
+            opening_asr = str(data.get("opening_asr") or "").strip()
+            scripts.append(
+                {
+                    "name": path.name,
+                    "comment": str(data.get("_comment") or ""),
+                    "lines_count": len(lines),
+                    "has_opening_asr": bool(opening_asr),
+                }
+            )
+    return {"ok": True, "scripts": scripts}
+
+
+def _cmd_eval_runs_list(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P3: list saved comparison matrix eval runs from SQLite checkpointer."""
+    limit = int(payload.get("limit", 50))
+    offset = int(payload.get("offset", 0))
+    db_path = payload.get("db_path") or None
+    runs = cp_list_eval_runs(limit=limit, offset=offset, db_path=db_path)
+    return {"ok": True, "runs": runs}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -992,6 +1177,11 @@ COMMANDS = {
     "task-result-save": _cmd_task_result_save,
     "feedback-analyze": _cmd_feedback_analyze,
     "feedback-apply": _cmd_feedback_apply,
+    "qa_analyze": _cmd_qa_analyze,
+    "eval_compare": _cmd_eval_compare,
+    "eval_boundary_step": _cmd_eval_boundary_step,
+    "eval_scripts_list": _cmd_eval_scripts_list,
+    "eval_runs_list": _cmd_eval_runs_list,
 }
 
 

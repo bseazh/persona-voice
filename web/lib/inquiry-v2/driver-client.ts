@@ -48,7 +48,12 @@ export type DriverCommand =
   | "task-queue-next"
   | "task-result-save"
   | "feedback-analyze"
-  | "feedback-apply";
+  | "feedback-apply"
+  | "qa_analyze"
+  | "eval_compare"
+  | "eval_boundary_step"
+  | "eval_scripts_list"
+  | "eval_runs_list";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -278,3 +283,146 @@ export const feedbackApply = (body: {
   title?: string;
   persist?: boolean;
 }) => runDriver<FeedbackApplyOut>("feedback-apply", body);
+
+// CCGPT P3: Customer-only A-F QA, 6x6 comparison matrix, and boundary simulator.
+export type IntentGrade = "A" | "B" | "C" | "D" | "E" | "F";
+
+export interface QaReportOut {
+  call_id: string;
+  grade: IntentGrade;
+  tags: string[];
+  reason_summary: string;
+  extracted_fields: Record<string, unknown>;
+  skipped_by_filter: boolean;
+  filter_reason: string;
+  raw_source: string;
+}
+
+export interface CallScoreOut {
+  call_id: string;
+  status: string;
+  reason: string;
+  dimensions: Record<string, number>;
+  notes: string;
+  total_score: number;
+  qa_grade: string;
+}
+
+export interface QaAnalyzeOut {
+  ok: boolean;
+  qa_report: QaReportOut;
+  score: CallScoreOut;
+  saved?: boolean;
+}
+
+export interface EvalPromptVariantInput {
+  id: string;
+  label: string;
+  system_prompt: string;
+}
+
+export interface EvalComparisonCellOut {
+  prompt_id: string;
+  model: string;
+  status: "ok" | "error";
+  transcript: Array<{ speaker: string; text: string }>;
+  qa_report: QaReportOut | null;
+  score: CallScoreOut | null;
+  latency_ms: number;
+  error: string | null;
+}
+
+export interface EvalComparisonResultOut {
+  run_id: string;
+  cells: EvalComparisonCellOut[];
+  total_cells: number;
+  ok_cells: number;
+  error_cells: number;
+}
+
+export interface EvalCompareOut {
+  ok: boolean;
+  result: EvalComparisonResultOut;
+}
+
+export type EvalBoundaryEvent = "no_response" | "noise" | "hangup";
+
+export interface EvalBoundaryState {
+  silence_hits: number;
+}
+
+export interface EvalBoundaryStepResult {
+  event: EvalBoundaryEvent;
+  matched_rule_id: string | null;
+  step: number;
+  action: string;
+  canned_reply: string | null;
+  attention_note: string | null;
+  blocked: boolean;
+  should_hangup: boolean;
+  disposition: string | null;
+}
+
+export interface EvalBoundaryStepOut {
+  ok: boolean;
+  result: EvalBoundaryStepResult;
+  state: EvalBoundaryState;
+}
+
+export interface EvalScriptItem {
+  name: string;
+  comment: string;
+  lines_count: number;
+  has_opening_asr: boolean;
+}
+
+export interface EvalScriptsListOut {
+  ok: boolean;
+  scripts: EvalScriptItem[];
+}
+
+export interface EvalRunRecord {
+  run_id: string;
+  script_name: string;
+  prompt_count: number;
+  model_count: number;
+  ok_cells: number;
+  error_cells: number;
+  summary: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface EvalRunsListOut {
+  ok: boolean;
+  runs: EvalRunRecord[];
+}
+
+export const qaAnalyze = (body: {
+  call_id: string;
+  turns: Array<Record<string, unknown>>;
+  duration_s: number;
+  pre_disposition?: string | null;
+  extraction_schema?: Record<string, string> | null;
+  default_grade?: IntentGrade;
+  result?: Record<string, unknown>;
+  save?: boolean;
+}) => runDriver<QaAnalyzeOut>("qa_analyze", body);
+
+export const evalCompare = (body: {
+  prompts: EvalPromptVariantInput[];
+  models: string[];
+  script_turns?: Array<string | Record<string, unknown>>;
+  script_name?: string;
+  save?: boolean;
+}) => runDriver<EvalCompareOut>("eval_compare", body);
+
+export const evalBoundaryStep = (body: {
+  event: EvalBoundaryEvent;
+  state?: Partial<EvalBoundaryState>;
+}) => runDriver<EvalBoundaryStepOut>("eval_boundary_step", body);
+
+export const evalScriptsList = () =>
+  runDriver<EvalScriptsListOut>("eval_scripts_list", {});
+
+export const evalRunsList = (body?: { limit?: number; offset?: number }) =>
+  runDriver<EvalRunsListOut>("eval_runs_list", body ?? {});
