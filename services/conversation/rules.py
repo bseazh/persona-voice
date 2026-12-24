@@ -934,6 +934,20 @@ class SkillEngine:
                 outcome.boost_volume = True
         return outcome
 
+    @staticmethod
+    def lookup_trigger_spec(trigger_type: str) -> Any | None:
+        """Optional lookup into the extensible 22x34 skill_registry trigger catalog."""
+        from services.conversation.skill_registry import TRIGGER_CATALOG
+
+        return TRIGGER_CATALOG.get(trigger_type)
+
+    @staticmethod
+    def lookup_action_spec(action_type: str) -> Any | None:
+        """Optional lookup into the extensible 22x34 skill_registry action catalog."""
+        from services.conversation.skill_registry import ACTION_CATALOG
+
+        return ACTION_CATALOG.get(action_type)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 回合控制器（委托 SkillEngine，100% 兼容既有 TurnPolicyEngine 接口）
