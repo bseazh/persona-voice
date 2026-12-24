@@ -46,7 +46,14 @@ class SQLiteCheckpointerTests(unittest.TestCase):
             }
             self.assertEqual(
                 tables,
-                {"inquiry_tasks", "supplier_sessions", "task_revisions", "qa_reports", "eval_runs"},
+                {
+                    "inquiry_tasks",
+                    "supplier_sessions",
+                    "task_revisions",
+                    "qa_reports",
+                    "eval_runs",
+                    "supplier_memories",
+                },
             )
 
             task_cols = {row[1] for row in cp._conn.execute("PRAGMA table_info(inquiry_tasks)").fetchall()}
@@ -88,6 +95,21 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "error_cells",
                     "summary_json",
                     "created_at",
+                },
+            )
+            mem_cols = {
+                row[1] for row in cp._conn.execute("PRAGMA table_info(supplier_memories)").fetchall()
+            }
+            self.assertEqual(
+                mem_cols,
+                {
+                    "phone",
+                    "task_id",
+                    "facts_json",
+                    "calls_json",
+                    "summary",
+                    "disposition",
+                    "updated_at",
                 },
             )
 

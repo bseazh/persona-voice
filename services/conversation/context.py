@@ -201,9 +201,15 @@ class SituationCard:
     caution_note: str | None = None
     asked_questions: tuple[tuple[str, int], ...] = ()
     budget: DialogueBudget = field(default_factory=DialogueBudget)
+    caller_title_hint: str | None = None
+    supplier_memory_summary: str | None = None
 
     def render(self, *, enable_turn_read_tag: bool = False) -> str:
         lines: list[str] = []
+        if self.caller_title_hint:
+            lines.append(f"对方称呼：{self.caller_title_hint}")
+        if self.supplier_memory_summary:
+            lines.append(f"历史记忆：{self.supplier_memory_summary}")
         if self.confirmed:
             lines.append("已记下：" + "；".join(self.confirmed[:8]))
         if self.last_event_turn:
@@ -229,7 +235,7 @@ class SituationCard:
         return "【通话情况】\n" + "\n".join(lines)
 
     def to_trace_dict(self) -> dict[str, Any]:
-        return {
+        trace: dict[str, Any] = {
             "confirmed": list(self.confirmed[:8]),
             "last_event_turn": self.last_event_turn,
             "followup": list(self.followup[:4]),
@@ -242,6 +248,11 @@ class SituationCard:
                 "model": self.budget.mentioned_model,
             },
         }
+        if self.caller_title_hint:
+            trace["caller_title_hint"] = self.caller_title_hint
+        if self.supplier_memory_summary:
+            trace["supplier_memory_summary"] = self.supplier_memory_summary
+        return trace
 
 
 def build_situation_card(
@@ -267,6 +278,24 @@ def build_situation_card(
             f"上限 {int(float(limit_seconds) // 60)} 分钟"
         )
     groups, budget = _scan_agent_history(core)
+    profile = getattr(getattr(core, "call_state", None), "caller_profile", None)
+    caller_title_hint = (
+        profile.title_hint
+        if profile is not None and profile.confidence >= 0.7 and profile.title_hint
+        else None
+    )
+    mem = getattr(core, "supplier_memory", None)
+    supplier_memory_summary: str | None = None
+    if mem is not None and getattr(mem, "status", None) == "ok":
+        mem_summary = str(getattr(mem, "summary", "") or "").strip()
+        if mem_summary:
+            supplier_memory_summary = mem_summary
+        else:
+            mem_facts = getattr(mem, "facts", None) or {}
+            if isinstance(mem_facts, dict) and mem_facts:
+                supplier_memory_summary = "、".join(
+                    f"{k}={v}" for k, v in list(mem_facts.items())[:4]
+                )
     return SituationCard(
         confirmed=confirmed,
         last_event_turn=last_turn,
@@ -276,6 +305,8 @@ def build_situation_card(
         caution_note=getattr(core, "last_caution_note", None),
         asked_questions=tuple((g["q"], g["n"]) for g in groups),
         budget=budget,
+        caller_title_hint=caller_title_hint,
+        supplier_memory_summary=supplier_memory_summary,
     )
 
 

@@ -1523,3 +1523,120 @@ def parse_requirement_universal(
         ],
         matched_profile=None,
     )
+
+
+# ---------------------------------------------------------------------------
+# CCGPT P1: Automatic ASR hotword extraction from task specs
+# ---------------------------------------------------------------------------
+
+_HOTWORD_SPLIT_RE = re.compile(r"[,，;；、/|()（）:：。！？!?\s]+")
+_HOTWORD_STRIP_CHARS = ".,，;；、/|()（）:：。！？!?\"'“”‘’[]【】"
+_HOTWORD_COMPOUND_MODEL_RE = re.compile(
+    r"\b(?:RTX|GTX|Tesla|Quadro)\s*\d{3,4}(?:\s*(?:Ti|Super|Pro|Ada))?\b"
+    r"|\bS7-\d{3,4}(?:\s+[A-Za-z0-9]+)?\b"
+    r"|\b[A-Z]{2,6}\d{2,4}(?:\s+[A-Za-z0-9]+)?\b",
+    re.IGNORECASE,
+)
+_HOTWORD_STOP_WORDS = frozenset(
+    {
+        "的", "了", "有", "是", "在", "和", "与", "或", "及", "等", "吗", "呢", "啊",
+        "把", "被", "给", "到", "从", "为", "要", "会", "能", "可以", "有没有",
+        "需要", "请问", "您好", "你好", "价格", "报价", "情况", "信息", "要求",
+    }
+)
+
+
+def _spec_attr(obj: Any, key: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _collect_hotword_texts(value: Any, out: list[str]) -> None:
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped:
+            out.append(stripped)
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            _collect_hotword_texts(item, out)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _collect_hotword_texts(item, out)
+
+
+def _normalize_hotword_token(raw: str) -> str:
+    token = raw.strip().strip(_HOTWORD_STRIP_CHARS).strip()
+    if len(token) < 2:
+        return ""
+    if token.casefold() in _HOTWORD_STOP_WORDS:
+        return ""
+    if not any(ch.isalnum() or "\u4e00" <= ch <= "\u9fff" for ch in token):
+        return ""
+    return token
+
+
+def extract_asr_hotwords(task_spec: Any, *, max_words: int = 100) -> list[str]:
+    """Extract deduplicated, cleaned ASR hotwords from InquiryTaskSpec / CallTaskSpec / dict."""
+    limit = max(0, int(max_words))
+    if limit == 0 or task_spec is None:
+        return []
+
+    raw_texts: list[str] = []
+
+    supplier_name = _spec_attr(_spec_attr(task_spec, "supplier"), "name")
+    if isinstance(supplier_name, str) and supplier_name.strip():
+        _collect_hotword_texts(supplier_name, raw_texts)
+
+    constraints = _spec_attr(task_spec, "constraints")
+    if isinstance(constraints, dict):
+        _collect_hotword_texts(constraints.get("brand_scope"), raw_texts)
+        discovery = constraints.get("discovery")
+        if isinstance(discovery, dict):
+            _collect_hotword_texts(discovery.get("brand_keywords"), raw_texts)
+        _collect_hotword_texts(constraints.get("scene_word"), raw_texts)
+
+    subjects = _spec_attr(task_spec, "subjects") or []
+    for subj in subjects:
+        _collect_hotword_texts(_spec_attr(subj, "reference_models"), raw_texts)
+        _collect_hotword_texts(_spec_attr(subj, "label"), raw_texts)
+        _collect_hotword_texts(_spec_attr(subj, "requirements"), raw_texts)
+
+    target_fields = _spec_attr(task_spec, "target_fields") or []
+    for field in target_fields:
+        _collect_hotword_texts(_spec_attr(field, "label"), raw_texts)
+
+    result: list[str] = []
+    seen: set[str] = set()
+
+    def _add(candidate: str) -> None:
+        if len(result) >= limit:
+            return
+        token = _normalize_hotword_token(candidate)
+        if not token:
+            return
+        key = token.casefold()
+        if key in seen:
+            return
+        seen.add(key)
+        result.append(token)
+
+    if isinstance(supplier_name, str) and supplier_name.strip():
+        _add(supplier_name.strip())
+
+    for text in raw_texts:
+        if len(result) >= limit:
+            break
+        # Preserve compound model phrases (e.g. "RTX 4070", "S7-1200 G2") before splitting.
+        for match in _HOTWORD_COMPOUND_MODEL_RE.findall(text):
+            _add(match)
+        cleaned_whole = _normalize_hotword_token(text)
+        if cleaned_whole and not _HOTWORD_SPLIT_RE.search(cleaned_whole):
+            _add(cleaned_whole)
+            continue
+        for part in _HOTWORD_SPLIT_RE.split(text):
+            _add(part)
+
+    return result[:limit]
