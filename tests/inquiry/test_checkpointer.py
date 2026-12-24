@@ -46,7 +46,16 @@ class SQLiteCheckpointerTests(unittest.TestCase):
             }
             self.assertEqual(
                 tables,
-                {"inquiry_tasks", "supplier_sessions", "task_revisions", "qa_reports", "eval_runs"},
+                {
+                    "inquiry_tasks",
+                    "supplier_sessions",
+                    "task_revisions",
+                    "qa_reports",
+                    "eval_runs",
+                    "skill_groups",
+                    "skill_items",
+                    "plugin_configs",
+                },
             )
 
             task_cols = {row[1] for row in cp._conn.execute("PRAGMA table_info(inquiry_tasks)").fetchall()}

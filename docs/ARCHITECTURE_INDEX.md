@@ -30,7 +30,7 @@
 | `services/task/schemas/prompt_config.py` | 档案 `guidelines` / `preferences` / 模块化 `conversation_presets` / `skill_overrides` 契约 |
 | `services/task/profiles/plc_replacement.json` | PLC 国产替代场景档案（核心 Goal + 默认人设 + 8 条准则） |
 | `services/task/profiles/workstation_rental_dual.json` | 工作站双档租赁场景档案 |
-| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话与 P3 质检/对比矩阵持久化（`qa_reports`、`eval_runs` 表） |
+| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵持久化（`qa_reports`、`eval_runs`）与 P2 Skill 市场/插件配置表（`skill_groups`、`skill_items`、`plugin_configs`） |
 
 ### 2. 对话循环与回合引擎（`services/conversation/`）
 | 文件 | 一句话职责 |
@@ -38,7 +38,8 @@
 | `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`，含 `hangup` 0ms 静音挂断与 Slot 4 `pending_attention` 落地）；文字侧白盒：决策留痕写 `core.turn_trace`，轮末 `flush_text_turn_outputs` 把每次主脑调用的输出发成快照 |
 | `services/conversation/context.py` | **统一 4 槽位装配 Deep Module**（`assemble_turn_context` / `AssembledTurnContext`：固定 `TaskBrief`/`DialogueHistory`/`SituationCard`/`LineEvent`，含单次消费 Slot 4 `【本轮注意】` + LiveKit/OpenAI 双薄 Adapter）；单次扫描 `SituationCard`（合并原 `turn_mode.py` 的 `DialogueBudget`）；白盒快照 `summarize_chat_context` 与文字侧 `emit_text_turn_context` / `record_text_turn_output` / `flush_text_turn_outputs` / `emit_text_canned_turn` |
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
-| `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量、零 LiveKit 声明式 `SkillEngine`（`on_opening_asr`/`on_user_asr`/`on_barge_in`/`on_timer`/`on_ai_output`）与 `TurnPolicyEngine`（线路保护/连喂阶梯/分级熔断/软拒绝注意/听讲词防误打断） |
+| `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量、零 LiveKit 声明式 `SkillEngine`（`on_opening_asr`/`on_user_asr`/`on_barge_in`/`on_timer`/`on_ai_output` + 可选 `skill_registry` 查找）与 `TurnPolicyEngine` |
+| `services/conversation/skill_registry.py` | CCGPT P2 可扩展 6 类 22 触发器 × 6 类 34 动作注册表、Pydantic 校验、8 个默认外呼技能模板与 `PluginSpec` Mock 执行器 |
 | `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装（≤1,200 字预算，支持模块化 `conversation_presets` 渲染，仅保留主脑主导唯一路径）；`render_opening_template`（真机与文字侧共用开场白渲染） |
 | `services/conversation/call_state.py` | 唯一权威 `CallState`（含 `pending_attention` / `last_disposition` / `canned_played_this_turn`）与不可变 `CallSettings.from_env()`（含 `opening_lead_silence_s` / `barge_in_guard_s` / `backchannel_max_chars` / `vad_timeout_s` / `enable_turn_read_tag` 等开关，回合代码零裸 `os.getenv`） |
 | `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（把快照事件拼成「一轮一卡」） |
@@ -55,6 +56,8 @@
 | `services/ledger/phone_agent/event_extractor.py` | 并发记账提取器（从对方原话抽取报价/现货/专票等事实） |
 | `services/ledger/goal_manager/ledger.py` / `snapshot.py` | 目标账本状态机与 `render_call_situation` 事实快照（已记到 / 账本记到第 N 句 / 后续确认）；「还没聊到」清单已删（2026-12-22），「你已问过什么」由 `context.render_situation_message` 追加 |
 | `services/agent/opening_audio.py` | 开场白预缓存 MiniMax TTS 与 0.8s 静音前导拼接（磁盘仅缓存裸 TTS WAV，支持跨 `opening_lead_silence_s` 复用） |
+| `services/agent/runtime_overrides.py` | CCGPT P2 运行时动态热切控制器（安全钳制 `max_pause_ms`/`vad_threshold`/`tts_speed`/`tts_volume` 与模型/音色/ASR 热切） |
+| `services/agent/filler_audio.py` | 0ms 预缓存微垫音池 `FillerAudioPool` 与单技能 `SkillAudioVariantPool`（上限 100 变体、防连重） |
 | `services/agent/agent.py` | LiveKit 房间入口、ASR/TTS/VAD/Wait-for-Hello 装配、开场不可打断期间并行 `on_opening_asr` 小助理拦截（`F_assistant`） |
 | `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底 + 2s 启播防误打断/`<=2` 字听讲词过滤 + 垫音同步与异步 VAD 超时保护）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
 | `services/delivery/verifier/grounded_verifier.py` | 防幻觉终检（逐字稿证据校验） |
@@ -76,6 +79,9 @@
 | `web/lib/inquiry-v2/eval-helpers.ts` | `/consult-v2/eval` 与 `/consult-v2/calls` 共用纯函数（6×6 截断、边界/对比 payload 构造、SVG 五维雷达坐标与渲染守卫 `shouldRenderRadarChart`、A–F 徽章映射、音频跳句时间戳与 TTS 成本格式化） |
 | `web/app/api/inquiry-v2/qa/route.ts` / `eval/route.ts` | P3 质检接口（`POST /api/inquiry-v2/qa`）与对比矩阵/边界测试/剧本列表接口（`GET/POST /api/inquiry-v2/eval`） |
 | `web/app/consult-v2/eval/page.tsx` | 对比测试与防自嗨质检工作台（6×6 对比矩阵、3 项边界事件模拟器、A–F 徽章与五维雷达图，模块级 `--pv-*` 浅色 Token） |
+| `web/lib/inquiry-v2/skill-helpers.ts` | `/consult-v2/skills` 纯函数（AND/OR 触发组序列化、动作步骤重排、语义芯片 Token 映射与插件 payload 校验） |
+| `web/app/api/inquiry-v2/skills/route.ts` / `plugins/route.ts` | P2 Skill 市场目录/配置接口与 Webhook/Client/MCP 插件保存及零网络 Mock 联调接口 |
+| `web/app/consult-v2/skills/page.tsx` | CCGPT P2 可视化 Skill 市场与配置台（4 Tab：技能组与规则 / 22×34 能力市场 / 插件·MCP / 对话预设，模块级 `--pv-*` Token） |
 | `web/app/consult-v2/calls/page.tsx` | 通话记录页 + 抽屉（录音与点头像跳句回放 / 气泡 `asr_latency_ms` / 顶部 `tts_cost_cny_est` + A–F 徽章与 SVG 雷达图 + 实时质检 / 结论 / **白盒逐轮账单** / 逐字稿） |
 
 ---
