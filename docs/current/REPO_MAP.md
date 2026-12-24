@@ -251,7 +251,7 @@
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | 路由 /api/inquiry-v2/voice/tts：GET、POST |
 | `web/app/api/inquiry-v2/workbench/route.ts` | 路由 /api/inquiry-v2/workbench：GET、POST |
 
-### web/app（页面与布局）（16 个）
+### web/app（页面与布局）（22 个）
 
 | 文件 | 说明 |
 |---|---|
@@ -267,7 +267,13 @@
 | `web/app/consult-v2/phone/page.tsx` | 页面 /consult-v2/phone |
 | `web/app/consult-v2/real-phone-panel.tsx` | real-phone-panel.tsx /consult-v2 |
 | `web/app/consult-v2/skills/page.tsx` | 页面 /consult-v2/skills |
+| `web/app/consult-v2/workbench/blacklist/page.tsx` | 页面 /consult-v2/workbench/blacklist |
 | `web/app/consult-v2/workbench/outbound/page.tsx` | 页面 /consult-v2/workbench/outbound |
+| `web/app/consult-v2/workbench/push/page.tsx` | 页面 /consult-v2/workbench/push |
+| `web/app/consult-v2/workbench/records/page.tsx` | 页面 /consult-v2/workbench/records |
+| `web/app/consult-v2/workbench/redial/page.tsx` | 页面 /consult-v2/workbench/redial |
+| `web/app/consult-v2/workbench/risk/page.tsx` | 页面 /consult-v2/workbench/risk |
+| `web/app/consult-v2/workbench/settings/page.tsx` | 页面 /consult-v2/workbench/settings |
 | `web/app/consult-v2/workbench/stat/page.tsx` | 页面 /consult-v2/workbench/stat |
 | `web/app/fonts.ts` | fonts.ts / |
 | `web/app/layout.tsx` | 布局 / |
