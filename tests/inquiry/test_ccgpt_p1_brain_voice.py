@@ -13,7 +13,11 @@ from services.conversation.call_state import (
 )
 from services.conversation.context import assemble_turn_context, build_situation_card
 from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
-from services.task.main_agent import compile_call_tasks, parse_requirement_universal
+from services.task.main_agent import (
+    compile_call_tasks,
+    extract_asr_hotwords,
+    parse_requirement_universal,
+)
 
 REQUEST = (
     "帮我在深圳找企业塔式工作站租赁供应商，要低配版和高配版两档一起询价："
@@ -106,6 +110,61 @@ class CallerProfileTests(unittest.TestCase):
         with patch.dict(os.environ, {"VOICE_BACKCHANNEL_ENABLED": "1"}):
             enabled_settings = CallSettings.from_env()
         self.assertTrue(enabled_settings.backchannel_enabled)
+
+
+class HotwordExtractionTests(unittest.TestCase):
+    def test_extract_asr_hotwords_dedups_filters_single_chars_and_caps_100(self) -> None:
+        many_models = [f"型号{i:03d}" for i in range(150)]
+        task_spec = {
+            "subjects": [
+                {
+                    "id": "low",
+                    "label": "低配版工作站，RTX 4070（的、了、有、是）",
+                    "requirements": {"gpu": "RTX 4070 / 4090", "note": "、，。！"},
+                    "reference_models": ["RTX 4070", "RTX 4090", "rtx 4070", *many_models],
+                },
+                {
+                    "id": "high",
+                    "label": "高配版，S7-1200 G2",
+                    "requirements": {"brand": "西门子;联想;惠普"},
+                    "reference_models": ["戴尔", "联想", "a", "的"],
+                },
+            ],
+            "constraints": {
+                "brand_scope": ["联想", "惠普", "戴尔", "HP"],
+                "discovery": {"brand_keywords": ["英伟达", "西门子"]},
+                "scene_word": "工作站租赁",
+            },
+            "target_fields": [
+                {"id": "price", "label": "月租"},
+                {"id": "delivery", "label": "供货时间"},
+            ],
+            "supplier": {"name": "深圳星辰算力科技"},
+        }
+        hotwords = extract_asr_hotwords(task_spec)
+        self.assertIsInstance(hotwords, list)
+        self.assertLessEqual(len(hotwords), 100)
+        self.assertEqual(len(hotwords), len({w.casefold() for w in hotwords}))
+        for word in hotwords:
+            self.assertGreaterEqual(len(word), 2)
+            self.assertNotIn(word, {"的", "了", "有", "是"})
+        self.assertIn("RTX 4070", hotwords)
+        self.assertIn("RTX 4090", hotwords)
+        self.assertTrue(any(brand in hotwords for brand in ("联想", "惠普", "戴尔")))
+
+    def test_extract_asr_hotwords_accepts_pydantic_specs_and_max_words(self) -> None:
+        intake = parse_requirement_universal(REQUEST, mode="offline")
+        call_task = compile_call_tasks(intake.spec)[0]
+
+        from_inquiry = extract_asr_hotwords(intake.spec, max_words=5)
+        self.assertLessEqual(len(from_inquiry), 5)
+        self.assertTrue(all(len(w) >= 2 for w in from_inquiry))
+
+        from_call = extract_asr_hotwords(call_task, max_words=100)
+        self.assertLessEqual(len(from_call), 100)
+        self.assertIn(call_task.supplier.name, from_call)
+
+        self.assertEqual(extract_asr_hotwords(task_spec={}, max_words=0), [])
 
 
 if __name__ == "__main__":

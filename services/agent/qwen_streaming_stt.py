@@ -1,17 +1,153 @@
 """Duplex Qwen ASR using the official DashScope websocket SDK."""
 import asyncio
 import contextlib
+from dataclasses import dataclass
 import logging
+import math
 import os
 import time
+from typing import Mapping, Sequence
 
 import dashscope
 from livekit import rtc
 from livekit.agents import APIConnectionError, DEFAULT_API_CONNECT_OPTIONS, stt
-from qwen_stt import QwenSTT
-from preflight import StablePreflight, preflight_enabled
+
+try:
+    from .qwen_stt import QwenSTT
+    from .preflight import StablePreflight, preflight_enabled
+except ImportError:
+    from qwen_stt import QwenSTT
+    from preflight import StablePreflight, preflight_enabled
 
 logger = logging.getLogger(__name__)
+
+_SUPPORTED_ASR_PROVIDERS = ("qwen", "tencent_8k", "funasr", "mock")
+_PROVIDER_SAMPLE_RATES = {
+    "qwen": 16000,
+    "tencent_8k": 8000,
+    "funasr": 16000,
+    "mock": 16000,
+}
+
+
+def _normalize_hotwords(hotwords: Sequence[str] | None, *, max_words: int = 100) -> tuple[str, ...]:
+    if not hotwords:
+        return ()
+    limit = max(0, int(max_words))
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in hotwords:
+        if len(result) >= limit:
+            break
+        if not isinstance(item, str):
+            continue
+        token = item.strip()
+        if len(token) < 2:
+            continue
+        key = token.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(token)
+    return tuple(result)
+
+
+@dataclass
+class AsrAdapterInfo:
+    """Resolved ASR adapter metadata with hotwords and latency tracking."""
+
+    requested_provider: str
+    effective_provider: str
+    sample_rate: int
+    hotwords: tuple[str, ...]
+    fallback_used: bool
+    fallback_reason: str | None = None
+    last_latency_ms: float | None = None
+
+    def record_latency_ms(self, latency_ms: float) -> float | None:
+        if isinstance(latency_ms, bool) or not isinstance(latency_ms, (int, float)):
+            return None
+        value = float(latency_ms)
+        if not math.isfinite(value) or value < 0.0:
+            return None
+        self.last_latency_ms = value
+        return value
+
+
+def create_asr_adapter(
+    provider: str,
+    *,
+    hotwords: Sequence[str] | None = None,
+    env: Mapping[str, str] | None = None,
+) -> AsrAdapterInfo:
+    """Build an ASR adapter descriptor with graceful fallback to ``mock`` when unconfigured."""
+    requested = str(provider or "").strip().lower()
+    source_env = os.environ if env is None else env
+    cleaned_hotwords = _normalize_hotwords(hotwords, max_words=100)
+
+    def _has_env(*keys: str) -> bool:
+        return any(str(source_env.get(k, "")).strip() for k in keys)
+
+    if requested not in _SUPPORTED_ASR_PROVIDERS:
+        return AsrAdapterInfo(
+            requested_provider=requested,
+            effective_provider="mock",
+            sample_rate=16000,
+            hotwords=cleaned_hotwords,
+            fallback_used=True,
+            fallback_reason="unsupported_provider",
+        )
+
+    sample_rate = _PROVIDER_SAMPLE_RATES[requested]
+    if requested == "mock":
+        return AsrAdapterInfo(
+            requested_provider=requested,
+            effective_provider="mock",
+            sample_rate=sample_rate,
+            hotwords=cleaned_hotwords,
+            fallback_used=False,
+        )
+
+    if requested == "qwen":
+        if not _has_env("DASHSCOPE_API_KEY", "QWEN_ASR_API_KEY"):
+            return AsrAdapterInfo(
+                requested_provider=requested,
+                effective_provider="mock",
+                sample_rate=sample_rate,
+                hotwords=cleaned_hotwords,
+                fallback_used=True,
+                fallback_reason="missing_credentials",
+            )
+    elif requested == "tencent_8k":
+        has_cloud_pair = _has_env("TENCENTCLOUD_SECRET_ID") and _has_env("TENCENTCLOUD_SECRET_KEY")
+        has_asr_pair = _has_env("TENCENT_ASR_SECRET_ID") and _has_env("TENCENT_ASR_SECRET_KEY")
+        if not (has_cloud_pair or has_asr_pair):
+            return AsrAdapterInfo(
+                requested_provider=requested,
+                effective_provider="mock",
+                sample_rate=sample_rate,
+                hotwords=cleaned_hotwords,
+                fallback_used=True,
+                fallback_reason="missing_credentials",
+            )
+    elif requested == "funasr":
+        if not _has_env("FUNASR_ENDPOINT", "FUNASR_WS_URL"):
+            return AsrAdapterInfo(
+                requested_provider=requested,
+                effective_provider="mock",
+                sample_rate=sample_rate,
+                hotwords=cleaned_hotwords,
+                fallback_used=True,
+                fallback_reason="missing_endpoint",
+            )
+
+    return AsrAdapterInfo(
+        requested_provider=requested,
+        effective_provider=requested,
+        sample_rate=sample_rate,
+        hotwords=cleaned_hotwords,
+        fallback_used=False,
+    )
 
 
 class QwenStreamingSTT(QwenSTT):
