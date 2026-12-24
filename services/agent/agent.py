@@ -205,7 +205,8 @@ async def persona_voice(ctx: JobContext) -> None:
                     "min_words": int(os.getenv("VOICE_INTERRUPTION_MIN_WORDS", str(INTERRUPTION_MIN_WORDS))),
                     "false_interruption_timeout": float(os.getenv("VOICE_FALSE_INTERRUPTION_S", str(FALSE_INTERRUPTION_TIMEOUT_S))),
                     "resume_false_interruption": True,
-                    "discard_audio_if_uninterruptible": True,
+                    # CCGPT 3.0 P0：不可打断播报（开场白）期间继续送 ASR，供 on_opening_asr 并行拦截小助理/语音信箱。
+                    "discard_audio_if_uninterruptible": False,
                 },
                 preemptive_generation={"enabled": preflight_enabled(), "preemptive_tts": False,
                                        "max_retries": 2, "max_speech_duration": 10.0},
@@ -269,6 +270,12 @@ async def persona_voice(ctx: JobContext) -> None:
         controller.voice_route = route
         controller._r7_last_tts_discard_ms = None  # R7：捕获最近一次 TTS 丢弃毫秒数。
         controller.attach()
+        @session.on('user_input_transcribed')
+        def _opening_asr_intercept(event):
+            controller.handle_opening_transcript(
+                getattr(event, 'transcript', '') or '',
+                is_final=bool(getattr(event, 'is_final', False)),
+            )
         # R7 改动 5：tee journal.emit 捕获 tts_interrupted_ms（供 turn_interrupted.discarded_ms）。
         _base_emit = journal.emit
         def _r7_emit_capture(action, payload=None):
@@ -396,6 +403,13 @@ async def persona_voice(ctx: JobContext) -> None:
     assistant=ConsultationAssistant(controller,business_instructions,knowledge)
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。
+    if (
+        v2_task is not None
+        and v2_task.prompt_config is not None
+        and hasattr(assistant, 'turn_policy')
+        and v2_task.prompt_config.skill_overrides
+    ):
+        assistant.turn_policy.set_skill_overrides(v2_task.prompt_config.skill_overrides)
     # P0-1 Wait-for-Hello：真机（含 sim-ai-*）接通后先听对方是否先说「喂」，避免撞车导致连环喂喂喂。
     # FR-010: sim-ai-* 是真机，接通后等对方先开口在真机上生效。
     from services.conversation.ivr import should_listen_for_ivr
@@ -444,8 +458,15 @@ async def persona_voice(ctx: JobContext) -> None:
             assistant.turn_policy.opening_line = opening_text
         # 0ms 开场音频预缓存：利用振铃期后台渲染/读盘（OPENING_AUDIO_CACHE=1）；
         # 等待窗放宽到 1.5s，保证首通（无磁盘缓存）也能命中渲染结果。
-        from opening_audio import OpeningAudio
-        pre_opening = OpeningAudio(session.tts, opening_text, audit=journal.emit if journal else None)
+        from opening_audio import OpeningAudio, resolve_opening_lead_silence_s
+        lead_silence_s = resolve_opening_lead_silence_s(
+            v2_task.prompt_config.skill_overrides if v2_task and v2_task.prompt_config else None
+        )
+        pre_opening = OpeningAudio(
+            session.tts, opening_text,
+            audit=journal.emit if journal else None,
+            lead_silence_s=lead_silence_s,
+        )
         pre_opening.start()
         # R5：0ms 预缓存微垫音音频池（price/long/general），随开场音频同步在振铃期后台预热。
         if isinstance(assistant, ConsultationAssistant):
@@ -464,7 +485,12 @@ async def persona_voice(ctx: JobContext) -> None:
         if hasattr(assistant, 'turn_policy'):
             assistant.turn_policy.mark_opening_delivered()
         frames = await pre_opening.frames(timeout=1.5)
-        session.say(opening_text, audio=frames, allow_interruptions=False)
+        opening_handle = session.say(opening_text, audio=frames, allow_interruptions=False)
+        if controller is not None:
+            controller.begin_opening_playout(opening_handle)
+            add_done = getattr(opening_handle, 'add_done_callback', None)
+            if callable(add_done):
+                add_done(lambda _h: controller.end_opening_playout())
 
 
 if __name__ == "__main__":

@@ -1079,10 +1079,82 @@ class VoiceController:
         self.silent_due = False   # 看门狗判定「刚被打断双方静默」→ 下一轮带 on=silent 准则
         self.thinking_due = False  # 看门狗判定「对方久不出声」→ 下一轮带 on=thinking 准则
         self.orchestrator=None
+        self.opening_in_progress = False
+        self.opening_handle = None
+        self._opening_close_task = None
+        self._fallback_turn_policy = None
         # M8.5: async hook (e.g. LiveKitGoalAdapter.aclose → v2_call_result) awaited by
         # close_room BEFORE the 'closed' event, so the final CallResult is always
         # persisted ahead of the ended flip (首通真机: voice.closed 抢跑丢结单).
         self.before_close=None
+
+    def begin_opening_playout(self, handle) -> None:
+        """Mark uninterruptible opening audio as active for parallel ASR assistant intercept."""
+        self.opening_in_progress = True
+        self.opening_handle = handle
+
+    def end_opening_playout(self) -> None:
+        """Clear opening playout state once opening playback finishes or is cancelled."""
+        self.opening_in_progress = False
+        self.opening_handle = None
+
+    def handle_opening_transcript(self, transcript: str, *, is_final: bool = False) -> bool:
+        """Parallel opening ASR listener: abort opening without farewell on F_assistant."""
+        if not self.opening_in_progress or self.finishing or self.closed:
+            return False
+        text = (transcript or "").strip()
+        if not text:
+            return False
+        policy = getattr(getattr(self, "assistant", None), "turn_policy", None)
+        if policy is None:
+            if self._fallback_turn_policy is None:
+                from services.conversation.rules import TurnPolicyEngine
+                self._fallback_turn_policy = TurnPolicyEngine()
+            policy = self._fallback_turn_policy
+        outcome = policy.evaluate_opening_asr(text)
+        if not outcome.should_hangup:
+            return False
+
+        disposition = outcome.disposition or "F_assistant"
+        self.opening_in_progress = False
+        self.finishing = True
+        self.ending_requested = True
+
+        handle = self.opening_handle
+        self.opening_handle = None
+        interrupt_fn = getattr(handle, "interrupt", None)
+        if callable(interrupt_fn):
+            try:
+                interrupt_fn(force=True)
+            except TypeError:
+                interrupt_fn()
+
+        clear_turn_fn = getattr(self.session, "clear_user_turn", None)
+        if callable(clear_turn_fn):
+            clear_turn_fn()
+
+        core = getattr(getattr(self, "orchestrator", None), "core", None)
+        if core is not None:
+            if getattr(core, "ledger", None) is not None:
+                from services.conversation.turn import disposition_to_hangup_reason
+                core.ledger.hangup_reason = disposition_to_hangup_reason(disposition)
+            state = getattr(core, "call_state", None)
+            if state is not None:
+                state.last_disposition = disposition
+
+        if self.journal is not None:
+            self.journal.emit("call_disposition", {
+                "disposition": disposition,
+                "hook": "on_opening_asr",
+                "matched_skill": outcome.matched_rule_id,
+                "is_final": bool(is_final),
+                "trigger_text": text[:120],
+            })
+
+        self._opening_close_task = asyncio.create_task(
+            self.close_room(f"assistant_intercept:{disposition}")
+        )
+        return True
 
     # M9-D: explicit farewell close-out phrases (assistant actually spoke them).
     # buyer-talk 2.3：词表唯一来源挪到 services/conversation/rules.FAREWELL_PHRASES，

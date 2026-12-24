@@ -26,6 +26,7 @@ import asyncio
 import hashlib
 import json
 import os
+import sys
 import time
 import wave
 from pathlib import Path
@@ -36,9 +37,74 @@ from livekit import rtc
 from minimax_tts import SharedSession, _spoken
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from services.conversation.rules import OPENING_LEAD_SILENCE_S  # noqa: E402
+
 CACHE_VERSION = 1
 FRAME_MS = 20
 DEFAULT_CACHE_DIR = ROOT / "data" / "opening-cache"
+MAX_LEAD_SILENCE_S = 3.0
+
+
+def _parse_float(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return float(text)
+        except ValueError:
+            return None
+    return None
+
+
+def resolve_opening_lead_silence_s(
+    skill_overrides: dict[str, dict[str, Any]] | None = None,
+    default_s: float | None = None,
+) -> float:
+    """Resolve opening lead silence seconds, clamped to [0.0, 3.0].
+
+    Precedence:
+      1. skill_overrides["opening"]["lead_silence_s"]
+      2. skill_overrides["opening_lead_silence_s"]
+      3. default_s (explicit caller override)
+      4. env VOICE_OPENING_LEAD_SILENCE_S
+      5. OPENING_LEAD_SILENCE_S (0.8s)
+    """
+    resolved: float | None = None
+    if isinstance(skill_overrides, dict):
+        opening_cfg = skill_overrides.get("opening")
+        if isinstance(opening_cfg, dict):
+            resolved = _parse_float(opening_cfg.get("lead_silence_s"))
+        if resolved is None:
+            raw_top = skill_overrides.get("opening_lead_silence_s")
+            if isinstance(raw_top, dict):
+                resolved = _parse_float(raw_top.get("lead_silence_s"))
+            else:
+                resolved = _parse_float(raw_top)
+    if resolved is None:
+        resolved = _parse_float(default_s)
+    if resolved is None:
+        resolved = _parse_float(os.getenv("VOICE_OPENING_LEAD_SILENCE_S"))
+    if resolved is None:
+        resolved = float(OPENING_LEAD_SILENCE_S)
+    return max(0.0, min(MAX_LEAD_SILENCE_S, resolved))
+
+
+def prepend_lead_silence(pcm: bytes, sample_rate: int, lead_silence_s: float) -> bytes:
+    """Prepend 16-bit mono zero PCM silence before voiced opening audio."""
+    if sample_rate <= 0 or lead_silence_s <= 0.0:
+        return pcm
+    silent_samples = int(round(sample_rate * max(0.0, lead_silence_s)))
+    if silent_samples <= 0:
+        return pcm
+    return (b"\x00" * (silent_samples * 2)) + pcm
 
 
 def cache_enabled() -> bool:
@@ -164,12 +230,20 @@ async def render_pcm(tts, spoken: str) -> bytes:
 class OpeningAudio:
     """Start early (ring time), await late (right before ``session.say``)."""
 
-    def __init__(self, tts, text: str, *, audit: Callable[[str, dict[str, Any]], None] | None = None) -> None:
+    def __init__(
+        self,
+        tts,
+        text: str,
+        *,
+        audit: Callable[[str, dict[str, Any]], None] | None = None,
+        lead_silence_s: float | None = None,
+    ) -> None:
         self._audit = audit
         self.enabled = tts is not None and bool((text or "").strip()) and cache_enabled()
         self._tts = tts
         self._key, self._spoken = opening_cache_key(tts, text) if self.enabled else ("", "")
         self._sample_rate = int(engine_voice_signature(tts)["sample_rate"] or 0) if self.enabled else 0
+        self._lead_silence_s = resolve_opening_lead_silence_s(default_s=lead_silence_s)
         if self._sample_rate <= 0:
             self.enabled = False
         self._frames: list[rtc.AudioFrame] | None = None
@@ -196,7 +270,8 @@ class OpeningAudio:
                     save_wav(path, pcm, self._sample_rate)
                 except OSError:
                     pass  # cache dir unwritable: still usable in memory
-            self._frames = pcm_to_frames(pcm, self._sample_rate)
+            padded = prepend_lead_silence(pcm, self._sample_rate, self._lead_silence_s)
+            self._frames = pcm_to_frames(padded, self._sample_rate)
             self.source = source
         except asyncio.CancelledError:
             raise
@@ -209,6 +284,7 @@ class OpeningAudio:
             "source": source,
             "prepare_ms": round((time.monotonic() - started) * 1000, 1),
             "duration_s": round(len(pcm) / 2 / self._sample_rate, 2),
+            "lead_silence_s": round(self._lead_silence_s, 3),
         })
 
     def _emit(self, payload: dict[str, Any]) -> None:
