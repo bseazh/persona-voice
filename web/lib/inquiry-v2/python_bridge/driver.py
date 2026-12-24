@@ -1514,6 +1514,137 @@ def _cmd_agent_groups_save(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "group": group}
 
 
+def _cmd_campaigns_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import list_campaign_groups, list_campaigns
+
+    db_path = payload.get("db_path") or None
+    group_id = payload.get("group_id") or None
+    status = payload.get("status") or None
+    return {
+        "ok": True,
+        "campaigns": list_campaigns(group_id=group_id, status=status, db_path=db_path),
+        "groups": list_campaign_groups(db_path=db_path),
+    }
+
+
+def _cmd_campaigns_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import create_campaign, save_campaign_group
+
+    db_path = payload.get("db_path") or None
+    raw_group = payload.get("group")
+    if isinstance(raw_group, dict):
+        gid = str(raw_group.get("group_id") or "").strip() or "default"
+        grp = save_campaign_group(
+            gid,
+            name=str(raw_group.get("name") or gid),
+            description=str(raw_group.get("description") or ""),
+            sort_order=int(raw_group.get("sort_order", 0)),
+            db_path=db_path,
+        )
+        if not payload.get("campaign"):
+            return {"ok": True, "group": grp}
+
+    raw_camp = payload.get("campaign")
+    if not isinstance(raw_camp, dict):
+        raise ValueError("payload requires `campaign` or `group` object")
+
+    saved = create_campaign(
+        name=str(raw_camp.get("name") or ""),
+        agent_id=str(raw_camp.get("agent_id") or ""),
+        group_id=str(raw_camp.get("group_id") or "default"),
+        leads=list(raw_camp.get("leads") or []),
+        is_test=bool(raw_camp.get("is_test", False)),
+        dry_run=bool(raw_camp.get("dry_run", True)),
+        config=dict(raw_camp.get("config") or {}),
+        campaign_id=raw_camp.get("campaign_id"),
+        db_path=db_path,
+    )
+    return {"ok": True, "campaign": saved}
+
+
+def _cmd_campaigns_status(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import update_campaign_status
+
+    db_path = payload.get("db_path") or None
+    campaign_id = str(payload.get("campaign_id") or "").strip()
+    new_status = str(payload.get("status") or "").strip()
+    if not campaign_id or not new_status:
+        raise ValueError("payload requires `campaign_id` and `status`")
+    res = update_campaign_status(campaign_id, new_status, db_path=db_path)  # type: ignore[arg-type]
+    if not res.get("ok"):
+        return {
+            "ok": True,
+            "started": False,
+            "error": res.get("error"),
+            "detail": res.get("detail", ""),
+        }
+    return {"ok": True, "started": True, "campaign": res["campaign"]}
+
+
+def _cmd_workbench_stats(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import aggregate_workbench_stats
+
+    db_path = payload.get("db_path") or None
+    granularity = str(payload.get("granularity") or "day")
+    if granularity not in ("day", "month", "year"):
+        granularity = "day"
+    include_test = bool(payload.get("include_test", True))
+    stats = aggregate_workbench_stats(
+        granularity=granularity,  # type: ignore[arg-type]
+        include_test=include_test,
+        db_path=db_path,
+    )
+    return {"ok": True, "stats": stats}
+
+
+def _cmd_risk_rules_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import get_call_time_rule, list_risk_rules
+
+    db_path = payload.get("db_path") or None
+    return {
+        "ok": True,
+        "rules": list_risk_rules(db_path=db_path),
+        "call_time": get_call_time_rule("default", db_path=db_path),
+    }
+
+
+def _cmd_risk_rules_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import save_risk_rule
+
+    db_path = payload.get("db_path") or None
+    raw_rule = payload.get("rule")
+    if not isinstance(raw_rule, dict):
+        raise ValueError("payload requires `rule` object")
+    return {"ok": True, "rule": save_risk_rule(raw_rule, db_path=db_path)}
+
+
+def _cmd_qa_templates_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import list_qa_templates
+
+    db_path = payload.get("db_path") or None
+    return {"ok": True, "templates": list_qa_templates(db_path=db_path)}
+
+
+def _cmd_qa_templates_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import save_qa_template
+
+    db_path = payload.get("db_path") or None
+    raw_tpl = payload.get("template")
+    if not isinstance(raw_tpl, dict):
+        raise ValueError("payload requires `template` object")
+    return {"ok": True, "template": save_qa_template(raw_tpl, db_path=db_path)}
+
+
+def _cmd_call_time_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.task.campaign_store import save_call_time_rule
+
+    db_path = payload.get("db_path") or None
+    raw_rule = payload.get("rule")
+    if not isinstance(raw_rule, dict):
+        raise ValueError("payload requires `rule` object")
+    return {"ok": True, "call_time": save_call_time_rule(raw_rule, db_path=db_path)}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -1563,6 +1694,15 @@ COMMANDS = {
     "agents_delete": _cmd_agents_delete,
     "agent_groups_list": _cmd_agent_groups_list,
     "agent_groups_save": _cmd_agent_groups_save,
+    "campaigns_list": _cmd_campaigns_list,
+    "campaigns_save": _cmd_campaigns_save,
+    "campaigns_status": _cmd_campaigns_status,
+    "workbench_stats": _cmd_workbench_stats,
+    "risk_rules_list": _cmd_risk_rules_list,
+    "risk_rules_save": _cmd_risk_rules_save,
+    "qa_templates_list": _cmd_qa_templates_list,
+    "qa_templates_save": _cmd_qa_templates_save,
+    "call_time_save": _cmd_call_time_save,
 }
 
 

@@ -63,6 +63,11 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "kb_candidates",
                     "agent_groups",
                     "agents",
+                    "campaign_groups",
+                    "campaigns",
+                    "risk_rules",
+                    "qa_templates",
+                    "call_time_rules",
                 },
             )
 

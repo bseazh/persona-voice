@@ -75,7 +75,16 @@ export type DriverCommand =
   | "agents_publish"
   | "agents_delete"
   | "agent_groups_list"
-  | "agent_groups_save";
+  | "agent_groups_save"
+  | "campaigns_list"
+  | "campaigns_save"
+  | "campaigns_status"
+  | "workbench_stats"
+  | "risk_rules_list"
+  | "risk_rules_save"
+  | "qa_templates_list"
+  | "qa_templates_save"
+  | "call_time_save";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -802,3 +811,118 @@ export const agentGroupsSave = (body: {
   description?: string;
   sort_order?: number;
 }) => runDriver<{ ok: boolean; group: AgentGroupOut }>("agent_groups_save", body);
+
+// CCGPT S2: Workbench Campaigns, 14-outcome Stats, Risk Control, Call Time & QA Templates.
+export interface CampaignRecordOut {
+  campaign_id: string;
+  group_id: string;
+  name: string;
+  agent_id: string;
+  status: "draft" | "running" | "paused" | "completed";
+  is_test: boolean;
+  dry_run: boolean;
+  leads: Array<{ phone: string; name?: string }>;
+  stats: {
+    total_calls: number;
+    total_duration_s: number;
+    outcomes: Record<string, number>;
+  };
+  config: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CampaignGroupOut {
+  group_id: string;
+  name: string;
+  description: string;
+  sort_order: number;
+  updated_at?: string;
+}
+
+export interface WorkbenchStatsOut {
+  granularity: "day" | "month" | "year";
+  include_test: boolean;
+  campaign_count: number;
+  total_calls: number;
+  connected_count: number;
+  connect_rate: number;
+  avg_duration_s: number;
+  outcomes: Record<string, number>;
+  labels: Record<string, string>;
+}
+
+export interface RiskRuleOut {
+  rule_id: string;
+  name: string;
+  enabled: boolean;
+  window_days: number;
+  max_calls_per_number: number;
+  config: Record<string, unknown>;
+  updated_at?: string;
+}
+
+export interface CallTimeRuleOut {
+  rule_id: string;
+  name: string;
+  enabled: boolean;
+  windows: string[];
+  updated_at?: string;
+}
+
+export interface QaTemplateOut {
+  template_id: string;
+  name: string;
+  description: string;
+  customer_only: boolean;
+  criteria: Array<{ grade: string; rule: string }>;
+  updated_at?: string;
+}
+
+export const campaignsList = (body?: { group_id?: string; status?: string }) =>
+  runDriver<{ ok: boolean; campaigns: CampaignRecordOut[]; groups: CampaignGroupOut[] }>(
+    "campaigns_list",
+    body ?? {},
+  );
+
+export const campaignsSave = (body: {
+  campaign?: Partial<CampaignRecordOut> & { name: string; agent_id: string };
+  group?: Partial<CampaignGroupOut> & { group_id: string; name: string };
+}) => runDriver<{ ok: boolean; campaign?: CampaignRecordOut; group?: CampaignGroupOut }>("campaigns_save", body);
+
+export const campaignsStatus = (body: {
+  campaign_id: string;
+  status: "draft" | "running" | "paused" | "completed";
+}) =>
+  runDriver<{
+    ok: boolean;
+    started: boolean;
+    campaign?: CampaignRecordOut;
+    error?: string;
+    detail?: string;
+  }>("campaigns_status", body);
+
+export const workbenchStats = (body?: {
+  granularity?: "day" | "month" | "year";
+  include_test?: boolean;
+}) => runDriver<{ ok: boolean; stats: WorkbenchStatsOut }>("workbench_stats", body ?? {});
+
+export const riskRulesList = () =>
+  runDriver<{ ok: boolean; rules: RiskRuleOut[]; call_time: CallTimeRuleOut | null }>(
+    "risk_rules_list",
+    {},
+  );
+
+export const riskRulesSave = (body: { rule: Partial<RiskRuleOut> & { name: string } }) =>
+  runDriver<{ ok: boolean; rule: RiskRuleOut }>("risk_rules_save", body);
+
+export const qaTemplatesList = () =>
+  runDriver<{ ok: boolean; templates: QaTemplateOut[] }>("qa_templates_list", {});
+
+export const qaTemplatesSave = (body: {
+  template: Partial<QaTemplateOut> & { name: string };
+}) => runDriver<{ ok: boolean; template: QaTemplateOut }>("qa_templates_save", body);
+
+export const callTimeSave = (body: {
+  rule: Partial<CallTimeRuleOut> & { windows: string[] };
+}) => runDriver<{ ok: boolean; call_time: CallTimeRuleOut }>("call_time_save", body);
