@@ -271,3 +271,89 @@ export function togglePresetSelection(presets: string[], presetId: string): stri
   }
   return [...unique, presetId];
 }
+
+export interface AgentReadinessCheck {
+  key: "name_non_empty" | "opening_non_empty" | "prompt_budget_ok";
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface AgentReadinessResult {
+  ready: boolean;
+  checks: AgentReadinessCheck[];
+}
+
+export function evaluateAgentReadiness(agent: {
+  name?: string;
+  opening_template?: string;
+  system_prompt?: string;
+}): AgentReadinessResult {
+  const nameOk = String(agent.name ?? "").trim().length > 0;
+  const openingOk = String(agent.opening_template ?? "").trim().length > 0;
+  const budget = checkPromptBudget(String(agent.system_prompt ?? ""), 1200);
+
+  const checks: AgentReadinessCheck[] = [
+    {
+      key: "name_non_empty",
+      label: "智能体名称",
+      ok: nameOk,
+      detail: nameOk ? "已填写名称" : "请填写智能体名称",
+    },
+    {
+      key: "opening_non_empty",
+      label: "开场白模板",
+      ok: openingOk,
+      detail: openingOk ? "开场白已就绪" : "发布前必须填写开场白（opening_template_required）",
+    },
+    {
+      key: "prompt_budget_ok",
+      label: "主提示词长度",
+      ok: budget.ok,
+      detail: budget.ok
+        ? `${budget.chars} / ${budget.maxChars} 字`
+        : `超出 ${budget.overBy} 字（上限 ${budget.maxChars} 字）`,
+    },
+  ];
+
+  return {
+    ready: checks.every((c) => c.ok),
+    checks,
+  };
+}
+
+export function buildCompiledPromptPreview(agent: {
+  name?: string;
+  direction?: string;
+  opening_template?: string;
+  system_prompt?: string;
+  conversation_presets?: string[];
+  skill_ids?: string[];
+  kb_ids?: string[];
+}): string {
+  const dirLabel = agent.direction === "inbound" ? "呼入" : "呼出";
+  const presets = (agent.conversation_presets ?? []).filter(Boolean);
+  const skills = (agent.skill_ids ?? []).filter(Boolean);
+  const kbs = (agent.kb_ids ?? []).filter(Boolean);
+  const opening = String(agent.opening_template ?? "").trim() || "（未设置开场白）";
+  const prompt = String(agent.system_prompt ?? "").trim() || "（未设置系统提示词）";
+
+  return [
+    `# ${agent.name?.trim() || "未命名智能体"} [${dirLabel}]`,
+    "",
+    "## 开场白",
+    opening,
+    "",
+    "## 核心人设与目标提示词",
+    prompt,
+    "",
+    `## 对话预设 (${presets.length})`,
+    presets.length > 0 ? presets.join(", ") : "无",
+    "",
+    `## 挂载技能 (${skills.length})`,
+    skills.length > 0 ? skills.join(", ") : "无",
+    "",
+    `## 知识库绑定 (${kbs.length})`,
+    kbs.length > 0 ? kbs.join(", ") : "无",
+  ].join("\n");
+}

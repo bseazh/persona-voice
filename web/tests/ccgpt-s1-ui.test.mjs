@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildCompiledPromptPreview,
   buildHomeKpiCards,
   buildMegaNavGroups,
   checkPromptBudget,
   clampAdvancedVoiceConfig,
+  evaluateAgentReadiness,
   togglePresetSelection,
 } from "../lib/inquiry-v2/agent-workbench-helpers.ts";
 
@@ -174,4 +176,50 @@ test("togglePresetSelection toggles unique preset IDs", () => {
     togglePresetSelection(["a", "a", "b"], "c"),
     ["a", "b", "c"],
   );
+});
+
+test("evaluateAgentReadiness checks name, non-empty opening_template, and 1200-char prompt budget", () => {
+  const missingOpening = evaluateAgentReadiness({
+    name: "工作站询价",
+    opening_template: "   ",
+    system_prompt: "先确认型号与含税单价。",
+  });
+  assert.equal(missingOpening.ready, false);
+  assert.equal(missingOpening.checks.find((c) => c.key === "opening_non_empty")?.ok, false);
+  assert.equal(missingOpening.checks.find((c) => c.key === "prompt_budget_ok")?.ok, true);
+
+  const overBudget = evaluateAgentReadiness({
+    name: "工作站询价",
+    opening_template: "您好，请问贵店工作站怎么租？",
+    system_prompt: "字".repeat(1205),
+  });
+  assert.equal(overBudget.ready, false);
+  assert.equal(overBudget.checks.find((c) => c.key === "prompt_budget_ok")?.ok, false);
+
+  const valid = evaluateAgentReadiness({
+    name: "工作站询价",
+    opening_template: "您好，请问贵店工作站怎么租？",
+    system_prompt: "先确认型号与含税单价。",
+  });
+  assert.equal(valid.ready, true);
+  assert.ok(valid.checks.every((c) => c.ok));
+});
+
+test("buildCompiledPromptPreview renders structured preview with presets, skills, and budget", () => {
+  const preview = buildCompiledPromptPreview({
+    name: "工作站询价专员",
+    direction: "outbound",
+    opening_template: "您好，我们这边想租几台图形工作站。",
+    system_prompt: "直接问含税单价、租期和押金。",
+    conversation_presets: ["noise_guard", "repeat_guard"],
+    skill_ids: ["skill_wechat_handoff"],
+    kb_ids: ["workstation_rental_dual"],
+  });
+  assert.ok(preview.includes("工作站询价专员"));
+  assert.ok(preview.includes("呼出"));
+  assert.ok(preview.includes("您好，我们这边想租几台图形工作站。"));
+  assert.ok(preview.includes("直接问含税单价、租期和押金。"));
+  assert.ok(preview.includes("noise_guard"));
+  assert.ok(preview.includes("skill_wechat_handoff"));
+  assert.ok(preview.includes("workstation_rental_dual"));
 });

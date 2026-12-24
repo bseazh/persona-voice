@@ -207,10 +207,12 @@
 |---|---|
 | `web/app/api/consult-phone/route.ts` | 路由 /api/consult-phone：POST |
 
-### web/app/api/inquiry-v2（35 个）
+### web/app/api/inquiry-v2（37 个）
 
 | 文件 | 说明 |
 |---|---|
+| `web/app/api/inquiry-v2/agents/[agentId]/route.ts` | 路由 /api/inquiry-v2/agents/[agentId]：GET、PUT、PATCH、DELETE |
+| `web/app/api/inquiry-v2/agents/route.ts` | 路由 /api/inquiry-v2/agents：GET、POST |
 | `web/app/api/inquiry-v2/calls/[callId]/recording/route.ts` | 路由 /api/inquiry-v2/calls/[callId]/recording：GET |
 | `web/app/api/inquiry-v2/calls/[callId]/route.ts` | 路由 /api/inquiry-v2/calls/[callId]：GET |
 | `web/app/api/inquiry-v2/calls/route.ts` | 路由 /api/inquiry-v2/calls：GET |
@@ -273,10 +275,11 @@
 | `web/lib/phone.ts` | （无说明） |
 | `web/lib/qwen-asr.ts` | （无说明） |
 
-### web/lib/inquiry-v2（17 个）
+### web/lib/inquiry-v2（18 个）
 
 | 文件 | 说明 |
 |---|---|
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | Pure erasable TypeScript helpers for CCGPT S1 ConsoleShell Mega-Popover, |
 | `web/lib/inquiry-v2/call-archive.ts` | FR-009 · 通话档案：溢出内容解析 + 六类记录拼装（纯函数，web/tests 离线覆盖）。 |
 | `web/lib/inquiry-v2/calls-export.ts` | （无说明） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | Pure helper functions shared by ConsoleShell, /consult-v2/home, and /consult-v2/crm. |
@@ -382,6 +385,7 @@
 | `web/app/api/inquiry-v2/phone/readiness/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/phone/status/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/prompt-preview/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8） |
 | `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（10）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `web/tests/ccgpt-crm-ui.test.mjs`（4） |
@@ -396,12 +400,14 @@
 
 ## 3. 没有任何测试引用的源码文件
 
-共 39 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
+共 41 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
 
 - `services/agent/qwen_stt.py`
 - `web/app/api/consult-phone/route.ts`
 - `web/app/api/consult/events/route.ts`
 - `web/app/api/consult/feishu-pending/route.ts`
+- `web/app/api/inquiry-v2/agents/[agentId]/route.ts`
+- `web/app/api/inquiry-v2/agents/route.ts`
 - `web/app/api/inquiry-v2/calls/[callId]/recording/route.ts`
 - `web/app/api/inquiry-v2/calls/route.ts`
 - `web/app/api/inquiry-v2/clarify/route.ts`
@@ -438,7 +444,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（98 个文件，共 1042 条用例）
+## 4. 测试文件清单（100 个文件，共 1053 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -523,6 +529,7 @@
 | `tests/test_qwen_preflight.py` | 2 | `services/agent/qwen_streaming_stt.py` |
 | `tests/test_voice_consultation.py` | 5 | `services/agent/consultation_voice.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver.py` | 37 | `web/lib/inquiry-v2/python_bridge/driver.py` |
+| `web/lib/inquiry-v2/python_bridge/tests/test_driver_agents.py` | 3 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_crm.py` | 3 | `services/delivery/crm_store.py`、`web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_eval_qa.py` | 6 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_skills.py` | 3 | `web/lib/inquiry-v2/python_bridge/driver.py` |
@@ -530,6 +537,7 @@
 | `web/tests/calls-export.test.mjs` | 4 | `web/lib/inquiry-v2/calls-export.ts` |
 | `web/tests/ccgpt-crm-ui.test.mjs` | 4 | `web/lib/inquiry-v2/crm-helpers.ts` |
 | `web/tests/ccgpt-eval-ui.test.mjs` | 12 | `web/lib/inquiry-v2/call-archive.ts`、`web/lib/inquiry-v2/eval-helpers.ts` |
+| `web/tests/ccgpt-s1-ui.test.mjs` | 8 | `web/lib/inquiry-v2/agent-workbench-helpers.ts` |
 | `web/tests/ccgpt-skills-ui.test.mjs` | 4 | `web/lib/inquiry-v2/skill-helpers.ts` |
 | `web/tests/consult-agent-route.test.mjs` | 5 | `web/app/api/consult-agent/route.ts` |
 | `web/tests/core-api-routes.test.mjs` | 5 | `web/app/api/inquiry-v2/calls/[callId]/route.ts`、`web/app/api/inquiry-v2/compare/route.ts`、`web/app/api/inquiry-v2/intake/route.ts`、`web/app/api/inquiry-v2/prompt-preview/route.ts` |
