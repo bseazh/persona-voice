@@ -44,7 +44,10 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
                 ).fetchall()
             }
-            self.assertEqual(tables, {"inquiry_tasks", "supplier_sessions", "task_revisions"})
+            self.assertEqual(
+                tables,
+                {"inquiry_tasks", "supplier_sessions", "task_revisions", "qa_reports", "eval_runs"},
+            )
 
             task_cols = {row[1] for row in cp._conn.execute("PRAGMA table_info(inquiry_tasks)").fetchall()}
             self.assertEqual(
@@ -58,6 +61,34 @@ class SQLiteCheckpointerTests(unittest.TestCase):
             rev_cols = {row[1] for row in cp._conn.execute("PRAGMA table_info(task_revisions)").fetchall()}
             self.assertEqual(
                 rev_cols, {"id", "task_id", "revision", "change_summary", "created_at"}
+            )
+            qa_cols = {row[1] for row in cp._conn.execute("PRAGMA table_info(qa_reports)").fetchall()}
+            self.assertEqual(
+                qa_cols,
+                {
+                    "call_id",
+                    "grade",
+                    "tags_json",
+                    "reason_summary",
+                    "extracted_json",
+                    "score_json",
+                    "skipped_by_filter",
+                    "updated_at",
+                },
+            )
+            eval_cols = {row[1] for row in cp._conn.execute("PRAGMA table_info(eval_runs)").fetchall()}
+            self.assertEqual(
+                eval_cols,
+                {
+                    "run_id",
+                    "script_name",
+                    "prompt_count",
+                    "model_count",
+                    "ok_cells",
+                    "error_cells",
+                    "summary_json",
+                    "created_at",
+                },
             )
 
     def test_full_crud_on_memory_db(self) -> None:
