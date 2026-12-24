@@ -112,6 +112,8 @@ def record(
 ) -> SupplierMemory:
     """写入或合并一条供应商跨通记忆，并返回合并后的 ``SupplierMemory``。"""
     norm_phone = (phone or "").strip()
+    if not norm_phone:
+        return SupplierMemory(phone="", status="missing", reason="no_record")
     row = checkpointer.save_supplier_memory(
         norm_phone,
         call_id=call_id,

@@ -34,7 +34,10 @@ class ScoreCallStubTests(unittest.TestCase):
 
 class SupplierMemoryStubTests(unittest.TestCase):
     def test_get_returns_missing_for_unknown_phone(self) -> None:
-        memory = supplier_memory.get("13660199577")
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = supplier_memory.get("13660199577", db_path=Path(tmp) / "mem.db")
 
         self.assertEqual(memory.phone, "13660199577")
         self.assertEqual(memory.status, "missing")
@@ -43,7 +46,10 @@ class SupplierMemoryStubTests(unittest.TestCase):
         self.assertEqual(memory.calls, [])
 
     def test_get_with_task_id_returns_missing_without_fabricating_facts(self) -> None:
-        memory = supplier_memory.get("13660199577", task_id="task_1")
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = supplier_memory.get("13660199577", task_id="task_1", db_path=Path(tmp) / "mem.db")
         self.assertEqual(memory.phone, "13660199577")
         self.assertEqual(memory.status, "missing")
         self.assertEqual(memory.facts, {})
