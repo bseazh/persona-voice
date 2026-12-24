@@ -24,6 +24,7 @@ import type {
   QaReportOut,
 } from "@/lib/inquiry-v2/driver-client";
 
+import { ConsoleShell } from "../console-shell";
 import styles from "./eval.module.css";
 
 interface ChatTurnItem {
@@ -423,42 +424,7 @@ export default function EvalWorkbenchPage() {
   }, [matrixResult]);
 
   return (
-    <div className={styles.consoleShell}>
-      {/* Collapsed 80px Sidebar Visual Rail */}
-      <aside className={styles.sidebarRail} aria-label="主导航">
-        <div className={styles.railTop}>
-          <div className={styles.railBrandMark} title="Persona Voice 工作台">
-            PV
-          </div>
-          <Link href="/consult-v2" className={styles.railItem}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" />
-            </svg>
-            <span>工作台</span>
-          </Link>
-          <Link href="/consult-v2/eval" className={`${styles.railItem} ${styles.railItemActive}`}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <rect x="3" y="3" width="7" height="7" rx="1.5" />
-              <rect x="14" y="3" width="7" height="7" rx="1.5" />
-              <rect x="3" y="14" width="7" height="7" rx="1.5" />
-              <rect x="14" y="14" width="7" height="7" rx="1.5" />
-            </svg>
-            <span>评测对比</span>
-          </Link>
-          <Link href="/consult-v2/calls" className={styles.railItem}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z" />
-            </svg>
-            <span>通话记录</span>
-          </Link>
-        </div>
-        <div className={styles.railBottom}>
-          <div className={styles.railAvatar} title="质检员">
-            QA
-          </div>
-        </div>
-      </aside>
-
+    <ConsoleShell>
       {/* Main Content */}
       <div className={styles.mainContainer}>
         {/* 65px Top Toolbar */}
@@ -971,6 +937,6 @@ export default function EvalWorkbenchPage() {
           </div>
         </main>
       </div>
-    </div>
+    </ConsoleShell>
   );
 }

@@ -499,11 +499,23 @@ export default function PhoneConsolePage() {
             </p>
           </div>
           <nav className={styles.nav} aria-label="页面导航">
+            <Link href="/consult-v2/home" className={styles.btn}>
+              首页
+            </Link>
             <Link href="/consult-v2" className={styles.btn}>
               任务工作台
             </Link>
             <Link href="/consult-v2/calls" className={styles.btn}>
               通话记录与汇总
+            </Link>
+            <Link href="/consult-v2/eval" className={styles.btn}>
+              对比质检
+            </Link>
+            <Link href="/consult-v2/skills" className={styles.btn}>
+              技能市场
+            </Link>
+            <Link href="/consult-v2/crm" className={styles.btn}>
+              公海触达
             </Link>
           </nav>
         </header>

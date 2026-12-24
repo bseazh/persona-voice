@@ -1,0 +1,195 @@
+.container {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tabBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #eef1f6;
+  border-radius: 12px;
+  padding: 6px;
+  width: fit-content;
+}
+
+.tabBtn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #606266;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tabBtnActive {
+  background: #f3f6ff;
+  color: #4f7afd;
+  font-weight: 600;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #eef1f6;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cardTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+  margin: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.input,
+.select,
+.textarea {
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: #303133;
+  background: #ffffff;
+  font-family: inherit;
+}
+
+.textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+}
+
+.btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid #e8e8e8;
+  background: #f5f7fa;
+  color: #303133;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btnPrimary {
+  background: #4f7afd;
+  border-color: #4f7afd;
+  color: #ffffff;
+}
+
+.btnDanger {
+  background: #fff1f0;
+  border-color: #ffa39e;
+  color: #ff5050;
+}
+
+.btnSuccess {
+  background: #f6ffed;
+  border-color: #b7eb8f;
+  color: #33b028;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  text-align: left;
+  background: #f8faff;
+  color: #606266;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef1f6;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef1f6;
+  color: #303133;
+  vertical-align: top;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #f5f7fa;
+  color: #606266;
+}
+
+.badgeOk {
+  background: #f6ffed;
+  color: #33b028;
+}
+
+.badgeWarn {
+  background: #fffbe6;
+  color: #ffb025;
+}
+
+.badgeDanger {
+  background: #fff1f0;
+  color: #ff5050;
+}
+
+.badgePrimary {
+  background: #f3f6ff;
+  color: #4f7afd;
+}
+
+.empty {
+  padding: 28px;
+  text-align: center;
+  color: #8e929e;
+  font-size: 13px;
+}
+
+.statusMsg {
+  font-size: 12px;
+  color: #4f7afd;
+  background: #f3f6ff;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
