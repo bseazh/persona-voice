@@ -402,5 +402,146 @@ class InterruptionHistoryTagTests(unittest.TestCase):
         self.assertEqual(format_turn_text_with_interruption("", interrupted=True), "")
 
 
+class LlmNodeCcgptDispositionAndFillerTests(unittest.TestCase):
+    """CCGPT 3.0 P0: 强暴躁直挂 / 打错号致歉防垫音叠加 / 技能音频垫音互斥。"""
+
+    def test_hostile_turn_hangs_up_silently_with_zero_brain_calls(self) -> None:
+        journal = RecordingJournal()
+        close_calls: list[tuple[float, str]] = []
+
+        async def _force_close(delay_seconds: float = 2.0, reason: str = "") -> None:
+            close_calls.append((delay_seconds, reason))
+            await asyncio.sleep(0)
+
+        controller = make_controller(journal)
+        controller.force_close_after_farewell = _force_close
+        assistant = make_assistant(controller, opened=True)
+        brain_calls: list[dict] = []
+        fake_default = make_fake_brain(["不应调用主脑"], brain_calls)
+        ctx = FakeChatCtx([FakeChatItem("user", "滚，别再打骚扰电话了", id="u_hostile")])
+
+        async def _scenario():
+            chunks = [c async for c in assistant.llm_node(ctx, [], {})]
+            await asyncio.sleep(0.01)
+            return chunks
+
+        with patch.dict(os.environ, DECOUPLED_ENV):
+            from livekit.agents import Agent as _Agent
+
+            original_default = _Agent.default
+            _Agent.default = fake_default
+            try:
+                chunks = asyncio.run(_scenario())
+            finally:
+                _Agent.default = original_default
+
+        self.assertEqual(chunks, [], "强暴躁必须 0ms 静默挂断，不得输出任何文本")
+        self.assertEqual(brain_calls, [], "强暴躁不得调用主脑")
+        disp = journal.by_action("call_disposition")
+        self.assertEqual(len(disp), 1)
+        self.assertEqual(disp[0]["disposition"], "E_hostile")
+        self.assertEqual(disp[0]["hook"], "on_user_asr")
+        self.assertEqual(len(close_calls), 1)
+        self.assertEqual(close_calls[0][0], 0.0)
+        self.assertIn("E_hostile", close_calls[0][1])
+
+    def test_wrong_number_plays_canned_apology_without_filler_and_closes(self) -> None:
+        from services.conversation.rules import (
+            FAREWELL_FORCE_CLOSE_S,
+            WRONG_NUMBER_APOLOGY_REPLY,
+        )
+
+        journal = RecordingJournal()
+        close_calls: list[tuple[float, str]] = []
+
+        async def _force_close(delay_seconds: float = 2.0, reason: str = "") -> None:
+            close_calls.append((delay_seconds, reason))
+            await asyncio.sleep(0)
+
+        controller = make_controller(journal)
+        controller.force_close_after_farewell = _force_close
+        assistant = make_assistant(controller, opened=True)
+        assistant.filler_pool = SimpleNamespace(enabled=True)
+        brain_calls: list[dict] = []
+        fake_default = make_fake_brain(["不应调用主脑"], brain_calls)
+        ctx = FakeChatCtx([FakeChatItem("user", "你打错了，没这个人", id="u_wrong")])
+
+        async def _scenario():
+            chunks = [c async for c in assistant.llm_node(ctx, [], {})]
+            await asyncio.sleep(0.01)
+            return chunks
+
+        with patch.dict(os.environ, DECOUPLED_ENV):
+            from livekit.agents import Agent as _Agent
+
+            original_default = _Agent.default
+            _Agent.default = fake_default
+            try:
+                chunks = asyncio.run(_scenario())
+            finally:
+                _Agent.default = original_default
+
+        self.assertEqual(chunks, [WRONG_NUMBER_APOLOGY_REPLY])
+        self.assertEqual(brain_calls, [])
+        self.assertFalse(assistant._turn_filler_eligible, "固定致歉句不得叠加音频垫音")
+        disp = journal.by_action("call_disposition")
+        self.assertEqual(len(disp), 1)
+        self.assertEqual(disp[0]["disposition"], "F_wrong_number")
+        self.assertEqual(disp[0]["hook"], "on_user_asr")
+        self.assertEqual(len(close_calls), 1)
+        self.assertEqual(close_calls[0][0], FAREWELL_FORCE_CLOSE_S)
+        self.assertIn("F_wrong_number", close_calls[0][1])
+
+    def test_skill_audio_played_suppresses_both_text_and_audio_fillers(self) -> None:
+        from services.conversation.call_state import CallSettings, CallState
+        from services.ledger.phone_agent import HeuristicRuleExtractor, PhoneSessionCore
+        from services.task.main_agent import compile_call_tasks, parse_requirement_universal
+
+        intake = parse_requirement_universal(
+            "帮我在深圳找企业塔式工作站租赁供应商，问月租、现货和供货时间。", mode="offline"
+        )
+        core = PhoneSessionCore(compile_call_tasks(intake.spec)[0], extractor=HeuristicRuleExtractor())
+        call_state = CallState(
+            settings=CallSettings(timeout_filler=True, timeout_filler_s=0.02)
+        )
+        core.call_state = call_state
+
+        journal = RecordingJournal()
+        controller = make_controller(journal)
+        assistant = make_assistant(controller, opened=True)
+        assistant.filler_pool = SimpleNamespace(enabled=True)
+        assistant.orchestrator = SimpleNamespace(core=core)
+        assistant._skill_audio_played_this_turn = True
+
+        async def slow_llm_node(agent, chat_ctx, tools, model_settings):  # noqa: ANN001
+            await asyncio.sleep(0.06)
+            yield "好的，我们这边有现货。"
+
+        fake_default = SimpleNamespace(llm_node=slow_llm_node)
+        ctx = FakeChatCtx([FakeChatItem("user", "请问你们 4090 工作站月租多少钱？", id="u_slow")])
+
+        with patch.dict(os.environ, DECOUPLED_ENV):
+            from livekit.agents import Agent as _Agent
+
+            original_default = _Agent.default
+            _Agent.default = fake_default
+            try:
+                chunks = asyncio.run(collect(assistant, ctx))
+            finally:
+                _Agent.default = original_default
+
+        joined = "".join(chunks)
+        self.assertIn("我们这边有现货", joined)
+        self.assertFalse(
+            joined.startswith(("嗯，", "哎，")),
+            f"已有技能音频播放时不得触发超时文字垫音，实际输出: {joined!r}",
+        )
+        self.assertEqual(call_state.filler_count, 0)
+        self.assertFalse(
+            assistant._turn_filler_eligible,
+            "已有技能音频播放时不得启用音频微垫音",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

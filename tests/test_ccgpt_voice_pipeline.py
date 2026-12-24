@@ -192,5 +192,171 @@ class OpeningAsrAssistantInterceptTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class BargeInGuardAndBackchannelTests(unittest.IsolatedAsyncioTestCase):
+    async def test_backchannel_after_2s_guard_blocks_and_clears_turn(self):
+        for phrase in ("嗯嗯", "好的", "对对"):
+            with self.subTest(phrase=phrase):
+                env = _make_controller()
+                env.assistant.note_ai_speech_started(now=10.0)
+
+                blocked, reason = env.assistant.should_block_barge_in(
+                    phrase, now=13.5, is_final=True
+                )
+                self.assertTrue(blocked)
+                self.assertEqual(reason, "backchannel_filter")
+
+                handled = env.controller.handle_barge_in_transcript(
+                    phrase, is_final=True, now=13.5
+                )
+                self.assertTrue(handled)
+                env.clear_turn_mock.assert_called_once_with()
+
+                decisions = [
+                    p for kind, p in env.events if kind == "turn_policy_decision"
+                ]
+                self.assertEqual(len(decisions), 1)
+                self.assertEqual(decisions[0]["action"], "block_interruption")
+                self.assertEqual(decisions[0]["reason"], "backchannel_filter")
+
+    async def test_substantive_2char_and_question_replies_are_never_blocked(self):
+        env = _make_controller()
+        env.assistant.note_ai_speech_started(now=10.0)
+
+        for phrase in ("没有", "不做", "4070多少钱", "哪位", "多少"):
+            with self.subTest(phrase=phrase):
+                blocked, reason = env.assistant.should_block_barge_in(
+                    phrase, now=13.5, is_final=True
+                )
+                self.assertFalse(blocked)
+                self.assertIsNone(reason)
+
+                handled = env.controller.handle_barge_in_transcript(
+                    phrase, is_final=True, now=13.5
+                )
+                self.assertFalse(handled)
+
+        env.clear_turn_mock.assert_not_called()
+
+    async def test_2s_start_guard_blocks_short_fragments_but_bypasses_hostile_and_questions(self):
+        env = _make_controller()
+        env.assistant.note_ai_speech_started(now=10.0)
+
+        for short_frag in ("嗯好嘞", "啊是的"):
+            with self.subTest(short_frag=short_frag):
+                blocked, reason = env.assistant.should_block_barge_in(
+                    short_frag, now=10.8, is_final=True
+                )
+                self.assertTrue(blocked)
+                self.assertEqual(reason, "barge_in_start_guard_2s")
+
+        # High-priority bypass: hostile speech must never be blocked during 2s guard
+        blocked, reason = env.assistant.should_block_barge_in(
+            "傻逼滚", now=10.5, is_final=True
+        )
+        self.assertFalse(blocked)
+        self.assertIsNone(reason)
+
+        # Explicit negation/question must never be blocked during 2s guard
+        for phrase in ("没有", "不做", "哪位", "打错了"):
+            with self.subTest(phrase=phrase):
+                blocked, reason = env.assistant.should_block_barge_in(
+                    phrase, now=10.5, is_final=True
+                )
+                self.assertFalse(blocked)
+                self.assertIsNone(reason)
+
+    async def test_not_blocked_when_ai_not_speaking_or_guard_overridden(self):
+        env = _make_controller()
+        env.assistant.note_ai_speech_started(now=10.0)
+        env.assistant.note_ai_speech_ended()
+
+        blocked, reason = env.assistant.should_block_barge_in("嗯嗯", now=10.5, is_final=True)
+        self.assertFalse(blocked)
+        self.assertIsNone(reason)
+
+        # Custom skill_overrides barge_in.guard_s = 0.5
+        env.assistant.turn_policy.set_skill_overrides({"barge_in": {"guard_s": 0.5}})
+        env.assistant.note_ai_speech_started(now=10.0)
+        blocked, reason = env.assistant.should_block_barge_in("嗯好嘞", now=10.8, is_final=True)
+        self.assertFalse(blocked)
+        self.assertIsNone(reason)
+
+
+class TimeoutProtectedTurnDetectorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_slow_detector_times_out_quickly_and_emits_audit(self):
+        import time
+        from agent import TimeoutProtectedTurnDetector
+
+        events: list[tuple[str, dict | None]] = []
+
+        class SlowInner:
+            model = "fake-eou"
+            provider = "local"
+
+            def supports_language(self, language):
+                return True
+
+            async def predict_end_of_turn(self, chat_ctx, *, timeout=None):
+                await asyncio.sleep(0.5)
+                return 0.1
+
+        detector = TimeoutProtectedTurnDetector(
+            SlowInner(), timeout_s=0.05, audit=lambda k, p=None: events.append((k, p))
+        )
+        t0 = time.monotonic()
+        prob = await detector.predict_end_of_turn(SimpleNamespace(items=[]))
+        elapsed = time.monotonic() - t0
+
+        self.assertEqual(prob, 1.0)
+        self.assertLess(elapsed, 0.15)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0][0], "vad_timeout_skipped")
+        self.assertEqual(events[0][1]["stage"], "turn_detector")
+
+    async def test_fast_detector_passes_through_without_warning(self):
+        from agent import TimeoutProtectedTurnDetector
+
+        events: list[tuple[str, dict | None]] = []
+
+        class FastInner:
+            async def predict_end_of_turn(self, chat_ctx, *, timeout=None):
+                return 0.42
+
+        detector = TimeoutProtectedTurnDetector(
+            FastInner(), timeout_s=0.25, audit=lambda k, p=None: events.append((k, p))
+        )
+        prob = await detector.predict_end_of_turn(SimpleNamespace(items=[]))
+        self.assertAlmostEqual(prob, 0.42)
+        self.assertEqual(events, [])
+
+    async def test_observe_vad_inference_latency_flags_over_threshold(self):
+        from agent import observe_vad_inference_latency
+
+        events: list[tuple[str, dict | None]] = []
+
+        class VADMetrics:
+            def __init__(self, total, count):
+                self.inference_duration_total = total
+                self.inference_count = count
+
+        slow_flagged = observe_vad_inference_latency(
+            VADMetrics(0.6, 2),
+            timeout_s=0.25,
+            audit=lambda k, p=None: events.append((k, p)),
+        )
+        self.assertTrue(slow_flagged)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0][0], "vad_timeout_skipped")
+        self.assertEqual(events[0][1]["stage"], "vad_metrics")
+
+        fast_flagged = observe_vad_inference_latency(
+            VADMetrics(0.05, 5),
+            timeout_s=0.25,
+            audit=lambda k, p=None: events.append((k, p)),
+        )
+        self.assertFalse(fast_flagged)
+        self.assertEqual(len(events), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

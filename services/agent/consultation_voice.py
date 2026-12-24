@@ -27,9 +27,11 @@ from services.conversation.prompt_builder import SPOKEN_STYLE  # noqa: E402,F401
 from services.conversation.brain import LiveKitBrainRequest, LiveKitPipelineBrain  # noqa: E402
 from services.conversation.context import TurnParams  # noqa: E402
 from services.conversation.rules import (  # noqa: E402
+    AUDIO_FILLER_MAX_PER_CALL,
+    BACKCHANNEL_MAX_CHARS,
+    BARGE_IN_GUARD_S,
     FALSE_INTERRUPTION_TIMEOUT_S,
     FAREWELL_FORCE_CLOSE_S,
-    AUDIO_FILLER_MAX_PER_CALL,
     HELLO_HANGUP_FORCE_CLOSE_S,
     HISTORY_MAX_ITEMS,
     INTERRUPTION_MIN_WORDS,
@@ -38,9 +40,11 @@ from services.conversation.rules import (  # noqa: E402
     TEXT_FILLER_TIMEOUT_S,
     TRANSCRIPT_MAX_CHARS,
     TURN_FILLER_MIN_CHARS,
+    VAD_TIMEOUT_S,
     WATCHDOG_GIVEUP_CLOSE_S,
     WATCHDOG_POLL_S,
     WRAPUP_MARGIN_S,
+    is_hostile_utterance,
 )
 from services.conversation.turn import plan_turn  # noqa: E402
 from services.conversation import archive as call_archive  # noqa: E402
@@ -343,6 +347,10 @@ class ConsultationAssistant(Agent):
         self._turn_filler_eligible = False
         self._turn_filler_user_text = ""
         self._audio_filler_fired = False
+        self._skill_audio_played_this_turn = False
+        # CCGPT 3.0 P0 #2：AI 当前播报状态与起手时间戳（供 2s 起手保护窗与 <=2 字听讲语气词过滤）。
+        self.ai_speech_started_at: float | None = None
+        self.ai_currently_speaking: bool = False
         # R7：回声自检窗口（AI 刚播出文本 + monotonic 时间戳）与本轮播报摘要缓存。
         self._recent_ai_utterances: list[tuple[float, str]] = []
         self._last_filler_text = ""
@@ -352,6 +360,83 @@ class ConsultationAssistant(Agent):
         self._repeat_guard: str | None = None
         # 全链路白盒：本通第几次真正调用主脑（快照的 turn_seq；不依赖 core.turn_id，见 _emit_context_snapshot）。
         self._turn_seq = 0
+
+    def note_ai_speech_started(self, now: float | None = None) -> None:
+        """记录 AI 本段语音开始播报（用于 2s 起手防打断保护与听讲语气词过滤）。"""
+        self.ai_speech_started_at = time.monotonic() if now is None else float(now)
+        self.ai_currently_speaking = True
+
+    def note_ai_speech_ended(self) -> None:
+        """记录 AI 本段语音播报结束或被打断停止。"""
+        self.ai_currently_speaking = False
+        self.ai_speech_started_at = None
+
+    def _resolve_barge_in_guard_s(self) -> float:
+        """解析起手防打断保护时长：skill_overrides > CallSettings.barge_in_guard_s > BARGE_IN_GUARD_S。"""
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        prompt_cfg = getattr(getattr(core, 'call_task', None), 'prompt_config', None)
+        overrides_sources = (
+            getattr(prompt_cfg, 'skill_overrides', None),
+            getattr(self.turn_policy, '_raw_skill_overrides', None),
+        )
+        for overrides in overrides_sources:
+            if not isinstance(overrides, dict):
+                continue
+            barge_cfg = overrides.get('barge_in')
+            raw = barge_cfg.get('guard_s') if isinstance(barge_cfg, dict) else None
+            if raw is None:
+                raw = overrides.get('barge_in_guard_s')
+            if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                return max(0.0, float(raw))
+        settings = getattr(getattr(core, 'call_state', None), 'settings', None)
+        if settings is not None:
+            val = getattr(settings, 'barge_in_guard_s', None)
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                return max(0.0, float(val))
+        return float(BARGE_IN_GUARD_S)
+
+    def should_block_barge_in(
+        self,
+        transcript: str,
+        *,
+        now: float | None = None,
+        is_final: bool = True,
+    ) -> tuple[bool, str | None]:
+        """CCGPT 3.0 P0 #2：AI 播报期间对方插话过滤（<=2 字听讲附和 + 2s 起手保护窗）。
+
+        高优先级熔断（强暴躁/小助理/明确否定疑问）永不屏蔽。
+        """
+        if not self.ai_currently_speaking:
+            return False, None
+        text = (transcript or '').strip()
+        if not text:
+            return False, None
+
+        # 高优先级直通：绝不阻断暴躁投诉与小助理/空号拦截
+        if is_hostile_utterance(text) or self.turn_policy.evaluate_opening_asr(text).should_hangup:
+            return False, None
+
+        # 1) <=2 字纯听讲附和词（由 SkillEngine backchannel_filter 统一判定）
+        if self.turn_policy.evaluate_barge_in(text).block_interruption:
+            return True, 'backchannel_filter'
+
+        # 2) AI 起手 2s 保护窗：仅拦截 <=4 字非疑问/非否定的短回声碎片或低信息量附和
+        guard_s = self._resolve_barge_in_guard_s()
+        current = time.monotonic() if now is None else float(now)
+        if (
+            self.ai_speech_started_at is not None
+            and guard_s > 0.0
+            and 0.0 <= (current - self.ai_speech_started_at) < guard_s
+        ):
+            core_chars = re.sub(r'[\s，,。\.！？!\?、；;：:…~\-—"\'“”‘’（）\(\)]+', '', text)
+            _substantive_cues = (
+                '没有', '不做', '多少', '哪位', '谁啊', '打错', '没货', '不租',
+                '不要', '不行', '不对', '不是', '怎么', '什么', '哪家', '哪里', '啥', '?', '？',
+            )
+            if core_chars and len(core_chars) <= 4 and not any(cue in text for cue in _substantive_cues):
+                return True, 'barge_in_start_guard_2s'
+
+        return False, None
 
     def note_ai_played(self, text: str) -> None:
         """R7：由 agent.py 的 conversation_item_added 钩子回填「AI 刚播出的文本」。"""
@@ -593,6 +678,14 @@ class ConsultationAssistant(Agent):
                 break
         if getattr(self.turn_policy, 'call_state', None) is None:
             self.turn_policy.call_state = getattr(_core_u, 'call_state', None)
+        _task_overrides = getattr(
+            getattr(getattr(_core_u, 'call_task', None), 'prompt_config', None),
+            'skill_overrides', None,
+        )
+        if isinstance(_task_overrides, dict) and _task_overrides and _task_overrides != getattr(self.turn_policy, '_raw_skill_overrides', None):
+            self.turn_policy.set_skill_overrides(_task_overrides)
+        if _cs_u is not None:
+            _cs_u.canned_played_this_turn = False
         self.turn_policy.interruption_streak = interruption_streak
 
         latest_user = next((item for item in reversed(chat_ctx.items)
@@ -693,14 +786,46 @@ class ConsultationAssistant(Agent):
                 tts_obj = getattr(getattr(self.controller, 'session', None), 'tts', None)
                 if tts_obj is not None and hasattr(tts_obj, 'volume'):
                     tts_obj.volume = min(2.0, round(float(tts_obj.volume) * 1.25, 2))
+            if outcome_u.action == "hangup":
+                self._turn_filler_eligible = False
+                self._skill_audio_played_this_turn = False
+                if journal is not None and decision.disposition:
+                    journal.emit('call_disposition', {
+                        'disposition': decision.disposition,
+                        'hook': 'on_user_asr',
+                        'matched_skill': decision.matched_skill_id,
+                        'trigger_text': latest_text[:120],
+                    })
+                if self.controller is not None:
+                    asyncio.create_task(
+                        self.controller.force_close_after_farewell(
+                            0.0, f'skill_hangup:{decision.disposition or "immediate"}'
+                        )
+                    )
+                return
             if outcome_u.action == "canned":
+                self._turn_filler_eligible = False
+                self._skill_audio_played_this_turn = False
                 decision.canned_reply = outcome_u.reply
                 self._last_generated_text = decision.canned_reply
                 self.note_ai_played(decision.canned_reply)
+                if journal is not None and decision.disposition:
+                    journal.emit('call_disposition', {
+                        'disposition': decision.disposition,
+                        'hook': 'on_user_asr',
+                        'matched_skill': decision.matched_skill_id,
+                        'trigger_text': latest_text[:120],
+                    })
                 yield decision.canned_reply
                 if decision.should_hangup and self.controller is not None:
+                    if decision.disposition == 'F_wrong_number':
+                        close_delay_s = FAREWELL_FORCE_CLOSE_S
+                        close_reason = f'skill_hangup:{decision.disposition}'
+                    else:
+                        close_delay_s = HELLO_HANGUP_FORCE_CLOSE_S
+                        close_reason = 'hello_streak_wechat_hangup'
                     asyncio.create_task(
-                        self.controller.force_close_after_farewell(HELLO_HANGUP_FORCE_CLOSE_S, 'hello_streak_wechat_hangup')
+                        self.controller.force_close_after_farewell(close_delay_s, close_reason)
                     )
                 return
             if outcome_u.action == "directive" and decision.interruption_directive:
@@ -768,6 +893,10 @@ class ConsultationAssistant(Agent):
             and len(latest_text) >= TEXT_FILLER_MIN_USER_CHARS
             and (_settings_u.timeout_filler if _settings_u is not None else True)
         )
+        # CCGPT 3.0 P0 #4：本轮若已播放技能/固定音频，严禁再触发超时文字垫音或音频微垫音，杜绝叠音。
+        if getattr(_cs_u, 'canned_played_this_turn', False) or getattr(self, '_skill_audio_played_this_turn', False):
+            turn_filler_pending = False
+            filler_budget_ok = False
         filler_timeout_s = _settings_u.timeout_filler_s if _settings_u is not None else TEXT_FILLER_TIMEOUT_S
         strip_next_filler = False
         first_pull = True
@@ -793,7 +922,10 @@ class ConsultationAssistant(Agent):
                         chunk = await asyncio.wait_for(asyncio.shield(next_task), timeout=filler_timeout_s)
                     except asyncio.TimeoutError:
                         # 超 VOICE_TIMEOUT_FILLER_S（默认 1.5s）仍未出首字：先垫一句简短口语盖住空白（整通限 2 次）
-                        _cs_u.filler_count = (getattr(_cs_u, 'filler_count', 0) or 0) + 1
+                        if _cs_u is not None:
+                            _cs_u.filler_count = (getattr(_cs_u, 'filler_count', 0) or 0) + 1
+                        else:
+                            self.filler_count += 1
                         # R4 改动 1：垫词精简为单字（避免垫音本身又拖长首包）
                         filler = random.choice(("嗯，", "哎，"))
                         yield filler
@@ -871,6 +1003,7 @@ class ConsultationAssistant(Agent):
             cancelled=True
             raise
         finally:
+            self._skill_audio_played_this_turn = False
             if _wd_thinking is not None and hasattr(_wd_thinking, 'note_ai_thinking'):
                 _wd_thinking.note_ai_thinking(False)
             raw_joined = ''.join(generated)
@@ -1156,6 +1289,36 @@ class VoiceController:
         )
         return True
 
+    def handle_barge_in_transcript(
+        self,
+        transcript: str,
+        *,
+        is_final: bool = False,
+        now: float | None = None,
+    ) -> bool:
+        """CCGPT 3.0 P0 #2：AI 播报期间拦截 <=2 字纯听讲附和与 2s 起手回声碎片。"""
+        if self.opening_in_progress or self.finishing or self.closed:
+            return False
+        assistant = getattr(self, "assistant", None)
+        should_block = getattr(assistant, "should_block_barge_in", None)
+        if not callable(should_block):
+            return False
+        blocked, reason = should_block(transcript, now=now, is_final=is_final)
+        if not blocked:
+            return False
+        if is_final:
+            clear_turn_fn = getattr(self.session, "clear_user_turn", None)
+            if callable(clear_turn_fn):
+                clear_turn_fn()
+        emit_turn_policy_decision(
+            self.journal,
+            turn_id=self._current_turn_id(),
+            action="block_interruption",
+            reason=reason,
+            user_text=transcript,
+        )
+        return True
+
     # M9-D: explicit farewell close-out phrases (assistant actually spoke them).
     # buyer-talk 2.3：词表唯一来源挪到 services/conversation/rules.FAREWELL_PHRASES，
     # 此处留同名引用（真机与文字侧循环共用同一张词表）。
@@ -1272,9 +1435,18 @@ class VoiceController:
         @self.session.on('speech_created')
         def speech_created(event):
             handle = event.speech_handle
+            assistant = getattr(self, 'assistant', None)
+            if assistant is not None and not getattr(assistant, 'ai_currently_speaking', False):
+                note_started = getattr(assistant, 'note_ai_speech_started', None)
+                if callable(note_started):
+                    note_started()
             self.journal.emit('speech_created', {'speech_id': handle.id, 'at': time.time(),
                 'source': event.source})
             def completed(speech):
+                asst = getattr(self, 'assistant', None)
+                note_ended = getattr(asst, 'note_ai_speech_ended', None)
+                if callable(note_ended):
+                    note_ended()
                 self.journal.emit('speech_done', {'speech_id': speech.id, 'at': time.time(),
                     'scheduled': speech.scheduled, 'interrupted': speech.interrupted})
             handle.add_done_callback(completed)
@@ -1318,7 +1490,18 @@ class VoiceController:
                 ('speech_id','request_id') if getattr(m,name,None)}})
 
         @self.session.on('agent_state_changed')
-        def state(event):self.journal.emit('state',{'state':event.new_state})
+        def state(event):
+            self.journal.emit('state',{'state':event.new_state})
+            assistant = getattr(self, 'assistant', None)
+            if assistant is not None:
+                if event.new_state == 'speaking':
+                    note_started = getattr(assistant, 'note_ai_speech_started', None)
+                    if callable(note_started):
+                        note_started()
+                else:
+                    note_ended = getattr(assistant, 'note_ai_speech_ended', None)
+                    if callable(note_ended):
+                        note_ended()
 
         @self.session.on('error')
         def error(event):
