@@ -178,11 +178,25 @@ class SupplierClient:
         return line
 
 
+def load_script_config(path: str | Path) -> dict[str, Any]:
+    """读一份对方台词本配置：JSON 数组，或 ``{"lines": [...], "opening_asr": "..."}``。"""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        raw_lines = data.get("lines") or []
+        raw_opening = data.get("opening_asr")
+        opening_asr = str(raw_opening).strip() if raw_opening is not None else None
+        if not opening_asr:
+            opening_asr = None
+    else:
+        raw_lines = data or []
+        opening_asr = None
+    lines = [str(line).strip() for line in raw_lines if str(line).strip()]
+    return {"lines": lines, "opening_asr": opening_asr}
+
+
 def load_script(path: str | Path) -> list[str]:
     """读一份对方台词本：JSON 数组，或 ``{"lines": [...]}``。空行忽略。"""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    lines = data.get("lines") if isinstance(data, dict) else data
-    return [str(line).strip() for line in lines or [] if str(line).strip()]
+    return load_script_config(path)["lines"]
 
 
 class ScriptedSupplier:
@@ -192,9 +206,16 @@ class ScriptedSupplier:
     继续往下聊，看主脑被这一串话打断之后能不能自己回到正题；没给 fallback 就挂断。
     """
 
-    def __init__(self, lines: list[str], *, fallback=None) -> None:
+    def __init__(
+        self,
+        lines: list[str],
+        *,
+        fallback=None,
+        opening_asr: str | None = None,
+    ) -> None:
         self.lines = [str(line).strip() for line in lines if str(line).strip()]
         self.fallback = fallback
+        self.opening_asr = (opening_asr or "").strip() or None
         self.model = "script" + (f"+{getattr(fallback, 'model', 'ai')}" if fallback is not None else "")
 
     async def next_line(self, agent_text: str, step: int) -> str | None:
@@ -954,6 +975,7 @@ async def run_simulated_call(
         max_turns=max_turns,
         time_budget_seconds=time_budget_seconds,
         turn_observer=_observe,
+        opening_asr_line=getattr(supplier, "opening_asr", None),
     )
 
     call: dict[str, Any] = {
@@ -1034,6 +1056,7 @@ def check_whitebox_hard_rules(trace_events: list[dict]) -> list[str]:
     violations: list[str] = []
     repeat_guard_hits = 0
     user_text_by_seq: dict[Any, str] = {}
+    policy_action_by_seq: dict[Any, str] = {}
     for ev in trace_events or []:
         kind = str(ev.get("kind") or "")
         payload = ev.get("payload") or {}
@@ -1041,6 +1064,7 @@ def check_whitebox_hard_rules(trace_events: list[dict]) -> list[str]:
             seq = payload.get("turn_seq")
             if seq is not None:
                 user_text_by_seq[seq] = str(payload.get("user_text") or "")
+                policy_action_by_seq[seq] = str(payload.get("policy_action") or "")
             slots = payload.get("slots") or {}
             brief_chars = slots.get("task_brief_chars")
             if isinstance(brief_chars, int) and brief_chars > 1200:
@@ -1048,7 +1072,7 @@ def check_whitebox_hard_rules(trace_events: list[dict]) -> list[str]:
         elif kind.endswith("turn_output_snapshot"):
             seq = payload.get("turn_seq")
             tts = str(payload.get("tts_text") or "")
-            if not tts.strip():
+            if not tts.strip() and policy_action_by_seq.get(seq) != "hangup":
                 violations.append(f"empty_tts_reply(seq={seq})")
             if "<r>" in tts or "</r>" in tts:
                 violations.append(f"leaked_read_tag(seq={seq})")

@@ -1,0 +1,5 @@
+{
+  "_comment": "CCGPT P0 场景 01：开场并行小助理/语音信箱拦截（F_assistant），0ms 静音挂断、零 LLM 调用。",
+  "opening_asr": "您好，机主正在忙，小助理为您代接，请问有什么事？",
+  "lines": []
+}

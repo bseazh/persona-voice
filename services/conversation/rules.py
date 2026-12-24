@@ -425,6 +425,8 @@ _SOFT_BIZ_REJECT_CORE_KEYWORDS: tuple[str, ...] = (
     "没有兴趣",
     "不考虑",
 )
+# 泛化「不做/没有 + 0~6字品类 + 租赁/出租」（如「不做工作站租赁」「不做设备出租」）。
+_SOFT_BIZ_REJECT_RENTAL_RE = re.compile(r"(?:不做|不搞|没做|没有)[^，,。；;]{0,6}(?:租赁|出租)")
 # 泛化礼貌拒词（「不需要/不用了」）：需排除 B2B 费用免除或资料转微信等配合语境。
 _GENERIC_REFUSAL_KEYWORDS: tuple[str, ...] = ("不需要", "不用了")
 _COOPERATIVE_WAIVER_GUARDS: tuple[str, ...] = (
@@ -538,7 +540,7 @@ def is_soft_business_rejection(text: str) -> bool:
         marker in t for marker in ("有现货", "有现机", "可以租", "可以做", "有两台", "有货")
     ):
         return False
-    if any(kw in t for kw in _SOFT_BIZ_REJECT_CORE_KEYWORDS):
+    if any(kw in t for kw in _SOFT_BIZ_REJECT_CORE_KEYWORDS) or _SOFT_BIZ_REJECT_RENTAL_RE.search(t):
         return True
     if any(kw in t for kw in _GENERIC_REFUSAL_KEYWORDS):
         return not any(guard in t for guard in _COOPERATIVE_WAIVER_GUARDS)

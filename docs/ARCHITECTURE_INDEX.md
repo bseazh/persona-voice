@@ -27,7 +27,7 @@
 | `services/task/main_agent/intake.py` | 自由文本需求解析与 DeepSeek 动态编译（含去 AI 味口语约束、核心 Goal 校验、联系人姓氏人设提取） |
 | `services/task/main_agent/compiler.py` | 将 `InquiryTaskSpec` + 供应商列表编译为逐通 `CallTaskSpec` |
 | `services/task/schemas/buyer_facts.py` | 买方反问底牌与人设契约（姓氏、来电原因、同事加微信模式、备注、时效） |
-| `services/task/schemas/prompt_config.py` | 档案 `guidelines` / `preferences` 契约 |
+| `services/task/schemas/prompt_config.py` | 档案 `guidelines` / `preferences` / 模块化 `conversation_presets` / `skill_overrides` 契约 |
 | `services/task/profiles/plc_replacement.json` | PLC 国产替代场景档案（核心 Goal + 默认人设 + 8 条准则） |
 | `services/task/profiles/workstation_rental_dual.json` | 工作站双档租赁场景档案 |
 | `services/task/runtime/checkpointer.py` | SQLite 询价任务队列与演练会话持久化 |
@@ -35,18 +35,17 @@
 ### 2. 对话循环与回合引擎（`services/conversation/`）
 | 文件 | 一句话职责 |
 |---|---|
-| `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`）；文字侧白盒：决策留痕写 `core.turn_trace`，轮末 `flush_text_turn_outputs` 把每次主脑调用的输出发成快照 |
-| `services/conversation/context.py` | **统一 4 槽位装配 Deep Module**（`assemble_turn_context` / `AssembledTurnContext`：固定 `TaskBrief`/`DialogueHistory`/`SituationCard`/`LineEvent` + LiveKit/OpenAI 双薄 Adapter）；单次扫描 `SituationCard`（合并原 `turn_mode.py` 的 `DialogueBudget`）；白盒快照 `summarize_chat_context` 与原生 `slots` 字段 |
+| `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`，含 `hangup` 0ms 静音挂断与 Slot 4 `pending_attention` 落地）；文字侧白盒：决策留痕写 `core.turn_trace`，轮末 `flush_text_turn_outputs` 把每次主脑调用的输出发成快照 |
+| `services/conversation/context.py` | **统一 4 槽位装配 Deep Module**（`assemble_turn_context` / `AssembledTurnContext`：固定 `TaskBrief`/`DialogueHistory`/`SituationCard`/`LineEvent`，含单次消费 Slot 4 `【本轮注意】` + LiveKit/OpenAI 双薄 Adapter）；单次扫描 `SituationCard`（合并原 `turn_mode.py` 的 `DialogueBudget`）；白盒快照 `summarize_chat_context` 与文字侧 `emit_text_turn_context` / `record_text_turn_output` / `flush_text_turn_outputs` / `emit_text_canned_turn` |
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
-| `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量与 `TurnPolicyEngine`（线路保护/连喂阶梯） |
-| `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装（仅保留主脑主导唯一路径，旧 9 条规则已删）；`render_opening_template`（真机与文字侧共用开场白渲染） |
-| `services/conversation/call_state.py` | 唯一权威 `CallState` 与不可变 `CallSettings.from_env()`（含 `enable_turn_read_tag` `<r>` 开关，回合代码零裸 `os.getenv`） |
+| `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量、零 LiveKit 声明式 `SkillEngine`（`on_opening_asr`/`on_user_asr`/`on_barge_in`/`on_timer`/`on_ai_output`）与 `TurnPolicyEngine`（线路保护/连喂阶梯/分级熔断/软拒绝注意/听讲词防误打断） |
+| `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装（≤1,200 字预算，支持模块化 `conversation_presets` 渲染，仅保留主脑主导唯一路径）；`render_opening_template`（真机与文字侧共用开场白渲染） |
+| `services/conversation/call_state.py` | 唯一权威 `CallState`（含 `pending_attention` / `last_disposition` / `speech_started_at`）与不可变 `CallSettings.from_env()`（含 `opening_lead_silence_s` / `barge_in_guard_s` / `backchannel_max_chars` / `vad_stall_timeout_s` / `enable_turn_read_tag` 等开关，回合代码零裸 `os.getenv`） |
 | `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（把快照事件拼成「一轮一卡」） |
-| `services/conversation/context.py` | 统一上下文拼装与三端共用 `TurnParams`；**白盒快照** `summarize_chat_context`（把发给主脑的消息序列压成可落库摘要）；文字侧快照 `emit_text_turn_context` / `record_text_turn_output` / `flush_text_turn_outputs`（经 `PhoneSessionCore.trace_hook` 发出，与真机同一对事件） |
 | `services/conversation/brain.py` | LLM 主脑调用抽象（LiveKit 与 OpenAI 兼容 SSE 共用接口） |
 | `services/conversation/live_session.py` | 无状态 Web/评测逐轮会话引擎（委托 `turn.advance_turn`） |
-| `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口；主脑出口（`OpenAICompatibleResponder.reply`）剥 `<r>` 隐藏判读、去机器腔、埋白盒快照 |
-| `services/conversation/simulated_call.py` | 离线模拟通话（AI 演供应商，命令 `scripts/sim_call.py`）；`ScriptedSupplier` 按台词本演对方，每通落 `trace-*.json`（与真机同构的白盒事件） |
+| `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口（支持 `opening_asr_line` 开场并行小助理拦截 `END_OPENING_ASSISTANT`）；主脑出口（`OpenAICompatibleResponder.reply`）剥 `<r>` 隐藏判读、去机器腔、埋白盒快照 |
+| `services/conversation/simulated_call.py` | 离线模拟通话（AI 演供应商，命令 `scripts/sim_call.py`）；`ScriptedSupplier` / `load_script_config` 支持 `opening_asr` 与台词本，`check_whitebox_hard_rules` 对 `policy_action="hangup"` 静音挂断豁免，每通落 `trace-*.json` |
 
 ### 3. 记账脑、语音网关与交付（`services/ledger/`、`services/agent/`、`services/delivery/`）
 | 文件 | 一句话职责 |
@@ -54,8 +53,9 @@
 | `services/ledger/phone_agent/session_core.py` | 会话核心状态与记账提取编排；`trace_hook`（文字侧白盒回调，默认 None 不记）与 `turn_trace`（本轮决策留痕） |
 | `services/ledger/phone_agent/event_extractor.py` | 并发记账提取器（从对方原话抽取报价/现货/专票等事实） |
 | `services/ledger/goal_manager/ledger.py` / `snapshot.py` | 目标账本状态机与 `render_call_situation` 事实快照（已记到 / 账本记到第 N 句 / 后续确认）；「还没聊到」清单已删（2026-12-22），「你已问过什么」由 `context.render_situation_message` 追加 |
-| `services/agent/agent.py` | LiveKit 房间入口、ASR/TTS/VAD/Wait-for-Hello 装配 |
-| `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，旧 `llm_node_legacy` 已于 2026-12-22 删除；流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
+| `services/agent/opening_audio.py` | 开场白预缓存 MiniMax TTS 与 0.8s 静音前导拼接（磁盘仅缓存裸 TTS WAV，支持跨 `opening_lead_silence_s` 复用） |
+| `services/agent/agent.py` | LiveKit 房间入口、ASR/TTS/VAD/Wait-for-Hello 装配、开场不可打断期间并行 `on_opening_asr` 小助理拦截（`F_assistant`） |
+| `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底 + 2s 启播防误打断/`<=2` 字听讲词过滤 + 垫音同步与异步 VAD 超时保护）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
 | `services/delivery/verifier/grounded_verifier.py` | 防幻觉终检（逐字稿证据校验） |
 
 ### 3.1 自测与回放脚本（`scripts/`）
