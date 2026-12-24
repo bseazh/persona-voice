@@ -152,7 +152,7 @@
 | `services/phone-console/managed_calls.py` | Durable, idempotent AMI origination, backed by the shared PostgreSQL store. AMI and HTTP both remain loopback-only. |
 | `services/phone-console/server.py` | Private, SSH-tunnel-only console. Never expose this listener through Caddy. |
 
-### services/task（询价任务）（21 个）
+### services/task（询价任务）（19 个）
 
 | 文件 | 说明 |
 |---|---|
@@ -163,8 +163,6 @@
 | `services/task/main_agent/feedback_advisor.py` | Cross-call market feedback advisor for Agent A (M7 · T7.2). |
 | `services/task/main_agent/intake.py` | Agent A requirement intake: deterministic offline parsing + optional LLM clarification (M4/T1.4). |
 | `services/task/runtime/__init__.py` | Runtime persistence & checkpointing utilities for Inquiry Agent v2 (M7). |
-| `services/task/runtime/checkpointer.py` | Zero-config SQLite Checkpointer for Inquiry Agent v2 (M7 · T7.2). |
-| `services/task/runtime/checkpointer.py` | Zero-config SQLite Checkpointer for Inquiry Agent v2 (M7 · T7.2). |
 | `services/task/runtime/checkpointer.py` | Zero-config SQLite Checkpointer for Inquiry Agent v2 (M7 · T7.2). |
 | `services/task/schemas/__init__.py` | Public exports for M0 universal inquiry schemas. |
 | `services/task/schemas/buyer_facts.py` | Buyer facts card (M9-B): honest answers when the supplier asks back. |
@@ -423,7 +421,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（95 个文件，共 1017 条用例）
+## 4. 测试文件清单（93 个文件，共 1017 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -439,8 +437,6 @@
 | `tests/inquiry/test_ccgpt_skill_engine.py` | 16 | `services/conversation/call_state.py`、`services/conversation/rules.py` |
 | `tests/inquiry/test_ccgpt_slot4_and_turn.py` | 8 | `services/conversation/context.py`、`services/conversation/rules.py`、`services/conversation/turn.py`、`services/ledger/phone_agent/asr_hotwords.py`、`services/ledger/phone_agent/event_extractor.py`、`services/ledger/phone_agent/guardrails.py`、`services/ledger/phone_agent/session_core.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/inquiry/test_check_repo.py` | 25 | `scripts/check_repo.py` |
-| `tests/inquiry/test_checkpointer.py` | 4 | `services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py`、`services/task/runtime/checkpointer.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
-| `tests/inquiry/test_checkpointer.py` | 4 | `services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py`、`services/task/runtime/checkpointer.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/inquiry/test_checkpointer.py` | 4 | `services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py`、`services/task/runtime/checkpointer.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/inquiry/test_conversation_context.py` | 13 | `services/conversation/call_state.py`、`services/conversation/context.py`、`services/conversation/rules.py`、`services/conversation/turn.py`、`services/ledger/phone_agent/asr_hotwords.py`、`services/ledger/phone_agent/event_extractor.py`、`services/ledger/phone_agent/guardrails.py`、`services/ledger/phone_agent/session_core.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py` |
 | `tests/inquiry/test_conversation_rules.py` | 24 | `services/agent/consultation_voice.py`、`services/agent/filler_audio.py`、`services/agent/turn_profile.py`、`services/agent/wait_for_hello.py`、`services/conversation/brain.py`、`services/conversation/context.py`、`services/conversation/rules.py`、`services/conversation/turn.py` |
