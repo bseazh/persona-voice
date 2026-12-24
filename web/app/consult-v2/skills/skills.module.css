@@ -1,0 +1,395 @@
+/* Persona Voice 22x34 Skill Marketplace — CCGPT Design System Tokens (Module-Scoped) */
+
+.consoleShell {
+  --pv-primary: #4f7afd;
+  --pv-primary-rgb: 79, 122, 253;
+  --pv-primary-hover: rgba(79, 122, 253, 0.8);
+  --pv-primary-soft: #f3f6ff;
+  --pv-primary-tint: #ebf0fe;
+  --pv-primary-border: #e5ebff;
+  --pv-table-header: #f8faff;
+  --pv-ai-gradient: linear-gradient(
+    62.96deg,
+    #3ebcfd 4.68%,
+    #587afb 34.09%,
+    #6e6efb 65.68%,
+    #a566fe 96.17%
+  );
+
+  --pv-bg-page: #f9fafe;
+  --pv-bg-card: #ffffff;
+  --pv-bg-subtle: #f5f7fa;
+  --pv-bg-muted: #f6f7f9;
+
+  --pv-border: #e8e8e8;
+  --pv-border-light: #eef1f6;
+  --pv-border-input: #d9d9d9;
+
+  --pv-ink-primary: #303133;
+  --pv-ink-secondary: #606266;
+  --pv-ink-muted: #7f838f;
+  --pv-ink-hint: #8e929e;
+
+  --pv-danger: #ff5050;
+  --pv-danger-bg: #fff1f0;
+  --pv-danger-border: #ffa39e;
+  --pv-warning: #ffb025;
+  --pv-warning-bg: #fffbe6;
+  --pv-warning-border: #ffe58f;
+  --pv-success: #33b028;
+  --pv-success-bg: #f6ffed;
+  --pv-success-border: #b7eb8f;
+
+  --pv-chip-silence-fg: #ffb025;
+  --pv-chip-silence-bg: rgba(255, 176, 37, 0.1);
+  --pv-chip-duration-fg: #33a5f2;
+  --pv-chip-duration-bg: rgba(51, 165, 242, 0.1);
+  --pv-chip-turns-fg: #659bff;
+  --pv-chip-turns-bg: rgba(101, 155, 255, 0.1);
+  --pv-chip-action-fg: #4f7afd;
+  --pv-chip-action-bg: rgba(79, 122, 253, 0.1);
+
+  --pv-radius-sm: 4px;
+  --pv-radius-md: 6px;
+  --pv-radius-lg: 12px;
+  --pv-radius-pill: 100px;
+  --pv-shadow-card: 0 3px 6px rgba(0, 0, 0, 0.06);
+  --pv-shadow-primary: 1px 3px 6px rgba(79, 122, 253, 0.16);
+
+  min-height: 100vh;
+  background: var(--pv-bg-page);
+  color: var(--pv-ink-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.topBar {
+  height: 64px;
+  background: var(--pv-bg-card);
+  border-bottom: 1px solid var(--pv-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+}
+
+.topLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.backLink {
+  font-size: 13px;
+  color: var(--pv-ink-secondary);
+  text-decoration: none;
+  padding: 4px 10px;
+  border-radius: var(--pv-radius-md);
+  background: var(--pv-bg-subtle);
+}
+
+.pageTitle {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--pv-ink-primary);
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--pv-radius-sm);
+  background: var(--pv-primary-soft);
+  color: var(--pv-primary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabBar {
+  height: 53px;
+  background: var(--pv-bg-card);
+  border-bottom: 1px solid var(--pv-border-light);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 24px;
+}
+
+.tabBtn {
+  height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--pv-radius-md);
+  background: transparent;
+  color: var(--pv-ink-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tabBtnActive {
+  background: var(--pv-primary-soft);
+  color: var(--pv-primary);
+  font-weight: 600;
+}
+
+.container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+
+.kpiRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.kpiCard {
+  background: var(--pv-bg-card);
+  border: 1px solid var(--pv-border-light);
+  border-radius: var(--pv-radius-lg);
+  padding: 16px 20px;
+  box-shadow: var(--pv-shadow-card);
+}
+
+.kpiLabel {
+  font-size: 12px;
+  color: var(--pv-ink-muted);
+  margin-bottom: 4px;
+}
+
+.kpiValue {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--pv-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.panelCard {
+  background: var(--pv-bg-card);
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius-lg);
+  padding: 20px;
+  box-shadow: var(--pv-shadow-card);
+  margin-bottom: 16px;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  gap: 12px;
+}
+
+.panelTitle {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--pv-radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.skillGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.skillCard {
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius-lg);
+  padding: 16px;
+  background: var(--pv-bg-card);
+}
+
+.skillCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.skillName {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.skillDesc {
+  font-size: 12px;
+  color: var(--pv-ink-muted);
+  margin: 0 0 10px;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.stepList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stepItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--pv-bg-subtle);
+  border-radius: var(--pv-radius-md);
+  font-size: 12px;
+}
+
+.btnPrimary {
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--pv-radius-md);
+  background: var(--pv-primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--pv-shadow-primary);
+}
+
+.btnPrimary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btnSecondary {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius-md);
+  background: var(--pv-bg-subtle);
+  color: var(--pv-ink-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btnMini {
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius-sm);
+  background: var(--pv-bg-card);
+  color: var(--pv-ink-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.catalogGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.catalogCard {
+  border: 1px solid var(--pv-border-light);
+  border-radius: var(--pv-radius-md);
+  padding: 12px;
+  background: var(--pv-bg-card);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.fieldLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--pv-ink-secondary);
+}
+
+.textInput,
+.selectInput {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--pv-border-input);
+  border-radius: var(--pv-radius-md);
+  font-size: 13px;
+  color: var(--pv-ink-primary);
+  background: var(--pv-bg-card);
+}
+
+.noticeBanner {
+  padding: 10px 14px;
+  border-radius: var(--pv-radius-md);
+  font-size: 13px;
+  margin-bottom: 14px;
+  border: 1px solid var(--pv-primary-border);
+  background: var(--pv-primary-soft);
+  color: var(--pv-primary);
+}
+
+.errorBanner {
+  padding: 10px 14px;
+  border-radius: var(--pv-radius-md);
+  font-size: 13px;
+  margin-bottom: 14px;
+  border: 1px solid var(--pv-danger-border);
+  background: var(--pv-danger-bg);
+  color: var(--pv-danger);
+}
+
+.mockResultBox {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--pv-radius-md);
+  background: var(--pv-bg-subtle);
+  border: 1px solid var(--pv-border);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.presetGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.presetCard {
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius-lg);
+  padding: 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--pv-bg-card);
+}
+
+.presetCardActive {
+  border-color: var(--pv-primary);
+  background: var(--pv-primary-soft);
+}

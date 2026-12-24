@@ -53,6 +53,9 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "qa_reports",
                     "eval_runs",
                     "supplier_memories",
+                    "skill_groups",
+                    "skill_items",
+                    "plugin_configs",
                 },
             )
 

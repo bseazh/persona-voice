@@ -78,14 +78,20 @@ from services.task.main_agent.feedback_advisor import (  # noqa: E402
 )
 from services.task.runtime.checkpointer import (  # noqa: E402
     list_eval_runs as cp_list_eval_runs,
+    list_plugin_configs as cp_list_plugin_configs,
+    list_skill_groups as cp_list_skill_groups,
+    list_skill_items as cp_list_skill_items,
     list_tasks as cp_list_tasks,
     load_sessions as cp_load_sessions,
     load_task as cp_load_task,
     normalize_status,
     restore_checkpoint as cp_restore_checkpoint,
     save_eval_run as cp_save_eval_run,
+    save_plugin_config as cp_save_plugin_config,
     save_qa_report as cp_save_qa_report,
     save_session as cp_save_session,
+    save_skill_group as cp_save_skill_group,
+    save_skill_item as cp_save_skill_item,
     save_task as cp_save_task,
     task_queue_next as cp_task_queue_next,
 )
@@ -1155,6 +1161,93 @@ def _cmd_eval_runs_list(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "runs": runs}
 
 
+def _cmd_skills_catalog(_payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P2: return 22x34 trigger/action catalog and 8 default outbound skill templates."""
+    from services.conversation.skill_registry import (
+        export_default_outbound_skills,
+        export_skill_catalog,
+    )
+
+    return {
+        "ok": True,
+        "catalog": export_skill_catalog(),
+        "default_skills": export_default_outbound_skills(),
+    }
+
+
+def _cmd_skills_list(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P2: list persisted skill groups and skill items from SQLite."""
+    db_path = payload.get("db_path") or None
+    group_id = payload.get("group_id") or None
+    groups = cp_list_skill_groups(db_path=db_path)
+    items = cp_list_skill_items(group_id=group_id, db_path=db_path)
+    return {"ok": True, "groups": groups, "items": items}
+
+
+def _cmd_skills_save(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P2: persist one skill group and/or validated skill item."""
+    db_path = payload.get("db_path") or None
+    out: dict[str, Any] = {"ok": True}
+    raw_group = payload.get("group")
+    raw_item = payload.get("item")
+    if raw_group is None and raw_item is None:
+        raise ValueError("payload requires `group` and/or `item`")
+    if raw_group is not None:
+        if not isinstance(raw_group, dict):
+            raise ValueError("`group` must be an object")
+        gid = str(raw_group.get("group_id") or raw_group.get("id") or "").strip()
+        if not gid:
+            raise ValueError("`group` requires non-empty `group_id`")
+        out["group"] = cp_save_skill_group(
+            gid,
+            name=str(raw_group.get("name") or gid),
+            description=str(raw_group.get("description") or ""),
+            enabled=bool(raw_group.get("enabled", True)),
+            db_path=db_path,
+        )
+    if raw_item is not None:
+        if not isinstance(raw_item, dict):
+            raise ValueError("`item` must be an object")
+        out["item"] = cp_save_skill_item(
+            raw_item,
+            group_id=raw_item.get("group_id"),
+            db_path=db_path,
+        )
+    return out
+
+
+def _cmd_plugins_list(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P2: list persisted Webhook/Client/MCP plugin configs."""
+    db_path = payload.get("db_path") or None
+    kind = payload.get("kind") or None
+    plugins = cp_list_plugin_configs(kind=kind, db_path=db_path)
+    return {"ok": True, "plugins": plugins}
+
+
+def _cmd_plugins_save(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P2: validate and persist one Webhook/Client/MCP plugin config."""
+    db_path = payload.get("db_path") or None
+    raw_plugin = payload.get("plugin")
+    if not isinstance(raw_plugin, dict):
+        raise ValueError("payload requires `plugin` object")
+    saved = cp_save_plugin_config(raw_plugin, db_path=db_path)
+    return {"ok": True, "plugin": saved}
+
+
+def _cmd_plugins_test(payload: dict[str, Any]) -> dict[str, Any]:
+    """CCGPT P2: mock-execute a plugin config with zero network access."""
+    from services.conversation.skill_registry import mock_execute_plugin
+
+    raw_plugin = payload.get("plugin")
+    if not isinstance(raw_plugin, dict):
+        raise ValueError("payload requires `plugin` object")
+    sample_input = payload.get("sample_input")
+    if sample_input is not None and not isinstance(sample_input, dict):
+        raise ValueError("`sample_input` must be an object")
+    res = mock_execute_plugin(raw_plugin, sample_input=sample_input)
+    return {"ok": True, "result": res}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -1182,6 +1275,12 @@ COMMANDS = {
     "eval_boundary_step": _cmd_eval_boundary_step,
     "eval_scripts_list": _cmd_eval_scripts_list,
     "eval_runs_list": _cmd_eval_runs_list,
+    "skills_catalog": _cmd_skills_catalog,
+    "skills_list": _cmd_skills_list,
+    "skills_save": _cmd_skills_save,
+    "plugins_list": _cmd_plugins_list,
+    "plugins_save": _cmd_plugins_save,
+    "plugins_test": _cmd_plugins_test,
 }
 
 

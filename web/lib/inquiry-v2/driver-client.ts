@@ -53,7 +53,13 @@ export type DriverCommand =
   | "eval_compare"
   | "eval_boundary_step"
   | "eval_scripts_list"
-  | "eval_runs_list";
+  | "eval_runs_list"
+  | "skills_catalog"
+  | "skills_list"
+  | "skills_save"
+  | "plugins_list"
+  | "plugins_save"
+  | "plugins_test";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -426,3 +432,156 @@ export const evalScriptsList = () =>
 
 export const evalRunsList = (body?: { limit?: number; offset?: number }) =>
   runDriver<EvalRunsListOut>("eval_runs_list", body ?? {});
+
+// CCGPT P2: 22x34 Skill Marketplace & Webhook/Client/MCP Plugin Registry.
+export interface SkillTriggerSpecOut {
+  id: string;
+  label: string;
+  category: string;
+  description: string;
+  param_keys: string[];
+  default_params?: Record<string, unknown> | null;
+}
+
+export interface SkillActionSpecOut {
+  id: string;
+  label: string;
+  category: string;
+  description: string;
+  param_keys: string[];
+  async_mock: boolean;
+  default_params?: Record<string, unknown> | null;
+}
+
+export interface SkillCatalogOut {
+  trigger_count: number;
+  action_count: number;
+  trigger_categories: string[];
+  action_categories: string[];
+  triggers: SkillTriggerSpecOut[];
+  actions: SkillActionSpecOut[];
+}
+
+export interface SkillGroupRecord {
+  group_id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  updated_at?: string;
+}
+
+export interface SkillItemRecord {
+  id: string;
+  name: string;
+  group_id: string;
+  enabled: boolean;
+  priority: number;
+  match_count: number;
+  logic: "AND" | "OR";
+  description?: string;
+  triggers: Array<{ trigger_type: string; params: Record<string, unknown> }>;
+  steps: Array<{
+    action_index: number;
+    actions: Array<{ action_type: string; params: Record<string, unknown> }>;
+  }>;
+  pre_audio_variants?: string[];
+  post_audio_variants?: string[];
+}
+
+export interface SkillCatalogBridgeOut {
+  ok: boolean;
+  catalog: SkillCatalogOut;
+  default_skills: SkillItemRecord[];
+}
+
+export interface SkillsListBridgeOut {
+  ok: boolean;
+  groups: SkillGroupRecord[];
+  items: Array<{
+    item_id: string;
+    group_id: string;
+    name: string;
+    enabled: boolean;
+    priority: number;
+    spec: SkillItemRecord;
+    updated_at: string;
+  }>;
+}
+
+export interface SkillsSaveBridgeOut {
+  ok: boolean;
+  group?: SkillGroupRecord;
+  item?: {
+    item_id: string;
+    group_id: string;
+    name: string;
+    enabled: boolean;
+    priority: number;
+    spec: SkillItemRecord;
+    updated_at: string;
+  };
+}
+
+export interface PluginConfigRecord {
+  id: string;
+  kind: "webhook" | "client" | "mcp";
+  name: string;
+  endpoint: string;
+  method: string;
+  timeout_s: number;
+  loading_voice: string;
+  headers?: Record<string, string>;
+  input_schema?: Record<string, unknown>;
+  output_schema?: Record<string, unknown>;
+  updated_at?: string;
+}
+
+export interface PluginsListBridgeOut {
+  ok: boolean;
+  plugins: PluginConfigRecord[];
+}
+
+export interface PluginsSaveBridgeOut {
+  ok: boolean;
+  plugin: PluginConfigRecord;
+}
+
+export interface PluginsTestBridgeOut {
+  ok: boolean;
+  result: {
+    plugin_id: string;
+    kind: string;
+    name: string;
+    endpoint: string;
+    method: string;
+    timeout_s: number;
+    loading_voice: string;
+    mock: boolean;
+    status: string;
+    latency_ms: number;
+    echo_input: Record<string, unknown>;
+    output: Record<string, unknown>;
+  };
+}
+
+export const skillsCatalog = () =>
+  runDriver<SkillCatalogBridgeOut>("skills_catalog", {});
+
+export const skillsList = (body?: { group_id?: string }) =>
+  runDriver<SkillsListBridgeOut>("skills_list", body ?? {});
+
+export const skillsSave = (body: {
+  group?: Partial<SkillGroupRecord> & { group_id: string };
+  item?: SkillItemRecord;
+}) => runDriver<SkillsSaveBridgeOut>("skills_save", body);
+
+export const pluginsList = (body?: { kind?: string }) =>
+  runDriver<PluginsListBridgeOut>("plugins_list", body ?? {});
+
+export const pluginsSave = (body: { plugin: PluginConfigRecord }) =>
+  runDriver<PluginsSaveBridgeOut>("plugins_save", body);
+
+export const pluginsTest = (body: {
+  plugin: PluginConfigRecord;
+  sample_input?: Record<string, unknown>;
+}) => runDriver<PluginsTestBridgeOut>("plugins_test", body);
