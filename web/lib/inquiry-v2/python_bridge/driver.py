@@ -1248,6 +1248,120 @@ def _cmd_plugins_test(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "result": res}
 
 
+# ---------------------------------------------------------------------------
+# CCGPT P4: CRM lead pool, blacklist, redial queue, outreach logs, KB review, KPI
+# ---------------------------------------------------------------------------
+
+
+def _cmd_crm_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    db_path = payload.get("db_path") or None
+    grade = payload.get("grade") or None
+    tag = payload.get("tag") or None
+    search = payload.get("search") or None
+    limit = int(payload.get("limit", 200))
+    with CrmStore(db_path=db_path) as store:
+        leads = store.list_leads(grade=grade, tag=tag, search=search, limit=limit)
+        blacklist = store.list_blacklist()
+        outreach_logs = store.list_outreach_logs(limit=100)
+    return {
+        "ok": True,
+        "leads": leads,
+        "blacklist": blacklist,
+        "outreach_logs": outreach_logs,
+    }
+
+
+def _cmd_crm_import(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    rows = payload.get("rows")
+    if not isinstance(rows, list):
+        raise ValueError("payload requires `rows` array")
+    db_path = payload.get("db_path") or None
+    with CrmStore(db_path=db_path) as store:
+        res = store.import_leads(rows)
+    return {"ok": True, "result": asdict(res)}
+
+
+def _cmd_crm_blacklist_toggle(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    phone = str(payload.get("phone") or "").strip()
+    if not phone:
+        raise ValueError("payload requires non-empty `phone`")
+    blocked = bool(payload.get("blocked", True))
+    reason = str(payload.get("reason") or "")
+    db_path = payload.get("db_path") or None
+    with CrmStore(db_path=db_path) as store:
+        entry = store.set_blacklist(phone, blocked=blocked, reason=reason)
+    return {"ok": True, "entry": entry}
+
+
+def _cmd_redial_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    db_path = payload.get("db_path") or None
+    status = payload.get("status") or None
+    limit = int(payload.get("limit", 200))
+    with CrmStore(db_path=db_path) as store:
+        jobs = store.list_redial_jobs(status=status, limit=limit)
+    return {"ok": True, "jobs": jobs}
+
+
+def _cmd_outreach_send_test(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+    from services.delivery.outreach_adapters import OutreachDispatcher
+
+    event = str(payload.get("event") or "A_intent").strip()
+    raw_payload = payload.get("payload")
+    if raw_payload is not None and not isinstance(raw_payload, dict):
+        raise ValueError("`payload` must be an object")
+    db_path = payload.get("db_path") or None
+    with CrmStore(db_path=db_path) as store:
+        dispatcher = OutreachDispatcher(store=store)
+        records = dispatcher.dispatch(event, raw_payload or {})
+    return {"ok": True, "records": [asdict(r) for r in records]}
+
+
+def _cmd_kb_candidates_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    db_path = payload.get("db_path") or None
+    status = payload.get("status") or None
+    with CrmStore(db_path=db_path) as store:
+        candidates = store.list_kb_candidates(status=status)
+    return {"ok": True, "candidates": candidates}
+
+
+def _cmd_kb_candidate_review(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    candidate_id = str(payload.get("candidate_id") or "").strip()
+    action = str(payload.get("action") or "").strip()
+    if not candidate_id:
+        raise ValueError("payload requires non-empty `candidate_id`")
+    if action not in ("approve", "reject"):
+        raise ValueError("`action` must be 'approve' or 'reject'")
+    db_path = payload.get("db_path") or None
+    with CrmStore(db_path=db_path) as store:
+        candidate = store.review_kb_candidate(candidate_id, action)  # type: ignore[arg-type]
+    return {"ok": True, "candidate": candidate}
+
+
+def _cmd_dashboard_kpi(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    direction = str(payload.get("direction") or "outbound").strip()
+    if direction not in ("outbound", "inbound"):
+        direction = "outbound"
+    db_path = payload.get("db_path") or None
+    with CrmStore(db_path=db_path) as store:
+        kpi = store.compute_dashboard_kpis(direction=direction)  # type: ignore[arg-type]
+    return {"ok": True, "kpi": kpi}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -1281,6 +1395,14 @@ COMMANDS = {
     "plugins_list": _cmd_plugins_list,
     "plugins_save": _cmd_plugins_save,
     "plugins_test": _cmd_plugins_test,
+    "crm_list": _cmd_crm_list,
+    "crm_import": _cmd_crm_import,
+    "crm_blacklist_toggle": _cmd_crm_blacklist_toggle,
+    "redial_list": _cmd_redial_list,
+    "outreach_send_test": _cmd_outreach_send_test,
+    "kb_candidates_list": _cmd_kb_candidates_list,
+    "kb_candidate_review": _cmd_kb_candidate_review,
+    "dashboard_kpi": _cmd_dashboard_kpi,
 }
 
 

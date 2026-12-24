@@ -14,6 +14,7 @@ import {
   reorderActionSteps,
 } from "@/lib/inquiry-v2/skill-helpers";
 
+import { ConsoleShell } from "../console-shell";
 import styles from "./skills.module.css";
 
 type ActiveTab = "groups" | "catalog" | "plugins" | "presets";
@@ -246,6 +247,7 @@ export default function SkillsMarketplacePage() {
   }, [catalog]);
 
   return (
+    <ConsoleShell>
     <div className={styles.consoleShell}>
       <header className={styles.topBar}>
         <div className={styles.topLeft}>
@@ -641,5 +643,6 @@ export default function SkillsMarketplacePage() {
         )}
       </main>
     </div>
+    </ConsoleShell>
   );
 }

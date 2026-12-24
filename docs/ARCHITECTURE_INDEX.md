@@ -30,7 +30,7 @@
 | `services/task/schemas/prompt_config.py` | 档案 `guidelines` / `preferences` / 模块化 `conversation_presets` / `skill_overrides` 契约 |
 | `services/task/profiles/plc_replacement.json` | PLC 国产替代场景档案（核心 Goal + 默认人设 + 8 条准则） |
 | `services/task/profiles/workstation_rental_dual.json` | 工作站双档租赁场景档案 |
-| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）与 P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`） |
+| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）、P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`）与 P4 CRM/重呼/触达/KB 审核（`crm_leads`、`crm_blacklist`、`redial_jobs`、`outreach_logs`、`kb_candidates`） |
 
 ### 2. 对话循环与回合引擎（`services/conversation/`）
 | 文件 | 一句话职责 |
@@ -64,6 +64,10 @@
 | `services/agent/minimax_tts.py` | MiniMax 双向流式 TTS、`TtsOptions` 延迟开关（`numeric_normalization` / `dynamic_sound_tags`）与 `estimate_tts_cost_cny` 成本估算 |
 | `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底 + 2s 启播防误打断/`<=2` 字听讲词过滤 + 垫音同步与异步 VAD 超时保护 + `run_with_loading_voice` 加载中语音 + `BackchannelController` 倾听附和）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
 | `services/delivery/verifier/grounded_verifier.py` | 防幻觉终检（逐字稿证据校验） |
+| `services/delivery/crm_store.py` | CCGPT P4 CRM 公海线索去重/黑名单/A–F 质检回写/KB 候选审核池与首页 KPI |
+| `services/delivery/redial_scheduler.py` | CCGPT P4 D 级定时重呼调度器（21:00–09:00 静默时段顺延、黑名单硬拦截、默认 `dry_run=True`） |
+| `services/delivery/outreach_adapters.py` | CCGPT P4 企微/短信/Webhook 异步通知 Protocol Adapter（Mock 默认驱动与异常隔离） |
+| `services/delivery/handoff_router.py` | CCGPT P4 4 策略转人工坐席路由器（`fixed`/`queue`/`round_robin`/`idle` + 生效时间窗） |
 
 ### 3.1 自测与回放脚本（`scripts/`）
 | 脚本 | 一句话职责 |
@@ -85,6 +89,11 @@
 | `web/lib/inquiry-v2/skill-helpers.ts` | `/consult-v2/skills` 纯函数（AND/OR 触发组序列化、动作步骤重排、语义芯片 Token 映射与插件 payload 校验） |
 | `web/app/api/inquiry-v2/skills/route.ts` / `plugins/route.ts` | P2 Skill 市场目录/配置接口与 Webhook/Client/MCP 插件保存及零网络 Mock 联调接口 |
 | `web/app/consult-v2/skills/page.tsx` | CCGPT P2 可视化 Skill 市场与配置台（4 Tab：技能组与规则 / 22×34 能力市场 / 插件·MCP / 对话预设，模块级 `--pv-*` Token） |
+| `web/lib/inquiry-v2/crm-helpers.ts` | `ConsoleShell` / `/consult-v2/home` / `/consult-v2/crm` 共用纯函数（7 项侧栏导航、9 张 KPI 卡、CSV 解析与手机号规范化） |
+| `web/app/api/inquiry-v2/crm/route.ts` | CCGPT P4 CRM 公海/黑名单/重呼队列/触达日志/KB 审核/首页 KPI 接口（`GET/POST /api/inquiry-v2/crm`） |
+| `web/app/consult-v2/console-shell.tsx` | 共享 `80px` 折叠侧栏壳子（严格遵循 `ccgpt-design-system.md` `--pv-*` Token，统一挂载全站 7 大工作台） |
+| `web/app/consult-v2/home/page.tsx` | CCGPT 风格轻盈新首页（Hero + 呼出/呼入切换 + 9 张 A–F KPI 横滑卡 + 一句话需求输入卡） |
+| `web/app/consult-v2/crm/page.tsx` | CCGPT P4 CRM 与触达闭环 4 Tab 管理页（公海线索 / 定时重呼队列 / 触达日志 / 知识库候选审核） |
 | `web/app/consult-v2/calls/page.tsx` | 通话记录页 + 抽屉（录音与点头像跳句回放 / 气泡 `asr_latency_ms` / 顶部 `tts_cost_cny_est` + A–F 徽章与 SVG 雷达图 + 实时质检 / 结论 / **白盒逐轮账单** / 逐字稿） |
 
 ---

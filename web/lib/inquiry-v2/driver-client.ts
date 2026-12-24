@@ -59,7 +59,15 @@ export type DriverCommand =
   | "skills_save"
   | "plugins_list"
   | "plugins_save"
-  | "plugins_test";
+  | "plugins_test"
+  | "crm_list"
+  | "crm_import"
+  | "crm_blacklist_toggle"
+  | "redial_list"
+  | "outreach_send_test"
+  | "kb_candidates_list"
+  | "kb_candidate_review"
+  | "dashboard_kpi";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -585,3 +593,107 @@ export const pluginsTest = (body: {
   plugin: PluginConfigRecord;
   sample_input?: Record<string, unknown>;
 }) => runDriver<PluginsTestBridgeOut>("plugins_test", body);
+
+// CCGPT P4: CRM lead pool, blacklist, redial queue, outreach logs, KB review & dashboard KPI.
+export interface CrmLeadRecord {
+  phone: string;
+  name: string;
+  company: string;
+  notes: string;
+  grade: string;
+  tags: string[];
+  reason_summary: string;
+  extracted_fields: Record<string, unknown>;
+  direction: "outbound" | "inbound";
+  duration_s: number;
+  call_count: number;
+  source: string;
+  blacklisted: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CrmBlacklistRecord {
+  phone: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface RedialJobRecord {
+  job_id: string;
+  phone: string;
+  grade: string;
+  attempt: number;
+  scheduled_at: string;
+  status: string;
+  dry_run: boolean;
+  reason: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OutreachLogRecord {
+  log_id: string;
+  channel: string;
+  event: string;
+  status: string;
+  payload: Record<string, unknown>;
+  detail: string;
+  created_at: string;
+}
+
+export interface KbCandidateRecord {
+  candidate_id: string;
+  session_id: string;
+  question: string;
+  answer_draft: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface DashboardKpiOut {
+  direction: "outbound" | "inbound";
+  connected_count: number;
+  avg_duration_s: number;
+  active_agents: number;
+  grades: Record<"A" | "B" | "C" | "D" | "E" | "F", number>;
+}
+
+export const crmList = (body?: { grade?: string; tag?: string; search?: string; limit?: number }) =>
+  runDriver<{
+    ok: boolean;
+    leads: CrmLeadRecord[];
+    blacklist: CrmBlacklistRecord[];
+    outreach_logs: OutreachLogRecord[];
+  }>("crm_list", body ?? {});
+
+export const crmImport = (body: { rows: Array<Record<string, unknown>> }) =>
+  runDriver<{ ok: boolean; result: { inserted: number; deduped: number; blocked: number } }>(
+    "crm_import",
+    body,
+  );
+
+export const crmBlacklistToggle = (body: { phone: string; blocked: boolean; reason?: string }) =>
+  runDriver<{ ok: boolean; entry: { phone: string; blocked: boolean; reason: string } }>(
+    "crm_blacklist_toggle",
+    body,
+  );
+
+export const redialList = (body?: { status?: string; limit?: number }) =>
+  runDriver<{ ok: boolean; jobs: RedialJobRecord[] }>("redial_list", body ?? {});
+
+export const outreachSendTest = (body: { event: string; payload?: Record<string, unknown> }) =>
+  runDriver<{
+    ok: boolean;
+    records: Array<{ log_id: string; channel: string; event: string; status: string; detail: string }>;
+  }>("outreach_send_test", body);
+
+export const kbCandidatesList = (body?: { status?: string }) =>
+  runDriver<{ ok: boolean; candidates: KbCandidateRecord[] }>("kb_candidates_list", body ?? {});
+
+export const kbCandidateReview = (body: { candidate_id: string; action: "approve" | "reject" }) =>
+  runDriver<{ ok: boolean; candidate: KbCandidateRecord }>("kb_candidate_review", body);
+
+export const dashboardKpi = (body?: { direction?: "outbound" | "inbound" }) =>
+  runDriver<{ ok: boolean; kpi: DashboardKpiOut }>("dashboard_kpi", body ?? {});
