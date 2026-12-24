@@ -128,6 +128,8 @@ CREATE TABLE IF NOT EXISTS supplier_memories (
     disposition TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL,
     PRIMARY KEY (phone, task_id)
+);
+
 CREATE TABLE IF NOT EXISTS skill_groups (
     group_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
