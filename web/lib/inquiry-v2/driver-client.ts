@@ -62,6 +62,13 @@ export type DriverCommand =
   | "plugins_test"
   | "crm_list"
   | "crm_import"
+  | "crm_filter_run"
+  | "crm_filter_save"
+  | "crm_filter_list"
+  | "crm_stage_update"
+  | "crm_follow_logs"
+  | "crm_report"
+  | "crm_push_to_campaign"
   | "crm_blacklist_toggle"
   | "redial_list"
   | "outreach_send_test"
@@ -646,6 +653,13 @@ export interface CrmLeadRecord {
   duration_s: number;
   call_count: number;
   source: string;
+  stage: "pool" | "following" | "quoted" | "signed";
+  owner: string;
+  follow_status: string;
+  group_id: string;
+  region: string;
+  carrier: string;
+  industry: string;
   blacklisted: boolean;
   created_at: string;
   updated_at: string;
@@ -1059,3 +1073,61 @@ export const promptTemplatesSave = (body: {
 
 export const promptTemplatesDelete = (body: { template_id: string }) =>
   runDriver<{ ok: boolean; deleted: boolean }>("prompt_templates_delete", body);
+
+// CCGPT S4: CRM advanced filters, stage flow, follow logs, data-center report, campaign push.
+export interface CrmFilterSpec {
+  include?: Record<string, string[]>;
+  exclude?: Record<string, string[]>;
+}
+
+export interface CrmSavedFilter {
+  filter_id: string;
+  name: string;
+  spec: CrmFilterSpec;
+  updated_at: string;
+}
+
+export interface CrmFollowLog {
+  id: number;
+  phone: string;
+  from_stage: string;
+  to_stage: string;
+  owner: string;
+  note: string;
+  created_at: string;
+}
+
+export interface CrmReport {
+  briefing: Array<{ key: string; label: string; value: number }>;
+  alerts: { pending_follow: number; expected_deals: number; expiring: number };
+  funnel: Array<{ stage: string; count: number; rate: number }>;
+  goal_progress: { target: number; achieved: number; percent: number };
+}
+
+export const crmFilterRun = (body: { spec?: CrmFilterSpec; filter_id?: string }) =>
+  runDriver<{ ok: boolean; leads: CrmLeadRecord[] }>("crm_filter_run", body);
+
+export const crmFilterSave = (body: { name: string; spec: CrmFilterSpec; filter_id?: string }) =>
+  runDriver<{ ok: boolean; filter: CrmSavedFilter }>("crm_filter_save", body);
+
+export const crmFilterList = () =>
+  runDriver<{ ok: boolean; filters: CrmSavedFilter[] }>("crm_filter_list", {});
+
+export const crmStageUpdate = (body: {
+  phone: string;
+  to_stage: string;
+  owner?: string;
+  note?: string;
+}) => runDriver<{ ok: boolean; lead: CrmLeadRecord }>("crm_stage_update", body);
+
+export const crmFollowLogs = (body: { phone: string }) =>
+  runDriver<{ ok: boolean; logs: CrmFollowLog[] }>("crm_follow_logs", body);
+
+export const crmReport = (body?: { goal_target?: number }) =>
+  runDriver<{ ok: boolean; report: CrmReport }>("crm_report", body ?? {});
+
+export const crmPushToCampaign = (body: { campaign_id: string; phones: string[] }) =>
+  runDriver<{ ok: boolean; result: { added: number; skipped_blacklist: number } }>(
+    "crm_push_to_campaign",
+    body,
+  );

@@ -107,7 +107,12 @@ export function buildMegaNavGroups(): MegaNavGroup[] {
       label: "CRM",
       href: "/consult-v2/crm",
       placement: "main",
-      subItems: [{ label: "公海与触达", href: "/consult-v2/crm" }],
+      subItems: [
+        { label: "公海与触达", href: "/consult-v2/crm" },
+        { label: "数据公海", href: "/consult-v2/crm/pool" },
+        { label: "客户管理", href: "/consult-v2/crm/leads" },
+        { label: "数据中心", href: "/consult-v2/crm/report" },
+      ],
     },
     {
       id: "lines",

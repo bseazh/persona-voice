@@ -108,5 +108,62 @@ class TestDriverCrm(unittest.TestCase):
             self.assertEqual(out_rev["candidate"]["status"], "approved")
 
 
+class TestDriverCrmS4(unittest.TestCase):
+    def test_filter_stage_report_and_push_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db = str(Path(tmpdir) / "s4_bridge.db")
+            code, out = _run_driver_cli(
+                "crm_import",
+                {"db_path": db, "rows": [
+                    {"phone": "13800000001", "name": "甲", "region": "深圳", "tags": ["现货"], "grade": "A"},
+                    {"phone": "13800000002", "name": "乙", "region": "广州", "tags": ["现货"], "grade": "E"},
+                ]},
+            )
+            self.assertEqual(code, 0, out)
+
+            spec = {"include": {"tags": ["现货"]}, "exclude": {"grade": ["E", "F"]}}
+            code, out = _run_driver_cli("crm_filter_run", {"db_path": db, "spec": spec})
+            self.assertEqual(code, 0, out)
+            self.assertEqual([l["phone"] for l in out["leads"]], ["13800000001"])
+
+            code, out = _run_driver_cli("crm_filter_save", {"db_path": db, "name": "现货优质", "spec": spec})
+            self.assertEqual(code, 0, out)
+            code, out = _run_driver_cli("crm_filter_list", {"db_path": db})
+            self.assertEqual(out["filters"][0]["name"], "现货优质")
+
+            code, out = _run_driver_cli(
+                "crm_stage_update",
+                {"db_path": db, "phone": "13800000001", "to_stage": "following", "owner": "销售甲", "note": "首跟"},
+            )
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["lead"]["stage"], "following")
+
+            code, out = _run_driver_cli(
+                "crm_stage_update", {"db_path": db, "phone": "13800000001", "to_stage": "pool"}
+            )
+            self.assertNotEqual(code, 0)
+            self.assertIn("invalid_stage_transition", out.get("error", ""))
+
+            code, out = _run_driver_cli("crm_follow_logs", {"db_path": db, "phone": "13800000001"})
+            self.assertEqual(len(out["logs"]), 1)
+
+            code, out = _run_driver_cli("crm_report", {"db_path": db})
+            self.assertEqual(code, 0, out)
+            self.assertEqual(len(out["report"]["briefing"]), 8)
+
+            code, out = _run_driver_cli(
+                "campaigns_save",
+                {"db_path": db, "campaign": {"name": "推送", "agent_id": "a1", "campaign_id": "camp_s4"}},
+            )
+            self.assertEqual(code, 0, out)
+            _run_driver_cli("crm_blacklist_toggle", {"db_path": db, "phone": "13800000002", "blocked": True})
+            code, out = _run_driver_cli(
+                "crm_push_to_campaign",
+                {"db_path": db, "campaign_id": "camp_s4", "phones": ["13800000001", "13800000002"]},
+            )
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["result"], {"added": 1, "skipped_blacklist": 1})
+
+
 if __name__ == "__main__":
     unittest.main()

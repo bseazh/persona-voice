@@ -67,7 +67,7 @@
 | `services/agent/minimax_tts.py` | MiniMax 双向流式 TTS、`TtsOptions` 延迟开关（`numeric_normalization` / `dynamic_sound_tags`）与 `estimate_tts_cost_cny` 成本估算 |
 | `services/agent/consultation_voice.py` | 真机实时语音 `llm_node`（唯一入口，流式剥离 `<r>` + 去书面腔 + 静音看门狗 + 挂断兜底 + 2s 启播防误打断/`<=2` 字听讲词过滤 + 垫音同步与异步 VAD 超时保护 + `run_with_loading_voice` 加载中语音 + `BackchannelController` 倾听附和）；每轮进/出 LLM 各写一条白盒快照 `turn_context_snapshot` / `turn_output_snapshot` |
 | `services/delivery/verifier/grounded_verifier.py` | 防幻觉终检（逐字稿证据校验） |
-| `services/delivery/crm_store.py` | CCGPT P4 CRM 公海线索去重/黑名单/A–F 质检回写/KB 候选审核池与首页 KPI |
+| `services/delivery/crm_store.py` | CCGPT P4/S4 CRM 公海线索去重/黑名单/A–F 质检回写/KB 候选审核池与首页 KPI；S4 扩展 `crm_leads` 幂等迁移、包含/不包含参数化高级筛选与命名筛选器、线索阶段流转与 `crm_follow_logs` 审计、8 指标数据中心聚合与批量推入外呼任务（自动剔除黑名单） |
 | `services/delivery/redial_scheduler.py` | CCGPT P4 D 级定时重呼调度器（21:00–09:00 静默时段顺延、黑名单硬拦截、默认 `dry_run=True`） |
 | `services/delivery/outreach_adapters.py` | CCGPT P4 企微/短信/Webhook 异步通知 Protocol Adapter（Mock 默认驱动与异常隔离） |
 | `services/delivery/handoff_router.py` | CCGPT P4 4 策略转人工坐席路由器（`fixed`/`queue`/`round_robin`/`idle` + 生效时间窗） |
@@ -107,6 +107,8 @@
 | `web/app/api/inquiry-v2/knowledge/route.ts` / `intentions/route.ts` | CCGPT S3 知识库/切片/检索/提示词模板与意向标签组 REST 接口 |
 | `web/app/consult-v2/agents/knowledge/page.tsx` / `tools/page.tsx` / `intentions/page.tsx` | CCGPT S3 知识库、5 Tab 组件库（技能/插件/提示词模板/音色/数据调用）、个人/公共 A–F 意向标签库 |
 | `web/app/consult-v2/lines/page.tsx` | CCGPT S3 线路列表与五层放行体检页（直连 `/api/inquiry-v2/phone/readiness`） |
+| `web/lib/inquiry-v2/s4-helpers.ts` | CCGPT S4 CRM 纯函数（包含/不包含筛选 spec 构造与摘要、阶段合法动作、分组树、SVG 销售漏斗行） |
+| `web/app/consult-v2/crm/pool/page.tsx` / `leads/page.tsx` / `report/page.tsx` | CCGPT S4 数据公海（高级筛选/保存筛选/排重/批量推外呼任务）、客户管理（我的线索/签约客户/分组树/阶段抽屉）、数据中心（8 指标/预警/SVG 漏斗/业绩进度），统一挂载 `ConsoleShell` CRM 二级菜单 |
 | `web/app/consult-v2/home/page.tsx` | CCGPT 风格轻盈新首页（Hero + 呼出/呼入切换 + 9 张 A–F KPI 横滑卡 + 一句话需求输入卡） |
 | `web/app/consult-v2/crm/page.tsx` | CCGPT P4 CRM 与触达闭环 4 Tab 管理页（公海线索 / 定时重呼队列 / 触达日志 / 知识库候选审核） |
 | `web/app/consult-v2/calls/page.tsx` | 通话记录页 + 抽屉（录音与点头像跳句回放 / 气泡 `asr_latency_ms` / 顶部 `tts_cost_cny_est` + A–F 徽章与 SVG 雷达图 + 实时质检 / 结论 / **白盒逐轮账单** / 逐字稿） |
