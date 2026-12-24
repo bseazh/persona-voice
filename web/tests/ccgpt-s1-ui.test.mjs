@@ -50,7 +50,12 @@ test("buildMegaNavGroups returns 5 groups with exact sub-routes and no legacy �
     { label: "意向标签", href: "/consult-v2/agents/intentions" },
     { label: "技能市场", href: "/consult-v2/skills" },
   ]);
-  assert.deepEqual(groups[3].subItems, [{ label: "公海与触达", href: "/consult-v2/crm" }]);
+  assert.deepEqual(groups[3].subItems, [
+    { label: "公海与触达", href: "/consult-v2/crm" },
+    { label: "数据公海", href: "/consult-v2/crm/pool" },
+    { label: "客户管理", href: "/consult-v2/crm/leads" },
+    { label: "数据中心", href: "/consult-v2/crm/report" },
+  ]);
   assert.deepEqual(groups[4].subItems, [
     { label: "线路与网关体检", href: "/consult-v2/lines" },
     { label: "真机测试与拨号", href: "/consult-v2/phone" },
