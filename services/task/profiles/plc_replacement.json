@@ -161,7 +161,20 @@
         "when": "对方提出或同意加微信",
         "do": "不再追问；手机让加其号应下同事加+备注道别；仅座机/400(不问同号)或对方要才分段报我方微信号或要对方微信号或手机号并道别"
       }
-    ]
+    ],
+    "conversation_presets": [
+      "colloquial_short",
+      "confirm_key_facts",
+      "role_boundary"
+    ],
+    "skill_overrides": {
+      "opening": {
+        "lead_silence_s": 0.8
+      },
+      "barge_in": {
+        "guard_s": 2.0
+      }
+    }
   },
   "execution_limits": {
     "max_suppliers": 10,

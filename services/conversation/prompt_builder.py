@@ -10,9 +10,58 @@ brain-led 第 1 步（1.3）：VOICE_BRAIN_LED 打开时，提示词里写死的
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 import re
 
 from services.task.schemas import CallTaskSpec
+
+# Spoken-transition style shared by pipeline TTS routes: fillers and pauses
+# must live in the TEXT (MiniMax synthesizes pauses from punctuation).
+# M9-G 去AI味: prosody orders (say the numbers clearly / rising intonation) are gone —
+# docs/archive/pre-refactor/实时语音自然度调优记录.md found they cause 逐字强调; the rules below
+# follow scripts/llm-eval P2 (banned bookish words + few-shot beats abstract rules).
+# （规范归属：prompt_builder.py 唯一持有，consultation_voice.py 仅重导出兼容旧引用。）
+SPOKEN_STYLE = (
+    '\n说话方式（实时语音，必须遵守）：'
+    '\n- 长句变短句，问什么答什么：每句尽量 10 到 20 个字，一轮只说一两句（通常不超过 35 字），说完就停下听对方讲；对方问什么就先直接答什么，不绕弯、不铺垫、不一次甩一堆问题。'
+    '\n- 像普通人打电话，绝不死板背稿：整句连贯自然地说，不播音腔，不机械复述对方的话；如果被对方打断，立刻停下原本想说的，顺着对方刚说的话先简短接一句（比如「哎对」「哦是这样」「嗯您说」），严禁从头重念开场白。'
+    '\n- 说话自然大白话，绝不硬凑语气词：严禁每句前后硬塞「哎对」「哈」「呀」，尤其严禁在问号后面拼语气词（如「？哈」）；去掉「请问」「贵司」「服务」这类书面客套词，直接说顺口的大白话（如「那深圳这边现在有现货吗？」）；严禁输出任何英文括号标签（如 (emm)），仅在句中需要微停顿时偶尔用 <#0.25#>。'
+    '\n- 对方说没听清、一直「喂」时，别客套也别说「好，我记一下」，直接换一句更短的大白话把重点再说一遍。'
+    '\n- 不用书面腔和客服腔：不说「首先/其次/此外/另外/总之/基于/针对/以便/进行/烦请/是否可以/贵司」，'
+    '不说「请问您是否方便」这种公文问法，不排比，不说「不是…而是…」，不堆客套。'
+    '\n- 数字型号按口语写：金额写「一千二」，型号直接写 4070、4090（不要写成「四千零七十」）；'
+    '不说「4070 级」，说「4070 的」。'
+    '\n- 示例（只学语气和节奏，内容不照抄）：'
+    '\n  问价 ✅「哎对，那 4070 和 4090 的，月租大概多少钱呀？」 ❌「针对两档配置，烦请告知相应月租报价及其含税情况。」'
+    '\n  被打断 ✅「哦对对，我深圳觅拓这边的，就想问下工作站租不租。」 ❌「好的，请问你们这边工作站出租吗？我们想租几台带 4070 和 4090 的。」'
+    '\n  思考过渡 ✅「嗯，我想想啊，我们大概先租半年，两周内要到位。」 ❌「根据我方采购计划，预计租期为半年，需在两周内交付。」'
+    '\n  导流微信 ✅「行，那您加我微信发我就行，就这个手机号。」 ❌「烦请您通过微信将配置单发送至本人，以便进行后续确认。」'
+)
+
+CONVERSATION_PRESETS: dict[str, str] = {
+    "colloquial_short": "口语短句15-30字，说完即停，去书面腔",
+    "confirm_key_facts": "关键报价交期轻确认，不逐字复述",
+    "role_boundary": "只答已知背景，超纲细节交同事跟进",
+    "no_filler_stack": "不堆语气词，问号后不拼哈呀",
+}
+
+
+def render_conversation_presets_text(presets: Sequence[str] | None) -> str:
+    """将档案启用的模块化预设渲染为紧凑单行文本（空则返回空串）。"""
+    if not presets:
+        return ""
+    items: list[str] = []
+    seen: set[str] = set()
+    for preset_id in presets:
+        if preset_id in seen:
+            continue
+        text = CONVERSATION_PRESETS.get(preset_id)
+        if text:
+            seen.add(preset_id)
+            items.append(text)
+    if not items:
+        return ""
+    return "预设：" + "；".join(items)
 
 
 def _opening_business(objective: str) -> str:
@@ -101,10 +150,15 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     supplier_short = _brief_supplier(call_task.supplier.name)
     identity = (call_task.buyer_identity or "采购专员").strip()
 
-    # 动态拼接标的与需求
+    # 动态拼接标的与需求（去重已在 label 出现的词，不念英文字段名）
     subject_lines = []
     for s in call_task.subjects[:4]:
-        req = "、".join(f"{k}:{v}" for k, v in s.requirements.items()) if s.requirements else ""
+        req_vals = [
+            str(v).strip()
+            for v in (s.requirements or {}).values()
+            if str(v).strip() and str(v).strip() not in s.label
+        ]
+        req = "、".join(req_vals)
         subject_lines.append(f"{s.label}" + (f"（{req}）" if req else ""))
     subjects_text = "；".join(subject_lines) if subject_lines else (subj_brief or biz)
 
@@ -116,13 +170,13 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
             ("联系人姓氏", f"姓{facts.caller_surname.strip()}" if getattr(facts, "caller_surname", "").strip() else ""),
             ("来电原因", getattr(facts, "call_reason", "")),
             ("数量", facts.quantity),
-            ("租期/周期", facts.rental_plan),
-            ("到位时间", facts.need_by),
+            ("租期", facts.rental_plan),
+            ("到位", facts.need_by),
             ("用途", facts.usage),
-            ("配置要求", facts.spec_floor),
-            ("交付与发票", facts.delivery_invoice),
+            ("配置", facts.spec_floor),
+            ("交付", facts.delivery_invoice),
             ("我方微信号", getattr(facts, "colleague_wechat_id", "")),
-            ("加微信备注", getattr(facts, "wechat_remark", "")),
+            ("微信备注", getattr(facts, "wechat_remark", "")),
             ("发资料时效", getattr(facts, "followup_eta", "")),
             ("备注", facts.notes or ""),
         ):
@@ -138,36 +192,43 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
         if has_persona_wechat and getattr(facts, "wechat_mode", "ask_callee_for_colleague") == "ask_callee_for_colleague":
             if colleague_wx:
                 fact_bits.append(
-                    "加微信方式：主叫不登微信；手机同号应下同事加道别，勿报我方号；仅座机/400或对方要才分段报我方微信号"
+                    "加微信：主叫不登微信；手机同号同事加，勿报我方号；仅座机/400或对方要才分段报"
                 )
             else:
                 fact_bits.append(
-                    "加微信方式：主叫不登微信；手机同号应下同事加道别；座机/400则要对方微信号或手机号，勿问同号"
+                    "加微信：主叫不登微信；手机同号同事加；座机/400要对方微信号或手机号，勿问同号"
                 )
     facts_text = "；".join(fact_bits) if fact_bits else "具体细节拉群或微信发正式需求单对接"
 
     # 动态护栏
     guardrails: list[str] = []
     if not call_task.guardrails.allow_order_commitment:
-        guardrails.append("不口头承诺下单或锁单")
+        guardrails.append("不口头承诺下单")
     if not call_task.guardrails.allow_payment_commitment:
-        guardrails.append("不承诺定金或付款")
+        guardrails.append("不承诺定金付款")
     if not call_task.guardrails.allow_budget_disclosure:
         guardrails.append("不透露预算底价或其他家报价")
     guardrail_text = "、".join(guardrails) if guardrails else "按常规商业询价沟通"
 
     head = (
-        f"你是「{identity}」，正给供应商「{supplier_short}」打电话了解：{call_task.objective}（自称只用该身份，严禁编造姓名）。\n"
-        f"本次核实标的：{subjects_text}。\n"
-        f"我方已知背景（对方问起时如实答，未列出的技术细节由技术同事后续对接，绝不编造）：{facts_text}。\n"
-        f"沟通底线：{guardrail_text}；价格数字只能来自对方亲口原话，绝不主动报价或脑补数字。\n"
+        f"你是「{identity}」，致电「{supplier_short}」了解：{call_task.objective}（禁编姓名）。\n"
+        f"标的：{subjects_text}。\n"
+        f"我方已知背景（问起如实答，其余技术同事后续对接，绝不编造）：{facts_text}。\n"
+        f"沟通底线：{guardrail_text}；价格数字只能来自对方亲口原话，绝不主动报价或脑补。\n"
     )
     config = call_task.prompt_config
+    presets_text = (
+        render_conversation_presets_text(config.conversation_presets)
+        if config is not None
+        else ""
+    )
+    presets_block = f"\n{presets_text}" if presets_text else ""
     if config is not None and config.guidelines and config.guidelines_for("always"):
         return (
             head
-            + f"\n{render_preferences_text(config.preferences)}\n\n"
-            "【通话准则】\n"
+            + f"\n{render_preferences_text(config.preferences)}"
+            + presets_block
+            + "\n\n【通话准则】\n"
             + render_always_guidelines_text(config)
         )
     from services.task.schemas.prompt_config import PromptPreferences
@@ -178,6 +239,6 @@ def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
         "不复述对方的话；没听清或被打断直接极短接话（如「喂，能听到吗？」），不扯信号问题；"
         "被问是否机器人坦诚说是采购语音助手。"
     )
-    return head + spoken_style + "\n\n" + render_preferences_text(prefs_obj)
+    return head + spoken_style + "\n\n" + render_preferences_text(prefs_obj) + presets_block
 
 

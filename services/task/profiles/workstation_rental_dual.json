@@ -254,6 +254,19 @@
       "when_conflict": "natural_first",
       "identity": "only_when_asked"
     },
+    "conversation_presets": [
+      "colloquial_short",
+      "confirm_key_facts",
+      "role_boundary"
+    ],
+    "skill_overrides": {
+      "opening": {
+        "lead_silence_s": 0.8
+      },
+      "barge_in": {
+        "guard_s": 2.0
+      }
+    },
     "knowledge_base": false
   }
 }
