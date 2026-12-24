@@ -1,47 +1,53 @@
-# CCGPT P2：可扩展 22×34 Skill 市场与可视化配置台 Implementation Plan
+# CCGPT P2：可扩展 22×34 Skill 市场与可视化配置台 TDD 详尽实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` to implement this plan task-by-task. Strictly follow `superpowers:test-driven-development` (RED → GREEN → REFACTOR) and `superpowers:systematic-debugging`. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 在已落地的轻量 `SkillEngine` 上，完整复刻云蝠智能 CCGPT 3.0 的 **6 类 22 种触发器 × 6 类 34 种动作** 可扩展 Skill 注册表、运行时动态参数热切换、单技能多变体前置/后置音频池、插件/MCP 注册表，以及 Next.js 可视化 Skill 配置台（`/consult-v2/skills`）。
+**Goal:** 在现有轻量 `SkillEngine` 上，完整复刻云蝠智能 CCGPT 3.0 的 **6 类 22 种触发器 × 6 类 34 种动作** 可扩展 Skill 注册表、通话中动态参数安全钳制热切换、单技能 `pre_audio/post_audio` 多变体池（≤100）、Webhook/Client/MCP 插件注册表，以及采用 `docs/design/ccgpt-design-system.md` Token 的 **`/consult-v2/skills` 可视化 Skill 市场与配置台**。
 
-**Architecture:** `services/conversation/rules.py` 的内置 9 条基础安全规则（`len(RULES) == 9`）保持不动；在旁扩展类型化 `SKILL_TRIGGER_REGISTRY`（22 种）与 `SKILL_ACTION_REGISTRY`（34 种）并支持插件式 handler 注册（未对接外部渠道的动作统一走 Adapter + Mock，确保 0 第三方 Key 全链路跑通）。配置持久化复用现有 SQLite `checkpointer.py`（加 `skill_groups` / `plugin_configs` 表），经 `web/lib/inquiry-v2/python_bridge/` 暴露给 `/consult-v2/skills` 工作台。
+**Architecture:** `services/conversation/rules.py` 的内置 9 条基础安全规则（`len(RULES) == 9`）保持不动；新建 `services/conversation/skill_registry.py` 承载 22×34 类型化元数据 Registry、参数 Schema 校验与 8 个默认外呼技能模板；运行时动态热切动作收口于 `services/agent/runtime_overrides.py`；SQLite 配置表复用 `services/task/runtime/checkpointer.py`（加 `skill_groups`、`skill_items`、`plugin_configs` 三张表，不动 P3 的 `qa_reports`/`eval_runs` 表）。前端通过 CSS Modules 严格遵循 `docs/design/ccgpt-design-system.md` 的 `--pv-*` Token 与触发器/动作语义芯片色板。
 
-**Tech Stack:** Python 3.11+、Pydantic v2、SQLite、Next.js 15、TypeScript、Node test runner。
+**Tech Stack:** Python 3.11+、unittest、Pydantic v2、SQLite、Next.js 15 standalone、TypeScript、CSS Modules、Node test runner。
 
-**Spec:** `docs/superpowers/plans/2026-12-24-ccgpt-full-alignment-roadmap.md`
+**Spec:**
+- 总路线图：`docs/superpowers/plans/2026-12-24-ccgpt-full-alignment-roadmap.md`
+- 视觉设计规范：`docs/design/ccgpt-design-system.md`
+- 前置基线：`main@2fe9e23`（已含 P0 SkillEngine 与 P3 质检/对比台）
 
 ## Global Constraints
 
-- 守住 `len(RULES) <= 10` 的基础安全规则断言；22×34 扩展目录作为插件化 Registry，不污染核心安全规则清单。
-- 所有 Skill 动作里的文本/提示词校验遵守 `_VERBATIM_LINE_RE`（避免硬编码冗长固定台词）与 `AGENTS.md` 提示词 3 点归属。
-- 外部动作（企微/短信/Webhook/MCP）必须异步非阻塞执行，失败/超时只记日志事件，绝不中断当前通话音频流。
-- 改 `web/` 必须跑 `node --test web/tests/*.test.mjs`、`cd web && npm run lint` 以及 standalone 构建 + 静态资源同步。
+1. **守住基础安全规则上限**：`services/conversation/rules.py` 内置 `len(RULES) == 9 <= 10` 断言必须保持不变；22×34 扩展能力放到 `skill_registry.py` 插件注册表里。
+2. **存储单一来源**：复用 SQLite `services/task/runtime/checkpointer.py` 加表，不新建第三套数据库。
+3. **非阻塞异步触达**：外部动作（Webhook/企微/短信/MCP）默认异步 Mock 执行且超时 `<= 3s`，绝不阻塞实时音频流。
+4. **并行边界（与 P1 正交）**：**禁止修改** `services/conversation/call_state.py`、`services/conversation/context.py`、`services/conversation/supplier_memory.py`、`services/conversation/archive.py`、`services/task/main_agent/intake.py`、`services/agent/qwen_streaming_stt.py`、`services/agent/minimax_tts.py`、`services/agent/consultation_voice.py`。
+5. **UI 与测试卫生铁律**：`/consult-v2/skills` 严格使用 CSS Modules + `--pv-*` Token（绝不改 `globals.css`）；严格 RED → GREEN → REFACTOR；禁止切源码式测试；改 `web/` 必跑 `build` + 同步 `.next/standalone/.next/static`；严禁推 `main` 或拨号。
 
 ## Review Focus
 
-- `AND`/`OR` 嵌套触发器遇到未知 `trigger_type` 或非法参数时，必须在保存/加载阶段直接返回明确校验错误，不能在通话中途崩溃。
-- 通话中动态热切换动作（如 `set_max_pause_ms` / `switch_llm_model` / `set_tts_speed`）必须有安全上下界钳制（如停顿 `300~2000ms`、语速 `0.7~1.4`），防止错误配置导致音频失真。
-- 单技能 `pre_audio`/`post_audio` 变体池上限 `100` 个，轮播时必须避免连续两次抽到同一个变体（pool size `>= 2` 时）。
-- 异步客户触达动作超时（默认 `3s`）不得阻塞主回合状态机，必须返回 `async_dispatched` 并在后台任务记录结果。
-- `/consult-v2/skills` 编辑器编辑保存后刷新页面必须完整还原触发组、分步动作、启用状态与预设开关。
+1. **非法/未知触发器或动作**：保存含未知 `trigger_type` 或非法 `action_type` 的 Skill 时，必须在 `validate_skill_item_payload` 阶段抛出明确 `ValueError`，不能等到通话中途崩。
+2. **参数越界防炸音**：动态热切动作收到 `max_pause_ms=99999`、`tts_speed=5.0`、`vad_threshold=-50` 时，必须安全钳制到合法区间并标记 `clamped=True`。
+3. **变体音频池防连重**：`SkillAudioVariantPool` 超 `100` 个截断至 `100`；当变体数 `>= 2` 时连续 20 次 `pick_next()` 绝不相邻重复。
+4. **MCP / Webhook 超时与路径校验**：`PluginSpec` 必须校验 `endpoint` 非空、`timeout_s` 限制在 `0.5~30.0s`，Mock 联调测试不得发起真实外网请求。
+5. **模板完整性**：`export_default_outbound_skills()` 导出的 8 个云蝠默认外呼技能必须 100% 通过 `validate_skill_item_payload` 校验。
 
 ---
 
 ## File Structure
 
-- Create: `services/conversation/skill_registry.py` — 6 类 22 触发器 + 6 类 34 动作的完整元数据 Registry、参数 Schema 校验、分步 JSON 导入导出与 `SkillMarketplace` 默认 8 个外呼模板。
-- Modify: `services/conversation/rules.py` — 让 `SkillEngine` 支持从 `skill_registry.py` 解析注册的 Trigger/Action handler（保留既有 `TurnPolicyEngine` 100% 兼容）。
-- Create: `services/agent/runtime_overrides.py` — 处理运行时热切换动作（`switch_llm` / `switch_asr` / `switch_voice` / `adjust_tts_speed` / `adjust_tts_volume` / `set_vad_threshold` / `set_max_pause_ms`）与参数安全钳制。
-- Modify: `services/agent/filler_audio.py` — 增加 `SkillAudioVariantPool`（支持单技能 `pre_audio`/`post_audio` 最多 100 个变体防连重随机轮播）。
-- Modify: `services/task/runtime/checkpointer.py` — 新增 `skill_groups`、`skill_items`、`plugin_configs` 三张表及 CRUD。
-- Modify: `web/lib/inquiry-v2/python_bridge/driver.py` — 暴露 `skills_list` / `skills_save` / `skills_catalog` / `plugins_list` / `plugins_save` / `plugins_test` 命令。
+- Create: `services/conversation/skill_registry.py` — 6 类 22 触发器 × 6 类 34 动作 Registry、Schema 校验、8 个默认外呼模板。
+- Modify: `services/conversation/rules.py` — 仅在 `SkillEngine` 增加对 `skill_registry` 动态 handler 的可选查找入口（不改 `RULES`）。
+- Create: `services/agent/runtime_overrides.py` — `RuntimeOverrideController`（安全钳制热切 LLM/ASR/音色/语速/音量/VAD/停顿）。
+- Modify: `services/agent/filler_audio.py` — 新增 `SkillAudioVariantPool`（上限 100 变体、防连重）。
+- Modify: `services/task/runtime/checkpointer.py` — 新增 `skill_groups`、`skill_items`、`plugin_configs` 三张表与 CRUD。
+- Modify: `web/lib/inquiry-v2/python_bridge/driver.py` — 注册 `skills_catalog`, `skills_list`, `skills_save`, `plugins_list`, `plugins_save`, `plugins_test`。
+- Modify: `web/lib/inquiry-v2/driver-client.ts` & `web/lib/inquiry-v2/types.ts` — 类型化封装。
 - Create: `web/app/api/inquiry-v2/skills/route.ts` & `web/app/api/inquiry-v2/plugins/route.ts` — API 路由。
-- Create: `web/app/consult-v2/skills/page.tsx` — Skill 市场浏览 + AND/OR 触发器编辑器 + 第 1/2/3 次分步动作 + 插件/MCP 管理 + `conversation_presets` 勾选面板。
-- Test: `tests/inquiry/test_ccgpt_p2_skill_registry.py`、`tests/test_ccgpt_p2_runtime_overrides.py`、`web/tests/ccgpt-skills-ui.test.mjs`。
+- Create: `web/lib/inquiry-v2/skill-helpers.ts` — 纯函数（触发组 AND/OR 序列化、分步动作排序、芯片颜色映射）。
+- Create: `web/app/consult-v2/skills/skills.module.css` & `web/app/consult-v2/skills/page.tsx` — 4 Tab 可视化工作台：`技能组与规则`、`22×34 能力市场`、`插件 / MCP`、`对话预设`。
+- Test: `tests/inquiry/test_ccgpt_p2_skill_registry.py`、`tests/test_ccgpt_p2_runtime_overrides.py`、`web/lib/inquiry-v2/python_bridge/tests/test_driver_skills.py`、`web/tests/ccgpt-skills-ui.test.mjs`。
 
 ---
 
-### Task 1: 完整 6 类 22 触发器 × 6 类 34 动作 Registry 与校验
+### Task 1: 6 类 22 触发器 × 6 类 34 动作 Registry 与 8 个默认外呼模板
 
 **Files:**
 - Create: `services/conversation/skill_registry.py`
@@ -49,24 +55,26 @@
 - Test: `tests/inquiry/test_ccgpt_p2_skill_registry.py`
 
 **Interfaces:**
-- Produces: `TRIGGER_CATALOG: dict[str, TriggerSpec]`（22 项，覆盖 `semantic / temporal / call / profile / rule / special`）
-- Produces: `ACTION_CATALOG: dict[str, ActionSpec]`（34 项，覆盖 `flow / dialogue / outreach / model_override / tool_call / environment`）
+- Produces: `TRIGGER_CATALOG: dict[str, TriggerSpec]`（22 项，6 类：`semantic / temporal / call / profile / rule / special`）
+- Produces: `ACTION_CATALOG: dict[str, ActionSpec]`（34 项，6 类：`flow / dialogue / outreach / model_override / tool_call / environment`）
 - Produces: `validate_skill_item_payload(payload: dict) -> SkillItemSpec`
-- Produces: `export_default_outbound_skills() -> list[dict]`（完整 8 个云蝠默认外呼技能，可直接导入编辑）
+- Produces: `export_default_outbound_skills() -> list[dict]`（8 个默认外呼技能）
 
-- [ ] **Step 1: Write failing tests**:
-  - 断言 `len(TRIGGER_CATALOG) == 22`、`len(ACTION_CATALOG) == 34`、各自覆盖 6 个分类；
-  - 断言未知 `trigger_type` 或越界参数被 `validate_skill_item_payload` 拒绝；
-  - 断言 `export_default_outbound_skills()` 返回 8 个技能且全部通过 Schema 校验并保留 `len(RULES) == 9`。
-- [ ] **Step 2: Run test to verify failure.**
-- [ ] **Step 3: Implement `skill_registry.py` and connect dynamic dispatch in `SkillEngine`.**
-- [ ] **Step 4: Run test to verify pass.**
-- [ ] **Step 5: Commit**
+**TDD Boundary Contract（RED → GREEN）：**
+- [ ] **Step 1: 写失败测试 `tests/inquiry/test_ccgpt_p2_skill_registry.py`**
+  - `test_catalog_counts_exact_22_triggers_and_34_actions_across_6_categories`
+  - `test_validate_rejects_unknown_trigger_and_unknown_action`
+  - `test_validate_rejects_bad_logic_and_negative_timeout`
+  - `test_default_8_outbound_skills_all_pass_validation_and_rules_stay_9`
+- [ ] **Step 2: 跑测试确认 RED**
+- [ ] **Step 3: 实现 `skill_registry.py` 与 `SkillEngine` 动态查找挂钩。**
+- [ ] **Step 4: 跑测试确认 GREEN**
+- [ ] **Step 5: 提交**
   `git commit -m "feat(skills): add 22x34 typed trigger/action registry and 8 default outbound templates"`
 
 ---
 
-### Task 2: 运行时动态热切动作 + 前后置音频变体池（≤100）
+### Task 2: 运行时动态热切动作 + `<=100` 变体音频池
 
 **Files:**
 - Create: `services/agent/runtime_overrides.py`
@@ -74,21 +82,25 @@
 - Test: `tests/test_ccgpt_p2_runtime_overrides.py`
 
 **Interfaces:**
-- Produces: `RuntimeOverrideController.apply_action(action_type: str, params: dict) -> OverrideResult`（安全钳制范围：`max_pause_ms ∈ [300, 2000]`、`vad_threshold ∈ [0, 1000]`、`tts_speed ∈ [0.7, 1.4]`、`tts_volume ∈ [0.2, 2.0]`）
+- Produces: `RuntimeOverrideController.apply_action(action_type: str, params: dict) -> OverrideResult(applied, clamped, effective_value, reason)`
+  - 安全区间：`max_pause_ms ∈ [300, 2000]`、`vad_threshold ∈ [0, 1000]`、`tts_speed ∈ [0.7, 1.4]`、`tts_volume ∈ [0.2, 2.0]`
 - Produces: `SkillAudioVariantPool(variants: list[str], max_variants: int = 100)` with `pick_next() -> str | None`
 
-- [ ] **Step 1: Write failing tests**:
-  - 越界值（如 `max_pause_ms=99999`）被安全钳制到 `2000` 并标记 `clamped=True`；
-  - `SkillAudioVariantPool` 超 100 个时截断，2+ 变体连续调用 20 次永不相邻重复。
-- [ ] **Step 2: Run test to verify failure.**
-- [ ] **Step 3: Implement `RuntimeOverrideController` and `SkillAudioVariantPool`.**
-- [ ] **Step 4: Run test to verify pass.**
-- [ ] **Step 5: Commit**
-  `git commit -m "feat(agent): add clamped runtime override controller and 100-variant skill audio pool"`
+**TDD Boundary Contract（RED → GREEN）：**
+- [ ] **Step 1: 写失败测试 `tests/test_ccgpt_p2_runtime_overrides.py`**
+  - `test_runtime_override_clamps_out_of_range_pause_vad_speed_volume`
+  - `test_runtime_override_rejects_unknown_action_without_crashing`
+  - `test_audio_variant_pool_caps_100_and_never_repeats_adjacent`
+  - `test_audio_variant_pool_empty_returns_none`
+- [ ] **Step 2: 跑测试确认 RED**
+- [ ] **Step 3: 实现 `RuntimeOverrideController` 与 `SkillAudioVariantPool`。**
+- [ ] **Step 4: 跑测试确认 GREEN**
+- [ ] **Step 5: 提交**
+  `git commit -m "feat(agent): add clamped runtime override controller and 100-variant audio pool"`
 
 ---
 
-### Task 3: SQLite Skill 组与插件/MCP 注册表（Webhook / Client / MCP + 在线联调）
+### Task 3: SQLite Skill 组 / 插件 MCP 注册表与 Python Bridge API
 
 **Files:**
 - Modify: `services/task/runtime/checkpointer.py`
@@ -97,36 +109,47 @@
 - Test: `web/lib/inquiry-v2/python_bridge/tests/test_driver_skills.py`
 
 **Interfaces:**
-- Produces: `checkpointer.save_skill_group(...)` / `list_skill_groups()` / `save_plugin_config(...)` / `list_plugin_configs()`
-- Produces: `PluginSpec(kind: Literal["webhook", "client", "mcp"], name, endpoint, method, timeout_s, loading_voice, headers, input_schema, output_schema)`
-- Produces: Bridge commands `skills_catalog`, `skills_list`, `skills_save`, `plugins_list`, `plugins_save`, `plugins_test`（Mock 模式离线联调）
+- Produces: `PluginSpec(id, kind: Literal["webhook", "client", "mcp"], name, endpoint, method, timeout_s, loading_voice, headers, input_schema, output_schema)`
+- Produces: Bridge 命令 `skills_catalog`, `skills_list`, `skills_save`, `plugins_list`, `plugins_save`, `plugins_test`（Mock 联调）
 
-- [ ] **Step 1: Write failing tests** covering Skill 组增删改查、插件 Schema 校验（含 MCP `timeout_s` 与 `loading_voice`）、以及 Bridge JSON 回包。
-- [ ] **Step 2: Run tests to verify failure.**
-- [ ] **Step 3: Implement tables, CRUD helpers, and bridge handlers.**
-- [ ] **Step 4: Run Python & bridge tests to verify pass.**
-- [ ] **Step 5: Commit**
+**TDD Boundary Contract（RED → GREEN）：**
+- [ ] **Step 1: 写失败测试**
+  - `test_checkpointer_skill_group_and_plugin_roundtrip_in_memory`
+  - `test_plugin_spec_rejects_empty_endpoint_and_invalid_timeout`
+  - `test_driver_skills_catalog_returns_22_and_34`
+  - `test_driver_plugins_test_runs_mock_without_network`
+- [ ] **Step 2: 跑测试确认 RED**
+- [ ] **Step 3: 实现 SQLite 表、CRUD 与 Bridge 分发。**
+- [ ] **Step 4: 跑 Python & Bridge 测试确认 GREEN**
+- [ ] **Step 5: 提交**
   `git commit -m "feat(bridge): persist skill groups and webhook/client/mcp plugins with bridge APIs"`
 
 ---
 
-### Task 4: Next.js 可视化 Skill 市场与配置台（`/consult-v2/skills`）
+### Task 4: `/consult-v2/skills` 可视化 Skill 市场与配置台（复用 CCGPT Token）
 
 **Files:**
-- Create: `web/app/api/inquiry-v2/skills/route.ts`
-- Create: `web/app/api/inquiry-v2/plugins/route.ts`
-- Create: `web/app/consult-v2/skills/page.tsx`
-- Modify: `web/lib/inquiry-v2/types.ts`
+- Modify: `web/lib/inquiry-v2/driver-client.ts` & `web/lib/inquiry-v2/types.ts`
+- Create: `web/app/api/inquiry-v2/skills/route.ts` & `web/app/api/inquiry-v2/plugins/route.ts`
+- Create: `web/lib/inquiry-v2/skill-helpers.ts`
+- Create: `web/app/consult-v2/skills/skills.module.css` & `web/app/consult-v2/skills/page.tsx`
 - Test: `web/tests/ccgpt-skills-ui.test.mjs`
 
-**Interfaces:**
-- Consumes: Task 3 Bridge commands (`skills_catalog`, `skills_list`, `skills_save`, `plugins_list`, `plugins_save`, `plugins_test`)
-- Produces: `/consult-v2/skills` 页面，含 4 个 Tab：`技能组与规则`、`22×34 能力市场`、`插件 / MCP`、`对话预设`。
-
-- [ ] **Step 1: Write failing Node test** (`web/tests/ccgpt-skills-ui.test.mjs`) validating API payload builders, AND/OR trigger group serialization, and step action reordering helpers.
-- [ ] **Step 2: Run `node --test web/tests/ccgpt-skills-ui.test.mjs` to verify failure.**
-- [ ] **Step 3: Implement API routes, TypeScript types, and `/consult-v2/skills/page.tsx`.**
-- [ ] **Step 4: Run full web verification:**
-  `node --test web/tests/*.test.mjs && (cd web && npm run lint && npm run build && cp -r .next/static .next/standalone/.next/static)`
-- [ ] **Step 5: Update `docs/ARCHITECTURE_INDEX.md`, regenerate `REPO_MAP.md`, and commit.**
-  `git commit -m "feat(web): add /consult-v2/skills visual skill marketplace and MCP config UI"`
+**TDD Boundary Contract（RED → GREEN）：**
+- [ ] **Step 1: 写失败 Node 测试 `web/tests/ccgpt-skills-ui.test.mjs`**
+  - `serializeTriggerGroup`：支持 `AND`/`OR` 嵌套并剔除空条件
+  - `reorderActionSteps`：交换第 1/2/3 次命中动作后自动重编 `action_index`
+  - `getChipToneForTriggerCategory`：映射触发器/动作类别到 `--pv-chip-*` 语义色板
+  - `buildPluginPayload`：校验 MCP `timeout_s` 与 `loading_voice` 边界
+- [ ] **Step 2: 跑 Node 测试确认 RED**
+- [ ] **Step 3: 实现 API 路由、`skill-helpers.ts`、`skills.module.css` 与 `/consult-v2/skills/page.tsx`（含 `技能组与规则`、`22×34 能力市场`、`插件 / MCP`、`对话预设` 4 个 Tab）。**
+- [ ] **Step 4: 跑全部门禁：**
+  - `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q`
+  - `.venv-agent/bin/python -m unittest discover -s tests -p "test_*.py" -q`
+  - `.venv-agent/bin/python -m unittest discover -s web/lib/inquiry-v2/python_bridge/tests -p "test_*.py" -q`
+  - `node --test web/tests/*.test.mjs`
+  - `cd web && npm run lint && npm run build && cp -r .next/static .next/standalone/.next/static`
+  - `.venv-agent/bin/python scripts/check_repo.py test-hygiene`
+  - `.venv-agent/bin/python scripts/check_repo.py map`（同步 `docs/ARCHITECTURE_INDEX.md`）
+  - `.venv-agent/bin/python scripts/check-doc-paths.py`
+- [ ] **Step 5: 提交交付报告 `docs/reports/2026-12-24-ccgpt-p2-delivery.md` 并 `git push -u origin feat/ccgpt-p2-skill-market`（绝不推 `main`、绝不拨号）。**
