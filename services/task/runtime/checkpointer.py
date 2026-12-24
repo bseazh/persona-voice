@@ -117,6 +117,39 @@ CREATE TABLE IF NOT EXISTS eval_runs (
 
 CREATE INDEX IF NOT EXISTS idx_eval_runs_created_at
     ON eval_runs(created_at DESC, run_id ASC);
+
+CREATE TABLE IF NOT EXISTS skill_groups (
+    group_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS skill_items (
+    item_id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    priority INTEGER NOT NULL DEFAULT 100,
+    spec_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_skill_items_group_priority
+    ON skill_items(group_id, priority ASC, item_id ASC);
+
+CREATE TABLE IF NOT EXISTS plugin_configs (
+    plugin_id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    method TEXT NOT NULL DEFAULT 'POST',
+    timeout_s REAL NOT NULL DEFAULT 2.5,
+    loading_voice TEXT NOT NULL DEFAULT '',
+    config_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -670,6 +703,218 @@ class SQLiteCheckpointer:
             for row in rows
         ]
 
+    # ------------------------------------------------------------------
+    # Skill Groups, Skill Items & Plugin Configs CRUD (CCGPT P2)
+    # ------------------------------------------------------------------
+
+    def save_skill_group(
+        self,
+        group_id: str,
+        *,
+        name: str,
+        description: str = "",
+        enabled: bool = True,
+    ) -> dict[str, Any]:
+        gid = str(group_id).strip()
+        if not gid:
+            raise ValueError("group_id must be non-empty")
+        gname = str(name).strip() or gid
+        updated_at = _utc_now()
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO skill_groups (group_id, name, description, enabled, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(group_id) DO UPDATE SET
+                    name = excluded.name,
+                    description = excluded.description,
+                    enabled = excluded.enabled,
+                    updated_at = excluded.updated_at
+                """,
+                (gid, gname, str(description or ""), 1 if enabled else 0, updated_at),
+            )
+        return {
+            "group_id": gid,
+            "name": gname,
+            "description": str(description or ""),
+            "enabled": bool(enabled),
+            "updated_at": updated_at,
+        }
+
+    def list_skill_groups(self) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            """
+            SELECT group_id, name, description, enabled, updated_at
+            FROM skill_groups
+            ORDER BY updated_at DESC, group_id ASC
+            """
+        ).fetchall()
+        return [
+            {
+                "group_id": row["group_id"],
+                "name": row["name"],
+                "description": row["description"],
+                "enabled": bool(row["enabled"]),
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    def save_skill_item(
+        self,
+        item_payload: dict[str, Any],
+        *,
+        group_id: str | None = None,
+    ) -> dict[str, Any]:
+        from services.conversation.skill_registry import validate_skill_item_payload
+
+        merged = dict(item_payload)
+        if group_id is not None:
+            merged["group_id"] = group_id
+        spec = validate_skill_item_payload(merged)
+        spec_json = spec.model_dump_json()
+        updated_at = _utc_now()
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO skill_items (
+                    item_id, group_id, name, enabled, priority, spec_json, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(item_id) DO UPDATE SET
+                    group_id = excluded.group_id,
+                    name = excluded.name,
+                    enabled = excluded.enabled,
+                    priority = excluded.priority,
+                    spec_json = excluded.spec_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    spec.id,
+                    spec.group_id,
+                    spec.name,
+                    1 if spec.enabled else 0,
+                    int(spec.priority),
+                    spec_json,
+                    updated_at,
+                ),
+            )
+        return {
+            "item_id": spec.id,
+            "group_id": spec.group_id,
+            "name": spec.name,
+            "enabled": spec.enabled,
+            "priority": spec.priority,
+            "spec": spec.model_dump(mode="json"),
+            "updated_at": updated_at,
+        }
+
+    def list_skill_items(self, *, group_id: str | None = None) -> list[dict[str, Any]]:
+        if group_id is not None:
+            rows = self._conn.execute(
+                """
+                SELECT item_id, group_id, name, enabled, priority, spec_json, updated_at
+                FROM skill_items
+                WHERE group_id = ?
+                ORDER BY priority ASC, item_id ASC
+                """,
+                (group_id,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                """
+                SELECT item_id, group_id, name, enabled, priority, spec_json, updated_at
+                FROM skill_items
+                ORDER BY priority ASC, item_id ASC
+                """
+            ).fetchall()
+        return [
+            {
+                "item_id": row["item_id"],
+                "group_id": row["group_id"],
+                "name": row["name"],
+                "enabled": bool(row["enabled"]),
+                "priority": int(row["priority"]),
+                "spec": _deserialize_json(row["spec_json"]) or {},
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    def save_plugin_config(self, plugin_payload: dict[str, Any]) -> dict[str, Any]:
+        from services.conversation.skill_registry import validate_plugin_spec_payload
+
+        spec = validate_plugin_spec_payload(plugin_payload)
+        config_json = spec.model_dump_json()
+        updated_at = _utc_now()
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO plugin_configs (
+                    plugin_id, kind, name, endpoint, method,
+                    timeout_s, loading_voice, config_json, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(plugin_id) DO UPDATE SET
+                    kind = excluded.kind,
+                    name = excluded.name,
+                    endpoint = excluded.endpoint,
+                    method = excluded.method,
+                    timeout_s = excluded.timeout_s,
+                    loading_voice = excluded.loading_voice,
+                    config_json = excluded.config_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    spec.id,
+                    spec.kind,
+                    spec.name,
+                    spec.endpoint,
+                    spec.method,
+                    float(spec.timeout_s),
+                    spec.loading_voice,
+                    config_json,
+                    updated_at,
+                ),
+            )
+        return {
+            **spec.model_dump(mode="json"),
+            "updated_at": updated_at,
+        }
+
+    def list_plugin_configs(self, *, kind: str | None = None) -> list[dict[str, Any]]:
+        if kind is not None:
+            rows = self._conn.execute(
+                """
+                SELECT plugin_id, kind, name, endpoint, method, timeout_s, loading_voice, config_json, updated_at
+                FROM plugin_configs
+                WHERE kind = ?
+                ORDER BY updated_at DESC, plugin_id ASC
+                """,
+                (kind,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                """
+                SELECT plugin_id, kind, name, endpoint, method, timeout_s, loading_voice, config_json, updated_at
+                FROM plugin_configs
+                ORDER BY updated_at DESC, plugin_id ASC
+                """
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            cfg = _deserialize_json(row["config_json"]) or {}
+            cfg.setdefault("id", row["plugin_id"])
+            cfg.setdefault("kind", row["kind"])
+            cfg.setdefault("name", row["name"])
+            cfg.setdefault("endpoint", row["endpoint"])
+            cfg.setdefault("method", row["method"])
+            cfg.setdefault("timeout_s", float(row["timeout_s"]))
+            cfg.setdefault("loading_voice", row["loading_voice"])
+            cfg["updated_at"] = row["updated_at"]
+            out.append(cfg)
+        return out
+
 
 # ---------------------------------------------------------------------------
 # Module-level zero-config convenience wrappers (respect INQUIRY_DB_PATH)
@@ -827,3 +1072,59 @@ def list_eval_runs(
 ) -> list[dict[str, Any]]:
     with SQLiteCheckpointer(db_path=db_path) as cp:
         return cp.list_eval_runs(limit=limit, offset=offset)
+
+
+def save_skill_group(
+    group_id: str,
+    *,
+    name: str,
+    description: str = "",
+    enabled: bool = True,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_skill_group(
+            group_id, name=name, description=description, enabled=enabled
+        )
+
+
+def list_skill_groups(*, db_path: str | Path | None = None) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.list_skill_groups()
+
+
+def save_skill_item(
+    item_payload: dict[str, Any],
+    *,
+    group_id: str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_skill_item(item_payload, group_id=group_id)
+
+
+def list_skill_items(
+    *,
+    group_id: str | None = None,
+    db_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.list_skill_items(group_id=group_id)
+
+
+def save_plugin_config(
+    plugin_payload: dict[str, Any],
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_plugin_config(plugin_payload)
+
+
+def list_plugin_configs(
+    *,
+    kind: str | None = None,
+    db_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.list_plugin_configs(kind=kind)

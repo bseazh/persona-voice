@@ -136,5 +136,99 @@ class TestSkillRegistry(unittest.TestCase):
         self.assertIsNone(engine.lookup_action_spec("nonexistent_action"))
 
 
+class TestPluginSpecAndCheckpointer(unittest.TestCase):
+    def test_plugin_spec_rejects_empty_endpoint_and_invalid_timeout(self) -> None:
+        from services.conversation.skill_registry import validate_plugin_spec_payload
+
+        with self.assertRaises(ValueError):
+            validate_plugin_spec_payload(
+                {
+                    "id": "p_empty",
+                    "kind": "webhook",
+                    "name": "空地址",
+                    "endpoint": "   ",
+                    "timeout_s": 2.0,
+                }
+            )
+
+        with self.assertRaises(ValueError):
+            validate_plugin_spec_payload(
+                {
+                    "id": "p_low_to",
+                    "kind": "mcp",
+                    "name": "超时太短",
+                    "endpoint": "mcp://erp/quote",
+                    "timeout_s": 0.1,
+                }
+            )
+
+        with self.assertRaises(ValueError):
+            validate_plugin_spec_payload(
+                {
+                    "id": "p_high_to",
+                    "kind": "client",
+                    "name": "超时太长",
+                    "endpoint": "client://notify",
+                    "timeout_s": 60.0,
+                }
+            )
+
+        ok = validate_plugin_spec_payload(
+            {
+                "id": "p_ok",
+                "kind": "mcp",
+                "name": "ERP 报价查询",
+                "endpoint": "mcp://erp/quote",
+                "method": "POST",
+                "timeout_s": 2.5,
+                "loading_voice": "我帮您查一下库存。",
+                "headers": {"X-Mock": "1"},
+                "input_schema": {"sku": "string"},
+                "output_schema": {"price": "number"},
+            }
+        )
+        self.assertEqual(ok.id, "p_ok")
+        self.assertEqual(ok.kind, "mcp")
+        self.assertEqual(ok.timeout_s, 2.5)
+
+    def test_checkpointer_skill_group_and_plugin_roundtrip_in_memory(self) -> None:
+        from services.task.runtime.checkpointer import SQLiteCheckpointer
+
+        with SQLiteCheckpointer(db_path=":memory:") as cp:
+            cp.save_skill_group(
+                "grp_outbound",
+                name="标准外呼技能组",
+                description="默认外呼安全与促单规则",
+                enabled=True,
+            )
+            groups = cp.list_skill_groups()
+            self.assertEqual(len(groups), 1)
+            self.assertEqual(groups[0]["group_id"], "grp_outbound")
+
+            defaults = export_default_outbound_skills()
+            cp.save_skill_item(defaults[0], group_id="grp_outbound")
+            cp.save_skill_item(defaults[1], group_id="grp_outbound")
+
+            items = cp.list_skill_items(group_id="grp_outbound")
+            self.assertEqual(len(items), 2)
+            self.assertEqual(items[0]["item_id"], defaults[0]["id"])
+
+            cp.save_plugin_config(
+                {
+                    "id": "wecom_sales",
+                    "kind": "webhook",
+                    "name": "企微销售群通知",
+                    "endpoint": "https://mock.local/wecom",
+                    "method": "POST",
+                    "timeout_s": 2.0,
+                    "loading_voice": "稍等，我帮您登记一下。",
+                }
+            )
+            plugins = cp.list_plugin_configs()
+            self.assertEqual(len(plugins), 1)
+            self.assertEqual(plugins[0]["id"], "wecom_sales")
+            self.assertEqual(plugins[0]["kind"], "webhook")
+
+
 if __name__ == "__main__":
     unittest.main()

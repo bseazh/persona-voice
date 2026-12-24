@@ -562,6 +562,71 @@ def validate_skill_item_payload(payload: dict[str, Any]) -> SkillItemSpec:
         raise ValueError(str(exc)) from exc
 
 
+class PluginSpec(BaseModel):
+    """Typed Webhook / Client / MCP plugin configuration (CCGPT P2)."""
+
+    id: str = Field(..., min_length=1)
+    kind: Literal["webhook", "client", "mcp"]
+    name: str = Field(..., min_length=1)
+    endpoint: str = Field(..., min_length=1)
+    method: str = Field(default="POST")
+    timeout_s: float = Field(default=2.5, ge=0.5, le=30.0)
+    loading_voice: str = Field(default="")
+    headers: dict[str, str] = Field(default_factory=dict)
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("endpoint")
+    @classmethod
+    def _validate_endpoint(cls, value: str) -> str:
+        clean = value.strip()
+        if not clean:
+            raise ValueError("endpoint must be non-empty")
+        return clean
+
+    @field_validator("method")
+    @classmethod
+    def _normalize_method(cls, value: str) -> str:
+        return value.strip().upper() or "POST"
+
+
+def validate_plugin_spec_payload(payload: dict[str, Any]) -> PluginSpec:
+    """Validate an untrusted PluginSpec payload and raise ValueError on error."""
+    if not isinstance(payload, dict):
+        raise ValueError("Plugin payload must be a dict")
+    try:
+        return PluginSpec.model_validate(payload)
+    except Exception as exc:
+        if isinstance(exc, ValueError):
+            raise
+        raise ValueError(str(exc)) from exc
+
+
+def mock_execute_plugin(
+    plugin: PluginSpec | dict[str, Any],
+    sample_input: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Deterministic zero-network mock execution for Webhook/Client/MCP plugins."""
+    spec = plugin if isinstance(plugin, PluginSpec) else validate_plugin_spec_payload(plugin)
+    effective_timeout = min(3.0, float(spec.timeout_s))
+    return {
+        "plugin_id": spec.id,
+        "kind": spec.kind,
+        "name": spec.name,
+        "endpoint": spec.endpoint,
+        "method": spec.method,
+        "timeout_s": effective_timeout,
+        "loading_voice": spec.loading_voice,
+        "mock": True,
+        "status": "ok",
+        "latency_ms": 12,
+        "echo_input": dict(sample_input or {}),
+        "output": {
+            "message": f"[MOCK] {spec.kind}:{spec.name} executed safely without network",
+        },
+    }
+
+
 # ---------------------------------------------------------------------------
 # Catalog & Default 8 Outbound Skill Templates
 # ---------------------------------------------------------------------------
