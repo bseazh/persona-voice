@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from services.delivery.crm_store import CrmStore, normalize_phone
+from services.delivery.redial_scheduler import RedialPolicy, RedialScheduler
 
 
 class TestCrmStore(unittest.TestCase):
@@ -109,6 +110,94 @@ class TestCrmStore(unittest.TestCase):
         self.assertEqual(kpi["active_agents"], 0)
         for grade in ("A", "B", "C", "D", "E", "F"):
             self.assertEqual(kpi["grades"][grade], 0)
+
+
+class TestRedialScheduler(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.db_path = str(Path(self._tmp.name) / "test-p4-redial.db")
+        self.store = CrmStore(db_path=self.db_path)
+        self.policy = RedialPolicy(
+            max_retries=3,
+            delay_minutes=120,
+            quiet_start_hour=21,
+            quiet_end_hour=9,
+            dry_run=True,
+        )
+        self.scheduler = RedialScheduler(self.store, policy=self.policy)
+
+    def tearDown(self) -> None:
+        self.store.close()
+        self._tmp.cleanup()
+
+    def test_redial_only_schedules_for_grade_d(self) -> None:
+        now = datetime(2026, 12, 24, 10, 0, tzinfo=timezone(timedelta(hours=8)))
+        for grade in ("A", "B", "C", "E", "F"):
+            self.assertIsNone(self.scheduler.schedule_from_qa("13800000001", grade, now=now))
+        job = self.scheduler.schedule_from_qa("13800000001", "D", now=now)
+        self.assertIsNotNone(job)
+        assert job is not None
+        self.assertEqual(job.status, "scheduled")
+        self.assertTrue(job.dry_run)
+        self.assertEqual(job.attempt, 1)
+        self.assertEqual(job.phone, "13800000001")
+
+    def test_redial_defers_quiet_hours_to_next_morning_09_00(self) -> None:
+        cst = timezone(timedelta(hours=8))
+        # Late night 22:30 -> next day 09:00
+        late = datetime(2026, 12, 24, 22, 30, tzinfo=cst)
+        job_late = self.scheduler.schedule_from_qa("13800000002", "D", now=late)
+        assert job_late is not None
+        self.assertEqual(job_late.scheduled_at.date(), datetime(2026, 12, 25, tzinfo=cst).date())
+        self.assertGreaterEqual(job_late.scheduled_at.astimezone(cst).hour, 9)
+
+        # Early morning 07:15 -> same day 09:00
+        early = datetime(2026, 12, 24, 7, 15, tzinfo=cst)
+        job_early = self.scheduler.schedule_from_qa("13800000003", "D", now=early)
+        assert job_early is not None
+        self.assertEqual(job_early.scheduled_at.astimezone(cst).date(), early.date())
+        self.assertGreaterEqual(job_early.scheduled_at.astimezone(cst).hour, 9)
+
+        # Daytime 20:00 + 120m = 22:00 (falls into quiet hours) -> next day 09:00
+        evening = datetime(2026, 12, 24, 20, 0, tzinfo=cst)
+        job_evening = self.scheduler.schedule_from_qa("13800000004", "D", now=evening)
+        assert job_evening is not None
+        self.assertEqual(job_evening.scheduled_at.astimezone(cst).date(), datetime(2026, 12, 25, tzinfo=cst).date())
+        self.assertGreaterEqual(job_evening.scheduled_at.astimezone(cst).hour, 9)
+
+    def test_redial_blocks_blacklisted_and_max_retries_exceeded(self) -> None:
+        cst = timezone(timedelta(hours=8))
+        now = datetime(2026, 12, 24, 10, 0, tzinfo=cst)
+        self.store.set_blacklist("13800000009", blocked=True, reason="opt_out")
+        self.assertIsNone(self.scheduler.schedule_from_qa("13800000009", "D", now=now))
+
+        # Schedule up to max_retries=3
+        self.assertIsNotNone(self.scheduler.schedule_from_qa("13800000008", "D", now=now))
+        self.assertIsNotNone(self.scheduler.schedule_from_qa("13800000008", "D", now=now))
+        self.assertIsNotNone(self.scheduler.schedule_from_qa("13800000008", "D", now=now))
+        # 4th attempt must be blocked
+        self.assertIsNone(self.scheduler.schedule_from_qa("13800000008", "D", now=now))
+
+    def test_claim_due_jobs_rechecks_blacklist_at_claim_time(self) -> None:
+        cst = timezone(timedelta(hours=8))
+        now = datetime(2026, 12, 24, 10, 0, tzinfo=cst)
+        job_blocked = self.scheduler.schedule_from_qa("13800000010", "D", now=now)
+        job_ok = self.scheduler.schedule_from_qa("13800000011", "D", now=now)
+        assert job_blocked is not None and job_ok is not None
+
+        # Blacklist after scheduling, before claim time
+        self.store.set_blacklist("13800000010", blocked=True, reason="late_opt_out")
+
+        later = now + timedelta(hours=3)
+        claimed = self.scheduler.claim_due_jobs(later)
+        claimed_phones = [j.phone for j in claimed]
+        self.assertEqual(claimed_phones, ["13800000011"])
+
+        # Verify blocked job was marked blocked in DB
+        jobs = self.store.list_redial_jobs()
+        by_phone = {j["phone"]: j for j in jobs}
+        self.assertEqual(by_phone["13800000010"]["status"], "blocked")
+        self.assertEqual(by_phone["13800000011"]["status"], "claimed_dry_run")
 
 
 if __name__ == "__main__":
