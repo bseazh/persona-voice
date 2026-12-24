@@ -72,6 +72,8 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "kb_items",
                     "intention_groups",
                     "prompt_templates",
+                    "crm_saved_filters",
+                    "crm_follow_logs",
                 },
             )
 

@@ -155,9 +155,10 @@ class CrmStore:
                     INSERT INTO crm_leads (
                         phone, name, company, notes, grade, tags_json,
                         reason_summary, extracted_json, direction,
-                        duration_s, call_count, source, created_at, updated_at
+                        duration_s, call_count, source, created_at, updated_at,
+                        region, carrier, industry, group_id, owner
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         norm,
@@ -173,6 +174,11 @@ class CrmStore:
                         source,
                         now,
                         now,
+                        str(row.get("region") or "").strip(),
+                        str(row.get("carrier") or "").strip(),
+                        str(row.get("industry") or "").strip(),
+                        str(row.get("group_id") or "").strip(),
+                        str(row.get("owner") or "").strip(),
                     ),
                 )
                 inserted += 1
@@ -193,6 +199,13 @@ class CrmStore:
             "duration_s": float(row["duration_s"] or 0.0),
             "call_count": int(row["call_count"] or 0),
             "source": row["source"],
+            "stage": row["stage"],
+            "owner": row["owner"],
+            "follow_status": row["follow_status"],
+            "group_id": row["group_id"],
+            "region": row["region"],
+            "carrier": row["carrier"],
+            "industry": row["industry"],
             "blacklisted": blacklisted,
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
@@ -528,3 +541,230 @@ class CrmStore:
             "active_agents": int(active_tasks or 0),
             "grades": grades,
         }
+
+    # ------------------------------------------------------------------
+    # S4: advanced filters, saved filters, stage flow, report, campaign push
+    # ------------------------------------------------------------------
+
+    _SCALAR_FILTER_COLUMNS = ("grade", "region", "carrier", "industry", "stage", "group_id", "owner", "source")
+    STAGE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+        "pool": ("following",),
+        "following": ("quoted", "signed", "return_to_pool"),
+        "quoted": ("following", "signed", "return_to_pool"),
+        "signed": ("return_to_pool",),
+    }
+    FUNNEL_STAGES = ("pool", "following", "quoted", "signed")
+
+    def filter_leads(self, spec: dict[str, Any], *, limit: int = 500) -> list[dict[str, Any]]:
+        """Include / exclude advanced filter. Column names come from a whitelist; values are bound params."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        for mode in ("include", "exclude"):
+            block = (spec or {}).get(mode) or {}
+            negate = mode == "exclude"
+            for field, raw_values in block.items():
+                values = [str(v) for v in (raw_values or []) if str(v) != ""]
+                if not values:
+                    continue
+                marks = ",".join("?" for _ in values)
+                if field == "tags":
+                    expr = f"EXISTS (SELECT 1 FROM json_each(crm_leads.tags_json) WHERE value IN ({marks}))"
+                elif field in self._SCALAR_FILTER_COLUMNS:
+                    expr = f"crm_leads.{field} IN ({marks})"
+                else:
+                    raise ValueError(f"unsupported_filter_field:{field}")
+                clauses.append(f"NOT ({expr})" if negate else expr)
+                params.extend(values)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(int(limit))
+        rows = self.conn.execute(
+            f"SELECT * FROM crm_leads {where_sql} ORDER BY phone ASC LIMIT ?",
+            tuple(params),
+        ).fetchall()
+        bl = {r["phone"] for r in self.conn.execute("SELECT phone FROM crm_blacklist").fetchall()}
+        return [self._row_to_lead(r, blacklisted=r["phone"] in bl) for r in rows]
+
+    def save_filter(self, name: str, spec: dict[str, Any], *, filter_id: str | None = None) -> dict[str, Any]:
+        clean = str(name or "").strip()
+        if not clean:
+            raise ValueError("filter name is required")
+        fid = (filter_id or "").strip() or f"flt_{uuid.uuid4().hex[:10]}"
+        now = _utc_now_iso()
+        with self.conn:
+            self.conn.execute(
+                """
+                INSERT INTO crm_saved_filters (filter_id, name, spec_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(filter_id) DO UPDATE SET
+                    name = excluded.name, spec_json = excluded.spec_json, updated_at = excluded.updated_at
+                """,
+                (fid, clean, json.dumps(spec or {}, ensure_ascii=False), now, now),
+            )
+        return {"filter_id": fid, "name": clean, "spec": spec or {}, "updated_at": now}
+
+    def list_filters(self) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM crm_saved_filters ORDER BY updated_at DESC, filter_id ASC"
+        ).fetchall()
+        return [
+            {
+                "filter_id": r["filter_id"],
+                "name": r["name"],
+                "spec": json.loads(r["spec_json"] or "{}"),
+                "updated_at": r["updated_at"],
+            }
+            for r in rows
+        ]
+
+    def run_saved_filter(self, filter_id: str) -> list[dict[str, Any]]:
+        row = self.conn.execute(
+            "SELECT spec_json FROM crm_saved_filters WHERE filter_id = ?", (filter_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"saved filter not found: {filter_id}")
+        return self.filter_leads(json.loads(row["spec_json"] or "{}"))
+
+    def update_stage(
+        self,
+        phone: str,
+        to_stage: str,
+        *,
+        owner: str = "",
+        note: str = "",
+    ) -> dict[str, Any]:
+        norm = normalize_phone(phone)
+        row = self.conn.execute("SELECT stage, owner FROM crm_leads WHERE phone = ?", (norm,)).fetchone()
+        if row is None:
+            raise KeyError(f"lead not found: {phone}")
+        from_stage = row["stage"] or "pool"
+        if to_stage not in self.STAGE_TRANSITIONS.get(from_stage, ()):
+            raise ValueError("invalid_stage_transition")
+        new_stage = "pool" if to_stage == "return_to_pool" else to_stage
+        new_owner = "" if to_stage == "return_to_pool" else (owner or row["owner"])
+        now = _utc_now_iso()
+        with self.conn:
+            self.conn.execute(
+                "UPDATE crm_leads SET stage = ?, owner = ?, follow_status = ?, updated_at = ? WHERE phone = ?",
+                (new_stage, new_owner, to_stage, now, norm),
+            )
+            self.conn.execute(
+                """
+                INSERT INTO crm_follow_logs (phone, from_stage, to_stage, owner, note, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (norm, from_stage, to_stage, new_owner, str(note or ""), now),
+            )
+        lead = self.get_lead(norm)
+        assert lead is not None
+        return lead
+
+    def list_follow_logs(self, phone: str) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM crm_follow_logs WHERE phone = ? ORDER BY id ASC",
+            (normalize_phone(phone),),
+        ).fetchall()
+        return [
+            {
+                "id": int(r["id"]),
+                "phone": r["phone"],
+                "from_stage": r["from_stage"],
+                "to_stage": r["to_stage"],
+                "owner": r["owner"],
+                "note": r["note"],
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+
+    def compute_crm_report(self, *, goal_target: int = 10) -> dict[str, Any]:
+        """8-item briefing, alerts, sales funnel and goal progress. Empty DB yields all zeros."""
+        stage_counts = {s: 0 for s in self.FUNNEL_STAGES}
+        for r in self.conn.execute("SELECT stage, COUNT(*) AS c FROM crm_leads GROUP BY stage").fetchall():
+            if r["stage"] in stage_counts:
+                stage_counts[r["stage"]] = int(r["c"])
+        total = sum(stage_counts.values())
+        grade_a = int(
+            self.conn.execute("SELECT COUNT(*) AS c FROM crm_leads WHERE grade = 'A'").fetchone()["c"]
+        )
+        blacklist_n = int(self.conn.execute("SELECT COUNT(*) AS c FROM crm_blacklist").fetchone()["c"])
+        signed = stage_counts["signed"]
+        sign_rate = round(signed * 100.0 / total, 1) if total > 0 else 0.0
+        briefing = [
+            {"key": "total", "label": "线索总数", "value": total},
+            {"key": "pool", "label": "公海线索", "value": stage_counts["pool"]},
+            {"key": "following", "label": "跟进中", "value": stage_counts["following"]},
+            {"key": "quoted", "label": "已报价", "value": stage_counts["quoted"]},
+            {"key": "signed", "label": "签约客户", "value": signed},
+            {"key": "sign_rate", "label": "签约转化率(%)", "value": sign_rate},
+            {"key": "grade_a", "label": "A级意向", "value": grade_a},
+            {"key": "blacklist", "label": "黑名单数", "value": blacklist_n},
+        ]
+        funnel = [
+            {
+                "stage": s,
+                "count": stage_counts[s],
+                "rate": round(stage_counts[s] * 100.0 / total, 1) if total > 0 else 0.0,
+            }
+            for s in self.FUNNEL_STAGES
+        ]
+        stale_cutoff = datetime.now(timezone.utc).timestamp() - 7 * 86400
+        expiring = 0
+        for r in self.conn.execute("SELECT updated_at FROM crm_leads WHERE stage = 'following'").fetchall():
+            try:
+                if datetime.fromisoformat(r["updated_at"]).timestamp() < stale_cutoff:
+                    expiring += 1
+            except ValueError:
+                continue
+        target = max(int(goal_target), 1)
+        return {
+            "briefing": briefing,
+            "alerts": {
+                "pending_follow": stage_counts["following"],
+                "expected_deals": stage_counts["quoted"],
+                "expiring": expiring,
+            },
+            "funnel": funnel,
+            "goal_progress": {
+                "target": target,
+                "achieved": signed,
+                "percent": min(100.0, round(signed * 100.0 / target, 1)),
+            },
+        }
+
+    def push_to_campaign(self, campaign_id: str, phones: list[str]) -> dict[str, Any]:
+        """Push selected leads into an S2 campaign; blacklisted numbers are skipped."""
+        from services.task.campaign_store import create_campaign, get_campaign
+
+        camp = get_campaign(campaign_id, cp=self._cp)
+        if camp is None:
+            raise KeyError(f"campaign not found: {campaign_id}")
+        existing = {normalize_phone(str(l.get("phone", ""))) for l in camp["leads"]}
+        leads = list(camp["leads"])
+        added = 0
+        skipped = 0
+        for raw in phones:
+            norm = normalize_phone(str(raw))
+            if not norm or norm in existing:
+                continue
+            if self.is_blacklisted(norm):
+                skipped += 1
+                continue
+            lead = self.get_lead(norm)
+            if lead is None:
+                continue
+            leads.append({"phone": norm, "name": lead["name"]})
+            existing.add(norm)
+            added += 1
+        if added:
+            create_campaign(
+                name=camp["name"],
+                agent_id=camp["agent_id"],
+                group_id=camp["group_id"],
+                leads=leads,
+                is_test=camp["is_test"],
+                dry_run=camp["dry_run"],
+                config=camp["config"],
+                campaign_id=campaign_id,
+                cp=self._cp,
+            )
+        return {"added": added, "skipped_blacklist": skipped}

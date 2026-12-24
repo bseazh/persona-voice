@@ -177,11 +177,39 @@ CREATE TABLE IF NOT EXISTS crm_leads (
     call_count INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL DEFAULT 'import',
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    stage TEXT NOT NULL DEFAULT 'pool',
+    owner TEXT NOT NULL DEFAULT '',
+    follow_status TEXT NOT NULL DEFAULT '',
+    group_id TEXT NOT NULL DEFAULT '',
+    region TEXT NOT NULL DEFAULT '',
+    carrier TEXT NOT NULL DEFAULT '',
+    industry TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_crm_leads_grade_updated
     ON crm_leads(grade, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS crm_saved_filters (
+    filter_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    spec_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_follow_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    phone TEXT NOT NULL,
+    from_stage TEXT NOT NULL,
+    to_stage TEXT NOT NULL,
+    owner TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_crm_follow_logs_phone
+    ON crm_follow_logs(phone, id ASC);
 
 CREATE TABLE IF NOT EXISTS crm_blacklist (
     phone TEXT PRIMARY KEY,
@@ -415,7 +443,28 @@ class SQLiteCheckpointer:
             self._conn.execute("PRAGMA journal_mode = WAL;")
             self._conn.execute("PRAGMA busy_timeout = 5000;")
         self._conn.executescript(_SCHEMA_SQL)
+        self._migrate_crm_leads()
         self._conn.commit()
+
+    _CRM_LEADS_NEW_COLUMNS = (
+        ("stage", "TEXT NOT NULL DEFAULT 'pool'"),
+        ("owner", "TEXT NOT NULL DEFAULT ''"),
+        ("follow_status", "TEXT NOT NULL DEFAULT ''"),
+        ("group_id", "TEXT NOT NULL DEFAULT ''"),
+        ("region", "TEXT NOT NULL DEFAULT ''"),
+        ("carrier", "TEXT NOT NULL DEFAULT ''"),
+        ("industry", "TEXT NOT NULL DEFAULT ''"),
+    )
+
+    def _migrate_crm_leads(self) -> None:
+        """Idempotently add S4 columns to a legacy ``crm_leads`` table (no data loss)."""
+        existing = {row[1] for row in self._conn.execute("PRAGMA table_info(crm_leads)").fetchall()}
+        for col, ddl in self._CRM_LEADS_NEW_COLUMNS:
+            if col not in existing:
+                self._conn.execute(f"ALTER TABLE crm_leads ADD COLUMN {col} {ddl}")
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_crm_leads_stage ON crm_leads(stage, updated_at DESC)"
+        )
 
     def close(self) -> None:
         if self._conn is not None:
