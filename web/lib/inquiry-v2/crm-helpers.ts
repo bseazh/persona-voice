@@ -35,8 +35,8 @@ export interface ParsedLeadRow {
 
 export function buildConsoleNavItems(): ConsoleNavItem[] {
   return [
-    { id: "home", label: "首页", href: "/consult-v2/home", icon: "⌂" },
-    { id: "tasks", label: "任务台", href: "/consult-v2", icon: "▤" },
+    { id: "home", label: "工作台首页", href: "/consult-v2", icon: "⌂" },
+    { id: "agents", label: "智能体", href: "/consult-v2/agents", icon: "▤" },
     { id: "phone", label: "电话测试", href: "/consult-v2/phone", icon: "☎" },
     { id: "calls", label: "通话记录", href: "/consult-v2/calls", icon: "◔" },
     { id: "eval", label: "对比质检", href: "/consult-v2/eval", icon: "◈" },
