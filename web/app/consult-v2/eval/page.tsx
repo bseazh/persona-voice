@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 import {
   buildBoundaryPayload,
+  buildComparePayload,
   clampComparisonSelection,
   computeRadarPolygonPoints,
   formatQaBadge,
@@ -105,6 +106,7 @@ export default function EvalWorkbenchPage() {
 
   const [scripts, setScripts] = useState<EvalScriptItem[]>([]);
   const [selectedScript, setSelectedScript] = useState<string>("");
+  const hasInitializedScriptRef = useRef<boolean>(false);
   const [recentRuns, setRecentRuns] = useState<EvalRunRecord[]>([]);
 
   const [matrixResult, setMatrixResult] = useState<EvalComparisonResultOut | null>(null);
@@ -137,7 +139,8 @@ export default function EvalWorkbenchPage() {
       if (data.ok) {
         setScripts(data.scripts ?? []);
         setRecentRuns(data.runs ?? []);
-        if (!selectedScript && data.scripts && data.scripts.length > 0) {
+        if (!hasInitializedScriptRef.current && data.scripts && data.scripts.length > 0) {
+          hasInitializedScriptRef.current = true;
           setSelectedScript(data.scripts[0].name);
         }
       }
@@ -146,7 +149,7 @@ export default function EvalWorkbenchPage() {
     } finally {
       setLoadingList(false);
     }
-  }, [selectedScript]);
+  }, []);
 
   useEffect(() => {
     void loadEvalMeta();
@@ -220,20 +223,20 @@ export default function EvalWorkbenchPage() {
 
     setRunningCompare(true);
     try {
-      const scriptTurns = turns
+      const customerTurns = turns
         .filter((t) => t.speaker === "customer")
         .map((t) => t.text);
+      const comparePayload = buildComparePayload({
+        prompts: safePrompts,
+        models: safeModels,
+        selectedScript,
+        customerTurns,
+        save: true,
+      });
       const resp = await fetch("/api/inquiry-v2/eval", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "compare",
-          prompts: safePrompts,
-          models: safeModels,
-          script_name: selectedScript || undefined,
-          script_turns: scriptTurns.length > 0 ? scriptTurns : undefined,
-          save: true,
-        }),
+        body: JSON.stringify(comparePayload),
       });
       const data = (await resp.json()) as {
         ok?: boolean;

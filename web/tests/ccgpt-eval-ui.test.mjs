@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   buildBoundaryPayload,
+  buildComparePayload,
   clampComparisonSelection,
   computeRadarPolygonPoints,
   formatQaBadge,
@@ -140,4 +141,34 @@ test("resolveJumpTimestamp returns non-negative seconds and falls back to 0", ()
   );
   assert.equal(resolveJumpTimestamp({}), 0);
   assert.equal(resolveJumpTimestamp({ timestamp_s: Number.NaN, created_at: "bad-date" }, "bad"), 0);
+});
+
+test("buildComparePayload sends script_name and omits script_turns when a built-in script is selected", () => {
+  const payload = buildComparePayload({
+    prompts: [{ id: "p1", label: "P1", system_prompt: "hi" }],
+    models: ["deepseek-chat"],
+    selectedScript: "plc_price_quote.json",
+    customerTurns: ["有现货，1200一台"],
+    save: true,
+  });
+  assert.equal(payload.action, "compare");
+  assert.equal(payload.script_name, "plc_price_quote.json");
+  assert.equal("script_turns" in payload, false);
+  assert.equal(payload.script_turns, undefined);
+  assert.equal(payload.save, true);
+});
+
+test("buildComparePayload sends script_turns and omits script_name when custom conversation is selected", () => {
+  const payload = buildComparePayload({
+    prompts: [{ id: "p1", label: "P1", system_prompt: "hi" }],
+    models: ["deepseek-chat"],
+    selectedScript: "",
+    customerTurns: ["  有现货，1200一台  ", "", "支持专票"],
+    save: false,
+  });
+  assert.equal(payload.action, "compare");
+  assert.equal("script_name" in payload, false);
+  assert.equal(payload.script_name, undefined);
+  assert.deepEqual(payload.script_turns, ["有现货，1200一台", "支持专票"]);
+  assert.equal(payload.save, false);
 });

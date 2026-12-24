@@ -13,6 +13,15 @@ export type BoundaryPayload = {
   };
 };
 
+export type ComparePayload<P = unknown> = {
+  action: "compare";
+  prompts: P[];
+  models: string[];
+  script_name?: string;
+  script_turns?: string[];
+  save: boolean;
+};
+
 export type ClampedComparisonSelection<P, M> = {
   prompts: P[];
   models: M[];
@@ -178,6 +187,39 @@ export function buildBoundaryPayload(
       silence_hits: silenceHits,
     },
   };
+}
+
+/**
+ * Build a validated payload for POST /api/inquiry-v2/eval (action="compare").
+ * Sends `script_name` (and omits `script_turns`) when a built-in script is selected;
+ * otherwise sends non-empty `script_turns` (and omits `script_name`).
+ */
+export function buildComparePayload<P>(params: {
+  prompts: readonly P[];
+  models: readonly string[];
+  selectedScript?: string | null;
+  customerTurns?: readonly string[];
+  save?: boolean;
+}): ComparePayload<P> {
+  const { prompts, models } = clampComparisonSelection(params.prompts, params.models, 6, 6);
+  const payload: ComparePayload<P> = {
+    action: "compare",
+    prompts,
+    models,
+    save: params.save ?? true,
+  };
+  const trimmedScript = typeof params.selectedScript === "string" ? params.selectedScript.trim() : "";
+  if (trimmedScript) {
+    payload.script_name = trimmedScript;
+  } else if (Array.isArray(params.customerTurns)) {
+    const cleanedTurns = params.customerTurns
+      .map((line) => (typeof line === "string" ? line.trim() : ""))
+      .filter((line) => line.length > 0);
+    if (cleanedTurns.length > 0) {
+      payload.script_turns = cleanedTurns;
+    }
+  }
+  return payload;
 }
 
 /**
