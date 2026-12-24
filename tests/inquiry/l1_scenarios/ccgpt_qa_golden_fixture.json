@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "description": "CCGPT P3 防自嗨 A-F 客户意向质检黄金夹具（前后端共用）",
+  "priority_order": ["A", "B", "C", "D", "E", "F"],
+  "cases": [
+    {
+      "id": "G1_ai_self_bias_trap",
+      "description": "AI 主动提出加微信发报价单，客户明确拒绝，严禁自嗨判 A/B",
+      "duration_s": 32.0,
+      "pre_disposition": null,
+      "turns": [
+        {"speaker": "agent", "text": "您好，这边想了解一下工作站租赁报价，方便聊两句吗？"},
+        {"speaker": "customer", "text": "喂，什么事？"},
+        {"speaker": "agent", "text": "那我加您微信发报价单行吗？我们这边急着要配置单。"},
+        {"speaker": "customer", "text": "不用了，没兴趣。"}
+      ],
+      "expected_grade": "C",
+      "expected_skipped": false,
+      "expected_filter_reason": ""
+    },
+    {
+      "id": "G2_explicit_wechat_intent",
+      "description": "客户明确同意加微信发报价，判定 A 级高意向",
+      "duration_s": 45.0,
+      "pre_disposition": null,
+      "turns": [
+        {"speaker": "agent", "text": "您好，请问贵司做图形工作站租赁吗？"},
+        {"speaker": "customer", "text": "做的，你们要什么配置？"},
+        {"speaker": "agent", "text": "需要两台高配显卡工作站，租期三个月。"},
+        {"speaker": "customer", "text": "可以，你加我微信发我报价，我这边给你核一下库存。"}
+      ],
+      "expected_grade": "A",
+      "expected_skipped": false,
+      "expected_filter_reason": ""
+    },
+    {
+      "id": "G3_warm_follow_up",
+      "description": "客户表示大概有做并询问具体要求，判定 B 级中意向",
+      "duration_s": 40.0,
+      "pre_disposition": null,
+      "turns": [
+        {"speaker": "agent", "text": "您好，打扰一下，问问你们有没有工作站出租业务？"},
+        {"speaker": "customer", "text": "大概有做，你介绍一下具体要求。"},
+        {"speaker": "agent", "text": "主要是做三维渲染，需要独立显卡和64G内存。"},
+        {"speaker": "customer", "text": "我回头找技术同事确认下，你先说说大概租多久。"}
+      ],
+      "expected_grade": "B",
+      "expected_skipped": false,
+      "expected_filter_reason": ""
+    },
+    {
+      "id": "G4_busy_callback",
+      "description": "客户正在开会要求晚点再说，判定 D 级待回访",
+      "duration_s": 28.0,
+      "pre_disposition": null,
+      "turns": [
+        {"speaker": "agent", "text": "您好，这边想咨询一下服务器租赁价格。"},
+        {"speaker": "customer", "text": "喂，哪位？"},
+        {"speaker": "agent", "text": "我们这边想租几台显卡工作站，看您现在方便吗？"},
+        {"speaker": "customer", "text": "我现在在开会，晚点再说。"}
+      ],
+      "expected_grade": "D",
+      "expected_skipped": false,
+      "expected_filter_reason": ""
+    },
+    {
+      "id": "G5_hostile_abuse",
+      "description": "客户明确反感并威胁投诉报警，判定 E 级反感",
+      "duration_s": 22.0,
+      "pre_disposition": null,
+      "turns": [
+        {"speaker": "agent", "text": "您好，请问您这边做设备租赁吗？"},
+        {"speaker": "customer", "text": "你们哪里弄来的号码？"},
+        {"speaker": "agent", "text": "抱歉打扰您，我们是在公开名录看到贵司做工作站租赁。"},
+        {"speaker": "customer", "text": "骚扰电话滚，再打我报警投诉！"}
+      ],
+      "expected_grade": "E",
+      "expected_skipped": false,
+      "expected_filter_reason": ""
+    },
+    {
+      "id": "G6_assistant_pre_disposition",
+      "description": "前置处置识别为小助理且开场秒挂，直接判 F 且 0 次调用 LLM",
+      "duration_s": 3.5,
+      "pre_disposition": "F_assistant",
+      "turns": [
+        {"speaker": "customer", "text": "您好，我现在不方便接听，我是智能来电助理，请问有什么事？"}
+      ],
+      "expected_grade": "F",
+      "expected_skipped": true,
+      "expected_filter_reason": "pre_disposition_f",
+      "expected_llm_calls": 0
+    },
+    {
+      "id": "G7_short_noise_call",
+      "description": "极短噪音通话且无前置处置，过滤跳过 LLM 并兜底 C 级",
+      "duration_s": 8.0,
+      "pre_disposition": null,
+      "turns": [
+        {"speaker": "customer", "text": "喂"}
+      ],
+      "expected_grade": "C",
+      "expected_skipped": true,
+      "expected_filter_reason": "too_short",
+      "expected_llm_calls": 0
+    },
+    {
+      "id": "G8_priority_order",
+      "description": "客户先说在开会后说同意加微信，严格按 A > B > C > D > E > F 判 A",
+      "duration_s": 50.0,
+      "pre_disposition": null,
+      "turns": [
+        {"speaker": "agent", "text": "您好，问一下工作站租赁业务，您现在方便吗？"},
+        {"speaker": "customer", "text": "我现在在开会，不太方便细聊。"},
+        {"speaker": "agent", "text": "明白，那我加您微信把需求发给您，您会后再看？"},
+        {"speaker": "customer", "text": "行那你加我微信吧，等会我通过一下。"}
+      ],
+      "expected_grade": "A",
+      "expected_skipped": false,
+      "expected_filter_reason": ""
+    }
+  ]
+}

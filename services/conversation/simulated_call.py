@@ -15,16 +15,23 @@
 """
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+import inspect
 import json
 import re
 import statistics
+import time
+import uuid
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Literal
 
 from services.conversation.brain import OpenAICompatibleChatBrain
 from services.conversation.call_loop import MAX_TEXT_CALL_TURNS, run_text_call
 from services.conversation.context import BrainRequest, TurnParams
-from services.conversation.rules import FAREWELL_PHRASES
+from services.conversation.rules import FAREWELL_PHRASES, SkillEngine, TurnPolicyEngine
+from services.conversation.scoring import CallScore, QaReport, evaluate_call_qa, score_call
 from services.ledger.goal_manager.ledger import RESOLVED_STATUSES
 from services.task.schemas import CallTaskSpec, FieldPriority
 
@@ -1275,3 +1282,331 @@ def render_summary_markdown(entries: list[dict]) -> str:
             + "\n"
         )
     return "\n".join(lines)
+
+
+# ── CCGPT P3：6×6 提示词 × 模型对比矩阵 + 3 个边界事件模拟器 ──────────────────
+
+
+@dataclass(frozen=True)
+class PromptVariant:
+    """对比矩阵中的单个提示词版本。"""
+
+    id: str
+    label: str
+    system_prompt: str
+
+
+@dataclass
+class ComparisonCell:
+    """对比矩阵单个 `(prompt, model)` 单元格执行结果。"""
+
+    prompt_id: str
+    model: str
+    status: Literal["ok", "error"]
+    transcript: list[dict[str, Any]]
+    qa_report: QaReport | None
+    score: CallScore | None
+    latency_ms: float
+    error: str | None = None
+
+
+@dataclass
+class ComparisonResult:
+    """整批对比矩阵汇总结果。"""
+
+    run_id: str
+    cells: list[ComparisonCell]
+    total_cells: int
+    ok_cells: int
+    error_cells: int
+
+
+def _normalize_prompt_variant(raw: PromptVariant | dict[str, Any], index: int) -> PromptVariant:
+    if isinstance(raw, PromptVariant):
+        if not raw.id.strip():
+            raise ValueError(f"prompt at index {index} has empty id")
+        return raw
+    if isinstance(raw, dict):
+        pid = str(raw.get("id") or f"prompt_{index + 1}").strip()
+        label = str(raw.get("label") or pid).strip()
+        system_prompt = str(raw.get("system_prompt") or "")
+        return PromptVariant(id=pid, label=label, system_prompt=system_prompt)
+    raise ValueError(f"unsupported prompt variant at index {index}: {type(raw).__name__}")
+
+
+def _normalize_script_turns(script_turns: list[Any]) -> list[dict[str, str]]:
+    normalized: list[dict[str, str]] = []
+    for item in script_turns or []:
+        if isinstance(item, str):
+            text = item.strip()
+            if text:
+                normalized.append({"speaker": "customer", "text": text})
+        elif isinstance(item, dict):
+            text = str(item.get("text") if item.get("text") is not None else item.get("content", "")).strip()
+            if text:
+                speaker = str(item.get("speaker") or item.get("role") or "customer").strip().lower()
+                normalized.append({"speaker": speaker, "text": text})
+    return normalized
+
+
+def _resolve_maybe_awaitable(value: Any) -> Any:
+    if not inspect.isawaitable(value):
+        return value
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(value)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, value).result()
+
+
+def _invoke_matrix_responder(
+    responder: Any,
+    history: list[dict[str, Any]],
+    supplier_text: str,
+) -> str:
+    if callable(responder):
+        out = responder(history, supplier_text)
+    elif hasattr(responder, "reply"):
+        out = responder.reply(history, supplier_text)
+    elif hasattr(responder, "generate"):
+        out = responder.generate(history, supplier_text)
+    else:
+        raise TypeError(f"responder must be callable or define reply/generate, got {type(responder).__name__}")
+    resolved = _resolve_maybe_awaitable(out)
+    return str(resolved or "").strip()
+
+
+def _default_offline_matrix_responder(
+    prompt_variant: PromptVariant,
+    model: str,
+) -> Callable[[list[dict[str, Any]], str], str]:
+    """零网络依赖的确定性离线 Mock 应答器（供离线 CI 与 Web 演示使用）。"""
+    style_hint = "请问" if "礼貌" in prompt_variant.label or "礼貌" in prompt_variant.system_prompt else "了解"
+
+    def _reply(history: list[dict[str, Any]], supplier_text: str) -> str:
+        text = (supplier_text or "").strip()
+        if any(w in text for w in ("微信", "报价单", "发您", "发资料")):
+            return "好的，那我加您微信，麻烦把配置和报价发我一下，谢谢。"
+        if any(w in text for w in ("没货", "不做", "不租", "没兴趣", "不需要")):
+            return "明白，那就不打扰您了，感谢您的时间，再见。"
+        if any(w in text for w in ("价格", "月租", "多少钱", "配置", "型号", "几台")):
+            return f"{style_hint}，我们需要两台高配工作站先租半年，您这边现货和月租怎么算？"
+        if len(history) <= 1:
+            return f"您好，打扰一下，{style_hint}贵司目前有工作站现货可以对外租赁吗？"
+        return f"收到，{style_hint}，那交期和押金方面咱们这边大概怎么安排？"
+
+    _reply.__name__ = f"offline_mock_{prompt_variant.id}_{model}"
+    return _reply
+
+
+def _run_single_comparison_cell(
+    run_id: str,
+    prompt_variant: PromptVariant,
+    model: str,
+    script_turns: list[dict[str, str]],
+    responder_factory: Callable[[PromptVariant, str], Any] | None,
+) -> ComparisonCell:
+    t0 = time.perf_counter()
+    try:
+        responder = (
+            responder_factory(prompt_variant, model)
+            if responder_factory is not None
+            else _default_offline_matrix_responder(prompt_variant, model)
+        )
+        transcript: list[dict[str, Any]] = []
+        for turn in script_turns:
+            speaker = turn["speaker"]
+            text = turn["text"]
+            if speaker in ("ai", "agent", "assistant"):
+                transcript.append({"speaker": "ai", "text": text})
+                continue
+            transcript.append({"speaker": "customer", "text": text})
+            reply_text = _invoke_matrix_responder(responder, list(transcript), text)
+            transcript.append({"speaker": "ai", "text": reply_text})
+
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        cell_call_id = f"{run_id}:{prompt_variant.id}:{model}"
+        duration_s = max(20.0, len(transcript) * 8.0)
+        qa_report = evaluate_call_qa(
+            cell_call_id,
+            transcript,
+            duration_s=duration_s,
+            llm_fn=None,
+        )
+        score = score_call(
+            cell_call_id,
+            transcript=transcript,
+            result={"duration_s": duration_s, "qa_grade": qa_report.grade},
+        )
+        return ComparisonCell(
+            prompt_id=prompt_variant.id,
+            model=model,
+            status="ok",
+            transcript=transcript,
+            qa_report=qa_report,
+            score=score,
+            latency_ms=latency_ms,
+            error=None,
+        )
+    except Exception as exc:  # noqa: BLE001 — 单格容错隔离，绝不拖垮整批矩阵
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return ComparisonCell(
+            prompt_id=prompt_variant.id,
+            model=model,
+            status="error",
+            transcript=[],
+            qa_report=None,
+            score=None,
+            latency_ms=latency_ms,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+
+
+def run_comparison_matrix(
+    prompts: list[PromptVariant | dict[str, Any]],
+    models: list[str],
+    script_turns: list[Any],
+    *,
+    max_prompts: int = 6,
+    max_models: int = 6,
+    responder_factory: Callable[[PromptVariant, str], Any] | None = None,
+) -> ComparisonResult:
+    """运行至多 ``max_prompts × max_models``（默认 6×6）对比矩阵，单路失败严格隔离。"""
+    if not prompts:
+        raise ValueError("prompts must not be empty")
+    if not models:
+        raise ValueError("models must not be empty")
+    if len(prompts) > max_prompts:
+        raise ValueError(f"prompts count {len(prompts)} exceeds max_prompts={max_prompts}")
+    if len(models) > max_models:
+        raise ValueError(f"models count {len(models)} exceeds max_models={max_models}")
+
+    norm_prompts = [_normalize_prompt_variant(p, idx) for idx, p in enumerate(prompts)]
+    norm_models = [str(m).strip() for m in models]
+    if any(not m for m in norm_models):
+        raise ValueError("models must not contain empty model names")
+    norm_script = _normalize_script_turns(script_turns)
+
+    run_id = f"eval-{uuid.uuid4().hex[:12]}"
+    jobs = [(p, m) for p in norm_prompts for m in norm_models]
+
+    if len(jobs) <= 1:
+        cells = [
+            _run_single_comparison_cell(run_id, p, m, norm_script, responder_factory)
+            for p, m in jobs
+        ]
+    else:
+        max_workers = min(8, len(jobs))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [
+                pool.submit(
+                    _run_single_comparison_cell,
+                    run_id,
+                    p,
+                    m,
+                    norm_script,
+                    responder_factory,
+                )
+                for p, m in jobs
+            ]
+            cells = [fut.result() for fut in futures]
+
+    ok_cells = sum(1 for c in cells if c.status == "ok")
+    error_cells = len(cells) - ok_cells
+    return ComparisonResult(
+        run_id=run_id,
+        cells=cells,
+        total_cells=len(cells),
+        ok_cells=ok_cells,
+        error_cells=error_cells,
+    )
+
+
+def _resolve_skill_engine(
+    engine: SkillEngine | TurnPolicyEngine | None,
+    state: dict[str, Any] | None,
+) -> SkillEngine:
+    if isinstance(engine, TurnPolicyEngine):
+        return engine.skill_engine
+    if isinstance(engine, SkillEngine):
+        return engine
+    if state is not None and isinstance(state.get("engine"), SkillEngine):
+        return state["engine"]
+    if state is not None and isinstance(state.get("engine"), TurnPolicyEngine):
+        return state["engine"].skill_engine
+    skill_engine = SkillEngine()
+    if state is not None:
+        if "silence_hits" in state:
+            skill_engine.hit_counts["silence_ladder"] = int(state["silence_hits"] or 0)
+        state["engine"] = skill_engine
+    return skill_engine
+
+
+def simulate_boundary_event(
+    event: Literal["no_response", "noise", "hangup"],
+    *,
+    engine: SkillEngine | TurnPolicyEngine | None = None,
+    state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """复用 SkillEngine 模拟 3 类边界事件：no_response / noise / hangup。"""
+    skill_engine = _resolve_skill_engine(engine, state)
+
+    if event == "no_response":
+        outcome = skill_engine.evaluate("on_timer", {"silence_seconds": 10.0})
+        if outcome.matched_rule_id is None and skill_engine.hit_counts.get("silence_ladder", 0) >= 3:
+            step = skill_engine.hit_counts["silence_ladder"]
+            should_hangup = True
+            disposition: str | None = "no_answer"
+            matched_rule_id: str | None = "silence_ladder"
+        else:
+            step = outcome.hit_index
+            should_hangup = bool(outcome.should_hangup)
+            disposition = outcome.disposition
+            matched_rule_id = outcome.matched_rule_id
+        if state is not None:
+            state["silence_hits"] = step
+        return {
+            "event": "no_response",
+            "matched_rule_id": matched_rule_id,
+            "step": step,
+            "action": "hangup" if should_hangup else "inject_attention",
+            "canned_reply": outcome.canned_reply,
+            "attention_note": outcome.inject_attention,
+            "blocked": False,
+            "should_hangup": should_hangup,
+            "disposition": disposition,
+        }
+
+    if event == "noise":
+        outcome = skill_engine.evaluate("on_barge_in", {"text": "嗯嗯"})
+        return {
+            "event": "noise",
+            "matched_rule_id": outcome.matched_rule_id,
+            "step": outcome.hit_index,
+            "action": "block_interruption" if outcome.block_interruption else "allow_interruption",
+            "canned_reply": outcome.canned_reply,
+            "attention_note": outcome.inject_attention,
+            "blocked": bool(outcome.block_interruption),
+            "should_hangup": bool(outcome.should_hangup),
+            "disposition": outcome.disposition,
+        }
+
+    if event == "hangup":
+        outcome = skill_engine.evaluate(
+            "on_user_asr",
+            {"text": "别再打了，骚扰电话，我要投诉你们", "opening_delivered": True},
+        )
+        return {
+            "event": "hangup",
+            "matched_rule_id": outcome.matched_rule_id,
+            "step": outcome.hit_index,
+            "action": "hangup",
+            "canned_reply": outcome.canned_reply,
+            "attention_note": outcome.inject_attention,
+            "blocked": False,
+            "should_hangup": bool(outcome.should_hangup),
+            "disposition": outcome.disposition or "caller_hangup",
+        }
+
+    raise ValueError(f"unsupported boundary event: {event!r}")

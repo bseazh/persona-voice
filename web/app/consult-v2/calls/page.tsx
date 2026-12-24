@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import styles from "../console.module.css";
 import {
@@ -13,6 +13,27 @@ import {
   type CallSummaryRow,
 } from "@/lib/inquiry-v2/calls-export";
 import type { TurnTraceCard } from "@/lib/inquiry-v2/call-archive";
+import {
+  computeRadarPolygonPoints,
+  formatQaBadge,
+  formatTtsCostCny,
+  resolveJumpTimestamp,
+  shouldRenderRadarChart,
+} from "@/lib/inquiry-v2/eval-helpers";
+
+type QaReportView = {
+  grade?: string;
+  tags?: string[];
+  reason_summary?: string;
+  skipped_by_filter?: boolean;
+  filter_reason?: string;
+};
+
+type CallScoreView = {
+  status?: string;
+  total_score?: number;
+  dimensions?: Record<string, number>;
+};
 
 type ArchiveDetail = {
   call_id: string;
@@ -35,13 +56,33 @@ type ArchiveDetail = {
     text: string;
     interrupted: boolean;
     created_at: string | null;
+    asr_latency_ms?: number | null;
   }[];
   recording: { file: string; path: string | null } | null;
   result: {
     call_result: Record<string, unknown> | null;
     hangup_reason: string | null;
   };
+  telemetry?: {
+    tts_cost_cny_est?: number | null;
+    qa_report?: QaReportView | null;
+    score?: CallScoreView | null;
+  };
 };
+
+function renderRadarRings(cx: number, cy: number, radius: number, count: number): string[] {
+  if (count < 3) return [];
+  return [0.25, 0.5, 0.75, 1].map((scale) => {
+    const pts: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / count;
+      const x = Math.round((cx + radius * scale * Math.cos(angle)) * 100) / 100;
+      const y = Math.round((cy + radius * scale * Math.sin(angle)) * 100) / 100;
+      pts.push(`${x},${y}`);
+    }
+    return pts.join(" ");
+  });
+}
 
 type FilterMode = "all" | "plc_replacement" | "other";
 
@@ -289,6 +330,12 @@ export default function CallsSummaryPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [activeJumpId, setActiveJumpId] = useState<string | null>(null);
+  const [liveQaReport, setLiveQaReport] = useState<QaReportView | null>(null);
+  const [liveScore, setLiveScore] = useState<CallScoreView | null>(null);
+  const [qaLoading, setQaLoading] = useState(false);
+  const [qaError, setQaError] = useState<string | null>(null);
 
   const loadCalls = useCallback(async () => {
     setLoading(true);
@@ -327,6 +374,10 @@ export default function CallsSummaryPage() {
     setDetail(null);
     setDetailError(null);
     setDetailLoading(true);
+    setActiveJumpId(null);
+    setLiveQaReport(null);
+    setLiveScore(null);
+    setQaError(null);
     try {
       const res = await fetch(`/api/inquiry-v2/calls/${encodeURIComponent(callId)}`, {
         cache: "no-store",
@@ -397,6 +448,85 @@ export default function CallsSummaryPage() {
     }
   };
 
+  const hasRecordingAudio = Boolean(selectedRow?.recording.available && selectedRow.recording.url);
+
+  const handleJumpToTurn = useCallback(
+    (item: ArchiveDetail["transcript"][number]) => {
+      if (!hasRecordingAudio || !audioRef.current) return;
+      const targetSec = resolveJumpTimestamp(
+        item,
+        detail?.header.created_at ?? selectedRow?.created_at ?? null,
+      );
+      try {
+        audioRef.current.currentTime = targetSec;
+        void audioRef.current.play().catch(() => {});
+        setActiveJumpId(item.message_id);
+      } catch {
+        // Ignore seek errors on unloaded media elements.
+      }
+    },
+    [detail?.header.created_at, hasRecordingAudio, selectedRow?.created_at],
+  );
+
+  const handleRunLiveQa = useCallback(async () => {
+    if (!detail || !selectedId) return;
+    setQaLoading(true);
+    setQaError(null);
+    try {
+      const durationMs = selectedRow?.duration_ms ?? detail.header.duration_ms ?? 0;
+      const durationS =
+        typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0
+          ? Math.round((durationMs / 1000) * 10) / 10
+          : 0;
+      const turns = detail.transcript.map((item) => ({
+        speaker: item.speaker === "supplier" ? "customer" : "ai",
+        text: item.text,
+      }));
+      const res = await fetch("/api/inquiry-v2/qa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          call_id: selectedId,
+          turns,
+          duration_s: durationS,
+          save: true,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        qa_report?: QaReportView;
+        score?: CallScoreView;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setQaError(data.error || "实时质检失败");
+        return;
+      }
+      setLiveQaReport(data.qa_report ?? null);
+      setLiveScore(data.score ?? null);
+    } catch {
+      setQaError("质检请求失败，请稍后重试");
+    } finally {
+      setQaLoading(false);
+    }
+  }, [detail, selectedId, selectedRow?.duration_ms]);
+
+  const activeQaReport = liveQaReport ?? detail?.telemetry?.qa_report ?? null;
+  const activeScore = liveScore ?? detail?.telemetry?.score ?? null;
+  const qaBadge = formatQaBadge(activeQaReport?.grade ?? null);
+  const ttsCostLabel = formatTtsCostCny(detail?.telemetry?.tts_cost_cny_est ?? null);
+  const canRenderRadar = shouldRenderRadarChart(activeScore);
+  const radarData = useMemo(() => {
+    if (!canRenderRadar || !activeScore?.dimensions) {
+      return { points: [], pointsAttr: "" };
+    }
+    return computeRadarPolygonPoints(activeScore.dimensions, { cx: 110, cy: 110, radius: 74 });
+  }, [activeScore, canRenderRadar]);
+  const radarRings = useMemo(
+    () => renderRadarRings(110, 110, 74, radarData.points.length),
+    [radarData.points.length],
+  );
+
   return (
     <div className={styles.page}>
       <div className={styles.containerWide}>
@@ -411,6 +541,9 @@ export default function CallsSummaryPage() {
           <nav className={styles.nav} aria-label="页面导航">
             <Link href="/consult-v2" className={styles.btn}>
               任务工作台
+            </Link>
+            <Link href="/consult-v2/eval" className={styles.btn}>
+              对比测试台
             </Link>
             <Link href="/consult-v2/phone" className={styles.btn}>
               拨号控制台
@@ -643,6 +776,7 @@ export default function CallsSummaryPage() {
                 </div>
                 {selectedRow?.recording.available && selectedRow.recording.url ? (
                   <audio
+                    ref={audioRef}
                     controls
                     preload="none"
                     src={selectedRow.recording.url}
@@ -651,6 +785,128 @@ export default function CallsSummaryPage() {
                 ) : (
                   <p className={styles.cardHint}>
                     暂未检测到本地录音文件（后续接入腾讯云 COS 后将自动归档并支持在线回放）。
+                  </p>
+                )}
+              </div>
+
+              <div className={styles.qaTelemetryCard}>
+                <div className={styles.telemetryHeader}>
+                  <div className={styles.telemetryMeta}>
+                    <span
+                      className={styles.gradePill}
+                      style={{ color: qaBadge.fg, background: qaBadge.bg }}
+                    >
+                      {qaBadge.label}
+                    </span>
+                    <span className={styles.costPill} title="预估 TTS 合成费用">
+                      TTS 成本 {ttsCostLabel}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    disabled={qaLoading || detailLoading || !detail || detail.transcript.length === 0}
+                    onClick={() => void handleRunLiveQa()}
+                  >
+                    {qaLoading ? "质检中…" : "实时质检"}
+                  </button>
+                </div>
+
+                {qaError && <div className={styles.bannerError}>{qaError}</div>}
+
+                {Array.isArray(activeQaReport?.tags) && activeQaReport.tags.length > 0 && (
+                  <div className={styles.tagList}>
+                    {activeQaReport.tags.slice(0, 3).map((tag) => (
+                      <span key={tag} className={styles.tagPill}>
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className={styles.radarLayout}>
+                  {canRenderRadar ? (
+                    <>
+                      <svg
+                        width="196"
+                        height="196"
+                        viewBox="0 0 220 220"
+                        role="img"
+                        aria-label="通话五维质检雷达图"
+                      >
+                        {radarRings.map((pts, idx) => (
+                          <polygon
+                            key={`ring-${idx}`}
+                            points={pts}
+                            fill="none"
+                            stroke="#eef1f6"
+                            strokeWidth="1"
+                          />
+                        ))}
+                        {radarData.points.map((pt) => (
+                          <line
+                            key={`axis-${pt.key}`}
+                            x1="110"
+                            y1="110"
+                            x2={pt.axisX}
+                            y2={pt.axisY}
+                            stroke="#e5ebff"
+                            strokeWidth="1"
+                          />
+                        ))}
+                        {radarData.pointsAttr && (
+                          <polygon
+                            points={radarData.pointsAttr}
+                            fill="rgba(79, 122, 253, 0.18)"
+                            stroke="#4f7afd"
+                            strokeWidth="2"
+                          />
+                        )}
+                        {radarData.points.map((pt) => (
+                          <g key={`pt-${pt.key}`}>
+                            <circle cx={pt.x} cy={pt.y} r="3.5" fill="#4f7afd" />
+                            <text
+                              x={pt.axisX + (pt.axisX - 110) * 0.24}
+                              y={pt.axisY + (pt.axisY - 110) * 0.22}
+                              textAnchor="middle"
+                              dominantBaseline="middle"
+                              fontSize="10"
+                              fill="#606266"
+                            >
+                              {pt.label}
+                            </text>
+                          </g>
+                        ))}
+                      </svg>
+                      <div className={styles.dimList}>
+                        {typeof activeScore?.total_score === "number" &&
+                          Number.isFinite(activeScore.total_score) && (
+                            <div className={styles.dimRow}>
+                              <span>综合评分</span>
+                              <strong className={styles.tabular}>
+                                {Math.round(activeScore.total_score)}
+                              </strong>
+                            </div>
+                          )}
+                        {radarData.points.map((pt) => (
+                          <div key={pt.key} className={styles.dimRow}>
+                            <span>{pt.label}</span>
+                            <strong className={styles.tabular}>{Math.round(pt.value)}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className={styles.radarPlaceholder}>
+                      暂无评分（点击右上角「实时质检」可按防自嗨规则即时评分）
+                    </div>
+                  )}
+                </div>
+
+                {activeQaReport?.reason_summary && (
+                  <p className={styles.qaReasonText}>
+                    <strong>判定依据：</strong>
+                    {activeQaReport.reason_summary}
                   </p>
                 )}
               </div>
@@ -693,18 +949,59 @@ export default function CallsSummaryPage() {
                   <div className={styles.bubbles}>
                     {detail.transcript.map((item) => {
                       const isAgent = item.speaker === "agent";
+                      const isActive = activeJumpId === item.message_id;
+                      const jumpSec = resolveJumpTimestamp(
+                        item,
+                        detail.header.created_at ?? selectedRow?.created_at ?? null,
+                      );
+                      const avatarButton = (
+                        <button
+                          type="button"
+                          disabled={!hasRecordingAudio}
+                          onClick={() => handleJumpToTurn(item)}
+                          className={`${styles.avatarBtn} ${
+                            isAgent ? styles.avatarAgent : styles.avatarUser
+                          } ${isActive ? styles.avatarBtnActive : ""}`}
+                          title={
+                            hasRecordingAudio
+                              ? `点击跳至 ${jumpSec}s 回放`
+                              : "当前通话暂无录音"
+                          }
+                          aria-label={
+                            hasRecordingAudio
+                              ? `跳至 ${jumpSec} 秒回放${isAgent ? "AI 采购" : "对方"}发言`
+                              : `${isAgent ? "AI 采购" : "对方"}头像`
+                          }
+                        >
+                          {isAgent ? "AI" : "客"}
+                        </button>
+                      );
                       return (
                         <div
                           key={item.message_id}
-                          className={isAgent ? styles.bubbleGroupAgent : styles.bubbleGroupUser}
+                          className={isAgent ? styles.bubbleRowAgent : styles.bubbleRowUser}
                         >
-                          <span className={styles.bubbleMeta}>
-                            {isAgent ? "AI 采购" : "对方"}
-                            {item.interrupted ? " · 被打断" : ""}
-                          </span>
-                          <div className={isAgent ? styles.bubbleAgent : styles.bubbleUser}>
-                            {item.text || "（空内容）"}
+                          {!isAgent && avatarButton}
+                          <div className={isAgent ? styles.bubbleBodyAgent : styles.bubbleBodyUser}>
+                            <span className={styles.bubbleMeta}>
+                              {isAgent ? "AI 采购" : "对方"}
+                              {item.interrupted ? " · 被打断" : ""}
+                              {!isAgent &&
+                                typeof item.asr_latency_ms === "number" &&
+                                Number.isFinite(item.asr_latency_ms) && (
+                                  <span
+                                    className={styles.latencyPill}
+                                    title="ASR 识别耗时"
+                                  >
+                                    {Math.round(item.asr_latency_ms)}ms
+                                  </span>
+                                )}
+                            </span>
+                            <div className={isAgent ? styles.bubbleAgent : styles.bubbleUser}>
+                              {item.text || "（空内容）"}
+                            </div>
                           </div>
+                          {isAgent && avatarButton}
                         </div>
                       );
                     })}

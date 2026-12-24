@@ -147,9 +147,24 @@ export type CallArchive = {
     text_ref: string | null;
     interrupted: boolean;
     created_at: string | null;
+    asr_latency_ms: number | null;
   }[];
   recording: { file: string; path: string | null } | null;
   result: { call_result: Record<string, unknown> | null; report: unknown; hangup_reason: string | null };
+  /** 可选遥测与质检摘要（旧通话安全降级为 null，不出现 NaN）。 */
+  telemetry: {
+    tts_cost_cny_est: number | null;
+    qa_report: Record<string, unknown> | null;
+    score: Record<string, unknown> | null;
+  };
+};
+
+export type ArchiveTelemetrySummary = {
+  ttsCostCny: number | null;
+  ttsCostLabel: string;
+  qaGrade: string | null;
+  hasValidScore: boolean;
+  totalScore: number | null;
 };
 
 /**
@@ -350,6 +365,99 @@ const iso = (value: string | Date | null | undefined): string | null =>
 
 const speakerOf = (role: string): "supplier" | "agent" => (role === "user" ? "supplier" : "agent");
 
+const finiteNonNegative = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+function extractAsrLatencyMs(payload: Record<string, unknown> | null): number | null {
+  if (!payload) return null;
+  const directMs =
+    finiteNonNegative(payload.asr_latency_ms) ?? finiteNonNegative(payload.asr_ms);
+  if (directMs !== null) return Math.round(directMs);
+
+  const metrics = asRecord(payload.metrics);
+  if (metrics) {
+    const metricMs =
+      finiteNonNegative(metrics.asr_latency_ms) ?? finiteNonNegative(metrics.asr_ms);
+    if (metricMs !== null) return Math.round(metricMs);
+    const metricDelaySec = finiteNonNegative(metrics.transcription_delay);
+    if (metricDelaySec !== null) return Math.round(metricDelaySec * 1000);
+  }
+
+  const delaySec = finiteNonNegative(payload.transcription_delay);
+  if (delaySec !== null) return Math.round(delaySec * 1000);
+
+  return null;
+}
+
+function extractTtsCostCny(
+  events: ArchiveEvent[],
+  callResult: Record<string, unknown> | null,
+  archive: Record<string, unknown> | null | undefined,
+  result: Record<string, unknown> | null | undefined,
+): number | null {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    if (events[i].kind !== "voice.call_cost") continue;
+    const p = asRecord(events[i].payload);
+    if (!p) continue;
+    const cost =
+      finiteNonNegative(p.tts_cost_cny_est) ??
+      finiteNonNegative(asRecord(p.cost_ledger)?.tts_cost_cny_est);
+    if (cost !== null) return cost;
+  }
+
+  const sources = [callResult, asRecord(archive), asRecord(result)];
+  for (const src of sources) {
+    if (!src) continue;
+    const cost =
+      finiteNonNegative(asRecord(src.cost_ledger)?.tts_cost_cny_est) ??
+      finiteNonNegative(src.tts_cost_cny_est);
+    if (cost !== null) return cost;
+  }
+  return null;
+}
+
+/**
+ * 纯函数：把档案遥测与质检对象整理为前端安全展示值（缺失字段一律降级，绝不输出 NaN）。
+ */
+export function summarizeArchiveTelemetry(
+  archive: Pick<CallArchive, "telemetry"> | null | undefined,
+): ArchiveTelemetrySummary {
+  const telemetry = archive?.telemetry;
+  const ttsCostCny = finiteNonNegative(telemetry?.tts_cost_cny_est);
+  const ttsCostLabel = ttsCostCny !== null ? `¥${ttsCostCny.toFixed(3)}` : "—";
+
+  const qaReport = asRecord(telemetry?.qa_report);
+  const rawGrade = typeof qaReport?.grade === "string" ? qaReport.grade.trim().toUpperCase() : "";
+  const qaGrade = rawGrade ? rawGrade : null;
+
+  const score = asRecord(telemetry?.score);
+  const dims = asRecord(score?.dimensions);
+  let validAxes = 0;
+  if (dims) {
+    for (const v of Object.values(dims)) {
+      if (typeof v === "number" && Number.isFinite(v)) validAxes += 1;
+    }
+  }
+  const hasValidScore = Boolean(score && score.status === "ok" && validAxes >= 3);
+  const totalScore =
+    hasValidScore && typeof score?.total_score === "number" && Number.isFinite(score.total_score)
+      ? score.total_score
+      : null;
+
+  return {
+    ttsCostCny,
+    ttsCostLabel,
+    qaGrade,
+    hasValidScore,
+    totalScore,
+  };
+}
+
 /**
  * 拼装六类记录。顺序与条数都不裁剪：档案要能完整复盘一通电话。
  */
@@ -358,7 +466,26 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
   const tpl = (session.template || {}) as { id?: unknown; title?: unknown; version?: unknown };
 
   const byTurn = new Map<number, CallArchive["turns"][number]>();
+  const asrByMessageId = new Map<string, number>();
+  const asrByTurnId = new Map<number, number>();
+
   for (const event of events) {
+    if (event.kind === "voice.turn_timing" || event.kind === "voice.turn_latency") {
+      const payload = asRecord(event.payload);
+      const asrMs = extractAsrLatencyMs(payload);
+      if (asrMs !== null) {
+        const msgId = typeof payload?.message_id === "string" ? payload.message_id : null;
+        if (msgId) asrByMessageId.set(msgId, asrMs);
+        const turnId =
+          typeof event.turn_id === "number"
+            ? event.turn_id
+            : typeof payload?.turn_id === "number"
+              ? payload.turn_id
+              : null;
+        if (turnId !== null) asrByTurnId.set(turnId, asrMs);
+      }
+    }
+
     if (typeof event.turn_id !== "number") continue;
     const bucket = byTurn.get(event.turn_id) || { turn_id: event.turn_id, events: [] };
     bucket.events.push({
@@ -373,14 +500,20 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
   let turn = -1;
   const transcript = messages.map((message) => {
     if (message.role === "user") turn += 1;
+    const speaker = speakerOf(message.role);
+    const turnId = turn >= 0 ? turn : null;
+    const asrLatencyMs =
+      asrByMessageId.get(message.id) ??
+      (speaker === "supplier" && turnId !== null ? (asrByTurnId.get(turnId) ?? null) : null);
     return {
       message_id: message.id,
-      turn_id: turn >= 0 ? turn : null,
-      speaker: speakerOf(message.role),
+      turn_id: turnId,
+      speaker,
       text: typeof message.text === "string" ? message.text : "",
       text_ref: typeof message.text_ref === "string" ? message.text_ref : null,
       interrupted: Boolean(message.interrupted),
       created_at: iso(message.created_at),
+      asr_latency_ms: asrLatencyMs,
     };
   });
 
@@ -395,7 +528,19 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
         }
       : null;
 
-  const callResult = (input.result?.call_result || null) as Record<string, unknown> | null;
+  const callResult = asRecord(input.result?.call_result);
+  const sessionReport = asRecord(session.report);
+  const ttsCostCnyEst = extractTtsCostCny(events, callResult, input.archive, input.result);
+  const qaReport =
+    asRecord(callResult?.qa_report) ??
+    asRecord(input.result?.qa_report) ??
+    asRecord(input.archive?.qa_report) ??
+    asRecord(sessionReport?.qa_report);
+  const score =
+    asRecord(callResult?.score) ??
+    asRecord(input.result?.score) ??
+    asRecord(input.archive?.score) ??
+    asRecord(sessionReport?.score);
 
   return {
     ok: true,
@@ -431,6 +576,11 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
         (input.archive?.reason as string | undefined) ??
         session.reason ??
         null,
+    },
+    telemetry: {
+      tts_cost_cny_est: ttsCostCnyEst,
+      qa_report: qaReport,
+      score,
     },
   };
 }

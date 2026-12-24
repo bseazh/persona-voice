@@ -8,13 +8,16 @@ Database path resolution order:
 2. Environment variable ``INQUIRY_DB_PATH``
 3. Default path ``data/inquiry-v2.db``
 
-Schema (3 tables):
+Schema (5 tables):
 - ``inquiry_tasks(task_id, title, profile_id, revision, spec_json, updated_at)``
 - ``supplier_sessions(session_id, task_id, supplier_id, status, state_json, result_json, updated_at)``
 - ``task_revisions(id, task_id, revision, change_summary, created_at)``
+- ``qa_reports(call_id, grade, tags_json, reason_summary, extracted_json, score_json, skipped_by_filter, updated_at)``
+- ``eval_runs(run_id, script_name, prompt_count, model_count, ok_cells, error_cells, summary_json, created_at)``
 """
 from __future__ import annotations
 
+from dataclasses import asdict, is_dataclass
 import json
 import os
 import sqlite3
@@ -89,6 +92,31 @@ CREATE TABLE IF NOT EXISTS task_revisions (
 
 CREATE INDEX IF NOT EXISTS idx_task_revisions_task_rev
     ON task_revisions(task_id, revision, id);
+
+CREATE TABLE IF NOT EXISTS qa_reports (
+    call_id TEXT PRIMARY KEY,
+    grade TEXT NOT NULL,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    reason_summary TEXT NOT NULL DEFAULT '',
+    extracted_json TEXT NOT NULL DEFAULT '{}',
+    score_json TEXT,
+    skipped_by_filter INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS eval_runs (
+    run_id TEXT PRIMARY KEY,
+    script_name TEXT NOT NULL,
+    prompt_count INTEGER NOT NULL,
+    model_count INTEGER NOT NULL,
+    ok_cells INTEGER NOT NULL,
+    error_cells INTEGER NOT NULL,
+    summary_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_eval_runs_created_at
+    ON eval_runs(created_at DESC, run_id ASC);
 """
 
 
@@ -118,6 +146,8 @@ def _serialize_json(value: Any, *, default: str = "{}") -> str:
             return json.dumps(value, ensure_ascii=False)
     if isinstance(value, BaseModel):
         return value.model_dump_json()
+    if is_dataclass(value) and not isinstance(value, type):
+        return json.dumps(asdict(value), ensure_ascii=False, default=str)
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
@@ -462,6 +492,184 @@ class SQLiteCheckpointer:
             "revisions": task["revisions"],
         }
 
+    # ------------------------------------------------------------------
+    # QA Reports & Eval Runs CRUD (CCGPT P3)
+    # ------------------------------------------------------------------
+
+    def save_qa_report(
+        self,
+        call_id: str,
+        qa_report: Any,
+        score: Any = None,
+    ) -> dict[str, Any]:
+        """Insert or idempotently update one QA report (+ optional radar score) by call_id."""
+        if is_dataclass(qa_report) and not isinstance(qa_report, type):
+            report_dict = asdict(qa_report)
+        elif isinstance(qa_report, BaseModel):
+            report_dict = qa_report.model_dump()
+        elif isinstance(qa_report, dict):
+            report_dict = dict(qa_report)
+        else:
+            raise TypeError(f"qa_report must be a dataclass, BaseModel, or dict, got {type(qa_report).__name__}")
+
+        grade = str(report_dict.get("grade") or "C")
+        tags = list(report_dict.get("tags") or [])
+        reason_summary = str(report_dict.get("reason_summary") or "")
+        extracted_fields = report_dict.get("extracted_fields")
+        if extracted_fields is None:
+            extracted_fields = {}
+        skipped_by_filter = bool(report_dict.get("skipped_by_filter", False))
+
+        tags_json = _serialize_json(tags, default="[]")
+        extracted_json = _serialize_json(extracted_fields, default="{}")
+        score_json = None if score is None else _serialize_json(score, default="null")
+        updated_at = _utc_now()
+
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO qa_reports (
+                    call_id, grade, tags_json, reason_summary,
+                    extracted_json, score_json, skipped_by_filter, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(call_id) DO UPDATE SET
+                    grade = excluded.grade,
+                    tags_json = excluded.tags_json,
+                    reason_summary = excluded.reason_summary,
+                    extracted_json = excluded.extracted_json,
+                    score_json = excluded.score_json,
+                    skipped_by_filter = excluded.skipped_by_filter,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    call_id,
+                    grade,
+                    tags_json,
+                    reason_summary,
+                    extracted_json,
+                    score_json,
+                    1 if skipped_by_filter else 0,
+                    updated_at,
+                ),
+            )
+
+        return {
+            "call_id": call_id,
+            "grade": grade,
+            "tags": _deserialize_json(tags_json),
+            "reason_summary": reason_summary,
+            "extracted_fields": _deserialize_json(extracted_json),
+            "score": _deserialize_json(score_json),
+            "skipped_by_filter": skipped_by_filter,
+            "updated_at": updated_at,
+        }
+
+    def get_qa_report(self, call_id: str) -> dict[str, Any] | None:
+        """Load one persisted QA report by call_id, or None if not found."""
+        row = self._conn.execute(
+            """
+            SELECT
+                call_id, grade, tags_json, reason_summary,
+                extracted_json, score_json, skipped_by_filter, updated_at
+            FROM qa_reports
+            WHERE call_id = ?
+            """,
+            (call_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "call_id": row["call_id"],
+            "grade": row["grade"],
+            "tags": _deserialize_json(row["tags_json"]) or [],
+            "reason_summary": row["reason_summary"],
+            "extracted_fields": _deserialize_json(row["extracted_json"]) or {},
+            "score": _deserialize_json(row["score_json"]),
+            "skipped_by_filter": bool(row["skipped_by_filter"]),
+            "updated_at": row["updated_at"],
+        }
+
+    def save_eval_run(
+        self,
+        run_id: str,
+        *,
+        script_name: str,
+        prompt_count: int,
+        model_count: int,
+        ok_cells: int,
+        error_cells: int,
+        summary: Any = None,
+    ) -> dict[str, Any]:
+        """Insert or idempotently update one comparison matrix eval run summary."""
+        summary_json = _serialize_json(summary if summary is not None else {}, default="{}")
+        created_at = _utc_now()
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO eval_runs (
+                    run_id, script_name, prompt_count, model_count,
+                    ok_cells, error_cells, summary_json, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(run_id) DO UPDATE SET
+                    script_name = excluded.script_name,
+                    prompt_count = excluded.prompt_count,
+                    model_count = excluded.model_count,
+                    ok_cells = excluded.ok_cells,
+                    error_cells = excluded.error_cells,
+                    summary_json = excluded.summary_json,
+                    created_at = excluded.created_at
+                """,
+                (
+                    run_id,
+                    str(script_name),
+                    int(prompt_count),
+                    int(model_count),
+                    int(ok_cells),
+                    int(error_cells),
+                    summary_json,
+                    created_at,
+                ),
+            )
+        return {
+            "run_id": run_id,
+            "script_name": str(script_name),
+            "prompt_count": int(prompt_count),
+            "model_count": int(model_count),
+            "ok_cells": int(ok_cells),
+            "error_cells": int(error_cells),
+            "summary": _deserialize_json(summary_json),
+            "created_at": created_at,
+        }
+
+    def list_eval_runs(self, *, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        """List saved eval runs ordered by most recently created first."""
+        rows = self._conn.execute(
+            """
+            SELECT
+                run_id, script_name, prompt_count, model_count,
+                ok_cells, error_cells, summary_json, created_at
+            FROM eval_runs
+            ORDER BY created_at DESC, run_id ASC
+            LIMIT ? OFFSET ?
+            """,
+            (limit, offset),
+        ).fetchall()
+        return [
+            {
+                "run_id": row["run_id"],
+                "script_name": row["script_name"],
+                "prompt_count": int(row["prompt_count"]),
+                "model_count": int(row["model_count"]),
+                "ok_cells": int(row["ok_cells"]),
+                "error_cells": int(row["error_cells"]),
+                "summary": _deserialize_json(row["summary_json"]) or {},
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
 
 # ---------------------------------------------------------------------------
 # Module-level zero-config convenience wrappers (respect INQUIRY_DB_PATH)
@@ -566,3 +774,56 @@ def task_queue_next(
 ) -> dict[str, Any] | None:
     with SQLiteCheckpointer(db_path=db_path) as cp:
         return cp.task_queue_next(task_id)
+
+
+def save_qa_report(
+    call_id: str,
+    qa_report: Any,
+    score: Any = None,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_qa_report(call_id, qa_report, score=score)
+
+
+def get_qa_report(
+    call_id: str,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.get_qa_report(call_id)
+
+
+def save_eval_run(
+    run_id: str,
+    *,
+    script_name: str,
+    prompt_count: int,
+    model_count: int,
+    ok_cells: int,
+    error_cells: int,
+    summary: Any = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_eval_run(
+            run_id,
+            script_name=script_name,
+            prompt_count=prompt_count,
+            model_count=model_count,
+            ok_cells=ok_cells,
+            error_cells=error_cells,
+            summary=summary,
+        )
+
+
+def list_eval_runs(
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    db_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.list_eval_runs(limit=limit, offset=offset)
