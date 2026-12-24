@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
+from typing import Literal
 
 from services.conversation.rules import (
     BACKCHANNEL_MAX_CHARS,
@@ -58,6 +60,7 @@ class CallSettings:
     barge_in_guard_s: float = BARGE_IN_GUARD_S
     backchannel_max_chars: int = BACKCHANNEL_MAX_CHARS
     vad_timeout_s: float = VAD_TIMEOUT_S
+    backchannel_enabled: bool = False
 
     @classmethod
     def from_env(cls) -> "CallSettings":
@@ -74,7 +77,56 @@ class CallSettings:
             barge_in_guard_s=_env_float("VOICE_BARGE_IN_GUARD_S", BARGE_IN_GUARD_S),
             backchannel_max_chars=_env_int("VOICE_BACKCHANNEL_MAX_CHARS", BACKCHANNEL_MAX_CHARS),
             vad_timeout_s=_env_float("VOICE_VAD_TIMEOUT_S", VAD_TIMEOUT_S),
+            backchannel_enabled=_env_flag("VOICE_BACKCHANNEL_ENABLED", "0"),
         )
+
+
+_FEMALE_MARKERS: tuple[str, ...] = ("女士", "小姐", "太太", "阿姨", "姐")
+_MALE_MARKERS: tuple[str, ...] = ("先生", "大哥", "叔", "哥")
+_SELF_INTRO_RE = re.compile(
+    r"(?:叫我|我是|我叫)\s*([\u4e00-\u9fff]{1,2}(?:女士|小姐|太太|阿姨|先生|大哥))"
+)
+
+
+@dataclass(frozen=True)
+class CallerProfile:
+    """对方称呼与性别画像（高置信度才注入上下文，低置信度留空）。"""
+
+    gender: Literal["male", "female", "unknown"] = "unknown"
+    confidence: float = 0.0
+    title_hint: str = ""
+
+
+def _classify_title_gender(title: str) -> Literal["male", "female", "unknown"]:
+    if any(marker in title for marker in _FEMALE_MARKERS):
+        return "female"
+    if any(marker in title for marker in _MALE_MARKERS):
+        return "male"
+    return "unknown"
+
+
+def infer_caller_profile(lines: list[str], *, explicit_hint: str | None = None) -> CallerProfile:
+    """根据显式称呼或自报家门推断 CallerProfile；模糊输入一律返回 unknown。"""
+    if explicit_hint is not None:
+        hint = explicit_hint.strip()
+        if not hint:
+            return CallerProfile()
+        gender = _classify_title_gender(hint)
+        confidence = 0.95 if gender != "unknown" else 0.5
+        return CallerProfile(gender=gender, confidence=confidence, title_hint=hint)
+
+    for line in lines:
+        if not line:
+            continue
+        match = _SELF_INTRO_RE.search(line)
+        if not match:
+            continue
+        title = match.group(1).strip()
+        gender = _classify_title_gender(title)
+        if gender != "unknown":
+            return CallerProfile(gender=gender, confidence=0.9, title_hint=title)
+
+    return CallerProfile()
 
 
 @dataclass
@@ -97,6 +149,10 @@ class CallState:
     pending_attention: str | None = None
     last_disposition: str | None = None
     canned_played_this_turn: bool = False
+    caller_profile: CallerProfile = field(default_factory=CallerProfile)
+    backchannel_count: int = 0
+    tts_chars_total: int = 0
+    tts_cost_cny_est: float = 0.0
 
     def take_pending_trigger(self) -> str | None:
         trigger = self.pending_trigger
