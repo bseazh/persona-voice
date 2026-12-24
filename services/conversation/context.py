@@ -202,11 +202,14 @@ class SituationCard:
     asked_questions: tuple[tuple[str, int], ...] = ()
     budget: DialogueBudget = field(default_factory=DialogueBudget)
     caller_title_hint: str | None = None
+    supplier_memory_summary: str | None = None
 
     def render(self, *, enable_turn_read_tag: bool = False) -> str:
         lines: list[str] = []
         if self.caller_title_hint:
             lines.append(f"对方称呼：{self.caller_title_hint}")
+        if self.supplier_memory_summary:
+            lines.append(f"历史记忆：{self.supplier_memory_summary}")
         if self.confirmed:
             lines.append("已记下：" + "；".join(self.confirmed[:8]))
         if self.last_event_turn:
@@ -247,6 +250,8 @@ class SituationCard:
         }
         if self.caller_title_hint:
             trace["caller_title_hint"] = self.caller_title_hint
+        if self.supplier_memory_summary:
+            trace["supplier_memory_summary"] = self.supplier_memory_summary
         return trace
 
 
@@ -279,6 +284,18 @@ def build_situation_card(
         if profile is not None and profile.confidence >= 0.7 and profile.title_hint
         else None
     )
+    mem = getattr(core, "supplier_memory", None)
+    supplier_memory_summary: str | None = None
+    if mem is not None and getattr(mem, "status", None) == "ok":
+        mem_summary = str(getattr(mem, "summary", "") or "").strip()
+        if mem_summary:
+            supplier_memory_summary = mem_summary
+        else:
+            mem_facts = getattr(mem, "facts", None) or {}
+            if isinstance(mem_facts, dict) and mem_facts:
+                supplier_memory_summary = "、".join(
+                    f"{k}={v}" for k, v in list(mem_facts.items())[:4]
+                )
     return SituationCard(
         confirmed=confirmed,
         last_event_turn=last_turn,
@@ -289,6 +306,7 @@ def build_situation_card(
         asked_questions=tuple((g["q"], g["n"]) for g in groups),
         budget=budget,
         caller_title_hint=caller_title_hint,
+        supplier_memory_summary=supplier_memory_summary,
     )
 
 

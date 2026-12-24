@@ -8,12 +8,13 @@ Database path resolution order:
 2. Environment variable ``INQUIRY_DB_PATH``
 3. Default path ``data/inquiry-v2.db``
 
-Schema (5 tables):
+Schema (6 tables):
 - ``inquiry_tasks(task_id, title, profile_id, revision, spec_json, updated_at)``
 - ``supplier_sessions(session_id, task_id, supplier_id, status, state_json, result_json, updated_at)``
 - ``task_revisions(id, task_id, revision, change_summary, created_at)``
 - ``qa_reports(call_id, grade, tags_json, reason_summary, extracted_json, score_json, skipped_by_filter, updated_at)``
 - ``eval_runs(run_id, script_name, prompt_count, model_count, ok_cells, error_cells, summary_json, created_at)``
+- ``supplier_memories(phone, task_id, facts_json, calls_json, summary, disposition, updated_at)``
 """
 from __future__ import annotations
 
@@ -117,6 +118,17 @@ CREATE TABLE IF NOT EXISTS eval_runs (
 
 CREATE INDEX IF NOT EXISTS idx_eval_runs_created_at
     ON eval_runs(created_at DESC, run_id ASC);
+
+CREATE TABLE IF NOT EXISTS supplier_memories (
+    phone TEXT NOT NULL,
+    task_id TEXT NOT NULL DEFAULT '',
+    facts_json TEXT NOT NULL DEFAULT '{}',
+    calls_json TEXT NOT NULL DEFAULT '[]',
+    summary TEXT NOT NULL DEFAULT '',
+    disposition TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (phone, task_id)
+);
 """
 
 
@@ -670,6 +682,108 @@ class SQLiteCheckpointer:
             for row in rows
         ]
 
+    # ------------------------------------------------------------------
+    # Supplier Memories CRUD (CCGPT P1)
+    # ------------------------------------------------------------------
+
+    def save_supplier_memory(
+        self,
+        phone: str,
+        *,
+        call_id: str,
+        facts: dict[str, Any] | None = None,
+        summary: str = "",
+        disposition: str = "",
+        task_id: str | None = None,
+        updated_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert or merge cross-call supplier memory keyed by (phone, task_id)."""
+        norm_phone = (phone or "").strip()
+        norm_task_id = (task_id or "").strip()
+        existing = self.get_supplier_memory(norm_phone, task_id=norm_task_id)
+
+        merged_facts: dict[str, Any] = dict(existing["facts"]) if existing else {}
+        if facts:
+            merged_facts.update(facts)
+
+        merged_calls: list[str] = list(existing["calls"]) if existing else []
+        clean_call_id = (call_id or "").strip()
+        if clean_call_id and clean_call_id not in merged_calls:
+            merged_calls.append(clean_call_id)
+
+        merged_summary = summary if summary else (existing["summary"] if existing else "")
+        merged_disposition = (
+            disposition if disposition else (existing["disposition"] if existing else "")
+        )
+        resolved_updated_at = updated_at if updated_at is not None else _utc_now()
+
+        facts_json = _serialize_json(merged_facts, default="{}")
+        calls_json = _serialize_json(merged_calls, default="[]")
+
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO supplier_memories (
+                    phone, task_id, facts_json, calls_json, summary, disposition, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(phone, task_id) DO UPDATE SET
+                    facts_json = excluded.facts_json,
+                    calls_json = excluded.calls_json,
+                    summary = excluded.summary,
+                    disposition = excluded.disposition,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    norm_phone,
+                    norm_task_id,
+                    facts_json,
+                    calls_json,
+                    merged_summary,
+                    merged_disposition,
+                    resolved_updated_at,
+                ),
+            )
+
+        return {
+            "phone": norm_phone,
+            "task_id": norm_task_id,
+            "facts": merged_facts,
+            "calls": merged_calls,
+            "summary": merged_summary,
+            "disposition": merged_disposition,
+            "updated_at": resolved_updated_at,
+        }
+
+    def get_supplier_memory(
+        self,
+        phone: str,
+        *,
+        task_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Load one supplier memory record by (phone, task_id), or None if not found."""
+        norm_phone = (phone or "").strip()
+        norm_task_id = (task_id or "").strip()
+        row = self._conn.execute(
+            """
+            SELECT phone, task_id, facts_json, calls_json, summary, disposition, updated_at
+            FROM supplier_memories
+            WHERE phone = ? AND task_id = ?
+            """,
+            (norm_phone, norm_task_id),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "phone": row["phone"],
+            "task_id": row["task_id"],
+            "facts": _deserialize_json(row["facts_json"]) or {},
+            "calls": _deserialize_json(row["calls_json"]) or [],
+            "summary": row["summary"],
+            "disposition": row["disposition"],
+            "updated_at": row["updated_at"],
+        }
+
 
 # ---------------------------------------------------------------------------
 # Module-level zero-config convenience wrappers (respect INQUIRY_DB_PATH)
@@ -827,3 +941,36 @@ def list_eval_runs(
 ) -> list[dict[str, Any]]:
     with SQLiteCheckpointer(db_path=db_path) as cp:
         return cp.list_eval_runs(limit=limit, offset=offset)
+
+
+def save_supplier_memory(
+    phone: str,
+    *,
+    call_id: str,
+    facts: dict[str, Any] | None = None,
+    summary: str = "",
+    disposition: str = "",
+    task_id: str | None = None,
+    updated_at: str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.save_supplier_memory(
+            phone,
+            call_id=call_id,
+            facts=facts,
+            summary=summary,
+            disposition=disposition,
+            task_id=task_id,
+            updated_at=updated_at,
+        )
+
+
+def get_supplier_memory(
+    phone: str,
+    *,
+    task_id: str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    with SQLiteCheckpointer(db_path=db_path) as cp:
+        return cp.get_supplier_memory(phone, task_id=task_id)

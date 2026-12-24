@@ -9,6 +9,7 @@ from .checkpointer import (
     SQLiteCheckpointer,
     append_revision,
     get_qa_report,
+    get_supplier_memory,
     list_eval_runs,
     list_tasks,
     load_revisions,
@@ -20,6 +21,7 @@ from .checkpointer import (
     save_eval_run,
     save_qa_report,
     save_session,
+    save_supplier_memory,
     save_task,
     task_queue_next,
 )
@@ -34,6 +36,7 @@ __all__ = [
     "SQLiteCheckpointer",
     "append_revision",
     "get_qa_report",
+    "get_supplier_memory",
     "list_eval_runs",
     "list_tasks",
     "load_revisions",
@@ -45,6 +48,7 @@ __all__ = [
     "save_eval_run",
     "save_qa_report",
     "save_session",
+    "save_supplier_memory",
     "save_task",
     "task_queue_next",
 ]

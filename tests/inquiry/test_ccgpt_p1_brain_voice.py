@@ -1,10 +1,14 @@
 """CCGPT P1：大脑与语音增强测试（Task 1: 实时画像旁路 / 称呼适配）。"""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from services.conversation import supplier_memory
 from services.conversation.call_state import (
     CallSettings,
     CallState,
@@ -165,6 +169,153 @@ class HotwordExtractionTests(unittest.TestCase):
         self.assertIn(call_task.supplier.name, from_call)
 
         self.assertEqual(extract_asr_hotwords(task_spec={}, max_words=0), [])
+
+
+class SupplierMemoryTests(unittest.TestCase):
+    def test_supplier_memory_missing_phone_returns_missing_status(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "memory.db"
+            mem = supplier_memory.get("13800138000", db_path=db_path)
+            self.assertEqual(mem.phone, "13800138000")
+            self.assertEqual(mem.status, "missing")
+            self.assertEqual(mem.reason, "no_record")
+            self.assertEqual(mem.facts, {})
+            self.assertEqual(mem.calls, [])
+
+            blank = supplier_memory.get("   ", db_path=db_path)
+            self.assertEqual(blank.phone, "")
+            self.assertEqual(blank.status, "missing")
+            self.assertEqual(blank.reason, "no_record")
+
+    def test_supplier_memory_record_and_recall_merges_calls_and_facts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "memory.db"
+            first = supplier_memory.record(
+                "13800138000",
+                call_id="call_001",
+                facts={"monthly_rent": 900, "has_stock": True},
+                summary="有现货，月租900",
+                disposition="interested",
+                task_id="task_ws",
+                db_path=db_path,
+            )
+            self.assertEqual(first.status, "ok")
+            self.assertEqual(first.calls, ["call_001"])
+
+            second = supplier_memory.record(
+                " 13800138000 ",
+                call_id="call_002",
+                facts={"monthly_rent": 880, "delivery": "3天"},
+                summary="二通确认月租880，3天到货",
+                task_id="task_ws",
+                db_path=db_path,
+            )
+            self.assertEqual(second.calls, ["call_001", "call_002"])
+            # Duplicate call_id should not be appended twice
+            supplier_memory.record(
+                "13800138000",
+                call_id="call_002",
+                facts={"tax_included": True},
+                task_id="task_ws",
+                db_path=db_path,
+            )
+
+            recalled = supplier_memory.get("13800138000", task_id="task_ws", db_path=db_path)
+            self.assertEqual(recalled.status, "ok")
+            self.assertEqual(recalled.reason, "recalled")
+            self.assertEqual(recalled.calls, ["call_001", "call_002"])
+            self.assertEqual(
+                recalled.facts,
+                {
+                    "monthly_rent": 880,
+                    "has_stock": True,
+                    "delivery": "3天",
+                    "tax_included": True,
+                },
+            )
+            self.assertEqual(recalled.summary, "二通确认月租880，3天到货")
+            self.assertEqual(recalled.disposition, "interested")
+            self.assertTrue(recalled.updated_at)
+
+            # Different task_id is isolated
+            other_task = supplier_memory.get("13800138000", task_id="task_other", db_path=db_path)
+            self.assertEqual(other_task.status, "missing")
+
+    def test_supplier_memory_expired_record_ignored_after_ttl(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "memory.db"
+            old_ts = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat()
+            supplier_memory.record(
+                "13900139000",
+                call_id="call_old",
+                facts={"monthly_rent": 1000},
+                summary="一个月前的报价",
+                db_path=db_path,
+                updated_at=old_ts,
+            )
+
+            expired = supplier_memory.get("13900139000", db_path=db_path, ttl_days=30)
+            self.assertEqual(expired.phone, "13900139000")
+            self.assertEqual(expired.status, "missing")
+            self.assertEqual(expired.reason, "expired")
+            self.assertEqual(expired.facts, {})
+            self.assertEqual(expired.calls, [])
+
+            within_ttl = supplier_memory.get("13900139000", db_path=db_path, ttl_days=60)
+            self.assertEqual(within_ttl.status, "ok")
+
+    def test_supplier_memory_db_error_degrades_gracefully_without_raising(self) -> None:
+        with patch(
+            "services.task.runtime.checkpointer.get_supplier_memory",
+            side_effect=RuntimeError("sqlite locked"),
+        ):
+            mem = supplier_memory.get("13700137000")
+        self.assertEqual(mem.phone, "13700137000")
+        self.assertEqual(mem.status, "missing")
+        self.assertEqual(mem.reason, "memory_unavailable")
+        self.assertEqual(mem.facts, {})
+        self.assertEqual(mem.calls, [])
+
+    def test_context_injects_supplier_memory_only_when_ok_and_non_empty(self) -> None:
+        core = _core()
+        core.supplier_memory = supplier_memory.SupplierMemory(
+            phone="13800138000",
+            status="missing",
+            reason="expired",
+            summary="不应注入",
+        )
+        missing_card = build_situation_card(core)
+        self.assertIsNone(missing_card.supplier_memory_summary)
+        missing_ctx = assemble_turn_context(core)
+        self.assertNotIn("历史记忆：", missing_ctx.situation_text)
+        self.assertNotIn("supplier_memory_summary", missing_card.to_trace_dict())
+
+        core.supplier_memory = supplier_memory.SupplierMemory(
+            phone="13800138000",
+            status="ok",
+            reason="recalled",
+            facts={"monthly_rent": 880},
+            calls=["call_001"],
+            summary="上次确认月租880元",
+        )
+        ok_card = build_situation_card(core)
+        self.assertEqual(ok_card.supplier_memory_summary, "上次确认月租880元")
+        ok_ctx = assemble_turn_context(core)
+        self.assertIn("历史记忆：上次确认月租880元", ok_ctx.situation_text)
+        self.assertEqual(ok_card.to_trace_dict().get("supplier_memory_summary"), "上次确认月租880元")
+        self.assertLessEqual(len(ok_ctx.task_brief), 1200)
+
+        # Fallback to compact facts when summary is empty
+        core.supplier_memory = supplier_memory.SupplierMemory(
+            phone="13800138000",
+            status="ok",
+            reason="recalled",
+            facts={"月租": "880元"},
+            calls=["call_001"],
+            summary="",
+        )
+        facts_card = build_situation_card(core)
+        self.assertEqual(facts_card.supplier_memory_summary, "月租=880元")
 
 
 if __name__ == "__main__":

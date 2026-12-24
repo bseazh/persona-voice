@@ -33,18 +33,21 @@ class ScoreCallStubTests(unittest.TestCase):
 
 
 class SupplierMemoryStubTests(unittest.TestCase):
-    def test_get_returns_not_implemented(self) -> None:
+    def test_get_returns_missing_for_unknown_phone(self) -> None:
         memory = supplier_memory.get("13660199577")
 
         self.assertEqual(memory.phone, "13660199577")
-        self.assertEqual(memory.status, supplier_memory.STATUS_NOT_IMPLEMENTED)
-        self.assertEqual(memory.reason, "尚未实现")
+        self.assertEqual(memory.status, "missing")
+        self.assertEqual(memory.reason, "no_record")
         self.assertEqual(memory.facts, {})
         self.assertEqual(memory.calls, [])
 
-    def test_get_can_carry_the_task_id_it_was_asked_about(self) -> None:
+    def test_get_with_task_id_returns_missing_without_fabricating_facts(self) -> None:
         memory = supplier_memory.get("13660199577", task_id="task_1")
-        self.assertEqual(memory.facts, {"task_id": "task_1"})
+        self.assertEqual(memory.phone, "13660199577")
+        self.assertEqual(memory.status, "missing")
+        self.assertEqual(memory.facts, {})
+        self.assertEqual(memory.calls, [])
 
 
 if __name__ == "__main__":
