@@ -308,3 +308,36 @@ export function resolveJumpTimestamp(
   }
   return 0;
 }
+
+/**
+ * Return true ONLY when a CallScore has status === "ok" and >= 3 finite numeric
+ * dimension axes, so the UI renders a valid SVG radar polygon instead of an empty shape.
+ */
+export function shouldRenderRadarChart(
+  score: { status?: unknown; dimensions?: unknown } | null | undefined,
+): boolean {
+  if (!score || typeof score !== "object" || score.status !== "ok") {
+    return false;
+  }
+  const dims = score.dimensions;
+  if (!dims || typeof dims !== "object" || Array.isArray(dims)) {
+    return false;
+  }
+  let validAxes = 0;
+  for (const val of Object.values(dims as Record<string, unknown>)) {
+    if (typeof val === "number" && Number.isFinite(val)) {
+      validAxes += 1;
+    }
+  }
+  return validAxes >= 3;
+}
+
+/**
+ * Format estimated TTS cost in CNY (e.g. 0.032 -> "¥0.032"), returning "—" when absent or invalid.
+ */
+export function formatTtsCostCny(cost: unknown): string {
+  if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) {
+    return `¥${cost.toFixed(3)}`;
+  }
+  return "—";
+}

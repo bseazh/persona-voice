@@ -8,7 +8,12 @@ import {
   computeRadarPolygonPoints,
   formatQaBadge,
   resolveJumpTimestamp,
+  shouldRenderRadarChart,
 } from "../lib/inquiry-v2/eval-helpers.ts";
+import {
+  buildCallArchive,
+  summarizeArchiveTelemetry,
+} from "../lib/inquiry-v2/call-archive.ts";
 
 test("clampComparisonSelection keeps <=6 prompts and models untouched", () => {
   const prompts = ["p1", "p2", "p3"];
@@ -171,4 +176,134 @@ test("buildComparePayload sends script_turns and omits script_name when custom c
   assert.equal(payload.script_name, undefined);
   assert.deepEqual(payload.script_turns, ["有现货，1200一台", "支持专票"]);
   assert.equal(payload.save, false);
+});
+
+test("buildCallArchive degrades safely on legacy call without asr_latency_ms, tts_cost_cny_est, qa_report, or score", () => {
+  const archive = buildCallArchive({
+    session: {
+      id: "legacy-call-1",
+      title: "旧通话记录",
+      mode: "phone",
+      status: "closed",
+      created_at: "2026-12-01T08:00:00.000Z",
+      duration_ms: null,
+      report: { summary: "历史摘要" },
+    },
+    messages: [
+      { id: "m-1", role: "assistant", text: "您好", created_at: "2026-12-01T08:00:02.000Z" },
+      { id: "m-2", role: "user", text: "不需要", created_at: "2026-12-01T08:00:08.000Z" },
+    ],
+    events: [],
+    result: null,
+  });
+
+  assert.equal(archive.transcript.length, 2);
+  assert.equal(archive.transcript[0].asr_latency_ms, null);
+  assert.equal(archive.transcript[1].asr_latency_ms, null);
+  assert.equal(archive.telemetry.tts_cost_cny_est, null);
+  assert.equal(archive.telemetry.qa_report, null);
+  assert.equal(archive.telemetry.score, null);
+
+  const summary = summarizeArchiveTelemetry(archive);
+  assert.equal(summary.ttsCostCny, null);
+  assert.equal(summary.ttsCostLabel, "—");
+  assert.equal(summary.qaGrade, null);
+  assert.equal(summary.hasValidScore, false);
+  assert.equal(summary.totalScore, null);
+  assert.ok(!JSON.stringify(summary).includes("NaN"));
+});
+
+test("buildCallArchive extracts per-bubble asr_latency_ms and telemetry tts_cost_cny_est / qa_report / score", () => {
+  const archive = buildCallArchive({
+    session: {
+      id: "rich-call-1",
+      title: "含质检与耗时通话",
+      mode: "phone",
+      status: "closed",
+      created_at: "2026-12-24T08:00:00.000Z",
+      duration_ms: 42000,
+    },
+    messages: [
+      { id: "m-a1", role: "assistant", text: "您好，请问有现货吗？", created_at: "2026-12-24T08:00:02.000Z" },
+      { id: "m-u1", role: "user", text: "有现货，1200一台。", created_at: "2026-12-24T08:00:08.000Z" },
+      { id: "m-a2", role: "assistant", text: "能开专票吗？", created_at: "2026-12-24T08:00:12.000Z" },
+      { id: "m-u2", role: "user", text: "可以开13%专票，加微信聊。", created_at: "2026-12-24T08:00:18.000Z" },
+    ],
+    events: [
+      {
+        seq: 1,
+        kind: "voice.turn_timing",
+        turn_id: 0,
+        payload: { message_id: "m-u1", role: "user", metrics: { transcription_delay: 0.345 } },
+      },
+      {
+        seq: 2,
+        kind: "voice.turn_latency",
+        turn_id: 1,
+        payload: { asr_latency_ms: 280 },
+      },
+      {
+        seq: 3,
+        kind: "voice.call_cost",
+        turn_id: null,
+        payload: { tts_cost_cny_est: 0.032 },
+      },
+    ],
+    result: {
+      call_result: {
+        qa_report: { grade: "A", tags: ["有现货", "可加微信"], reason_summary: "客户明确报价并同意加微信" },
+        score: {
+          status: "ok",
+          total_score: 88.5,
+          dimensions: {
+            opening: 90,
+            goal_coverage: 92,
+            spoken_conciseness: 85,
+            interruption_control: 86,
+            hallucination_safety: 90,
+          },
+        },
+      },
+    },
+  });
+
+  assert.equal(archive.transcript[0].asr_latency_ms, null);
+  assert.equal(archive.transcript[1].asr_latency_ms, 345);
+  assert.equal(archive.transcript[2].asr_latency_ms, null);
+  assert.equal(archive.transcript[3].asr_latency_ms, 280);
+  assert.equal(archive.telemetry.tts_cost_cny_est, 0.032);
+  assert.equal(archive.telemetry.qa_report?.grade, "A");
+  assert.equal(archive.telemetry.score?.status, "ok");
+
+  const summary = summarizeArchiveTelemetry(archive);
+  assert.equal(summary.ttsCostCny, 0.032);
+  assert.equal(summary.ttsCostLabel, "¥0.032");
+  assert.equal(summary.qaGrade, "A");
+  assert.equal(summary.hasValidScore, true);
+  assert.equal(summary.totalScore, 88.5);
+});
+
+test("shouldRenderRadarChart returns false when score is missing or status !== 'ok', true only for valid ok scores", () => {
+  assert.equal(shouldRenderRadarChart(null), false);
+  assert.equal(shouldRenderRadarChart(undefined), false);
+  assert.equal(shouldRenderRadarChart({ status: "unimplemented", dimensions: { a: 80, b: 80, c: 80 } }), false);
+  assert.equal(shouldRenderRadarChart({ status: "skipped", dimensions: { a: 80, b: 80, c: 80 } }), false);
+  assert.equal(shouldRenderRadarChart({ status: "ok", dimensions: { a: 80, b: 80 } }), false);
+  assert.equal(
+    shouldRenderRadarChart({ status: "ok", dimensions: { a: Number.NaN, b: 80, c: 90 } }),
+    false,
+  );
+  assert.equal(
+    shouldRenderRadarChart({
+      status: "ok",
+      dimensions: {
+        opening: 80,
+        goal_coverage: 85,
+        spoken_conciseness: 90,
+        interruption_control: 75,
+        hallucination_safety: 95,
+      },
+    }),
+    true,
+  );
 });
