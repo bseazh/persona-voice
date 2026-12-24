@@ -1,7 +1,14 @@
 import {
   crmBlacklistToggle,
+  crmFilterList,
+  crmFilterRun,
+  crmFilterSave,
+  crmFollowLogs,
   crmImport,
   crmList,
+  crmPushToCampaign,
+  crmReport,
+  crmStageUpdate,
   dashboardKpi,
   kbCandidateReview,
   kbCandidatesList,
@@ -22,6 +29,17 @@ export async function GET(req: Request) {
       const dir = url.searchParams.get("direction") === "inbound" ? "inbound" : "outbound";
       const out = await dashboardKpi({ direction: dir });
       return Response.json(out);
+    }
+
+    if (view === "report") {
+      return Response.json(await crmReport());
+    }
+    if (view === "filters") {
+      return Response.json(await crmFilterList());
+    }
+    if (view === "follow_logs") {
+      const phone = url.searchParams.get("phone") ?? "";
+      return Response.json(await crmFollowLogs({ phone }));
     }
 
     const grade = url.searchParams.get("grade") ?? undefined;
@@ -62,6 +80,35 @@ export async function POST(req: Request) {
   const action = String(body.action ?? "").trim();
 
   try {
+    if (action === "filter_run") {
+      return Response.json(
+        await crmFilterRun({
+          spec: (body.spec ?? undefined) as never,
+          filter_id: body.filter_id ? String(body.filter_id) : undefined,
+        }),
+      );
+    }
+    if (action === "filter_save") {
+      return Response.json(
+        await crmFilterSave({ name: String(body.name ?? ""), spec: (body.spec ?? {}) as never }),
+      );
+    }
+    if (action === "stage_update") {
+      return Response.json(
+        await crmStageUpdate({
+          phone: String(body.phone ?? ""),
+          to_stage: String(body.to_stage ?? ""),
+          owner: String(body.owner ?? ""),
+          note: String(body.note ?? ""),
+        }),
+      );
+    }
+    if (action === "push_to_campaign") {
+      const phones = Array.isArray(body.phones) ? body.phones.map(String) : [];
+      return Response.json(
+        await crmPushToCampaign({ campaign_id: String(body.campaign_id ?? ""), phones }),
+      );
+    }
     if (action === "import") {
       const rows = Array.isArray(body.rows) ? (body.rows as Array<Record<string, unknown>>) : [];
       if (rows.length === 0) {

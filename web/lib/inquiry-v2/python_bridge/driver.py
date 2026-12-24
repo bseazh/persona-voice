@@ -1273,6 +1273,88 @@ def _cmd_crm_list(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _cmd_crm_filter_run(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    spec = payload.get("spec")
+    filter_id = payload.get("filter_id")
+    with CrmStore(db_path=payload.get("db_path") or None) as store:
+        if filter_id:
+            leads = store.run_saved_filter(str(filter_id))
+        elif isinstance(spec, dict):
+            leads = store.filter_leads(spec, limit=int(payload.get("limit", 500)))
+        else:
+            raise ValueError("payload requires `spec` object or `filter_id`")
+    return {"ok": True, "leads": leads}
+
+
+def _cmd_crm_filter_save(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    spec = payload.get("spec")
+    if not isinstance(spec, dict):
+        raise ValueError("payload requires `spec` object")
+    with CrmStore(db_path=payload.get("db_path") or None) as store:
+        saved = store.save_filter(str(payload.get("name") or ""), spec, filter_id=payload.get("filter_id"))
+    return {"ok": True, "filter": saved}
+
+
+def _cmd_crm_filter_list(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    with CrmStore(db_path=payload.get("db_path") or None) as store:
+        filters = store.list_filters()
+    return {"ok": True, "filters": filters}
+
+
+def _cmd_crm_stage_update(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    phone = str(payload.get("phone") or "").strip()
+    to_stage = str(payload.get("to_stage") or "").strip()
+    if not phone or not to_stage:
+        raise ValueError("payload requires `phone` and `to_stage`")
+    with CrmStore(db_path=payload.get("db_path") or None) as store:
+        lead = store.update_stage(
+            phone,
+            to_stage,
+            owner=str(payload.get("owner") or ""),
+            note=str(payload.get("note") or ""),
+        )
+    return {"ok": True, "lead": lead}
+
+
+def _cmd_crm_follow_logs(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    phone = str(payload.get("phone") or "").strip()
+    if not phone:
+        raise ValueError("payload requires non-empty `phone`")
+    with CrmStore(db_path=payload.get("db_path") or None) as store:
+        logs = store.list_follow_logs(phone)
+    return {"ok": True, "logs": logs}
+
+
+def _cmd_crm_report(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    with CrmStore(db_path=payload.get("db_path") or None) as store:
+        report = store.compute_crm_report(goal_target=int(payload.get("goal_target") or 10))
+    return {"ok": True, "report": report}
+
+
+def _cmd_crm_push_to_campaign(payload: dict[str, Any]) -> dict[str, Any]:
+    from services.delivery.crm_store import CrmStore
+
+    campaign_id = str(payload.get("campaign_id") or "").strip()
+    phones = payload.get("phones")
+    if not campaign_id or not isinstance(phones, list):
+        raise ValueError("payload requires `campaign_id` and `phones` array")
+    with CrmStore(db_path=payload.get("db_path") or None) as store:
+        result = store.push_to_campaign(campaign_id, [str(p) for p in phones])
+    return {"ok": True, "result": result}
+
+
 def _cmd_crm_import(payload: dict[str, Any]) -> dict[str, Any]:
     from services.delivery.crm_store import CrmStore
 
@@ -1854,6 +1936,13 @@ COMMANDS = {
     "plugins_test": _cmd_plugins_test,
     "crm_list": _cmd_crm_list,
     "crm_import": _cmd_crm_import,
+    "crm_filter_run": _cmd_crm_filter_run,
+    "crm_filter_save": _cmd_crm_filter_save,
+    "crm_filter_list": _cmd_crm_filter_list,
+    "crm_stage_update": _cmd_crm_stage_update,
+    "crm_follow_logs": _cmd_crm_follow_logs,
+    "crm_report": _cmd_crm_report,
+    "crm_push_to_campaign": _cmd_crm_push_to_campaign,
     "crm_blacklist_toggle": _cmd_crm_blacklist_toggle,
     "redial_list": _cmd_redial_list,
     "outreach_send_test": _cmd_outreach_send_test,
