@@ -162,6 +162,74 @@ CREATE TABLE IF NOT EXISTS plugin_configs (
     config_json TEXT NOT NULL DEFAULT '{}',
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS crm_leads (
+    phone TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    company TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    grade TEXT NOT NULL DEFAULT '',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    reason_summary TEXT NOT NULL DEFAULT '',
+    extracted_json TEXT NOT NULL DEFAULT '{}',
+    direction TEXT NOT NULL DEFAULT 'outbound',
+    duration_s REAL NOT NULL DEFAULT 0.0,
+    call_count INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'import',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_crm_leads_grade_updated
+    ON crm_leads(grade, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS crm_blacklist (
+    phone TEXT PRIMARY KEY,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS redial_jobs (
+    job_id TEXT PRIMARY KEY,
+    phone TEXT NOT NULL,
+    grade TEXT NOT NULL,
+    attempt INTEGER NOT NULL DEFAULT 1,
+    scheduled_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    dry_run INTEGER NOT NULL DEFAULT 1,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_redial_jobs_status_sched
+    ON redial_jobs(status, scheduled_at ASC);
+
+CREATE TABLE IF NOT EXISTS outreach_logs (
+    log_id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    event TEXT NOT NULL,
+    status TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_outreach_logs_created
+    ON outreach_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS kb_candidates (
+    candidate_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL DEFAULT '',
+    question TEXT NOT NULL,
+    answer_draft TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_kb_candidates_status
+    ON kb_candidates(status, created_at DESC);
 """
 
 
@@ -1027,6 +1095,11 @@ class SQLiteCheckpointer:
             cfg["updated_at"] = row["updated_at"]
             out.append(cfg)
         return out
+
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """Expose underlying SQLite connection for cohesive domain stores (e.g. CrmStore)."""
+        return self._conn
 
 
 # ---------------------------------------------------------------------------
