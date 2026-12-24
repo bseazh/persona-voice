@@ -40,7 +40,7 @@
 | `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
 | `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量、零 LiveKit 声明式 `SkillEngine`（`on_opening_asr`/`on_user_asr`/`on_barge_in`/`on_timer`/`on_ai_output`）与 `TurnPolicyEngine`（线路保护/连喂阶梯/分级熔断/软拒绝注意/听讲词防误打断） |
 | `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装（≤1,200 字预算，支持模块化 `conversation_presets` 渲染，仅保留主脑主导唯一路径）；`render_opening_template`（真机与文字侧共用开场白渲染） |
-| `services/conversation/call_state.py` | 唯一权威 `CallState`（含 `pending_attention` / `last_disposition` / `speech_started_at`）与不可变 `CallSettings.from_env()`（含 `opening_lead_silence_s` / `barge_in_guard_s` / `backchannel_max_chars` / `vad_stall_timeout_s` / `enable_turn_read_tag` 等开关，回合代码零裸 `os.getenv`） |
+| `services/conversation/call_state.py` | 唯一权威 `CallState`（含 `pending_attention` / `last_disposition` / `canned_played_this_turn`）与不可变 `CallSettings.from_env()`（含 `opening_lead_silence_s` / `barge_in_guard_s` / `backchannel_max_chars` / `vad_timeout_s` / `enable_turn_read_tag` 等开关，回合代码零裸 `os.getenv`） |
 | `services/conversation/archive.py` | 通话档案：超大内容落文件、挂断归档；**白盒回放** `build_turn_trace` / `render_turn_trace`（把快照事件拼成「一轮一卡」） |
 | `services/conversation/brain.py` | LLM 主脑调用抽象（LiveKit 与 OpenAI 兼容 SSE 共用接口） |
 | `services/conversation/live_session.py` | 无状态 Web/评测逐轮会话引擎（委托 `turn.advance_turn`） |
