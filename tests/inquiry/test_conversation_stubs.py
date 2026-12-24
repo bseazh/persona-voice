@@ -17,18 +17,19 @@ from services.conversation import scoring, supplier_memory  # noqa: E402
 
 
 class ScoreCallStubTests(unittest.TestCase):
-    def test_score_call_returns_not_implemented(self) -> None:
+    def test_score_call_without_transcript_returns_missing_transcript(self) -> None:
         result = scoring.score_call("66666666-6666-6666-6666-666666666666")
 
         self.assertEqual(result.call_id, "66666666-6666-6666-6666-666666666666")
-        self.assertEqual(result.status, scoring.STATUS_NOT_IMPLEMENTED)
-        self.assertEqual(result.reason, "尚未实现")
-        self.assertEqual(result.dimensions, {}, "未实现时不得给出任何分数")
+        self.assertEqual(result.status, "missing_transcript")
+        self.assertEqual(result.dimensions, {}, "无逐字稿时不得给出任何分数")
         self.assertTrue(result.notes)
 
-    def test_score_call_rejects_nothing_silently(self) -> None:
+    def test_score_call_rejects_empty_transcript_without_fabricating_score(self) -> None:
         result = scoring.score_call("66666666-6666-6666-6666-666666666666", transcript=[], result={})
-        self.assertEqual(result.status, "not_implemented")
+        self.assertEqual(result.status, "missing_transcript")
+        self.assertEqual(result.dimensions, {})
+        self.assertTrue(result.notes)
 
 
 class SupplierMemoryStubTests(unittest.TestCase):

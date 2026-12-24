@@ -106,7 +106,7 @@
 | `services/conversation/livekit_adapter.py` | L2/L3 zero-overhead LiveKit adapter replacing ProcurementOrchestrator (M2). |
 | `services/conversation/prompt_builder.py` | Unified chat-brain phone-inquiry system prompt from CallTaskSpec. |
 | `services/conversation/rules.py` | 回合规则清单 + 声明式 SkillEngine + 回合策略逻辑（Phase 1 公共底座，FR-001/FR-006）。 |
-| `services/conversation/scoring.py` | 通话自评接口（FR-018）：只定义签名与数据结构，本轮不实现。 |
+| `services/conversation/scoring.py` | 通话自评与防自嗨 A–F 质检引擎（FR-018 / CCGPT P3）。 |
 | `services/conversation/simulated_call.py` | 模拟通话（buyer-talk 2.4–2.7）：供应商客户端、记录器、检查项、评审、写输出。 |
 | `services/conversation/supplier_memory.py` | 供应商记忆接口（FR-018）：只定义签名与数据结构，本轮不实现。 |
 | `services/conversation/text_sim.py` | L1 pure-text simulation channel for fast AI-vs-AI end-to-end testing (M2). |
