@@ -249,6 +249,9 @@ class AgentStore:
             )
             record = agent.model_copy(update={"name": clean_name})
 
+        if record.status == "published" and not (record.opening_template or "").strip():
+            raise ValueError("opening_template_required")
+
         adv = default_advanced_voice()
         adv.update(record.advanced_voice or {})
         config_payload = {

@@ -67,7 +67,15 @@ export type DriverCommand =
   | "outreach_send_test"
   | "kb_candidates_list"
   | "kb_candidate_review"
-  | "dashboard_kpi";
+  | "dashboard_kpi"
+  | "agents_list"
+  | "agents_get"
+  | "agents_save"
+  | "agents_clone_template"
+  | "agents_publish"
+  | "agents_delete"
+  | "agent_groups_list"
+  | "agent_groups_save";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -705,3 +713,92 @@ export const kbCandidateReview = (body: { candidate_id: string; action: "approve
 
 export const dashboardKpi = (body?: { direction?: "outbound" | "inbound" }) =>
   runDriver<{ ok: boolean; kpi: DashboardKpiOut }>("dashboard_kpi", body ?? {});
+
+// CCGPT S1: First-class Agents & AgentGroups.
+export interface AgentGroupOut {
+  group_id: string;
+  name: string;
+  description: string;
+  sort_order: number;
+  created_at?: string;
+}
+
+export interface AgentAdvancedVoiceOut {
+  max_pause_ms: number;
+  interruption_ms: number;
+  barge_in_guard_s: number;
+  opening_lead_silence_s: number;
+  asr_provider: string;
+  tts_voice: string;
+  tts_speed: number;
+  [key: string]: unknown;
+}
+
+export interface AgentRecordOut {
+  agent_id: string;
+  group_id: string;
+  name: string;
+  direction: "outbound" | "inbound";
+  status: "draft" | "published";
+  source_profile_id: string;
+  opening_template: string;
+  system_prompt: string;
+  conversation_presets: string[];
+  skill_ids: string[];
+  kb_ids: string[];
+  qa_template_id: string;
+  advanced_voice: AgentAdvancedVoiceOut;
+  task_spec: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentProfileSummaryOut {
+  profile_id: string;
+  objective: string;
+}
+
+export const agentsList = (body?: {
+  group_id?: string;
+  status?: string;
+  direction?: string;
+  search?: string;
+}) =>
+  runDriver<{
+    ok: boolean;
+    agents: AgentRecordOut[];
+    groups: AgentGroupOut[];
+    profiles: AgentProfileSummaryOut[];
+  }>("agents_list", body ?? {});
+
+export const agentsGet = (body: { agent_id: string }) =>
+  runDriver<{ ok: boolean; agent: AgentRecordOut }>("agents_get", body);
+
+export const agentsSave = (
+  body:
+    | { agent: Partial<AgentRecordOut> & { name?: string } }
+    | { request: string; name?: string; direction?: "outbound" | "inbound"; group_id?: string },
+) => runDriver<{ ok: boolean; agent: AgentRecordOut }>("agents_save", body);
+
+export const agentsCloneTemplate = (body: {
+  profile_id: string;
+  name?: string;
+  group_id?: string;
+  direction?: "outbound" | "inbound";
+}) => runDriver<{ ok: boolean; agent: AgentRecordOut }>("agents_clone_template", body);
+
+export const agentsPublish = (body: { agent_id: string }) =>
+  runDriver<{ ok: boolean; agent: AgentRecordOut }>("agents_publish", body);
+
+export const agentsDelete = (body: { agent_id: string }) =>
+  runDriver<{ ok: boolean; deleted: boolean }>("agents_delete", body);
+
+export const agentGroupsList = () =>
+  runDriver<{ ok: boolean; groups: AgentGroupOut[] }>("agent_groups_list", {});
+
+export const agentGroupsSave = (body: {
+  group_id?: string;
+  name: string;
+  description?: string;
+  sort_order?: number;
+}) => runDriver<{ ok: boolean; group: AgentGroupOut }>("agent_groups_save", body);
