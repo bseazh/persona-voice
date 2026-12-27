@@ -1,14 +1,22 @@
 """First-class Agent & AgentGroup SQLite store (CCGPT S1)."""
 from __future__ import annotations
 
+import inspect
+import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+import requests
+
 from services.conversation.prompt_builder import build_chat_brain_prompt
-from services.task.main_agent.intake import load_profile, parse_requirement_universal
+from services.task.main_agent.intake import (
+    IntakeResult,
+    load_profile,
+    parse_requirement_universal,
+)
 from services.task.runtime.checkpointer import SQLiteCheckpointer
 from services.task.schemas import (
     CallTaskSpec,
@@ -28,6 +36,23 @@ MAX_AGENT_NAME_CHARS = 80
 MAX_SYSTEM_PROMPT_CHARS = 1200
 VALID_DIRECTIONS = ("outbound", "inbound")
 VALID_STATUSES = ("draft", "published")
+
+_LIVE_LLM_TIMEOUT_S = 12
+
+_LIVE_LLM_PROVIDER_DEFAULTS: tuple[tuple[str, str, str, str], ...] = (
+    # (api key env, base URL override env, default base URL, default model)
+    ("DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "https://api.deepseek.com", "deepseek-chat"),
+    ("OPENAI_API_KEY", "OPENAI_BASE_URL", "https://api.openai.com/v1", "gpt-4o-mini"),
+    (
+        "DASHSCOPE_API_KEY",
+        "",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "qwen-plus",
+    ),
+)
+
+_PROMPT_CLAMP_SEPARATORS = ("\n", "。", "！", "？", "；", "! ", "? ", ". ")
+_PROMPT_CLAMP_MIN_KEEP_CHARS = 200
 
 
 def default_advanced_voice() -> dict[str, Any]:
@@ -85,6 +110,17 @@ def _normalize_presets(raw_presets: list[str] | None) -> list[str]:
     return valid or list(DEFAULT_CONVERSATION_PRESETS)
 
 
+def _clamp_system_prompt(rendered: str) -> str:
+    """Hard budget <= 1,200 chars, cut at the last line/sentence boundary inside it."""
+    if len(rendered) <= MAX_SYSTEM_PROMPT_CHARS:
+        return rendered
+    cut = rendered[:MAX_SYSTEM_PROMPT_CHARS]
+    boundary = max(cut.rfind(sep) for sep in _PROMPT_CLAMP_SEPARATORS)
+    if boundary + 1 >= _PROMPT_CLAMP_MIN_KEEP_CHARS:
+        return cut[: boundary + 1].rstrip()
+    return cut.rstrip()
+
+
 def _render_system_prompt_from_spec(spec: InquiryTaskSpec) -> str:
     """Render a concise static system prompt (<= 1,200 chars) from an InquiryTaskSpec."""
     preview_supplier = SupplierRef(
@@ -97,10 +133,75 @@ def _render_system_prompt_from_spec(spec: InquiryTaskSpec) -> str:
         supplier=preview_supplier,
         call_task_id=f"preview_{spec.task_id}",
     )
-    rendered = build_chat_brain_prompt(call_spec).strip()
-    if len(rendered) <= MAX_SYSTEM_PROMPT_CHARS:
-        return rendered
-    return rendered[: MAX_SYSTEM_PROMPT_CHARS - 1].rstrip() + "…"
+    return _clamp_system_prompt(build_chat_brain_prompt(call_spec).strip())
+
+
+def _resolve_live_llm_complete() -> Callable[[str], str] | None:
+    """Env-keyed OpenAI-compatible chat-completion callable; None when no key is set.
+
+    Resolution order: DEEPSEEK_API_KEY → OPENAI_API_KEY → DASHSCOPE_API_KEY.
+    Only os.environ is read (never .env files); 12s timeout, no retries — callers
+    must fall back to offline intake on any exception.
+    """
+    for key_env, base_url_env, default_base_url, default_model in _LIVE_LLM_PROVIDER_DEFAULTS:
+        api_key = os.environ.get(key_env)
+        if not api_key:
+            continue
+        base_url = (os.environ.get(base_url_env) if base_url_env else "") or default_base_url
+        model = os.environ.get("LLM_MODEL") or default_model
+
+        def _complete(
+            prompt: str,
+            _api_key: str = api_key,
+            _base_url: str = base_url,
+            _model: str = model,
+        ) -> str:
+            response = requests.post(
+                f"{_base_url.rstrip('/')}/chat/completions",
+                headers={"Authorization": f"Bearer {_api_key}"},
+                json={
+                    "model": _model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.2,
+                    "stream": False,
+                },
+                timeout=_LIVE_LLM_TIMEOUT_S,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            return str(payload["choices"][0]["message"]["content"] or "")
+
+        return _complete
+    return None
+
+
+def _adapt_llm_complete(fn: Callable[..., str], request_text: str) -> Callable[[str], str]:
+    """Normalize an injected completion callable to intake's one-arg LLMComplete contract.
+
+    Intake calls ``fn(rendered_prompt)``; callables accepting two or more REQUIRED
+    positional args (e.g. ``(system_prompt, user_prompt)``) are wrapped as
+    ``fn(rendered_prompt, request_text)`` — rendered intake prompt first, raw request
+    text second. Params bound by default do not count: the env-resolved ``_complete``
+    binds api_key/base_url/model that way, and counting them would misroute
+    ``request_text`` into the Authorization header.
+    """
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+        required_positional = sum(
+            1
+            for p in params
+            if p.kind
+            in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            and p.default is inspect.Parameter.empty
+        )
+        accepts_extra = any(
+            p.kind is inspect.Parameter.VAR_POSITIONAL for p in params
+        )
+    except (TypeError, ValueError):
+        return fn  # non-introspectable callable: assume the one-arg contract
+    if required_positional >= 2 or accepts_extra:
+        return lambda prompt: fn(prompt, request_text)
+    return fn
 
 
 def _derive_name_from_request(request_text: str, spec: InquiryTaskSpec) -> str:
@@ -330,6 +431,35 @@ class AgentStore:
             task_spec=spec.model_dump(mode="json"),
         )
 
+    def _intake_result(
+        self,
+        text: str,
+        *,
+        mode: Literal["auto", "live", "offline"],
+        llm_complete: Callable[..., str] | None,
+    ) -> IntakeResult:
+        """Resolve intake for `mode`: live LLM when available, offline otherwise/always.
+
+        - `offline` is deterministic and 0-token; an injected `llm_complete` is ignored.
+        - `auto`/`live` use the injected callable or the env-resolved one; with none
+          configured (or on any LLM error: timeout, bad key, malformed payload) they
+          fall back cleanly to offline template parsing — never raise out of here.
+        """
+        fn = llm_complete
+        if fn is None and mode in ("auto", "live"):
+            fn = _resolve_live_llm_complete()
+        if mode == "offline" or fn is None:
+            return parse_requirement_universal(text, mode="offline")
+        try:
+            return parse_requirement_universal(
+                text,
+                mode="live",
+                llm_complete=_adapt_llm_complete(fn, text),
+                fallback_to_template=True,
+            )
+        except Exception:
+            return parse_requirement_universal(text, mode="offline")
+
     def create_from_request(
         self,
         request_text: str,
@@ -337,11 +467,13 @@ class AgentStore:
         name: str | None = None,
         direction: Literal["outbound", "inbound"] = "outbound",
         group_id: str = "default",
+        mode: Literal["auto", "live", "offline"] = "auto",
+        llm_complete: Callable[..., str] | None = None,
     ) -> AgentRecord:
         text = (request_text or "").strip()
         if not text and not (name or "").strip():
             raise ValueError("request_text or name is required")
-        intake_result = parse_requirement_universal(text, mode="offline")
+        intake_result = self._intake_result(text, mode=mode, llm_complete=llm_complete)
         spec = intake_result.spec
         agent_name = (name or "").strip() or _derive_name_from_request(text, spec)
         opening = _build_default_opening(spec)

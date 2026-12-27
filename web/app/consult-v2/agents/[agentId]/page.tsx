@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   buildCompiledPromptPreview,
+  buildOpeningAuditionRequest,
   checkPromptBudget,
   clampAdvancedVoiceConfig,
   evaluateAgentReadiness,
+  serializeAgentSavePayload,
   togglePresetSelection,
 } from "@/lib/inquiry-v2/agent-workbench-helpers";
 import type {
@@ -86,6 +88,18 @@ export default function AgentEditorPage() {
     silence_hits: 0,
   });
 
+  // 开场白一键试听状态（W1 Day 1）
+  const [auditionVars, setAuditionVars] = useState<{ supplier_short: string; contact_name: string }>({
+    supplier_short: "",
+    contact_name: "",
+  });
+  const [auditionLoading, setAuditionLoading] = useState(false);
+  const [auditionPlaying, setAuditionPlaying] = useState(false);
+  const [auditionPreviewText, setAuditionPreviewText] = useState("");
+  const [auditionLatencyMs, setAuditionLatencyMs] = useState<number | null>(null);
+  const [auditionError, setAuditionError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
   const loadAgent = useCallback(async () => {
     if (!agentId) return;
     setLoading(true);
@@ -109,6 +123,20 @@ export default function AgentEditorPage() {
   useEffect(() => {
     void loadAgent();
   }, [loadAgent]);
+
+  // 组件卸载时清理试听音频，避免离开页面后声音继续播放。
+  useEffect(() => {
+    return () => {
+      const current = audioRef.current;
+      if (current) {
+        current.onended = null;
+        current.onerror = null;
+        current.pause();
+        current.src = "";
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!drawerOpen || scripts.length > 0) return;
@@ -203,7 +231,7 @@ export default function AgentEditorPage() {
       const resp = await fetch(`/api/inquiry-v2/agents/${encodeURIComponent(agent.agent_id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agent }),
+        body: serializeAgentSavePayload(agent),
       });
       const data = await resp.json();
       if (!resp.ok || data.ok === false || !data.agent) {
@@ -384,6 +412,80 @@ export default function AgentEditorPage() {
     void runTextCompare([trimmed]);
   };
 
+  // 停止并释放当前试听音频（分离事件回调后再清 src，避免残留 onerror 误报）。
+  const stopAuditionAudio = useCallback(() => {
+    const current = audioRef.current;
+    if (current) {
+      current.onended = null;
+      current.onerror = null;
+      current.pause();
+      current.src = "";
+      audioRef.current = null;
+    }
+    setAuditionPlaying(false);
+  }, []);
+
+  // 开场白一键试听：先停上一段音频（防双击叠音），再经唯一渲染入口合成播放。
+  const handleAuditionOpening = useCallback(async () => {
+    if (!agent) return;
+    stopAuditionAudio();
+    setAuditionError(null);
+    const request = buildOpeningAuditionRequest({
+      opening_template: agent.opening_template ?? "",
+      variables: { ...auditionVars },
+      tts_voice: agent.advanced_voice?.tts_voice,
+      speed: clampedVoice.tts_speed,
+    });
+    if (!request) {
+      setAuditionError("请先填写开场白模板，再进行一键试听。");
+      return;
+    }
+    setAuditionLoading(true);
+    try {
+      const resp = await fetch("/api/inquiry-v2/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      });
+      const data = (await resp.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        detail?: string;
+        audio_base64?: string;
+        audio_mime?: string;
+        rendered_text?: string;
+        tts_latency_ms?: number;
+      } | null;
+      if (!resp.ok || !data?.ok) {
+        const detail = data?.detail ? `：${data.detail}` : "";
+        throw new Error(`${data?.error || `试听请求失败（HTTP ${resp.status}）`}${detail}`);
+      }
+      setAuditionPreviewText(String(data.rendered_text ?? ""));
+      const latency = Number(data.tts_latency_ms);
+      setAuditionLatencyMs(Number.isFinite(latency) ? latency : null);
+      const audio = new Audio(`data:${data.audio_mime || "audio/mp3"};base64,${data.audio_base64}`);
+      audioRef.current = audio;
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          stopAuditionAudio();
+        }
+      };
+      audio.onerror = () => {
+        if (audioRef.current === audio) {
+          stopAuditionAudio();
+          setAuditionError("试听音频播放失败，请重试。");
+        }
+      };
+      setAuditionPlaying(true);
+      await audio.play();
+    } catch (err) {
+      stopAuditionAudio();
+      setAuditionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAuditionLoading(false);
+    }
+  }, [agent, auditionVars, clampedVoice.tts_speed, stopAuditionAudio]);
+
   return (
     <ConsoleShell title="智能体三栏工作台">
       <div className={styles.editorRoot}>
@@ -509,6 +611,68 @@ export default function AgentEditorPage() {
                       value={agent.opening_template}
                       onChange={(e) => updateAgentField("opening_template", e.target.value)}
                     />
+                  </div>
+
+                  <div className={styles.field}>
+                    <span className={styles.label}>开场白一键试听（试听变量留空由后端智能兜底）</span>
+                    <div className={styles.auditionVarRow}>
+                      <label className={styles.auditionVarItem}>
+                        <span>供应商简称</span>
+                        <input
+                          type="text"
+                          className={styles.input}
+                          value={auditionVars.supplier_short}
+                          onChange={(e) =>
+                            setAuditionVars((prev) => ({ ...prev, supplier_short: e.target.value }))
+                          }
+                          placeholder="留空则智能兜底"
+                        />
+                      </label>
+                      <label className={styles.auditionVarItem}>
+                        <span>联系人姓氏</span>
+                        <input
+                          type="text"
+                          className={styles.input}
+                          value={auditionVars.contact_name}
+                          onChange={(e) =>
+                            setAuditionVars((prev) => ({ ...prev, contact_name: e.target.value }))
+                          }
+                          placeholder="留空则智能兜底"
+                        />
+                      </label>
+                    </div>
+                    {auditionPreviewText && (
+                      <pre className={styles.auditionPreview}>试听文本：{auditionPreviewText}</pre>
+                    )}
+                    <div className={styles.auditionControls}>
+                      <button
+                        type="button"
+                        className={styles.btnPrimary}
+                        disabled={auditionLoading || !agent}
+                        onClick={() => void handleAuditionOpening()}
+                      >
+                        {auditionLoading ? "合成中..." : "一键试听"}
+                      </button>
+                      {auditionPlaying && (
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          onClick={stopAuditionAudio}
+                        >
+                          停止播放
+                        </button>
+                      )}
+                      {auditionLatencyMs !== null && (
+                        <span className={styles.auditionLatency}>
+                          TTS 延迟 {auditionLatencyMs} ms
+                        </span>
+                      )}
+                    </div>
+                    {auditionError && (
+                      <div className={styles.auditionError} role="alert">
+                        {auditionError}
+                      </div>
+                    )}
                   </div>
 
                   <div className={styles.field}>

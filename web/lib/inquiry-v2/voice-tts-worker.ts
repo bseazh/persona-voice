@@ -2,10 +2,13 @@
  * Persistent warm Python TTS worker pool (singleton per Node process).
  * Eliminates ~800ms cold Python + dashscope import penalty on every voice turn.
  */
-import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
+
+import { resolvePythonBin } from "@/lib/inquiry-v2/driver-client";
 
 interface PendingReq {
   resolve: (val: TtsResult) => void;
@@ -48,11 +51,9 @@ class WarmTtsWorker {
       return this.proc;
     }
     const root = findRepoRoot();
-    const proc = spawn(
-      path.join(root, ".venv-agent/bin/python"),
-      [path.join(root, DAEMON_REL)],
-      { cwd: root },
-    );
+    const proc = spawn(resolvePythonBin(root), [path.join(root, DAEMON_REL)], {
+      cwd: root,
+    });
     const rl = readline.createInterface({ input: proc.stdout });
     rl.on("line", (line) => {
       try {

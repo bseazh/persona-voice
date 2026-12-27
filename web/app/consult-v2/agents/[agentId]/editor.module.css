@@ -405,6 +405,63 @@
   overflow-y: auto;
 }
 
+/* 开场白一键试听（W1 Day 1） */
+.auditionVarRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auditionVarItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 140px;
+  font-size: 12px;
+  color: var(--pv-ink-secondary);
+}
+
+.auditionPreview {
+  background: var(--pv-bg-subtle);
+  border: 1px solid var(--pv-border-light);
+  border-radius: var(--pv-radius-md);
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--pv-ink-primary);
+  margin: 0;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.auditionControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auditionLatency {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pv-primary);
+  font-weight: 600;
+}
+
+.auditionError {
+  font-size: 12px;
+  color: var(--pv-danger);
+  background: var(--pv-danger-bg);
+  border: 1px solid var(--pv-danger-border);
+  border-radius: var(--pv-radius-md);
+  padding: 8px 10px;
+  word-break: break-word;
+}
+
 .metaList {
   display: flex;
   flex-direction: column;

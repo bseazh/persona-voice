@@ -1503,6 +1503,7 @@ def _cmd_agents_save(payload: dict[str, Any]) -> dict[str, Any]:
                 name=payload.get("name"),
                 direction=payload.get("direction") or "outbound",
                 group_id=payload.get("group_id") or "default",
+                mode=payload.get("mode") or "auto",
             )
         else:
             if not isinstance(raw_agent, dict):
@@ -1889,6 +1890,26 @@ def _cmd_prompt_templates_save(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "template": tpl}
 
 
+def _cmd_opening_preview(payload: dict[str, Any]) -> dict[str, Any]:
+    """开场白模板渲染（W1 Day 1 一键试听）：真机、文字模拟、网页试听共用唯一入口。"""
+    from services.conversation.prompt_builder import render_opening_text
+
+    variables = payload.get("variables") or {}
+    if not isinstance(variables, dict):
+        raise ValueError("`variables` must be an object of string values")
+    rendered = render_opening_text(
+        str(payload.get("opening_template") or ""),
+        variables,
+        fallback_objective=str(payload.get("fallback_objective") or ""),
+        fallback_identity=str(payload.get("fallback_identity") or ""),
+    )
+    return {
+        "ok": True,
+        "rendered_text": rendered,
+        "placeholder_leaks": rendered.count("{") + rendered.count("}"),
+    }
+
+
 def _cmd_prompt_templates_delete(payload: dict[str, Any]) -> dict[str, Any]:
     from services.task.knowledge_store import KnowledgeStore
 
@@ -1904,6 +1925,7 @@ def _cmd_prompt_templates_delete(payload: dict[str, Any]) -> dict[str, Any]:
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
+    "opening-preview": _cmd_opening_preview,
     "intake": _cmd_intake,
     "clarify": _cmd_clarify,
     "plan": _cmd_plan,
