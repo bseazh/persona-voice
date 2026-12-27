@@ -197,6 +197,7 @@ class TestDriverAgents(unittest.TestCase):
                     "name": "一句话工作站询价",
                     "direction": "outbound",
                     "group_id": "grp_rental",
+                    "mode": "offline",
                 },
             )
             self.assertEqual(code_req, 0, out_req)

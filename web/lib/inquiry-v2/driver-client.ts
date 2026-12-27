@@ -30,6 +30,7 @@ import type {
 export type DriverCommand =
   | "profiles"
   | "prompt-preview"
+  | "opening-preview"
   | "intake"
   | "clarify"
   | "plan"
@@ -133,7 +134,7 @@ function findRepoRoot(): string {
   throw new DriverError("repo_root_not_found", `${DRIVER_REL} missing under any cwd candidate`);
 }
 
-function resolvePythonBin(repoRoot: string): string {
+export function resolvePythonBin(repoRoot: string): string {
   const fromEnv = process.env.INQUIRY_PYTHON?.trim();
   if (fromEnv) return fromEnv;
   const venvPython = path.join(repoRoot, ".venv-agent/bin/python");
@@ -229,6 +230,19 @@ export interface PromptPreviewOut {
 }
 export const promptPreview = (body: { task: unknown }) =>
   runDriver<PromptPreviewOut>("prompt-preview", body);
+
+// W1 Day 1 开场白一键试听：渲染走唯一入口 render_opening_text（0-token 离线确定性）。
+export interface OpeningPreviewOut {
+  ok: boolean;
+  rendered_text: string;
+  placeholder_leaks: number;
+}
+export const openingPreview = (body: {
+  opening_template: string;
+  variables?: Record<string, string>;
+  fallback_objective?: string;
+  fallback_identity?: string;
+}) => runDriver<OpeningPreviewOut>("opening-preview", body);
 export const sessionStart = (body: {
   task?: unknown;
   spec?: unknown;
