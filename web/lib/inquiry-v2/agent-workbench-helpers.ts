@@ -341,6 +341,58 @@ export function evaluateAgentReadiness(agent: {
   };
 }
 
+export interface OpeningAuditionRequestInput {
+  opening_template: string;
+  variables: Record<string, string>;
+  tts_voice?: string;
+  speed?: number;
+}
+
+export interface OpeningAuditionRequest {
+  opening_template: string;
+  variables: Record<string, string>;
+  speed: number;
+  voice_id?: string;
+}
+
+/**
+ * 构造「开场白一键试听」的 /api/inquiry-v2/voice/tts 请求体。
+ * 铁律：绝不携带 text 字段——路由侧 text 优先级高于 opening_template，
+ * 一旦混入 text 会绕过开场白唯一渲染入口（空值兜底、花括号清洗全部失效）。
+ * 空串变量必须原样保留（兜底由 prompt_builder 统一负责），speed 夹紧到 [0.5, 2.0]，
+ * 音色仅在非空时转发 voice_id；模板为空白时返回 null（不发起请求）。
+ */
+export function buildOpeningAuditionRequest(
+  input: OpeningAuditionRequestInput | null | undefined,
+): OpeningAuditionRequest | null {
+  const template = String(input?.opening_template ?? "").trim();
+  if (!template) return null;
+
+  const variables: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input?.variables ?? {})) {
+    variables[key] = String(value ?? "");
+  }
+
+  const speedRaw = Number(input?.speed);
+  const speed = Number.isFinite(speedRaw) ? Math.min(2.0, Math.max(0.5, speedRaw)) : 1.0;
+
+  const voiceId = String(input?.tts_voice ?? "").trim();
+  const request: OpeningAuditionRequest = { opening_template: template, variables, speed };
+  if (voiceId) {
+    request.voice_id = voiceId;
+  }
+  return request;
+}
+
+/**
+ * handleSave 的序列化缝：整包 { agent } 信封直传 PUT /api/inquiry-v2/agents/[agentId]，
+ * 保证 opening_template / system_prompt / conversation_presets / advanced_voice /
+ * skill_ids / kb_ids / task_spec 全量持久化，页面刷新后 100% 还原。
+ */
+export function serializeAgentSavePayload<T extends object>(agent: T): string {
+  return JSON.stringify({ agent });
+}
+
 export function buildCompiledPromptPreview(agent: {
   name?: string;
   direction?: string;

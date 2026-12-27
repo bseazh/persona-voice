@@ -48,6 +48,94 @@ test("tts: 空 text 且空 opening_template 必须 400 text_required", async () 
   assert.equal(out.error, "text_required");
 });
 
+// ---- Task 4：buildOpeningAuditionRequest 纯函数（编辑器一键试听请求构造） ----
+
+test("helpers: buildOpeningAuditionRequest 去模板首尾空白、保留空串变量、缺省语速 1.0", async () => {
+  const { buildOpeningAuditionRequest } = await import(
+    "../lib/inquiry-v2/agent-workbench-helpers.ts"
+  );
+  const req = buildOpeningAuditionRequest({
+    opening_template: "  你好，请问是{{supplier_short}}吗？  ",
+    variables: { supplier_short: "", contact_name: "" },
+  });
+  assert.ok(req, "非空模板必须返回请求对象");
+  assert.equal(req.opening_template, "你好，请问是{{supplier_short}}吗？");
+  assert.deepEqual(
+    req.variables,
+    { supplier_short: "", contact_name: "" },
+    "空串变量必须原样保留（空值兜底交给后端唯一渲染入口）",
+  );
+  assert.equal(req.speed, 1.0, "未传 speed 必须回落 1.0");
+  assert.equal(req.voice_id, undefined, "未传音色不得携带 voice_id");
+  assert.ok(!("text" in req), "试听请求严禁携带 text 字段（路由 text 优先会绕过开场白渲染）");
+});
+
+test("helpers: buildOpeningAuditionRequest 仅音色非空时转发 voice_id，并夹紧 speed 到 [0.5,2.0]", async () => {
+  const { buildOpeningAuditionRequest } = await import(
+    "../lib/inquiry-v2/agent-workbench-helpers.ts"
+  );
+  const withVoice = buildOpeningAuditionRequest({
+    opening_template: "你好",
+    variables: {},
+    tts_voice: "  female-shaonv  ",
+    speed: 5,
+  });
+  assert.equal(withVoice.voice_id, "female-shaonv");
+  assert.equal(withVoice.speed, 2.0, "speed 超上限必须夹紧到 2.0");
+  const slow = buildOpeningAuditionRequest({
+    opening_template: "你好",
+    variables: {},
+    tts_voice: "   ",
+    speed: 0.1,
+  });
+  assert.ok(!("voice_id" in slow), "空白音色不得携带 voice_id 键");
+  assert.equal(slow.speed, 0.5, "speed 低于下限必须夹紧到 0.5");
+});
+
+test("helpers: buildOpeningAuditionRequest 空白模板必须返回 null", async () => {
+  const { buildOpeningAuditionRequest } = await import(
+    "../lib/inquiry-v2/agent-workbench-helpers.ts"
+  );
+  assert.equal(buildOpeningAuditionRequest({ opening_template: "   ", variables: {} }), null);
+  assert.equal(buildOpeningAuditionRequest({ opening_template: "", variables: {} }), null);
+  assert.equal(buildOpeningAuditionRequest(null), null);
+});
+
+// ---- Task 4：保存-刷新持久化契约（handleSave 序列化缝，整包 { agent } 信封） ----
+
+test("helpers: serializeAgentSavePayload 必须整包携带 7 个持久化字段（保存-刷新 100% 还原）", async () => {
+  const { serializeAgentSavePayload } = await import(
+    "../lib/inquiry-v2/agent-workbench-helpers.ts"
+  );
+  const agent = {
+    agent_id: "agt_test_1",
+    name: "测试智能体",
+    opening_template: "你好，请问是{{supplier_short}}吗？",
+    system_prompt: "你是工作站租赁询价助理。",
+    conversation_presets: ["noise_guard", "short_turn"],
+    advanced_voice: { asr_provider: "qwen", tts_voice: "female-shaonv", tts_speed: 1.2 },
+    skill_ids: ["skill_price_probe"],
+    kb_ids: ["workstation_rental_dual"],
+    task_spec: { objective: "询问月租与押金", qa_notes: "" },
+  };
+  const parsed = JSON.parse(serializeAgentSavePayload(agent));
+  assert.ok(parsed.agent, "保存体必须是 { agent } 信封");
+  for (const key of [
+    "opening_template",
+    "system_prompt",
+    "conversation_presets",
+    "advanced_voice",
+    "skill_ids",
+    "kb_ids",
+    "task_spec",
+  ]) {
+    assert.ok(key in parsed.agent, `保存体缺少持久化字段: ${key}`);
+  }
+  assert.equal(parsed.agent.opening_template, agent.opening_template);
+  assert.deepEqual(parsed.agent.advanced_voice, agent.advanced_voice);
+  assert.deepEqual(parsed.agent.task_spec, agent.task_spec);
+});
+
 test("driver-client: resolvePythonBin 遵循 INQUIRY_PYTHON，其次 .venv-agent，再 python3", async () => {
   const { resolvePythonBin } = await import("../lib/inquiry-v2/driver-client.ts");
   const { existsSync } = await import("node:fs");
