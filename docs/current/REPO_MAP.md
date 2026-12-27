@@ -412,10 +412,12 @@
 | `web/app/api/inquiry-v2/phone/readiness/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/phone/status/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/prompt-preview/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
+| `web/app/api/inquiry-v2/voice/tts/route.ts` | `web/tests/opening-audition-route.test.mjs`（3） |
 | `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8） |
 | `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（10）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `web/tests/ccgpt-crm-ui.test.mjs`（4） |
+| `web/lib/inquiry-v2/driver-client.ts` | `web/tests/opening-audition-route.test.mjs`（3） |
 | `web/lib/inquiry-v2/eval-helpers.ts` | `web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/phone-guardrails.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/lib/inquiry-v2/phone-presets.ts` | `web/tests/phone-presets.test.mjs`（4） |
@@ -430,7 +432,7 @@
 
 ## 3. 没有任何测试引用的源码文件
 
-共 44 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
+共 42 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
 
 - `services/agent/qwen_stt.py`
 - `web/app/api/consult-phone/route.ts`
@@ -466,18 +468,16 @@
 - `web/app/api/inquiry-v2/tasks/[taskId]/route.ts`
 - `web/app/api/inquiry-v2/tasks/route.ts`
 - `web/app/api/inquiry-v2/voice/asr/route.ts`
-- `web/app/api/inquiry-v2/voice/tts/route.ts`
 - `web/app/api/inquiry-v2/workbench/route.ts`
 - `web/lib/consultation.ts`
 - `web/lib/feishu-schema.ts`
-- `web/lib/inquiry-v2/driver-client.ts`
 - `web/lib/inquiry-v2/scenarios.ts`
 - `web/lib/inquiry-v2/types.ts`
 - `web/lib/inquiry-v2/voice-tts-worker.ts`
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（110 个文件，共 1089 条用例）
+## 4. 测试文件清单（112 个文件，共 1095 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -573,6 +573,7 @@
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_s3.py` | 2 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_skills.py` | 3 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_workbench.py` | 2 | `web/lib/inquiry-v2/python_bridge/driver.py` |
+| `web/lib/inquiry-v2/python_bridge/tests/test_opening_preview_bridge.py` | 3 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/tests/call-archive.test.mjs` | 10 | `web/lib/inquiry-v2/call-archive.ts` |
 | `web/tests/calls-export.test.mjs` | 4 | `web/lib/inquiry-v2/calls-export.ts` |
 | `web/tests/ccgpt-crm-ui.test.mjs` | 4 | `web/lib/inquiry-v2/crm-helpers.ts` |
@@ -589,5 +590,6 @@
 | `web/tests/m85-export.test.mjs` | 6 | `web/lib/inquiry-v2/rehearsal.ts`、`web/lib/inquiry-v2/report-export.ts` |
 | `web/tests/m9a-dual-rehearsal.test.mjs` | 2 | `web/lib/inquiry-v2/rehearsal.ts` |
 | `web/tests/m9b-scripts.test.mjs` | 1 | `web/lib/inquiry-v2/rehearsal.ts` |
+| `web/tests/opening-audition-route.test.mjs` | 3 | `web/app/api/inquiry-v2/voice/tts/route.ts`、`web/lib/inquiry-v2/driver-client.ts` |
 | `web/tests/phone-presets.test.mjs` | 4 | `web/lib/inquiry-v2/phone-presets.ts`、`web/lib/inquiry-v2/prompt-preview.ts`、`web/lib/inquiry-v2/rehearsal.ts` |
 | `web/tests/task-queue.test.mjs` | 6 | `web/lib/inquiry-v2/task-queue.ts` |
