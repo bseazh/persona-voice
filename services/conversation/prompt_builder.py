@@ -98,24 +98,133 @@ def _brief_supplier(name: str) -> str:
     return brief or (name or "")
 
 
+# 开场白渲染的唯一入口（真机 agent.py、文字侧 call_loop、网页试听共用这一份）。
+# 已知变量（supplier_name / supplier_short / buyer_identity / caller_surname /
+# contact_name）非空直接替换、为空按中文语序平滑；其余占位符一律剥除，
+# 绝不把 {...} / {{...}} 漏进要说出口的文本。
+# 归一化后的变量查询：单双花括号等价，值统一 strip。
+_OPENING_VAR_RE = re.compile(r"\{\{?([A-Za-z_][A-Za-z0-9_]*)\}?\}")
+
+# 叠标点折叠（，，、。，、句首标点）。
+_OPENING_DUP_PUNCT_RE = re.compile(r"([，、；。！？,.;:!?])[，、；。！？,.;:!?]+")
+_OPENING_LEAD_PUNCT_RE = re.compile(r"^[，、；。！？,.;:!?]+")
+
+
+def _opening_fallback_greeting(fallback_identity: str, fallback_objective: str) -> str:
+    """平滑后文本过短时的干净兜底句：尽量用上身份与来意，实在没有就纯打招呼。"""
+    identity = (fallback_identity or "").strip()
+    objective = (fallback_objective or "").strip()
+    if identity and objective:
+        return f"您好，我是{identity}，想了解一下{objective[:30]}的情况，现在方便沟通吗？"
+    if identity:
+        return f"您好，我是{identity}，现在方便沟通吗？"
+    if objective:
+        return f"您好，想了解一下{objective[:30]}的情况，现在方便沟通吗？"
+    return "您好，请问现在方便沟通吗？"
+
+
+def _smooth_empty_opening_slots(text: str, variables: dict[str, str]) -> str:
+    """引用变量为空时，按中文语序把会念破的悬空小句整体摘掉或换自然的问法。
+
+    只处理已知变量（supplier_short/supplier_name、caller_surname、contact_name、
+    buyer_identity）；变量非空时原样保留，交给后续替换。
+    """
+
+    def _is_empty(name: str) -> bool:
+        return not (variables.get(name) or "").strip()
+
+    # 「请问是{supplier_short}吗？」空简称 → 整句换成「请问方便沟通吗？」（避免「请问是吗？」）。
+    def _supplier_question(match: re.Match) -> str:
+        return "请问方便沟通吗？" if _is_empty(match.group(1)) else match.group(0)
+
+    text = re.sub(
+        r"请问是\s*\{+(supplier_short|supplier_name)\}+\s*吗[？?]?",
+        _supplier_question,
+        text,
+    )
+
+    # 「我是{caller_surname}先生」空姓氏 → 摘掉整个自我称呼（句首则换成「您好，」）。
+    if _is_empty("caller_surname"):
+        def _caller_title(match: re.Match) -> str:
+            return "您好，" if match.start() == 0 else ""
+
+        text = re.sub(r"我是\s*\{+caller_surname\}+\s*(先生|女士|经理|总)[，,]?", _caller_title, text)
+
+    # 「找/联系/请问{contact_name}」空联系人 → 连动词一起干净摘掉（避免「想找咨询」）。
+    if _is_empty("contact_name"):
+        text = re.sub(r"(找|联系|请问)\s*\{+contact_name\}+", "", text)
+
+    # 「我是{buyer_identity}，」空身份 → 摘掉（避免「我是，想咨询」）。
+    if _is_empty("buyer_identity"):
+        text = re.sub(r"我是\s*\{+buyer_identity\}+\s*[，。,.]?", "", text)
+
+    return text
+
+
+def render_opening_text(
+    template: str,
+    variables: dict[str, str] | None = None,
+    *,
+    fallback_objective: str = "",
+    fallback_identity: str = "",
+) -> str:
+    """开场模板 → 开场白文本。真机、文字模拟、网页试听三处共用的唯一渲染入口。
+
+    规则：已知变量非空则替换（单双花括号等价）；为空则按中文语序平滑，绝不漏出
+    {...}；叠标点折叠、句首标点剥除；结果为空或过短时回兜底问好句。
+    """
+    values = {
+        key: (value or "").strip()
+        for key, value in (variables or {}).items()
+        if isinstance(key, str) and isinstance(value, str)
+    }
+    text = (template or "").strip()
+    if not text:
+        return _opening_fallback_greeting(fallback_identity, fallback_objective)
+
+    # 1) 先做空值平滑（此时占位符还在原位，才能按小句摘除）。
+    text = _smooth_empty_opening_slots(text, values)
+    # 2) 已知变量非空的直接替换；未知或仍为空的占位符随后统一剥除。
+    text = _OPENING_VAR_RE.sub(lambda m: values.get(m.group(1), ""), text)
+    text = re.sub(r"\{\{[^{}]*\}\}", "", text)
+    text = re.sub(r"\{[^{}]*\}", "", text)
+    # 3) 折叠叠标点、剥掉句首标点与句尾悬空小句逗号（这段文本直接进 TTS）。
+    text = _OPENING_DUP_PUNCT_RE.sub(r"\1", text)
+    text = _OPENING_LEAD_PUNCT_RE.sub("", text).strip()
+    text = text.rstrip("，、；,;").strip()
+    # 4) 结果过短（含空）时回兜底问好句。
+    if len(text) < 4:
+        return _opening_fallback_greeting(fallback_identity, fallback_objective)
+    return text
+
+
 def render_opening_template(call_task) -> str:
     """档案开场模板 → 开场白。真机（agent.py）与文字侧（call_loop）共用这一份。
 
-    支持 {supplier_name} / {supplier_short} / {buyer_identity}；没有模板的任务沿用
+    支持 {supplier_name} / {supplier_short} / {buyer_identity} / {caller_surname} /
+    {contact_name}（单双花括号等价，空变量按中文语序平滑兜底）；没有模板的任务沿用
     文字演练的兜底句（真机没有模板不拨号，见 agent.py）。
     """
     config = getattr(call_task, "prompt_config", None)
     template = (getattr(config, "opening_template", "") or "").strip() if config else ""
-    if template:
+    if not template:
         return (
-            template
-            .replace("{supplier_name}", call_task.supplier.name)
-            .replace("{supplier_short}", _brief_supplier(call_task.supplier.name))
-            .replace("{buyer_identity}", (call_task.buyer_identity or "").strip())
+            f"您好，我是{call_task.buyer_identity}。"
+            f"想了解一下你们关于{call_task.objective[:42]}的情况，现在方便沟通吗？"
         )
-    return (
-        f"您好，我是{call_task.buyer_identity}。"
-        f"想了解一下你们关于{call_task.objective[:42]}的情况，现在方便沟通吗？"
+    facts = getattr(call_task, "buyer_facts", None)
+    variables = {
+        "supplier_name": (call_task.supplier.name or "").strip(),
+        "supplier_short": _brief_supplier(call_task.supplier.name),
+        "buyer_identity": (call_task.buyer_identity or "").strip(),
+        "caller_surname": (getattr(facts, "caller_surname", "") or "").strip() if facts else "",
+        "contact_name": (getattr(call_task.supplier, "contact_name", "") or "").strip(),
+    }
+    return render_opening_text(
+        template,
+        variables,
+        fallback_objective=call_task.objective,
+        fallback_identity=call_task.buyer_identity,
     )
 
 
