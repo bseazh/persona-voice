@@ -50,13 +50,27 @@ test("tts: 空 text 且空 opening_template 必须 400 text_required", async () 
 
 test("driver-client: resolvePythonBin 遵循 INQUIRY_PYTHON，其次 .venv-agent，再 python3", async () => {
   const { resolvePythonBin } = await import("../lib/inquiry-v2/driver-client.ts");
-  const repoRoot = process.env.INQUIRY_REPO_ROOT || path.resolve(process.cwd(), "..");
+  const { existsSync } = await import("node:fs");
+  // 真实仓库根从本测试文件位置推导（web/tests → 上两级），绝不依赖 process.cwd()：
+  // CI 从仓库根跑 node --test，cwd 推导会把根指到仓库上一级。
+  const realRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const hasVenv = existsSync(path.join(realRoot, ".venv-agent/bin/python"));
+  const syntheticRoot = path.join(realRoot, "no-such-dir-for-resolver-test");
   const saved = process.env.INQUIRY_PYTHON;
   try {
+    // INQUIRY_PYTHON 哨兵值必须赢过 venv 与 python3 兜底两种分支。
     process.env.INQUIRY_PYTHON = "/opt/ci/python3.12";
-    assert.equal(resolvePythonBin(repoRoot), "/opt/ci/python3.12");
+    assert.equal(resolvePythonBin(realRoot), "/opt/ci/python3.12");
+    assert.equal(resolvePythonBin(syntheticRoot), "/opt/ci/python3.12");
     delete process.env.INQUIRY_PYTHON;
-    assert.equal(resolvePythonBin(repoRoot), path.join(repoRoot, ".venv-agent/bin/python"));
+    if (hasVenv) {
+      assert.equal(resolvePythonBin(realRoot), path.join(realRoot, ".venv-agent/bin/python"));
+    } else {
+      // CI/Ubuntu 无 .venv-agent：真实根也必须干净回落 python3。
+      assert.equal(resolvePythonBin(realRoot), "python3");
+    }
+    // 不存在的根在任何机器上都必须确定性回落 python3。
+    assert.equal(resolvePythonBin(syntheticRoot), "python3");
   } finally {
     if (saved === undefined) delete process.env.INQUIRY_PYTHON;
     else process.env.INQUIRY_PYTHON = saved;
