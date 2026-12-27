@@ -50,3 +50,25 @@ class TestOpeningTemplateFallback(unittest.TestCase):
         self.assertNotIn("}", out)
         self.assertFalse(out.endswith(("，", "、", "；", ",")))
         self.assertIn("我是小李", out)
+
+    def test_bare_surname_without_honorific_drops_broken_identity_clause(self):
+        """人工模板没有称谓后缀时，空姓氏也要把「我是{caller_surname}」整句摘干净。"""
+        out = render_opening_text(
+            "您好，我是{caller_surname}，想咨询工作站租赁。",
+            {"caller_surname": ""},
+        )
+        self.assertNotIn("{", out)
+        self.assertNotIn("}", out)
+        self.assertNotIn("我是，", out)
+        self.assertIn("想咨询工作站租赁", out)
+
+    def test_malformed_brace_runs_never_reach_tts_text(self):
+        """畸形花括号连写剥除后不允许残留任何 { 或 }（绝对不进 TTS 文本）。"""
+        out = render_opening_text(
+            "您好{{{name}，想问报价。",
+            {"name": "X"},
+        )
+        self.assertNotIn("{", out)
+        self.assertNotIn("}", out)
+        self.assertIn("您好", out)
+        self.assertIn("想问报价", out)

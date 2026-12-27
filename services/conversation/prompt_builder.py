@@ -144,11 +144,16 @@ def _smooth_empty_opening_slots(text: str, variables: dict[str, str]) -> str:
     )
 
     # 「我是{caller_surname}先生」空姓氏 → 摘掉整个自我称呼（句首则换成「您好，」）。
+    # 称谓后缀可省略：人工模板可能只写「我是{caller_surname}，」，空值同样摘干净（避免「我是，」）。
     if _is_empty("caller_surname"):
         def _caller_title(match: re.Match) -> str:
             return "您好，" if match.start() == 0 else ""
 
-        text = re.sub(r"我是\s*\{+caller_surname\}+\s*(先生|女士|经理|总)[，,]?", _caller_title, text)
+        text = re.sub(
+            r"我是\s*\{+caller_surname\}+\s*(?:先生|女士|经理|总)?[，,。]?",
+            _caller_title,
+            text,
+        )
 
     # 「找/联系/请问{contact_name}」空联系人 → 连动词一起干净摘掉（避免「想找咨询」）。
     if _is_empty("contact_name"):
@@ -188,6 +193,8 @@ def render_opening_text(
     text = _OPENING_VAR_RE.sub(lambda m: values.get(m.group(1), ""), text)
     text = re.sub(r"\{\{[^{}]*\}\}", "", text)
     text = re.sub(r"\{[^{}]*\}", "", text)
+    # 绝对兜底：畸形花括号连写（如 {{{name}）残留的任何 { } 一律硬剥，绝不进 TTS 文本。
+    text = text.replace("{", "").replace("}", "")
     # 3) 折叠叠标点、剥掉句首标点与句尾悬空小句逗号（这段文本直接进 TTS）。
     text = _OPENING_DUP_PUNCT_RE.sub(r"\1", text)
     text = _OPENING_LEAD_PUNCT_RE.sub("", text).strip()
