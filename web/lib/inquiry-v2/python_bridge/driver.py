@@ -1503,6 +1503,7 @@ def _cmd_agents_save(payload: dict[str, Any]) -> dict[str, Any]:
                 name=payload.get("name"),
                 direction=payload.get("direction") or "outbound",
                 group_id=payload.get("group_id") or "default",
+                mode=payload.get("mode") or "auto",
             )
         else:
             if not isinstance(raw_agent, dict):

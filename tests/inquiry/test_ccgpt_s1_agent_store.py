@@ -99,6 +99,7 @@ class AgentStoreTests(unittest.TestCase):
         created = store.create_from_request(
             "帮我找深圳供应商租赁5台工业级GPU服务器，租期6个月，确认现货和含税月租",
             direction="outbound",
+            mode="offline",
         )
         self.assertEqual(created.status, "draft")
         self.assertEqual(created.direction, "outbound")
