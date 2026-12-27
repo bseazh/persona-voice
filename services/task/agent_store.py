@@ -178,25 +178,28 @@ def _resolve_live_llm_complete() -> Callable[[str], str] | None:
 def _adapt_llm_complete(fn: Callable[..., str], request_text: str) -> Callable[[str], str]:
     """Normalize an injected completion callable to intake's one-arg LLMComplete contract.
 
-    Intake calls ``fn(rendered_prompt)``; callables accepting two or more positional
-    args (e.g. ``(system_prompt, user_prompt)``) are wrapped as
+    Intake calls ``fn(rendered_prompt)``; callables accepting two or more REQUIRED
+    positional args (e.g. ``(system_prompt, user_prompt)``) are wrapped as
     ``fn(rendered_prompt, request_text)`` — rendered intake prompt first, raw request
-    text second.
+    text second. Params bound by default do not count: the env-resolved ``_complete``
+    binds api_key/base_url/model that way, and counting them would misroute
+    ``request_text`` into the Authorization header.
     """
     try:
         params = list(inspect.signature(fn).parameters.values())
-        positional = sum(
+        required_positional = sum(
             1
             for p in params
             if p.kind
             in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            and p.default is inspect.Parameter.empty
         )
         accepts_extra = any(
             p.kind is inspect.Parameter.VAR_POSITIONAL for p in params
         )
     except (TypeError, ValueError):
         return fn  # non-introspectable callable: assume the one-arg contract
-    if positional >= 2 or accepts_extra:
+    if required_positional >= 2 or accepts_extra:
         return lambda prompt: fn(prompt, request_text)
     return fn
 

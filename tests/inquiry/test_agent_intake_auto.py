@@ -46,3 +46,35 @@ class TestAgentIntakeAuto(unittest.TestCase):
                 self.assertGreaterEqual(calls["n"], 1)
                 self.assertTrue(rec.opening_template.strip())
                 self.assertLessEqual(len(rec.system_prompt), 1200)
+
+
+class TestAutoModeSingleArgCallableAdapter(unittest.TestCase):
+    """锁定缺陷（2026-12-28 5 组真实需求实测发现）：_complete 用默认参数绑定
+    api_key/base_url/model，inspect 统计出 4 个位置参数，被 _adapt_llm_complete
+    误判为双参 callable，中文 request_text 被塞进 Authorization 头导致
+    UnicodeEncodeError 秒退离线。契约：只有一个必需位置参数的 callable 必须按
+    单参契约调用（只收到渲染后的 prompt）。"""
+
+    def test_callable_with_only_one_required_param_receives_prompt_only(self):
+        received: list[tuple] = []
+
+        def env_style_callable(prompt, _api_key="k", _base_url="b", _model="m"):
+            received.append((prompt, _api_key, _base_url, _model))
+            return '{"constraints": {}, "clarifications": []}'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = str(Path(tmp) / "agents.sqlite")
+            with AgentStore(db_path=db) as store:
+                store.create_from_request(
+                    "联系冷链物流供应商询价华东到华南每公斤报价和时效",
+                    direction="outbound",
+                    mode="auto",
+                    llm_complete=env_style_callable,
+                )
+        self.assertGreaterEqual(len(received), 1, "callable 至少被调用一次")
+        for prompt, api_key, base_url, model in received:
+            self.assertIsInstance(prompt, str)
+            self.assertIn("冷链", prompt, "首参必须是渲染后的 intake prompt")
+            self.assertEqual(api_key, "k", "request_text 不得经默认参数位传入")
+            self.assertEqual(base_url, "b")
+            self.assertEqual(model, "m")
