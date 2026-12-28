@@ -422,7 +422,7 @@
 | `web/app/api/inquiry-v2/prompt-preview/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/app/api/inquiry-v2/voice/token/route.ts` | `web/tests/voice-token-route.test.mjs`（11） |
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | `web/tests/opening-audition-route.test.mjs`（10） |
-| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/opening-audition-route.test.mjs`（10） |
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/minimal-nav-ui.test.mjs`（4）、`web/tests/opening-audition-route.test.mjs`（10） |
 | `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（11）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-closure-actions.test.mjs`（3）、`web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `web/tests/ccgpt-crm-ui.test.mjs`（4） |
@@ -487,7 +487,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（124 个文件，共 1292 条用例）
+## 4. 测试文件清单（125 个文件，共 1296 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -610,6 +610,7 @@
 | `web/tests/m85-export.test.mjs` | 6 | `web/lib/inquiry-v2/rehearsal.ts`、`web/lib/inquiry-v2/report-export.ts` |
 | `web/tests/m9a-dual-rehearsal.test.mjs` | 2 | `web/lib/inquiry-v2/rehearsal.ts` |
 | `web/tests/m9b-scripts.test.mjs` | 1 | `web/lib/inquiry-v2/rehearsal.ts` |
+| `web/tests/minimal-nav-ui.test.mjs` | 4 | `web/lib/inquiry-v2/agent-workbench-helpers.ts` |
 | `web/tests/opening-audition-route.test.mjs` | 10 | `web/app/api/inquiry-v2/voice/tts/route.ts`、`web/lib/inquiry-v2/agent-workbench-helpers.ts`、`web/lib/inquiry-v2/driver-client.ts` |
 | `web/tests/phone-dial-agent-id.test.mjs` | 21 | `web/app/api/inquiry-v2/phone/dial/route.ts`、`web/app/api/inquiry-v2/phone/hangup/route.ts`、`web/lib/inquiry-v2/driver-client.ts`、`web/lib/inquiry-v2/phone-presets.ts` |
 | `web/tests/phone-presets.test.mjs` | 4 | `web/lib/inquiry-v2/phone-presets.ts`、`web/lib/inquiry-v2/prompt-preview.ts`、`web/lib/inquiry-v2/rehearsal.ts` |

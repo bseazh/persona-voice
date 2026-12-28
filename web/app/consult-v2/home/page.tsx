@@ -2,65 +2,59 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { buildHomeKpiCards, type HomeKpiInput } from "@/lib/inquiry-v2/agent-workbench-helpers";
+import {
+  formatPersonaCardMeta,
+  type PersonaCardMetaInput,
+} from "@/lib/inquiry-v2/agent-workbench-helpers";
 
 import { ConsoleShell } from "../console-shell";
 import styles from "./home.module.css";
 
-const TONE_CLASS: Record<string, string> = {
-  A: styles.toneA,
-  B: styles.toneB,
-  C: styles.toneC,
-  D: styles.toneD,
-  E: styles.toneE,
-  F: styles.toneF,
-};
+const WORKSTATION_TEMPLATE =
+  "帮我找 5 家深圳实体工作站租赁商，询 RTX 4090 半年租/一年租含 13% 专票月租、押金与现货。";
+const GENERAL_OUTBOUND_TEMPLATE =
+  "联系目标供应商核实主营产品报价、含税专票情况、交期与最低起订量，并记录联系人。";
 
 export default function ConsultV2HomePage() {
   const router = useRouter();
-  const [direction, setDirection] = useState<"outbound" | "inbound">("outbound");
-  const [kpi, setKpi] = useState<HomeKpiInput | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [agents, setAgents] = useState<PersonaCardMetaInput[]>([]);
+  const [loadingAgents, setLoadingAgents] = useState(true);
+  const [agentsError, setAgentsError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [promptText, setPromptText] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError(null);
-    fetch(`/api/inquiry-v2/crm?view=kpi&direction=${direction}`, { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active) return;
-        if (data?.ok && data?.kpi) {
-          setKpi(data.kpi);
-        } else {
-          setKpi(null);
-          setError(data?.error ? `指标暂不可用：${data.error}` : null);
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        setKpi(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [direction]);
+  const loadAgents = useCallback(async () => {
+    setLoadingAgents(true);
+    setAgentsError(null);
+    try {
+      const res = await fetch("/api/inquiry-v2/agents", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok || data?.ok === false) {
+        setAgents([]);
+        setAgentsError(data?.detail || data?.error || "人设列表加载失败，请稍后重试。");
+        return;
+      }
+      const list = Array.isArray(data?.agents) ? (data.agents as PersonaCardMetaInput[]) : [];
+      setAgents(list);
+    } catch {
+      setAgents([]);
+      setAgentsError("网络异常，暂时无法加载人设列表。");
+    } finally {
+      setLoadingAgents(false);
+    }
+  }, []);
 
-  const cards = buildHomeKpiCards(direction, kpi);
+  useEffect(() => {
+    void loadAgents();
+  }, [loadAgents]);
 
   const handleCreateAgent = async () => {
     const trimmed = promptText.trim();
     if (!trimmed) {
-      setCreateError("请先输入一句话业务需求，或点击下方模板快速填充。");
+      setCreateError("请先输入一句话外呼需求，或点击下方模板快速填充。");
       return;
     }
     setCreating(true);
@@ -72,17 +66,17 @@ export default function ConsultV2HomePage() {
         body: JSON.stringify({
           action: "from_request",
           request: trimmed,
-          direction,
+          direction: "outbound",
         }),
       });
       const data = await res.json();
       if (!res.ok || !data?.ok || !data?.agent?.agent_id) {
-        setCreateError(data?.detail || data?.error || "生成智能体失败，请稍后重试。");
+        setCreateError(data?.detail || data?.error || "生成外呼人设失败，请稍后重试。");
         return;
       }
-      router.push(`/consult-v2/agents/${data.agent.agent_id}`);
+      router.push(`/consult-v2/agents/${encodeURIComponent(String(data.agent.agent_id))}`);
     } catch {
-      setCreateError("网络异常，暂时无法生成智能体。");
+      setCreateError("网络异常，暂时无法生成外呼人设。");
     } finally {
       setCreating(false);
     }
@@ -90,77 +84,27 @@ export default function ConsultV2HomePage() {
 
   return (
     <ConsoleShell
-      title="工作台首页"
+      title="我的人设"
       topActions={
-        <>
-          <Link href="/consult-v2/phone" className={styles.pillBtn}>
-            真机测试
-          </Link>
-          <Link href="/consult-v2/agents" className={`${styles.pillBtn} ${styles.pillBtnPrimary}`}>
-            创建智能体
-          </Link>
-        </>
+        <Link href="/consult-v2/phone" className={styles.pillBtn}>
+          真机拨号
+        </Link>
       }
     >
       <div className={styles.container}>
-        <section className={styles.hero}>
-          <h1 className={styles.heroTitle}>
-            让每一次外呼询价更 <span className={styles.heroGradient}>自然高效</span>
-          </h1>
-          <p className={styles.heroSubtitle}>
-            两脑分离实时通话 · 22×34 技能编排 · 6×6 对比质检 · 公海触达闭环
-          </p>
-          <div className={styles.directionRow} role="radiogroup" aria-label="通话方向">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={direction === "outbound"}
-              className={`${styles.directionPill} ${direction === "outbound" ? styles.directionPillActive : ""}`}
-              onClick={() => setDirection("outbound")}
-            >
-              呼出
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={direction === "inbound"}
-              className={`${styles.directionPill} ${direction === "inbound" ? styles.directionPillActive : ""}`}
-              onClick={() => setDirection("inbound")}
-            >
-              呼入
-            </button>
-          </div>
-        </section>
-
-        <section className={styles.kpiSection} aria-label="核心指标">
-          <div className={styles.sectionHeader}>
-            <span>{direction === "outbound" ? "呼出数据概览（6 项）" : "呼入数据概览（9 项）"}</span>
-            <span>{loading ? "加载中..." : "实时安全指标"}</span>
-          </div>
-          <div className={styles.kpiRow}>
-            {cards.map((card) => (
-              <div key={card.key} className={styles.kpiCard}>
-                <span className={styles.kpiLabel}>{card.label}</span>
-                <span className={`${styles.kpiValue} ${TONE_CLASS[card.tone] ?? ""}`}>
-                  {card.value}
-                </span>
-                <span className={styles.kpiHint}>{card.hint}</span>
-              </div>
-            ))}
-          </div>
-          {error ? <div className={styles.errorNote}>{error}</div> : null}
-        </section>
-
-        <section className={styles.promptCard} aria-label="一句话生成 AI 员工">
+        <section className={styles.promptCard} aria-label="一句话生成外呼人设">
           <div className={styles.promptHeader}>
-            <span className={styles.promptTitle}>一句话生成 AI 员工</span>
-            <span className={styles.promptModeTag}>
-              {direction === "outbound" ? "外呼询价模式" : "呼入接待模式"}
-            </span>
+            <div>
+              <h1 className={styles.promptTitle}>一句话生成外呼人设</h1>
+              <p className={styles.promptSubtitle}>
+                粘贴采购或询价需求，自动生成开场白、外呼提示词与测试集，直接进入双栏试麦。
+              </p>
+            </div>
+            <span className={styles.promptModeTag}>外呼询价</span>
           </div>
           <textarea
             className={styles.promptTextarea}
-            placeholder="一句话描述业务需求，例如：帮我找深圳工作站租赁商，询 4090 一年租含专票最低月租和现货情况…"
+            placeholder="粘贴你的外呼需求，例如：帮我找深圳工作站租赁商，询 4090 一年租含专票最低月租和现货情况…"
             value={promptText}
             onChange={(e) => {
               setPromptText(e.target.value);
@@ -179,7 +123,7 @@ export default function ConsultV2HomePage() {
                 type="button"
                 className={styles.aiChip}
                 onClick={() => {
-                  setPromptText("帮我找 5 家深圳实体工作站租赁商，询 RTX 4090 半年租/一年租含 13% 专票月租、押金与现货。");
+                  setPromptText(WORKSTATION_TEMPLATE);
                   setCreateError(null);
                 }}
               >
@@ -189,11 +133,11 @@ export default function ConsultV2HomePage() {
                 type="button"
                 className={styles.aiChip}
                 onClick={() => {
-                  setPromptText("对标西门子 S7-1200 G2，联系国产 PLC 供应商确认现货交期、含税单价与技术支持。");
+                  setPromptText(GENERAL_OUTBOUND_TEMPLATE);
                   setCreateError(null);
                 }}
               >
-                PLC 替代模板
+                通用外呼模板
               </button>
             </div>
             <button
@@ -202,29 +146,81 @@ export default function ConsultV2HomePage() {
               disabled={creating}
               onClick={() => void handleCreateAgent()}
             >
-              {creating ? "正在生成 AI 员工..." : "生成并进入编辑器 →"}
+              {creating ? "正在生成外呼人设..." : "一键生成外呼人设 →"}
             </button>
           </div>
           {createError ? <div className={styles.errorNote}>{createError}</div> : null}
         </section>
 
-        <section className={styles.quickLinks} aria-label="快捷入口">
-          <Link href="/consult-v2/agents" className={styles.quickCard}>
-            <span className={styles.quickTitle}>智能体工作台</span>
-            <span className={styles.quickDesc}>分组树、官方模板库与三栏 6-Tab 编排</span>
-          </Link>
-          <Link href="/consult-v2/eval" className={styles.quickCard}>
-            <span className={styles.quickTitle}>对比质检台</span>
-            <span className={styles.quickDesc}>6×6 提示词与模型矩阵、A–F 防自嗨质检</span>
-          </Link>
-          <Link href="/consult-v2/skills" className={styles.quickCard}>
-            <span className={styles.quickTitle}>技能市场</span>
-            <span className={styles.quickDesc}>22×34 触发器/动作与插件 MCP 编排</span>
-          </Link>
-          <Link href="/consult-v2/crm" className={styles.quickCard}>
-            <span className={styles.quickTitle}>公海与触达</span>
-            <span className={styles.quickDesc}>去重导入、黑名单、D 级重呼与 KB 审核</span>
-          </Link>
+        <section className={styles.personasSection} aria-label="我的人设列表">
+          <div className={styles.sectionHeader}>
+            <h2 className={styles.sectionTitle}>我的人设</h2>
+            <span className={styles.sectionMeta}>
+              {loadingAgents ? "加载中..." : `共 ${agents.length} 个`}
+            </span>
+          </div>
+
+          {agentsError ? (
+            <div className={styles.emptyCard}>
+              <p className={styles.emptyTitle}>加载人设列表失败</p>
+              <p className={styles.emptyDesc}>{agentsError}</p>
+              <button
+                type="button"
+                className={styles.retryBtn}
+                onClick={() => void loadAgents()}
+              >
+                重新加载
+              </button>
+            </div>
+          ) : loadingAgents ? (
+            <div className={styles.emptyCard}>
+              <p className={styles.emptyDesc}>正在加载我的人设...</p>
+            </div>
+          ) : agents.length === 0 ? (
+            <div className={styles.emptyCard}>
+              <p className={styles.emptyTitle}>还没有外呼人设</p>
+              <p className={styles.emptyDesc}>
+                在上方粘贴业务需求或点击「工作站模板」/「通用外呼模板」，一键生成你的第一个外呼人设。
+              </p>
+            </div>
+          ) : (
+            <div className={styles.personaGrid}>
+              {agents.map((agent, idx) => {
+                const meta = formatPersonaCardMeta(agent);
+                const key = meta.agentId || `persona-${idx}`;
+                return (
+                  <article key={key} className={styles.personaCard}>
+                    <div className={styles.personaCardTop}>
+                      <h3 className={styles.personaTitle} title={meta.title}>
+                        {meta.title}
+                      </h3>
+                      <span
+                        className={`${styles.statusBadge} ${
+                          meta.status === "published"
+                            ? styles.statusPublished
+                            : styles.statusDraft
+                        }`}
+                      >
+                        {meta.statusLabel}
+                      </span>
+                    </div>
+                    <p className={styles.personaMeta}>提示词长度：{meta.promptLengthLabel}</p>
+                    <div className={styles.personaActions}>
+                      <Link
+                        href={meta.editHref}
+                        className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
+                      >
+                        打开测试
+                      </Link>
+                      <Link href={meta.dialHref} className={styles.actionBtn}>
+                        去拨号
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
     </ConsoleShell>

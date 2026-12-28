@@ -17,6 +17,30 @@ export interface MegaNavGroup {
   subItems: MegaNavSubItem[];
 }
 
+export interface MinimalNavItem {
+  id: "personas" | "phone" | "calls";
+  label: string;
+  href: string;
+}
+
+export interface PersonaCardMetaInput {
+  agent_id?: string | null;
+  name?: string | null;
+  status?: string | null;
+  system_prompt?: string | null;
+}
+
+export interface PersonaCardMeta {
+  agentId: string;
+  title: string;
+  status: "published" | "draft";
+  statusLabel: string;
+  promptLength: number;
+  promptLengthLabel: string;
+  editHref: string;
+  dialHref: string;
+}
+
 export interface HomeKpiInput {
   direction?: "outbound" | "inbound";
   total_calls?: number;
@@ -125,6 +149,51 @@ export function buildMegaNavGroups(): MegaNavGroup[] {
       ],
     },
   ];
+}
+
+export function buildMinimalNavItems(): MinimalNavItem[] {
+  return [
+    { id: "personas", label: "我的人设", href: "/consult-v2" },
+    { id: "phone", label: "真机拨号", href: "/consult-v2/phone" },
+    { id: "calls", label: "通话记录", href: "/consult-v2/calls" },
+  ];
+}
+
+function matchesPathPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+export function isMinimalNavActive(pathname: string, item: MinimalNavItem): boolean {
+  if (item.id === "personas") {
+    return (
+      pathname === "/consult-v2" ||
+      pathname === "/consult-v2/" ||
+      matchesPathPrefix(pathname, "/consult-v2/home") ||
+      matchesPathPrefix(pathname, "/consult-v2/agents")
+    );
+  }
+  return matchesPathPrefix(pathname, item.href);
+}
+
+export function formatPersonaCardMeta(agent: PersonaCardMetaInput | null | undefined): PersonaCardMeta {
+  const agentId = String(agent?.agent_id ?? "").trim();
+  const title = String(agent?.name ?? "").trim() || "未命名人设";
+  const isPublished = agent?.status === "published";
+  const status: "published" | "draft" = isPublished ? "published" : "draft";
+  const statusLabel = isPublished ? "已发布" : "草稿";
+  const promptLength = typeof agent?.system_prompt === "string" ? agent.system_prompt.length : 0;
+  const encodedId = encodeURIComponent(agentId);
+
+  return {
+    agentId,
+    title,
+    status,
+    statusLabel,
+    promptLength,
+    promptLengthLabel: `${promptLength} 字`,
+    editHref: `/consult-v2/agents/${encodedId}`,
+    dialHref: `/consult-v2/phone?agent_id=${encodedId}`,
+  };
 }
 
 function safeInt(v: unknown): number {
