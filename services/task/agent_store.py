@@ -63,7 +63,15 @@ def _intake_llm_timeout_s() -> int:
         value = int(raw)
     except (TypeError, ValueError):
         return _INTAKE_LLM_DEFAULT_TIMEOUT_S
-    return value if value > 0 else _INTAKE_LLM_DEFAULT_TIMEOUT_S
+    if value <= 0:
+        return _INTAKE_LLM_DEFAULT_TIMEOUT_S
+    # 同步网页请求在等它：钳到 1~120s，防爆配值挂死路由
+    return min(value, 120)
+
+
+def _is_dashscope_compatible(base_url: str) -> bool:
+    """按官方主机名判定 dashscope 兼容端点（自建网关 URL 含 dashscope 字样不受影响）。"""
+    return "dashscope.aliyuncs.com" in (base_url or "")
 
 
 def _intake_llm_model(default_model: str, base_url: str) -> str:
@@ -82,14 +90,14 @@ def _intake_llm_model(default_model: str, base_url: str) -> str:
     from_env = (os.environ.get("LLM_MODEL") or "").strip()
     if from_env:
         return from_env
-    if "dashscope" in (base_url or ""):
+    if _is_dashscope_compatible(base_url):
         return "qwen-plus"
     return default_model
 
 
 def _intake_llm_extra_body(base_url: str) -> dict[str, Any]:
-    """dashscope 兼容端点对混合推理模型关闭 thinking；其他端点不带该参数。"""
-    if "dashscope" in (base_url or ""):
+    """dashscope 官方兼容端点对混合推理模型关闭 thinking；其他端点不带该参数。"""
+    if _is_dashscope_compatible(base_url):
         return {"enable_thinking": False}
     return {}
 
@@ -126,7 +134,7 @@ class AgentRecord(BaseModel):
     skill_ids: list[str] = Field(default_factory=list)
     kb_ids: list[str] = Field(default_factory=list)
     qa_template_id: str = "default"
-    intake_source: str = ""  # "profile" | "llm" | "offline_fallback"；空=非 intake 创建（克隆/手工）
+    intake_source: Literal["profile", "llm", "offline_fallback", ""] = ""  # 空=非 intake 创建（克隆/手工）
     used_llm: bool = False
     advanced_voice: dict[str, Any] = Field(default_factory=default_advanced_voice)
     task_spec: dict[str, Any] = Field(default_factory=dict)
@@ -207,11 +215,11 @@ def _resolve_live_llm_complete() -> Callable[[str], str] | None:
                 f"{_base_url.rstrip('/')}/chat/completions",
                 headers={"Authorization": f"Bearer {_api_key}"},
                 json={
+                    **_extra_body,
                     "model": _model,
                     "messages": [{"role": "user", "content": prompt}],
                     "temperature": 0.2,
                     "stream": False,
-                    **_extra_body,
                 },
                 timeout=_intake_llm_timeout_s(),
             )

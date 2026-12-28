@@ -76,6 +76,10 @@ class TestIntakeTimeoutResolution(unittest.TestCase):
         os.environ["INTAKE_LLM_TIMEOUT_S"] = " 18 "
         self.assertEqual(_intake_llm_timeout_s(), 18)
 
+    def test_upper_clamped_to_120s_for_synchronous_web_requests(self):
+        os.environ["INTAKE_LLM_TIMEOUT_S"] = "99999"
+        self.assertEqual(_intake_llm_timeout_s(), 120)
+
 
 class TestIntakeModelResolution(unittest.TestCase):
     def setUp(self):
@@ -196,3 +200,19 @@ class TestOfflineFallbackOpeningPrefixCleanup(unittest.TestCase):
                 subject_label = str(spec_subjects[0].get("label") or "")
                 for part in forbidden_parts:
                     self.assertNotIn(part, subject_label, f"标的名不得含指令前缀 {part!r}")
+
+    def test_prefix_stripper_protects_noun_heads(self):
+        """「外呼系统」「问诊系统」「找平砂浆」「问答机器人」是采购名词，首动词不得啃掉。"""
+        cases = [
+            ("帮我找外呼系统供应商，询价外呼系统的并发和价格", "外呼系统"),
+            ("问诊系统采购询价，问部署方式和年费", "问诊系统"),
+            ("找平砂浆采购询价，问吨价", "找平砂浆"),
+            ("问答机器人采购询价", "问答机器人"),
+        ]
+        with _without_llm_keys(), self._store() as store:
+            for req, keep in cases:
+                rec = store.create_from_request(req, mode="offline")
+                self.assertIn(keep, rec.opening_template, f"开场白必须保留采购名词 {keep!r}（需求：{req}）")
+                subjects = (rec.task_spec or {}).get("subjects") or []
+                label = str((subjects[0] if subjects else {}).get("label") or "")
+                self.assertIn(keep, label, f"标的名必须保留采购名词 {keep!r}")

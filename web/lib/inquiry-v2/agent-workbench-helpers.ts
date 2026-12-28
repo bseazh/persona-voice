@@ -359,7 +359,7 @@ export interface OpeningAuditionRequest {
  * 构造「开场白一键试听」的 /api/inquiry-v2/voice/tts 请求体。
  * 铁律：绝不携带 text 字段——路由侧 text 优先级高于 opening_template，
  * 一旦混入 text 会绕过开场白唯一渲染入口（空值兜底、花括号清洗全部失效）。
- * 空串变量必须原样保留（兜底由 prompt_builder 统一负责），speed 夹紧到 [0.5, 2.0]，
+ * 空串变量原样保留（唯一例外：supplier_short 非空且 supplier_name 缺省/空串时自动补齐同值，见下方映射）（兜底由 prompt_builder 统一负责），speed 夹紧到 [0.5, 2.0]，
  * 音色仅在非空时转发 voice_id；模板为空白时返回 null（不发起请求）。
  */
 export function buildOpeningAuditionRequest(
