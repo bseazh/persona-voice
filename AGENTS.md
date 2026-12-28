@@ -16,10 +16,10 @@
 
 | 用途 | 命令 | 通过时的输出 |
 |---|---|---|
-| Python 日常回归（改 `services/conversation`、`ledger`、`task`、`delivery`、`scripts/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 911 tests` / `OK (skipped=5)` |
-| Python 全量（改 `services/agent/`、`services/phone-console/` 后必跑；推 main 前必跑） | `.venv-agent/bin/python -m unittest discover -s tests -p "test_*.py" -q` | `Ran 1025 tests` / `OK (skipped=12)` |
+| Python 日常回归（改 `services/conversation`、`ledger`、`task`、`delivery`、`scripts/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py" -q` | `Ran 924 tests` / `OK (skipped=5)` |
+| Python 全量（改 `services/agent/`、`services/phone-console/` 后必跑；推 main 前必跑） | `.venv-agent/bin/python -m unittest discover -s tests -p "test_*.py" -q` | `Ran 1044 tests` / `OK (skipped=12)` |
 | Python 桥（改 `web/lib/inquiry-v2/python_bridge/` 或它调用的 `services/` 后必跑） | `.venv-agent/bin/python -m unittest discover -s web/lib/inquiry-v2/python_bridge/tests -p "test_*.py" -q` | `Ran 88 tests` / `OK` |
-| 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# tests 147` / `# pass 147` / `# fail 0` |
+| 网页测试（改 `web/` 后必跑） | `node --test web/tests/*.test.mjs` | `# tests 153` / `# pass 153` / `# fail 0` |
 | Lint | `cd web && npm run lint` | 0 errors（现存 3 条 warning，均不在本轮改动文件） |
 | 构建 | `cd web && npm run build && cp -r .next/static .next/standalone/.next/static` | 构建成功且静态资源已同步 |
 | 找文件、看哪些源码没有测试 | 读 [`docs/current/REPO_MAP.md`](docs/current/REPO_MAP.md)（脚本生成，不要手改）；增删文件、改了模块说明或测试的 import 后 `.venv-agent/bin/python scripts/check_repo.py map` 重新生成 | `scripts/check_repo.py map --check` 输出 `[OK] … 是最新的` |
