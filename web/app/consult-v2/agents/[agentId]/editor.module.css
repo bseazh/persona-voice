@@ -616,6 +616,186 @@
   align-items: center;
 }
 
+/* W1 Day 2：坏案例复跑 + 方案 B 四桶分诊卡 */
+.badcaseSection {
+  border-bottom: 1px solid var(--pv-border);
+  padding: 10px 18px;
+  background: var(--pv-bg-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.badcaseError {
+  color: var(--pv-danger);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.badcaseResultBox {
+  background: var(--pv-bg-subtle);
+  border: 1px solid var(--pv-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.badcaseMeta {
+  font-size: 12px;
+  color: var(--pv-ink-secondary);
+  word-break: break-word;
+}
+
+.passBadge,
+.failBadge {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: var(--pv-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.passBadge {
+  background: var(--pv-success-bg);
+  color: var(--pv-success);
+  border: 1px solid var(--pv-success-border);
+}
+
+.failBadge {
+  background: var(--pv-danger-bg);
+  color: var(--pv-danger);
+  border: 1px solid var(--pv-danger-border);
+}
+
+.diffList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diffRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--pv-ink-primary);
+}
+
+.diffField {
+  font-weight: 600;
+}
+
+.badcaseTranscript {
+  max-height: 140px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--pv-bg-card);
+  border: 1px solid var(--pv-border-light);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.badcaseTurnAi,
+.badcaseTurnCustomer {
+  font-size: 12px;
+  color: var(--pv-ink-primary);
+  word-break: break-word;
+}
+
+.badcaseTurnCustomer {
+  color: var(--pv-primary);
+}
+
+.triageCard {
+  background: var(--pv-bg-subtle);
+  border: 1px solid var(--pv-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.triageBadge {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: var(--pv-radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.triageBadgeA {
+  background: var(--pv-grade-b-bg);
+  color: var(--pv-grade-b);
+  border: 1px solid var(--pv-primary-border);
+}
+
+.triageBadgeB {
+  background: var(--pv-warning-bg);
+  color: var(--pv-warning);
+  border: 1px solid var(--pv-warning-border);
+}
+
+.triageBadgeC {
+  background: var(--pv-danger-bg);
+  color: var(--pv-danger);
+  border: 1px solid var(--pv-danger-border);
+}
+
+.triageBadgeD {
+  background: var(--pv-bg-muted);
+  color: var(--pv-ink-secondary);
+  border: 1px solid var(--pv-border);
+}
+
+.triagePreviewRow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.triagePreviewBox {
+  flex: 1;
+  min-width: 0;
+  background: var(--pv-bg-card);
+  border: 1px solid var(--pv-border-light);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--pv-ink-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.triagePreviewArrow {
+  align-self: center;
+  font-size: 14px;
+  color: var(--pv-ink-muted);
+}
+
+.rollbackWarning {
+  background: var(--pv-danger-bg);
+  color: var(--pv-danger);
+  border: 1px solid var(--pv-danger-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.triageHint {
+  font-size: 12px;
+  color: var(--pv-primary);
+  word-break: break-word;
+}
+
 @media (max-width: 1120px) {
   .threeCols {
     grid-template-columns: 1fr;

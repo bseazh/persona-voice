@@ -25,6 +25,18 @@ Task-queue commands (FR-014 · Phase 5, server-side queue in SQLite):
   task-queue-next    {task_id}                       -> {found, queue_item, source}
   task-result-save   {call_result, call_id?, spec?}  -> {saved, status, session}
 
+Bad-case eval-script commands (W1 Day 2, hyphenated — unrelated to legacy
+`eval_scripts_list` above; store/triage logic lives in
+services/conversation/eval_script_store.py, driver maps payload <-> store):
+  eval-scripts-list    {db_path?, agent_id?, limit?, script_id?} -> {scripts | script}
+  eval-scripts-save    {script} | {session_id, transcript, title, agent_id?} -> {script}
+  eval-scripts-export  {script_id}                       -> {script_json} (sim_call.py compatible)
+  eval-scripts-run     {script_id, run_result? | execute?} -> {passed, diffs, run_result}
+  eval-scripts-diagnose{script_id, trace_turns, use_llm?} -> {suggestion} (offline unless use_llm)
+  eval-scripts-apply   {agent_id, suggestion, run_regression?} -> {version_id, agent, regression}
+                       (run_regression=true: baseline + post-apply rerun, reports true PASS→FAIL flips)
+  eval-scripts-rollback{agent_id, version_id}            -> {agent, version_id, version}
+
 mode="live" runs the real qwen responder/extractor (needs provider credentials in env);
 when credentials are absent live intake degrades to the deterministic offline template
 (`mode_effective="offline"` + `degraded_reason`) instead of failing the workbench.
@@ -1922,6 +1934,416 @@ def _cmd_prompt_templates_delete(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "deleted": deleted}
 
 
+# ---------------------------------------------------------------------------
+# W1 Day 2：坏案例台词本双模式存储 + 方案 B 四桶分诊闭环（eval-scripts-*）。
+# 注意：与上方旧命令 `eval_scripts_list`（scripts/sim-scripts 内置台词本清单）无关，
+# 新命令一律用连字符命名，互不冲突。业务逻辑全部在
+# services/conversation/eval_script_store.py，这里只做 payload ↔ store 的薄映射。
+# ---------------------------------------------------------------------------
+
+
+def _execute_script_simulation(
+    script: dict[str, Any],
+    *,
+    db_path: str | None = None,
+    agent_id: str | None = None,
+    max_turns: int | None = None,
+    out_dir: Path | None = None,
+    agent_snapshot: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """复跑一例坏案例台词本（离线文字模拟），返回 ``run_result`` 形状的一通结果。
+
+    模块级可替换钩子：``eval-scripts-run`` 的 ``execute`` 分支与采纳前基线/采纳后
+    回归都只经由本函数进入模拟，测试 monkeypatch 这里即可，绝不触网。
+    复用 ``scripts/sim_call.py`` 同一条链路（``simulated_call.run_simulated_call``
+    + ``ScriptedSupplier`` 照本念）；有模型 Key 时走真主脑/真记账/评审，没有时
+    回落 DeterministicDemoResponder + 规则记账 + 无评审（0-token 确定性）。
+
+    ``agent_snapshot``（更正 #2）：采纳回归的基线阶段传入「改前」整档
+    ``model_dump()``，模拟按快照配置编译（``AgentStore.compile_agent_record_to_call_spec``），
+    完全跳过 store 读——保证 PASS→FAIL 对照的基线真的是采纳前的行为；
+    缺省 ``None`` 走 ``agent_id`` 的 store 读（= 当时已保存配置）。
+
+    ``hung_up_at_turn``（裁定 B）：只在客户还有台词没念完（``turn_count <
+    len(lines)``）时记挂断轮数；台词念完才结束（对方台词耗尽 / 主脑自然道别）
+    是剧本设计，一律 ``None``。
+    ``qa_grade``：评审跑过且计分成功时给 ``"PASS"``/``"FAIL"``（评审总分 ≥7 为
+    PASS），否则 ``None``——``expected_grade`` 的词表就是 PASS/FAIL（判分不区分
+    大小写）。
+    """
+    from datetime import datetime
+
+    from services.conversation import simulated_call as sc
+    from services.conversation.text_sim import (
+        DeterministicDemoResponder,
+        OpenAICompatibleResponder,
+    )
+    from services.ledger.goal_manager.ledger import RESOLVED_STATUSES
+    from services.ledger.phone_agent import (
+        HeuristicRuleExtractor,
+        OpenAICompatibleExtractor,
+        PhoneSessionCore,
+    )
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
+
+    lines = [
+        str(line or "").strip()
+        for line in (script.get("lines") or [])
+        if str(line or "").strip()
+    ]
+    if not lines:
+        raise ValueError("script_has_no_lines")
+
+    task = None
+    if agent_snapshot is not None:
+        # 快照路径：按「改前」整档编译，完全跳过 store 读（更正 #2）。
+        from services.task.agent_store import AgentRecord, AgentStore
+
+        task = AgentStore.compile_agent_record_to_call_spec(
+            AgentRecord.model_validate(agent_snapshot)
+        )
+    elif agent_id:
+        from services.task.agent_store import AgentStore
+
+        agents = AgentStore(db_path=db_path)
+        try:
+            if agents.get_agent(agent_id) is not None:
+                task = agents.compile_agent_to_call_spec(agent_id)
+        finally:
+            agents.close()
+    if task is None:
+        task = sc.load_default_task()
+
+    _base_url, api_key, _model = resolve_llm_endpoint()
+    online = bool(api_key)
+    brain = (
+        OpenAICompatibleResponder(model=sc.DEFAULT_BRAIN_MODEL)
+        if online
+        else DeterministicDemoResponder()
+    )
+    session = PhoneSessionCore(
+        task,
+        extractor=(
+            OpenAICompatibleExtractor(model=sc.DEFAULT_LEDGER_MODEL)
+            if online
+            else HeuristicRuleExtractor()
+        ),
+    )
+    judge = sc.JudgeClient() if online else None
+    resolved_out_dir = out_dir or (
+        ROOT / "data" / "sim-calls" / "eval-scripts"
+        / datetime.now().strftime("%Y%m%d-%H%M%S")
+    )
+
+    call = asyncio.run(
+        sc.run_simulated_call(
+            persona_id="terse",
+            stock_id="in",
+            out_dir=resolved_out_dir,
+            task=task,
+            brain=brain,
+            supplier=sc.ScriptedSupplier(lines),
+            judge=judge,
+            do_judge=judge is not None,
+            ledger_model=sc.DEFAULT_LEDGER_MODEL if online else None,
+            max_turns=max_turns or max(len(lines) + 4, 8),
+            echo=None,
+            core=session,
+        )
+    )
+
+    # hung_up_at_turn（裁定 B）：客户还有台词没念完（turn_count < len(lines)）
+    # 才算提前挂断，记录结束时的轮数；台词念完才结束（台词耗尽 / 自然道别）
+    # 是剧本设计，不算挂断。
+    hung_up_at_turn = (
+        call["turn_count"] if call["turn_count"] < len(lines) else None
+    )
+    judge_out = call.get("judge") or {}
+    qa_grade = (
+        ("PASS" if judge_out.get("pass") else "FAIL")
+        if judge_out.get("status") == "ok"
+        else None
+    )
+    extracted_fields = {
+        goal.field_id: goal.value
+        for goal in session.ledger.goals.values()
+        if goal.status in RESOLVED_STATUSES
+        and not goal.is_alternative
+        and goal.value is not None
+    }
+    return {
+        "hung_up_at_turn": hung_up_at_turn,
+        "qa_grade": qa_grade,
+        "extracted_fields": extracted_fields,
+    }
+
+
+def _cmd_eval_script_list(payload: dict[str, Any]) -> dict[str, Any]:
+    """坏案例台词本清单 / 单条（连字符新链路；与旧命令 eval_scripts_list 无关）。"""
+    from services.conversation.eval_script_store import EvalScriptStore
+
+    db_path = payload.get("db_path") or None
+    script_id = str(payload.get("script_id") or "").strip()
+    with EvalScriptStore(db_path=db_path) as store:
+        if script_id:
+            record = store.get_script(script_id)
+            if record is None:
+                return {"ok": False, "error": "script_not_found"}
+            return {"ok": True, "script": record.model_dump(mode="json")}
+        agent_id = str(payload.get("agent_id") or "").strip() or None
+        limit = int(payload.get("limit", 50))
+        scripts = store.list_scripts(agent_id=agent_id, limit=limit)
+    return {"ok": True, "scripts": [s.model_dump(mode="json") for s in scripts]}
+
+
+def _cmd_eval_script_save(payload: dict[str, Any]) -> dict[str, Any]:
+    """保存（``script`` 记录）或从通话逐字稿提取（``transcript``）坏案例台词本。"""
+    from services.conversation.eval_script_store import EvalScriptStore
+
+    db_path = payload.get("db_path") or None
+    with EvalScriptStore(db_path=db_path) as store:
+        raw_script = payload.get("script")
+        if isinstance(raw_script, dict):
+            record = store.save_script(raw_script)
+            return {"ok": True, "script": record.model_dump(mode="json")}
+        transcript = payload.get("transcript")
+        if isinstance(transcript, list):
+            session_id = str(payload.get("session_id") or "").strip()
+            title = str(payload.get("title") or "").strip()
+            agent_id = str(payload.get("agent_id") or "").strip()
+            if not session_id or not title:
+                raise ValueError(
+                    "payload requires `session_id` and `title` with `transcript`"
+                )
+            record = store.extract_from_call(
+                session_id,
+                transcript,
+                title=title,
+                agent_id=agent_id,
+                expectations=payload.get("expectations"),
+            )
+            return {"ok": True, "script": record.model_dump(mode="json")}
+    raise ValueError("payload requires `script` object or `transcript` array")
+
+
+def _cmd_eval_script_export(payload: dict[str, Any]) -> dict[str, Any]:
+    """导出与 ``scripts/sim_call.py --script-file`` 100% 兼容的台词本 JSON。"""
+    from services.conversation.eval_script_store import EvalScriptStore
+
+    script_id = str(payload.get("script_id") or "").strip()
+    if not script_id:
+        raise ValueError("payload requires non-empty `script_id`")
+    with EvalScriptStore(db_path=payload.get("db_path") or None) as store:
+        script_json = store.export_sim_call_json(script_id)
+    return {"ok": True, "script_json": script_json}
+
+
+def _cmd_eval_script_run(payload: dict[str, Any]) -> dict[str, Any]:
+    """双模式判分：注入 ``run_result`` 直接判分（离线确定性）；``execute=true``
+    走离线模拟复跑（经 ``_execute_script_simulation`` 钩子）后判分。"""
+    from services.conversation.eval_script_store import (
+        EvalScriptStore,
+        evaluate_script_expectations,
+    )
+
+    script_id = str(payload.get("script_id") or "").strip()
+    if not script_id:
+        raise ValueError("payload requires non-empty `script_id`")
+    db_path = payload.get("db_path") or None
+
+    with EvalScriptStore(db_path=db_path) as store:
+        record = store.get_script(script_id)
+        if record is None:
+            raise KeyError(f"eval_script not found: {script_id}")
+        raw_run_result = payload.get("run_result")
+        if isinstance(raw_run_result, dict):
+            run_result = raw_run_result
+        elif payload.get("execute"):
+            script_json = store.export_sim_call_json(script_id)
+            run_result = _execute_script_simulation(
+                script_json,
+                db_path=db_path,
+                agent_id=record.agent_id or None,
+            )
+        else:
+            raise ValueError("run_result_or_execute_required")
+
+    grade = evaluate_script_expectations(run_result, record.expectations)
+    return {
+        "ok": True,
+        "script_id": script_id,
+        "passed": grade["passed"],
+        "diffs": grade["diffs"],
+        "run_result": run_result,
+    }
+
+
+def _cmd_eval_script_diagnose(payload: dict[str, Any]) -> dict[str, Any]:
+    """四桶白盒分诊：``use_llm`` 缺省/false 走离线规则兜底（0-token）。"""
+    from services.conversation.eval_script_store import diagnose_bad_case
+
+    script_id = str(payload.get("script_id") or "").strip()
+    if not script_id:
+        raise ValueError("payload requires non-empty `script_id`")
+    trace_turns = payload.get("trace_turns")
+    if not isinstance(trace_turns, list):
+        raise ValueError("payload requires `trace_turns` array")
+    db_path = payload.get("db_path") or None
+    llm_complete = _make_llm_complete() if payload.get("use_llm") else None
+    suggestion = diagnose_bad_case(
+        script_id,
+        trace_turns,
+        llm_complete=llm_complete,
+        db_path=db_path,
+    )
+    return {"ok": True, "suggestion": suggestion.model_dump(mode="json")}
+
+
+def _grade_agent_scripts(
+    agent_id: str,
+    db_path: str | None,
+    agent_snapshot: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """枚举该 agent 名下全部台词本，逐条复跑并判分（不统计，只给逐条结果）。
+
+    回归枚举每 agent 上限 ``limit=200`` 本台词本。
+    ``agent_snapshot``（更正 #2）：提供时每笔模拟按「改前」快照配置编译
+    （基线阶段用）；缺省读 store 当时的已保存配置（复跑阶段用）。
+    executor 走同一个可替换钩子 ``_execute_script_simulation``，测试 monkeypatch
+    即可，绝不触网。"""
+    from services.conversation.eval_script_store import (
+        EvalScriptStore,
+        evaluate_script_expectations,
+    )
+
+    results: list[dict[str, Any]] = []
+    with EvalScriptStore(db_path=db_path) as store:
+        records = store.list_scripts(agent_id=agent_id, limit=200)
+        for record in records:
+            script_json = store.export_sim_call_json(record.script_id)
+            run_result = _execute_script_simulation(
+                script_json,
+                db_path=db_path,
+                agent_id=agent_id,
+                agent_snapshot=agent_snapshot,
+            )
+            grade = evaluate_script_expectations(run_result, record.expectations)
+            results.append(
+                {
+                    "script_id": record.script_id,
+                    "title": record.title,
+                    "passed": grade["passed"],
+                    "diffs": grade["diffs"],
+                }
+            )
+    return results
+
+
+def _cmd_eval_script_apply(payload: dict[str, Any]) -> dict[str, Any]:
+    """采纳一条分诊建议：守卫 → 改前版本快照 → 落档 → 回归上报。
+
+    ``run_regression`` 缺省 false：不注入 runner，回归 honest 全零。
+
+    ``run_regression=true``（裁定 A，真 PASS→FAIL 语义）：调用 store **之前**先
+    读一次 ``AgentStore.get_agent``，把「改前」整档 ``model_dump()`` 存成快照
+    （更正 #2：闭包在 ``save_agent`` 之后才被调用， executor 又按执行时的
+    store 配置编译——不锁改前快照，基线就会拿新配置冒充旧配置，真回归
+    PASS→FAIL 不再被点名）。随后把「复跑（post）并与基线对照」的闭包交给
+    ``apply_triage_suggestion``。基线**懒执行**（final-review #2）：首次进入闭包
+    时才对该 agent 名下全部台词本按快照评分并就地 memoize——采纳被守卫拒绝
+    （``bucket_not_auto_applicable`` / ``empty_patch`` 等）时闭包根本不会被调用，
+    零模拟成本。``regressed_script_ids`` 只点名「基线（改前配置）PASS ∧
+    复跑（改后配置）FAIL」的真回归，``passed``/``failed`` 取 post 计数。
+    注意基线 + 复跑意味着每本台词本模拟两遍（成本 ×2）。
+
+    基线跑挂不拦采纳：异常在闭包里转成 ``ValueError("regression_baseline_failed:
+    ...")``，由 store 的 ``_run_regression`` 落成 ``regression.error``
+    （``ran: false``），采纳照常返回 ``version_id``。agent 查不到时不在此拦，
+    让 store 自己的 ``agent_not_found`` 照旧上抛。
+
+    桶 C/D（或守卫违例）的 ``ValueError`` 原样上抛，由路由映射成 400。
+    """
+    from services.conversation.eval_script_store import apply_triage_suggestion
+
+    agent_id = str(payload.get("agent_id") or "").strip()
+    suggestion = payload.get("suggestion")
+    if not agent_id or not isinstance(suggestion, dict):
+        raise ValueError("payload requires `agent_id` and `suggestion` object")
+    db_path = payload.get("db_path") or None
+
+    run_regression_fn = None
+    if payload.get("run_regression"):
+        from services.task.agent_store import AgentStore
+
+        # 改前配置快照（零模拟成本的一次读）；查不到 agent 时不拦，
+        # 由 store 的 apply_triage_suggestion 报 agent_not_found（现状契约）。
+        _agents = AgentStore(db_path=db_path)
+        try:
+            _pre_record = _agents.get_agent(agent_id)
+        finally:
+            _agents.close()
+        pre_agent: dict[str, Any] | None = (
+            _pre_record.model_dump() if _pre_record is not None else None
+        )
+
+        baseline: dict[str, dict[str, Any]] | None = None
+
+        def _post_vs_baseline_runner(agent_id_inner: str) -> dict[str, Any]:
+            # 基线懒执行 + 就地 memoize：守卫/拒绝（发生在 store 调用闭包之前）
+            # 时这里根本不执行，零模拟成本（final-review #2）。基线一律按
+            # 改前快照配置评分；复跑不带快照，读改后新配置（更正 #2）。
+            nonlocal baseline
+            if baseline is None:
+                try:
+                    baseline = {
+                        row["script_id"]: row
+                        for row in _grade_agent_scripts(
+                            agent_id_inner, db_path, agent_snapshot=pre_agent
+                        )
+                    }
+                except Exception as exc:  # noqa: BLE001 — 基线失败不拦采纳，收进 regression.error
+                    raise ValueError(f"regression_baseline_failed: {exc}") from exc
+            post = _grade_agent_scripts(agent_id_inner, db_path)
+            regressed = [
+                row["script_id"]
+                for row in post
+                if not row["passed"]
+                and baseline.get(row["script_id"], {}).get("passed") is True
+            ]
+            return {
+                "passed": sum(1 for row in post if row["passed"]),
+                "failed": sum(1 for row in post if not row["passed"]),
+                "regressed_script_ids": regressed,
+                "results": post,
+            }
+
+        run_regression_fn = _post_vs_baseline_runner
+
+    result = apply_triage_suggestion(
+        agent_id,
+        suggestion,
+        db_path=db_path,
+        run_regression_fn=run_regression_fn,
+    )
+    return {"ok": True, **result}
+
+
+def _cmd_eval_script_rollback(payload: dict[str, Any]) -> dict[str, Any]:
+    """把 agent 精确还原到指定版本快照的整档内容。"""
+    from services.conversation.eval_script_store import rollback_agent_version
+
+    agent_id = str(payload.get("agent_id") or "").strip()
+    version_id = str(payload.get("version_id") or "").strip()
+    if not agent_id or not version_id:
+        raise ValueError("payload requires `agent_id` and `version_id`")
+    result = rollback_agent_version(
+        agent_id,
+        version_id,
+        db_path=payload.get("db_path") or None,
+    )
+    return {"ok": True, **result}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -2001,6 +2423,14 @@ COMMANDS = {
     "prompt_templates_list": _cmd_prompt_templates_list,
     "prompt_templates_save": _cmd_prompt_templates_save,
     "prompt_templates_delete": _cmd_prompt_templates_delete,
+    # W1 Day 2：坏案例台词本 + 方案 B 分诊（连字符命名，与 eval_scripts_list 无关）。
+    "eval-scripts-list": _cmd_eval_script_list,
+    "eval-scripts-save": _cmd_eval_script_save,
+    "eval-scripts-export": _cmd_eval_script_export,
+    "eval-scripts-run": _cmd_eval_script_run,
+    "eval-scripts-diagnose": _cmd_eval_script_diagnose,
+    "eval-scripts-apply": _cmd_eval_script_apply,
+    "eval-scripts-rollback": _cmd_eval_script_rollback,
 }
 
 

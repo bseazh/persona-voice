@@ -30,7 +30,7 @@
 | `services/task/schemas/prompt_config.py` | 档案 `guidelines` / `preferences` / 模块化 `conversation_presets` / `skill_overrides` 契约 |
 | `services/task/profiles/plc_replacement.json` | PLC 国产替代场景档案（核心 Goal + 默认人设 + 8 条准则） |
 | `services/task/profiles/workstation_rental_dual.json` | 工作站双档租赁场景档案 |
-| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）、P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`）与 P4 CRM/重呼/触达/KB 审核（`crm_leads`、`crm_blacklist`、`redial_jobs`、`outreach_logs`、`kb_candidates`） |
+| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）、P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`）与 P4 CRM/重呼/触达/KB 审核（`crm_leads`、`crm_blacklist`、`redial_jobs`、`outreach_logs`、`kb_candidates`）；Core-4Loop 增量 `eval_scripts`（坏案例台词本）与 `agent_versions`（人设版本快照，方案 B 回滚用） |
 | `services/task/agent_store.py` | CCGPT S1 一等公民智能体与分组持久化（`agent_groups`/`agents` 表、内置 `profiles/*.json` 模板克隆、发布前置校验） |
 | `services/task/campaign_store.py` | CCGPT S2 外呼任务编排（未发布 `draft` Agent 拒绝启动）、14 种呼叫状态统计聚合、风控时段/频次预检与质检模板 CRUD（`campaign_groups`/`campaigns`/`risk_rules`/`qa_templates`/`call_time_rules`） |
 | `services/task/knowledge_store.py` | CCGPT S3 知识库分组、QA 与中文句界长文档自动切片（≤500 字/50 字重叠）、离线检索（含 P4 已审核 `kb_candidates`）、意向标签组与提示词模板 CRUD（`knowledge_bases`/`kb_items`/`intention_groups`/`prompt_templates`） |
@@ -52,6 +52,7 @@
 | `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口（支持 `opening_asr_line` 开场并行小助理拦截 `END_OPENING_ASSISTANT`）；主脑出口（`OpenAICompatibleResponder.reply`）剥 `<r>` 隐藏判读、去机器腔、埋白盒快照 |
 | `services/conversation/simulated_call.py` | 离线模拟通话（AI 演供应商，命令 `scripts/sim_call.py`）；`ScriptedSupplier` / `load_script_config` 支持 `opening_asr` 与台词本，`check_whitebox_hard_rules` 对 `policy_action="hangup"` 静音挂断豁免，每通落 `trace-*.json`；支持 `run_comparison_matrix`（6×6 对比矩阵）与 `simulate_boundary_event`（边界事件模拟） |
 | `services/conversation/scoring.py` | 通话多维打分与防自嗨 A–F 质检（`CallScore` / `score_call` / `QaReport` / `evaluate_call_qa` / `format_tagged_transcript`：仅依据 `<CUSTOMER>` 原话分级、前置过滤与 ≤3 标签硬截断） |
+| `services/conversation/eval_script_store.py` | 坏案例台词本存储与判分（Core-4Loop 契约 #1，接入 SQLite `eval_scripts` 表）：`EvalScriptStore` CRUD、`extract_from_call` 只取 customer 轮次、`evaluate_script_expectations` 自动判分（PASS/FAIL + diff）与 `export_sim_call_json`（`sim_call.py --script-file` 100% 兼容）；方案 B 四桶分诊（`diagnose_bad_case` / `apply_triage_suggestion` / `rollback_agent_version`）与 `agent_versions` 版本快照已接入 |
 
 ### 3. 记账脑、语音网关与交付（`services/ledger/`、`services/agent/`、`services/delivery/`）
 | 文件 | 一句话职责 |
@@ -84,7 +85,7 @@
 | `web/app/consult-v2/phone/page.tsx` | 真机测试专页（选模板/改人设/预览话术/白名单拨号/看逐字稿） |
 | `web/lib/inquiry-v2/phone-presets.ts` | 白名单标签与动态买方事实卡字段映射 |
 | `web/lib/inquiry-v2/types.ts` | 前后端共享契约类型镜像 |
-| `web/lib/inquiry-v2/python_bridge/driver.py` | Next.js 与 Python `intake` / `live_session` / P3 质检与对比测试（`qa_analyze` / `eval_compare` / `eval_boundary_step` / `eval_scripts_list` / `eval_runs_list`）的桥接入口 |
+| `web/lib/inquiry-v2/python_bridge/driver.py` | Next.js 与 Python `intake` / `live_session` / P3 质检与对比测试（`qa_analyze` / `eval_compare` / `eval_boundary_step` / `eval_scripts_list` / `eval_runs_list`）与坏案例台词本分诊闭环（`eval-scripts-list/save/export/run/diagnose/apply/rollback`，经 `_execute_script_simulation` 可替换钩子复跑）的桥接入口 |
 | `web/lib/inquiry-v2/call-archive.ts` | 通话档案拼装（六类记录 + 溢出读回 + 气泡 `asr_latency_ms` + `telemetry` 成本/质检摘要 `summarizeArchiveTelemetry`）与白盒回放 `buildTurnTrace`（规则与 `archive.py` 一致，共用夹具 `tests/inquiry/l1_scenarios/turn_trace_fixture.json`） |
 | `web/lib/inquiry-v2/eval-helpers.ts` | `/consult-v2/eval` 与 `/consult-v2/calls` 共用纯函数（6×6 截断、边界/对比 payload 构造、SVG 五维雷达坐标与渲染守卫 `shouldRenderRadarChart`、A–F 徽章映射、音频跳句时间戳与 TTS 成本格式化） |
 | `web/app/api/inquiry-v2/qa/route.ts` / `eval/route.ts` | P3 质检接口（`POST /api/inquiry-v2/qa`）与对比矩阵/边界测试/剧本列表接口（`GET/POST /api/inquiry-v2/eval`） |
@@ -95,11 +96,11 @@
 | `web/lib/inquiry-v2/crm-helpers.ts` | `ConsoleShell` / `/consult-v2/home` / `/consult-v2/crm` 共用纯函数（7 项侧栏导航、9 张 KPI 卡、CSV 解析与手机号规范化） |
 | `web/app/api/inquiry-v2/crm/route.ts` | CCGPT P4 CRM 公海/黑名单/重呼队列/触达日志/KB 审核/首页 KPI 接口（`GET/POST /api/inquiry-v2/crm`） |
 | `web/app/consult-v2/console-shell.tsx` | 共享 `80px` 折叠侧栏壳子 + 悬浮 Mega-Popover 二级菜单（严格遵循 `ccgpt-design-system.md` `--pv-*` Token，统一挂载全站工作台） |
-| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | CCGPT S1 纯函数（5 组 Mega-Popover 导航、呼出 6 卡/呼入 9 卡 KPI、1,200 字提示词预算、高级语音参数钳制、发布就绪检查与编译预览） |
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | CCGPT S1 纯函数（5 组 Mega-Popover 导航、呼出 6 卡/呼入 9 卡 KPI、1,200 字提示词预算、高级语音参数钳制、发布就绪检查与编译预览；W1 Day 2 坏案例复跑 payload、单元格判分折算、四桶分诊卡视图） |
 | `web/app/api/inquiry-v2/agents/route.ts` / `[agentId]/route.ts` | CCGPT S1 一等公民智能体与分组 REST 接口（列表/筛选/模板克隆/一句话生成/保存/发布/删除） |
 | `web/app/consult-v2/page.tsx` | CCGPT S1 新首页（呼出/呼入切换 + KPI 卡片 + 一句话需求生成智能体草稿） |
 | `web/app/consult-v2/agents/page.tsx` | CCGPT S1 智能体列表页（左侧分组树、筛选栏、列表操作、`+ 创建智能体` 四模式弹窗） |
-| `web/app/consult-v2/agents/[agentId]/page.tsx` | CCGPT S1 三栏 6-Tab 智能体编辑器（`459fr:439fr:256fr`、6 个配置 Tab、编译预览、发布检查与全高`文本测试`抽屉） |
+| `web/app/consult-v2/agents/[agentId]/page.tsx` | CCGPT S1 三栏 6-Tab 智能体编辑器（`459fr:439fr:256fr`、6 个配置 Tab、编译预览、发布检查与全高`文本测试`抽屉，抽屉含坏案例复跑 PASS/FAIL 判分与方案 B 四桶分诊卡） |
 | `web/lib/inquiry-v2/workbench-helpers.ts` | CCGPT S2 工作台纯函数（14 种呼叫状态矩阵构造、外呼任务草稿校验、呼叫时段格式化校验） |
 | `web/app/api/inquiry-v2/workbench/route.ts` | CCGPT S2 工作台 REST 接口（`GET/POST /api/inquiry-v2/workbench`：任务/14 状态统计/风控/呼叫时段/质检模板） |
 | `web/app/consult-v2/workbench/*` | CCGPT S2 工作台全套 8 个子页（`outbound`/`stat`/`settings`/`risk`/`redial`/`blacklist`/`push`/`records`），统一挂载 S1 `ConsoleShell` |
