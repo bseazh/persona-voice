@@ -797,6 +797,10 @@ export interface AgentRecordOut {
   skill_ids: string[];
   kb_ids: string[];
   qa_template_id: string;
+  /** 本次创建的需求解析来源："profile"（已知档案）| "llm"（AI 深度编译）| "offline_fallback"（离线兜底）；空=克隆/手工 */
+  intake_source?: string;
+  /** 本次创建是否真正调用了 LLM 编译 */
+  used_llm?: boolean;
   advanced_voice: AgentAdvancedVoiceOut;
   task_spec: Record<string, unknown>;
   created_at: string;

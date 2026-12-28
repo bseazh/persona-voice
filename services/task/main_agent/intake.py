@@ -736,8 +736,23 @@ def apply_edited_fields(
     return updated
 
 
+# 离线兜底开场白直接引用 subject label；这些动词前缀是给 AI 的指令而非采购标的，
+# 不剥掉会拼出「想咨询一下外呼联系服务器机柜托管服务商…」这类生硬开场白。
+# 负向前瞻保护采购名词头：外呼系统/外呼线路、联系人、找零/找平、问诊/问答/问题 不剥。
+_INSTRUCTION_PREFIX_RE = re.compile(
+    r"^(?:帮我找|帮我问|帮我联系|帮我|麻烦|劳驾|请问|打电话|电话联系|帮忙|问一下"
+    r"|外呼(?![系线])|联系(?![人])|找(?![零平])|问(?![诊答卷题]))+"
+)
+
+
 def _universal_subject_label(text: str) -> str:
     label = re.sub(r"\s+", "", text)
+    while True:
+        stripped = _INSTRUCTION_PREFIX_RE.sub("", label, count=1)
+        if stripped == label:
+            break
+        label = stripped
+    label = label.lstrip("，,。；;：:")
     return label[:20] or "通用询价标的"
 
 

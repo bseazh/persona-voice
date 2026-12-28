@@ -101,6 +101,43 @@ test("helpers: buildOpeningAuditionRequest 空白模板必须返回 null", async
   assert.equal(buildOpeningAuditionRequest(null), null);
 });
 
+// ---- 收口优化：供应商简称输入必须同时映射 supplier_short 与 supplier_name ----
+
+test("helpers: 供应商简称空缺 supplier_name 时自动用同值补齐（模板写 {supplier_name} 也生效）", async () => {
+  const { buildOpeningAuditionRequest } = await import(
+    "../lib/inquiry-v2/agent-workbench-helpers.ts"
+  );
+  const req = buildOpeningAuditionRequest({
+    opening_template: "您好，请问是{{supplier_name}}吗？",
+    variables: { supplier_short: "华南算力", supplier_name: "", contact_name: "" },
+  });
+  assert.ok(req, "非空模板必须返回请求");
+  assert.equal(req.variables.supplier_short, "华南算力");
+  assert.equal(req.variables.supplier_name, "华南算力", "supplier_name 必须自动补齐为简称同值");
+});
+
+test("helpers: 显式非空 supplier_name 不被简称覆盖", async () => {
+  const { buildOpeningAuditionRequest } = await import(
+    "../lib/inquiry-v2/agent-workbench-helpers.ts"
+  );
+  const req = buildOpeningAuditionRequest({
+    opening_template: "您好",
+    variables: { supplier_short: "华南", supplier_name: "大华租赁" },
+  });
+  assert.equal(req.variables.supplier_name, "大华租赁");
+});
+
+test("helpers: 简称为空时不补齐 supplier_name（保持空串，走空值兜底渲染）", async () => {
+  const { buildOpeningAuditionRequest } = await import(
+    "../lib/inquiry-v2/agent-workbench-helpers.ts"
+  );
+  const req = buildOpeningAuditionRequest({
+    opening_template: "您好",
+    variables: { supplier_short: "", supplier_name: "" },
+  });
+  assert.equal(req.variables.supplier_name, "");
+});
+
 // ---- Task 4：保存-刷新持久化契约（handleSave 序列化缝，整包 { agent } 信封） ----
 
 test("helpers: serializeAgentSavePayload 必须整包携带 7 个持久化字段（保存-刷新 100% 还原）", async () => {
