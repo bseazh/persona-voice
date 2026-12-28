@@ -320,7 +320,7 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
 
     def test_apply_bucket_c_and_d_hard_rejected(self) -> None:
         for bucket in ("C", "D"):
-            with self.subTest(bucket=bucket):
+            with self.subTest(bucket=bucket, can_auto_apply=False):
                 with tempfile.TemporaryDirectory() as tmpdir:
                     db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
                     try:
@@ -350,6 +350,36 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
                     finally:
                         agents.close()
                         scripts.close()
+        # final-review 批量单行修：桶 C 即使离线兜底误给 can_auto_apply=true，
+        # 桥侧也必须硬拒（桶位本身不可自动采纳），agent 分毫不动。
+        with self.subTest(bucket="C", can_auto_apply=True):
+            with tempfile.TemporaryDirectory() as tmpdir:
+                db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+                try:
+                    before = agents.get_agent(agent.agent_id).model_dump()
+                    with self.assertRaises(ValueError) as ctx:
+                        driver.COMMANDS["eval-scripts-apply"](
+                            {
+                                "db_path": db_path,
+                                "agent_id": agent.agent_id,
+                                "suggestion": {
+                                    "bucket": "C",
+                                    "root_cause": "疑似记账脑漏记价格字段",
+                                    "can_auto_apply": True,
+                                    "patch": {},
+                                },
+                            }
+                        )
+                    self.assertIn("bucket_not_auto_applicable", str(ctx.exception))
+                    self.assertEqual(
+                        agents.get_agent(agent.agent_id).model_dump(), before
+                    )
+                    self.assertEqual(
+                        list_agent_versions(agent.agent_id, db_path=db_path), []
+                    )
+                finally:
+                    agents.close()
+                    scripts.close()
 
     def test_apply_bucket_a_default_skips_regression_then_rollback_restores(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -534,6 +564,100 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
                 # agent 照常落档。
                 saved = agents.get_agent(agent.agent_id)
                 self.assertEqual(saved.advanced_voice.get("interruption_ms"), 600)
+            finally:
+                agents.close()
+                scripts.close()
+
+    def test_apply_rejected_by_guard_runs_zero_simulations(self) -> None:
+        """（final-review #2a）基线必须懒执行：采纳被守卫拒绝（桶 B 空 patch →
+        ``empty_patch``）时绝不能先白跑 N 遍基线模拟——executor 调用数必须为 0。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+            try:
+                calls: list[str] = []
+
+                def counting_executor(script, *, db_path=None, agent_id=None):
+                    calls.append(str(script.get("script_id")))
+                    return {
+                        "hung_up_at_turn": None,
+                        "qa_grade": "PASS",
+                        "extracted_fields": {"monthly_rent": 950},
+                    }
+
+                with patch.object(
+                    driver, "_execute_script_simulation", counting_executor
+                ):
+                    with self.assertRaises(ValueError) as ctx:
+                        driver.COMMANDS["eval-scripts-apply"](
+                            {
+                                "db_path": db_path,
+                                "agent_id": agent.agent_id,
+                                "suggestion": {
+                                    "bucket": "B",
+                                    "root_cause": "离线兜底建议缺可执行补丁",
+                                    "can_auto_apply": True,
+                                    "patch": {},
+                                },
+                                "run_regression": True,
+                            }
+                        )
+                self.assertIn("empty_patch", str(ctx.exception))
+                self.assertEqual(
+                    calls, [], "采纳被拒时绝不能先跑任何基线模拟（成本白付）"
+                )
+                # 守卫拒绝：agent 分毫不动，也没有版本快照可回滚。
+                self.assertEqual(
+                    list_agent_versions(agent.agent_id, db_path=db_path), []
+                )
+            finally:
+                agents.close()
+                scripts.close()
+
+    def test_apply_success_with_regression_still_costs_pre_plus_post(self) -> None:
+        """（final-review #2b）懒基线不省正常路径的成本：成功采纳 + run_regression
+        仍然恰好 N（基线）+ N（复跑）次模拟，一条不多一条不少（与顺序无关）。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+            try:
+                store = EvalScriptStore(db_path=db_path)
+                n_scripts = len(
+                    store.list_scripts(agent_id=agent.agent_id, limit=200)
+                )
+                store.close()
+                self.assertGreater(n_scripts, 0)
+
+                calls: list[str] = []
+
+                def pass_executor(script, *, db_path=None, agent_id=None):
+                    calls.append(str(script.get("script_id")))
+                    return {
+                        "hung_up_at_turn": None,
+                        "qa_grade": "PASS",
+                        "extracted_fields": {"monthly_rent": 950},
+                    }
+
+                with patch.object(driver, "_execute_script_simulation", pass_executor):
+                    out = driver.COMMANDS["eval-scripts-apply"](
+                        {
+                            "db_path": db_path,
+                            "agent_id": agent.agent_id,
+                            "suggestion": {
+                                "bucket": "A",
+                                "root_cause": "放宽打断窗",
+                                "can_auto_apply": True,
+                                "patch": {"advanced_voice": {"interruption_ms": 600}},
+                            },
+                            "run_regression": True,
+                        }
+                    )
+                self.assertTrue(out.get("ok"), out)
+                self.assertTrue(out["regression"]["ran"])
+                self.assertEqual(
+                    len(calls),
+                    n_scripts * 2,
+                    "基线 + 复跑各 N 次，多跑少跑都不行",
+                )
+                self.assertEqual(out["regression"]["regressed_script_ids"], [])
             finally:
                 agents.close()
                 scripts.close()

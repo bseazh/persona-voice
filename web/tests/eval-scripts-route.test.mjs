@@ -350,6 +350,7 @@ const {
   formatTriageCardView,
   buildBadCaseRunPayload,
   assembleRunResultFromCell,
+  describeRegressionOutcome,
 } = await import("../lib/inquiry-v2/agent-workbench-helpers.ts");
 
 test("formatTriageCardView：桶 A/B 可采纳，桶 C/D 只读；can_auto_apply=false 时诚实降级", () => {
@@ -471,4 +472,67 @@ test("assembleRunResultFromCell：提前挂断=已送达客户轮数；满轮=nu
   assert.deepEqual(bare.extracted_fields, {});
   const nothing = assembleRunResultFromCell(null, 2);
   assert.deepEqual(nothing, { hung_up_at_turn: 0, qa_grade: null, extracted_fields: {} });
+});
+
+test("describeRegressionOutcome：诚实标签——回归崩溃绝不伪装成「无历史脚本」", () => {
+  // (a) ran:true + PASS→FAIL 翻转 → warn，点名翻转条数。
+  const flips = describeRegressionOutcome({
+    ran: true,
+    passed: 1,
+    failed: 2,
+    regressed_script_ids: ["badcase-x"],
+  });
+  assert.equal(flips.tone, "warn");
+  assert.ok(flips.label.includes("1"), "翻转条数必须出现在标签里");
+  assert.ok(!flips.label.includes("未跑回归"));
+
+  // (b) ran:true 全绿 → ok。
+  const clean = describeRegressionOutcome({
+    ran: true,
+    passed: 3,
+    failed: 0,
+    regressed_script_ids: [],
+  });
+  assert.equal(clean.tone, "ok");
+  assert.ok(clean.label.includes("3"));
+  assert.ok(clean.label.includes("0"));
+  assert.ok(!clean.label.includes("未跑回归"));
+
+  // (c) ran:false + error（回归执行崩溃，如 regression_baseline_failed）→ error，
+  //     错误原文必须展示，绝不能渲染「未跑回归（无历史脚本）」。
+  const crashed = describeRegressionOutcome({
+    ran: false,
+    passed: 0,
+    failed: 0,
+    regressed_script_ids: [],
+    error: "regression_baseline_failed: executor exploded",
+  });
+  assert.equal(crashed.tone, "error");
+  assert.ok(crashed.label.includes("回归执行失败"), "必须点明回归执行失败");
+  assert.ok(
+    crashed.label.includes("regression_baseline_failed: executor exploded"),
+    "错误原文必须进标签",
+  );
+  assert.ok(!crashed.label.includes("无历史脚本"), "崩溃绝不能伪装成「无历史脚本」");
+
+  // (d) ran:false 且无 error → 才是真正的「无历史脚本」。
+  const noScripts = describeRegressionOutcome({
+    ran: false,
+    passed: 0,
+    failed: 0,
+    regressed_script_ids: [],
+  });
+  assert.equal(noScripts.tone, "ok");
+  assert.equal(noScripts.label, "未跑回归（无历史脚本）");
+
+  // 空白 error 与缺失对象都兜底，不抛异常。
+  const blank = describeRegressionOutcome({
+    ran: false,
+    passed: 0,
+    failed: 0,
+    regressed_script_ids: [],
+    error: "   ",
+  });
+  assert.equal(blank.label, "未跑回归（无历史脚本）");
+  assert.equal(describeRegressionOutcome(null).label, "未跑回归（无历史脚本）");
 });

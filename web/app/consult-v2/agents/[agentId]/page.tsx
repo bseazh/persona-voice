@@ -11,6 +11,7 @@ import {
   buildOpeningAuditionRequest,
   checkPromptBudget,
   clampAdvancedVoiceConfig,
+  describeRegressionOutcome,
   evaluateAgentReadiness,
   formatTriageCardView,
   serializeAgentSavePayload,
@@ -136,6 +137,9 @@ export default function AgentEditorPage() {
   } | null>(null);
   const [rollingBack, setRollingBack] = useState(false);
   const [triageHint, setTriageHint] = useState<string | null>(null);
+  // 坏案例请求纪元：换选台词本或发起新请求时自增；在途请求完成后对照纪元，
+  // 过期的一律丢弃（绝不把上一轮的结果横幅/错误复活到新选区之下）。
+  const badcaseEpochRef = useRef(0);
 
   // 开场白一键试听状态（W1 Day 1）
   const [auditionVars, setAuditionVars] = useState<{ supplier_short: string; contact_name: string }>({
@@ -490,6 +494,7 @@ export default function AgentEditorPage() {
 
   const runBadCaseReplay = async () => {
     if (!agent || !selectedBadcase) return;
+    const epoch = ++badcaseEpochRef.current;
     setBadcaseRunning(true);
     setBadcaseError(null);
     setBadcaseRun(null);
@@ -536,6 +541,8 @@ export default function AgentEditorPage() {
       if (!runResp.ok || runData.ok === false) {
         throw new Error(runData.detail || runData.error || "坏案例判分失败");
       }
+      // 过期请求（期间换选了台词本或发起了新请求）：结果整包丢弃，不复活旧横幅。
+      if (badcaseEpochRef.current !== epoch) return;
       const transcript = Array.isArray(cell.transcript) ? cell.transcript : [];
       setLastTraceTurns(
         transcript.map((item: Record<string, unknown>, idx: number) => ({
@@ -556,6 +563,7 @@ export default function AgentEditorPage() {
         })),
       });
     } catch (err) {
+      if (badcaseEpochRef.current !== epoch) return;
       setBadcaseError(err instanceof Error ? err.message : String(err));
     } finally {
       setBadcaseRunning(false);
@@ -564,6 +572,7 @@ export default function AgentEditorPage() {
 
   const runTriageDiagnose = async () => {
     if (!selectedBadcaseId) return;
+    const epoch = ++badcaseEpochRef.current;
     setTriageLoading(true);
     setBadcaseError(null);
     setApplyResult(null);
@@ -584,8 +593,10 @@ export default function AgentEditorPage() {
       if (!resp.ok || data.ok === false) {
         throw new Error(data.detail || data.error || "AI 诊断失败");
       }
+      if (badcaseEpochRef.current !== epoch) return;
       setTriage(data.suggestion as TriageSuggestionOut);
     } catch (err) {
+      if (badcaseEpochRef.current !== epoch) return;
       setBadcaseError(err instanceof Error ? err.message : String(err));
     } finally {
       setTriageLoading(false);
@@ -594,6 +605,7 @@ export default function AgentEditorPage() {
 
   const adoptTriageSuggestion = async () => {
     if (!agent || !triage) return;
+    const epoch = ++badcaseEpochRef.current;
     setTriageApplying(true);
     setBadcaseError(null);
     setTriageHint(null);
@@ -615,6 +627,9 @@ export default function AgentEditorPage() {
         }
         throw new Error(data.detail || data.error || "采纳失败");
       }
+      // 分钟级采纳在途期间的换选/新请求都会推进纪元；过期采纳的结果
+      // （含红色回滚警告横幅）绝不复活到新选区之下。
+      if (badcaseEpochRef.current !== epoch) return;
       setApplyResult({
         version_id: String(data.version_id ?? ""),
         regression: (data.regression ?? {
@@ -626,6 +641,7 @@ export default function AgentEditorPage() {
       });
       setTriageHint("已写入服务器已保存配置；编辑器草稿未变，保存草稿会覆盖该改动。");
     } catch (err) {
+      if (badcaseEpochRef.current !== epoch) return;
       setBadcaseError(err instanceof Error ? err.message : String(err));
     } finally {
       setTriageApplying(false);
@@ -634,6 +650,7 @@ export default function AgentEditorPage() {
 
   const rollbackAppliedVersion = async () => {
     if (!agent || !applyResult?.version_id) return;
+    const epoch = ++badcaseEpochRef.current;
     setRollingBack(true);
     setBadcaseError(null);
     try {
@@ -650,9 +667,11 @@ export default function AgentEditorPage() {
       if (!resp.ok || data.ok === false) {
         throw new Error(data.detail || data.error || "回滚失败");
       }
+      if (badcaseEpochRef.current !== epoch) return;
       setTriageHint(`已回滚：智能体已还原到采纳前版本（${applyResult.version_id} 已撤销）。`);
       setApplyResult(null);
     } catch (err) {
+      if (badcaseEpochRef.current !== epoch) return;
       setBadcaseError(err instanceof Error ? err.message : String(err));
     } finally {
       setRollingBack(false);
@@ -1413,7 +1432,10 @@ export default function AgentEditorPage() {
                   className={styles.select}
                   style={{ width: 200 }}
                   value={selectedBadcaseId}
+                  disabled={triageApplying}
                   onChange={(e) => {
+                    // 推进纪元：在途复跑/诊断/采纳完成后的写入一律作废。
+                    badcaseEpochRef.current += 1;
                     setSelectedBadcaseId(e.target.value);
                     setBadcaseRun(null);
                     setTriage(null);
@@ -1437,7 +1459,7 @@ export default function AgentEditorPage() {
                 <button
                   type="button"
                   className={styles.btnPrimary}
-                  disabled={badcaseRunning || testRunning || !selectedBadcase}
+                  disabled={triageApplying || badcaseRunning || testRunning || !selectedBadcase}
                   onClick={() => void runBadCaseReplay()}
                 >
                   {badcaseRunning ? "复跑中..." : "一键复跑"}
@@ -1445,7 +1467,9 @@ export default function AgentEditorPage() {
                 <button
                   type="button"
                   className={styles.btnAi}
-                  disabled={triageLoading || badcaseRunning || !selectedBadcaseId}
+                  disabled={
+                    triageApplying || triageLoading || badcaseRunning || !selectedBadcaseId
+                  }
                   onClick={() => void runTriageDiagnose()}
                 >
                   {triageLoading ? "诊断中..." : "AI 诊断"}
@@ -1564,18 +1588,23 @@ export default function AgentEditorPage() {
                               复制缺陷诊断单
                             </button>
                             <span className={styles.badcaseMeta}>
-                              桶 C/D 禁止自动采纳，仅导出诊断报告
+                              桶 {view.bucket} 禁止自动采纳，仅导出诊断报告
                             </span>
                           </div>
                         )}
                         {applyResult ? (
                           <div className={styles.badcaseResultBox}>
-                            <div className={styles.badcaseMeta}>
-                              已采纳，版本号：{applyResult.version_id || "--"} · 回归：
-                              {regression?.ran
-                                ? `已跑 ${regression.passed + regression.failed} 条，通过 ${regression.passed}，失败 ${regression.failed}`
-                                : "未跑回归（无历史脚本）"}
-                            </div>
+                            {(() => {
+                              const outcome = describeRegressionOutcome(regression);
+                              return outcome.tone === "error" ? (
+                                <div className={styles.badcaseError}>{outcome.label}</div>
+                              ) : (
+                                <div className={styles.badcaseMeta}>
+                                  已采纳，版本号：{applyResult.version_id || "--"} · 回归：
+                                  {outcome.label}
+                                </div>
+                              );
+                            })()}
                             {regressedIds.length > 0 ? (
                               <>
                                 <div className={styles.rollbackWarning}>

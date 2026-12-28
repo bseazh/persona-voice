@@ -584,6 +584,50 @@ export interface ComparisonCellLike {
   score?: { qa_grade?: unknown } | null;
 }
 
+/** 回归上报的结构最小视图（与 driver-client 的 EvalRegressionOut 同形）。 */
+export interface EvalRegressionLike {
+  ran?: boolean;
+  passed?: number;
+  failed?: number;
+  regressed_script_ids?: string[];
+  error?: string;
+}
+
+export interface RegressionOutcomeLabel {
+  tone: "ok" | "warn" | "error";
+  label: string;
+}
+
+/**
+ * 采纳结果里「回归」一栏的诚实标签。服务器契约（store 裁定）：
+ * ``regression = {ran, passed, failed, regressed_script_ids[, results][, error]}``。
+ * 本 UI 采纳必带 run_regression=true，因此 ``ran:false`` 且有 error 是
+ * 「回归执行崩溃」（如 regression_baseline_failed），必须红显错误原文；
+ * 只有 ``ran:false`` 且无 error 才是真正的「未跑回归（无历史脚本）」。
+ */
+export function describeRegressionOutcome(
+  regression: EvalRegressionLike | null | undefined,
+): RegressionOutcomeLabel {
+  const error = String(regression?.error ?? "").trim();
+  if (regression?.ran) {
+    const passed = Math.max(0, Math.trunc(Number(regression.passed) || 0));
+    const failed = Math.max(0, Math.trunc(Number(regression.failed) || 0));
+    const flips = (regression.regressed_script_ids ?? []).filter(Boolean).length;
+    const summary = `已跑 ${passed + failed} 条，通过 ${passed}，失败 ${failed}`;
+    if (flips > 0) {
+      return {
+        tone: "warn",
+        label: `${summary}；${flips} 条历史脚本由 PASS 变 FAIL`,
+      };
+    }
+    return { tone: "ok", label: summary };
+  }
+  if (error) {
+    return { tone: "error", label: `回归执行失败：${error}` };
+  }
+  return { tone: "ok", label: "未跑回归（无历史脚本）" };
+}
+
 export interface RunResultLike {
   hung_up_at_turn: number | null;
   qa_grade: string | null;

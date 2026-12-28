@@ -2189,6 +2189,7 @@ def _cmd_eval_script_diagnose(payload: dict[str, Any]) -> dict[str, Any]:
 def _grade_agent_scripts(agent_id: str, db_path: str | None) -> list[dict[str, Any]]:
     """枚举该 agent 名下全部台词本，逐条复跑并判分（不统计，只给逐条结果）。
 
+    回归枚举每 agent 上限 ``limit=200`` 本台词本。
     executor 走同一个可替换钩子 ``_execute_script_simulation``，测试 monkeypatch
     即可，绝不触网。"""
     from services.conversation.eval_script_store import (
@@ -2221,14 +2222,17 @@ def _cmd_eval_script_apply(payload: dict[str, Any]) -> dict[str, Any]:
 
     ``run_regression`` 缺省 false：不注入 runner，回归 honest 全零。
 
-    ``run_regression=true``（裁定 A，真 PASS→FAIL 语义）：采纳**之前**先对
-    该 agent 名下全部台词本跑一遍基线（pre），再把「复跑（post）并与基线对照」
-    的闭包交给 ``apply_triage_suggestion``——``regressed_script_ids`` 只点名
-    「改前 PASS ∧ 改后 FAIL」的真回归，``passed``/``failed`` 取 post 计数。
-    注意基线 + 复跑意味着每本台词本模拟两遍（成本 ×2）。
+    ``run_regression=true``（裁定 A，真 PASS→FAIL 语义）：把「复跑（post）并与
+    基线对照」的闭包交给 ``apply_triage_suggestion``。基线**懒执行**（final-review
+    #2）：首次进入闭包时才对该 agent 名下全部台词本评分并就地 memoize——采纳被
+    守卫拒绝（``bucket_not_auto_applicable`` / ``empty_patch`` 等）时闭包根本不会
+    被调用，零模拟成本。``regressed_script_ids`` 只点名「基线 PASS ∧ 复跑 FAIL」
+    的真回归，``passed``/``failed`` 取 post 计数。注意基线 + 复跑意味着每本
+    台词本模拟两遍（成本 ×2）。
 
-    基线跑挂不拦采纳：异常收进闭包，在 store 的 ``_run_regression`` 里落成
-    ``regression.error``（``ran: false``），采纳照常返回 ``version_id``。
+    基线跑挂不拦采纳：异常在闭包里转成 ``ValueError("regression_baseline_failed:
+    ...")``，由 store 的 ``_run_regression`` 落成 ``regression.error``
+    （``ran: false``），采纳照常返回 ``version_id``。
 
     桶 C/D（或守卫违例）的 ``ValueError`` 原样上抛，由路由映射成 400。
     """
@@ -2242,21 +2246,20 @@ def _cmd_eval_script_apply(payload: dict[str, Any]) -> dict[str, Any]:
 
     run_regression_fn = None
     if payload.get("run_regression"):
-        baseline_error: Exception | None = None
-        baseline: dict[str, dict[str, Any]] = {}
-        try:
-            baseline = {
-                row["script_id"]: row
-                for row in _grade_agent_scripts(agent_id, db_path)
-            }
-        except Exception as exc:  # noqa: BLE001 — 基线失败不拦采纳，收进 regression.error
-            baseline_error = exc
+        baseline: dict[str, dict[str, Any]] | None = None
 
         def _post_vs_baseline_runner(agent_id_inner: str) -> dict[str, Any]:
-            if baseline_error is not None:
-                raise ValueError(
-                    f"regression_baseline_failed: {baseline_error}"
-                )
+            # 基线懒执行 + 就地 memoize：守卫/拒绝（发生在 store 调用闭包之前）
+            # 时这里根本不执行，零模拟成本（final-review #2）。
+            nonlocal baseline
+            if baseline is None:
+                try:
+                    baseline = {
+                        row["script_id"]: row
+                        for row in _grade_agent_scripts(agent_id_inner, db_path)
+                    }
+                except Exception as exc:  # noqa: BLE001 — 基线失败不拦采纳，收进 regression.error
+                    raise ValueError(f"regression_baseline_failed: {exc}") from exc
             post = _grade_agent_scripts(agent_id_inner, db_path)
             regressed = [
                 row["script_id"]
