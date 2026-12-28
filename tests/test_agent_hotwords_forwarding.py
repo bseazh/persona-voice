@@ -260,5 +260,44 @@ class CompileFallbackTests(unittest.TestCase):
         )
 
 
+class EmbeddedHotwordsFieldTests(unittest.TestCase):
+    """CallTaskSpec 容忍拨号路由嵌入的顶层 hotwords；worker 侧助手原样消费。
+
+    Task 2 的 dial 路由把编译好的热词嵌进 call_task 顶层；schema 的
+    ``extra="forbid"`` 会让 model_validate 在 worker 接房时炸 ValidationError。
+    这里钉住三件事：带嵌入键可校验（字段落模型）、worker 助手先读嵌入键
+    （路由编译的词 == STT 收到的词）、不带键的旧形状照常校验且助手回落
+    subjects（向后兼容）。
+    """
+
+    def _valid_spec_dump(self) -> dict:
+        agent = _make_agent(
+            task_spec=_task_spec([
+                {"id": "i1", "label": "RTX 4090", "reference_models": []},
+            ])
+        )
+        return AgentStore.compile_agent_record_to_call_spec(agent).model_dump(mode="json")
+
+    def test_model_validate_accepts_embedded_hotwords(self) -> None:
+        dump = self._valid_spec_dump()
+        spec = CallTaskSpec.model_validate({**dump, "hotwords": ["4090", "42U"]})
+        self.assertEqual(spec.hotwords, ["4090", "42U"])
+        # 嵌入键经 model_dump 回到顶层（路由嵌入 → 落库/metadata → worker 读回）。
+        self.assertEqual(spec.model_dump(mode="json")["hotwords"], ["4090", "42U"])
+
+    def test_worker_helper_prefers_embedded_hotwords_over_subjects(self) -> None:
+        """全链路：路由嵌入的词就是 STT 收到的词（不再现算 subjects）。"""
+        raw = {**self._valid_spec_dump(), "hotwords": ["4090", "42U 机柜"]}
+        self.assertEqual(extract_hotwords_from_call_task_spec(raw), ("4090", "42U 机柜"))
+
+    def test_spec_without_key_validates_and_helper_falls_back(self) -> None:
+        """不带键的旧形状（Task 2 之前落库的规格）照常校验；助手回落 subjects。"""
+        dump = self._valid_spec_dump()
+        dump.pop("hotwords", None)
+        spec = CallTaskSpec.model_validate(dump)
+        self.assertIsNone(spec.hotwords)  # None = 不透传
+        self.assertEqual(extract_hotwords_from_call_task_spec(dump), ("RTX 4090",))
+
+
 if __name__ == "__main__":
     unittest.main()
