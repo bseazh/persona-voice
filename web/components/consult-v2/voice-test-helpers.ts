@@ -1,0 +1,84 @@
+/**
+ * 麦克风实时测试抽屉的纯助手（W1 Day 3 · Module 2B）。
+ *
+ * 单独成文件的原因：node --test 的 TypeScript 类型剥离不处理 JSX，无法直接
+ * import .tsx；抽屉文件（LiveVoiceTestDrawer.tsx）会原样 re-export 这里的一切，
+ * 对 TS 使用方保持「从抽屉导出」的契约。只放纯函数/纯类型，不 import React。
+ */
+
+/** 抽屉连接会话的状态全集。 */
+export type VoiceSessionState = "idle" | "connecting" | "connected" | "error" | "closed";
+
+/** 驱动状态机的事件（与 LiveKit 回调 / 用户按钮一一对应）。 */
+export type VoiceSessionEvent =
+  | "start" // 点「开始语音测试」
+  | "connected_ok" // room.connect + 开麦都成功
+  | "connect_failed" // 取令牌 / 连接 / 开麦任一步失败
+  | "hangup" // 用户点「挂断结束」
+  | "remote_closed" // RoomEvent.Disconnected（对方/网络断开）
+  | "reset"; // 抽屉重新打开时复位
+
+/** 状态迁移表：不在表内的组合一律原地不动（防御旧异步回调闪回旧状态）。 */
+const TRANSITIONS: Record<VoiceSessionState, Partial<Record<VoiceSessionEvent, VoiceSessionState>>> = {
+  idle: { start: "connecting" },
+  connecting: {
+    connected_ok: "connected",
+    connect_failed: "error",
+    hangup: "closed", // 连接中允许取消
+    remote_closed: "error", // 接通前对端断开按失败算
+  },
+  connected: {
+    hangup: "closed",
+    remote_closed: "closed",
+    connect_failed: "error",
+  },
+  error: { start: "connecting", reset: "idle" },
+  closed: { start: "connecting", reset: "idle" },
+};
+
+/** 纯状态机：返回下一个状态；非法迁移返回当前状态。 */
+export function nextVoiceSessionState(
+  current: VoiceSessionState,
+  event: VoiceSessionEvent,
+): VoiceSessionState {
+  return TRANSITIONS[current]?.[event] ?? current;
+}
+
+export const VOICE_ERR_MIC = "无法访问麦克风：请在浏览器地址栏允许麦克风权限后重试";
+export const VOICE_ERR_LIVEKIT =
+  "LiveKit 未配置：请在服务器环境变量中设置 LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET";
+export const VOICE_ERR_SAVE_FIRST = "请先保存人设并填写开场白后再试";
+export const VOICE_ERR_GENERIC = "连接失败，请检查网络后重试";
+
+const MIC_MESSAGE_PATTERN = /permission|权限|麦克风|microphone|NotAllowed/i;
+
+/**
+ * 把连接链路上任何一环的错误映射成一句给用户看的中文提示。
+ *
+ * 兼容三类形状（抽屉的 fetch/JSON 解析路径会把 HTTP 状态挂到 Error 上）：
+ * - getUserMedia/LiveKit 抛的 DOMException（`name === "NotAllowedError"`，或
+ *   message 含权限关键词）→ 麦克风权限提示；
+ * - 带 `status`（HTTP 状态码）/`code`（路由 error 字段）的对象或 Error：
+ *   503 / livekit_not_configured → LiveKit 未配置；
+ *   400 + opening_template_required / agent_not_found → 先保存人设；
+ * - 其余一切（网络断开、超时、未知）→ 通用重试提示。
+ */
+export function mapVoiceConnectError(err: unknown): string {
+  if (err !== null && typeof err === "object") {
+    const record = err as Record<string, unknown>;
+    const name = typeof record.name === "string" ? record.name : "";
+    const message = typeof record.message === "string" ? record.message : "";
+    if (name === "NotAllowedError" || MIC_MESSAGE_PATTERN.test(message)) {
+      return VOICE_ERR_MIC;
+    }
+    const status = typeof record.status === "number" ? record.status : Number(record.status);
+    const code = typeof record.code === "string" ? record.code : "";
+    if (status === 503 || code === "livekit_not_configured") {
+      return VOICE_ERR_LIVEKIT;
+    }
+    if (status === 400 && (code === "opening_template_required" || code === "agent_not_found")) {
+      return VOICE_ERR_SAVE_FIRST;
+    }
+  }
+  return VOICE_ERR_GENERIC;
+}

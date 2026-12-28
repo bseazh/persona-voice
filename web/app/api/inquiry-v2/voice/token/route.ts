@@ -17,50 +17,21 @@
  * `db_path` 为测试专用透传（单元测试指向临时库走真实桥）；生产请求不会携带。
  * `opening_template` / `system_prompt` 本阶段按契约接受但暂不生效（草稿覆盖
  * 待 Task 3 抽屉接线评估）；开场白空白校验针对的是 agent 已保存的开场白。
+ *
+ * 房名前缀常量、房间创建接缝与 metadata 护栏住在 `voice-token-core.ts`（Next 15
+ * 路由类型校验只允许 route.ts 导出 HTTP 处理器 + 段配置，单测直测的部分必须住
+ * lib 模块；本路由文件只导出 POST + 段配置）。
  */
-import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
+import { AccessToken } from "livekit-server-sdk";
 import { agentCompileSpec, type DriverError } from "@/lib/inquiry-v2/driver-client";
+import {
+  WEB_TEST_ROOM_PREFIX,
+  roomCreationSeam,
+  buildRoomMetadata,
+} from "@/lib/inquiry-v2/voice-token-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-// "web-test-" 前缀唯一来源是 services/agent/room_kind.py（WEB_TEST_PREFIX）。
-// TS 无法导入 Python 模块：全仓库仅此处保留这一个 TS 字面量作为常量，其余
-// 代码一律引用本常量，绝不另写字面量或前缀判断（AGENTS.md 铁律）。
-export const WEB_TEST_ROOM_PREFIX = "web-test-";
-
-// 20KB 护栏（与 services/agent/agent.py 的 WEB_TEST_METADATA_MAX_CHARS 同值）：
-// 房间 metadata 超限会被 worker 侧判 {}（宁可空配，不可坏配），所以签发前先挡。
-const METADATA_MAX_CHARS = 20 * 1024;
-
-/**
- * 模块级接缝：单元测试替换 ``roomCreationSeam.createWebTestRoom`` 属性即可短路
- * LiveKit 网络调用（ESM 导出绑定不可变，所以用对象属性承载而不是直接导出函数；
- * 单元测试从不接触真实 LiveKit）。生产实现仅在调用时构造 RoomServiceClient，
- * 导入本模块绝不产生网络连接。HTTP 端点沿用 phone.ts 的 LIVEKIT_API_URL 约定。
- */
-export const roomCreationSeam = {
-  async createWebTestRoom(args: {
-    roomName: string;
-    metadata: string;
-  }): Promise<{ room_name: string }> {
-    const client = new RoomServiceClient(
-      process.env.LIVEKIT_API_URL || "http://127.0.0.1:7880",
-      process.env.LIVEKIT_API_KEY,
-      process.env.LIVEKIT_API_SECRET,
-      { requestTimeout: 5, failover: false },
-    );
-    await client.createRoom({ name: args.roomName, metadata: args.metadata });
-    return { room_name: args.roomName };
-  },
-};
-
-/** 编译规格 → 房间 metadata JSON 字符串；超过 20KB 返回 null（路由映射 spec_too_large）。 */
-export function buildRoomMetadata(callTask: unknown): string | null {
-  const metadata = JSON.stringify({ call_task_spec: callTask });
-  if (metadata.length > METADATA_MAX_CHARS) return null;
-  return metadata;
-}
 
 const errDetail = (err: unknown): string =>
   err instanceof Error ? String((err as DriverError).detail ?? err.message) : String(err);

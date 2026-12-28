@@ -1,11 +1,13 @@
 // W1 Day 3：/api/inquiry-v2/voice/token 路由行为测试。
 // 真实 Python 桥执行（agents_clone_template / agent-compile-spec，临时 db_path 隔离），
-// LiveKit 环境变量用 mock 值；房间创建走路由模块导出的 roomCreationSeam（单元测试
-// 替换该对象属性短路网络，绝不连真实 LiveKit）。校验顺序钉死：
+// LiveKit 环境变量用 mock 值；房间创建走 voice-token-core 导出的 roomCreationSeam
+// （单元测试替换该对象属性短路网络，绝不连真实 LiveKit）。校验顺序钉死：
 // (a) agent_id_required 400 → (b) livekit_not_configured 503 →
 // (c) agent_not_found / opening_template_required 400 → (d) spec_too_large 400。
-// 房名前缀断言只用路由导出的 WEB_TEST_ROOM_PREFIX 常量（唯一来源
+// 房名前缀断言只用导出的 WEB_TEST_ROOM_PREFIX 常量（唯一来源
 // services/agent/room_kind.py 的 WEB_TEST_PREFIX；本文件不写字面前缀）。
+// （Next 15 路由类型校验只允许 route.ts 导出 HTTP 处理器 + 段配置，POST 仍从
+// route.ts 导入，seam/纯助手从 voice-token-core.ts 导入——Task 3 拆分，断言不动。）
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -17,8 +19,9 @@ import { mkdtempSync } from "node:fs";
 const HELPERS = path.dirname(fileURLToPath(import.meta.url)) + "/helpers";
 register("./alias-loader.mjs", pathToFileURL(HELPERS + "/"));
 
-const { POST, roomCreationSeam, buildRoomMetadata, WEB_TEST_ROOM_PREFIX } = await import(
-  "../app/api/inquiry-v2/voice/token/route.ts"
+const { POST } = await import("../app/api/inquiry-v2/voice/token/route.ts");
+const { roomCreationSeam, buildRoomMetadata, WEB_TEST_ROOM_PREFIX } = await import(
+  "../lib/inquiry-v2/voice-token-core.ts"
 );
 const { runDriver } = await import("../lib/inquiry-v2/driver-client.ts");
 
@@ -184,4 +187,89 @@ test("(d) buildRoomMetadata 纯助手：>20KB 返回 null（路由映射 spec_to
 
   const huge = { call_task_id: "call_x", objective: "x".repeat(25 * 1024) };
   assert.equal(buildRoomMetadata(huge), null);
+});
+
+// ─── W1 Day 3 Task 3：LiveVoiceTestDrawer 纯助手（错误映射 + 会话状态机） ───
+// node --test 的 TypeScript 类型剥离不处理 JSX，无法直接 import .tsx；纯助手按
+// 契约放抽屉同级小模块 voice-test-helpers.ts（抽屉文件原样 re-export 保持
+// 「从抽屉导出」的 TS 使用方契约）。这里只钉纯助手行为，不钉事件形状。
+const { mapVoiceConnectError, nextVoiceSessionState } = await import(
+  "../components/consult-v2/voice-test-helpers.ts"
+);
+
+const MIC_HINT = "无法访问麦克风：请在浏览器地址栏允许麦克风权限后重试";
+const LIVEKIT_HINT = "LiveKit 未配置：请在服务器环境变量中设置 LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET";
+const SAVE_FIRST_HINT = "请先保存人设并填写开场白后再试";
+const GENERIC_HINT = "连接失败，请检查网络后重试";
+
+test("Task3 mapVoiceConnectError：NotAllowedError / 麦克风权限文案 → 麦克风权限提示", () => {
+  const notAllowed = new Error("Permission denied");
+  notAllowed.name = "NotAllowedError";
+  assert.equal(mapVoiceConnectError(notAllowed), MIC_HINT);
+  // 部分浏览器只在 message 里给权限文案，按关键词兜底命中。
+  assert.equal(
+    mapVoiceConnectError(new Error("麦克风权限被拒绝：permission denied by user")),
+    MIC_HINT,
+  );
+});
+
+test("Task3 mapVoiceConnectError：503 或 livekit_not_configured → LiveKit 未配置提示", () => {
+  // 路由 503 原始 JSON：抽屉抛 Error 并挂 status/code（fetch 响应解析路径）。
+  assert.equal(
+    mapVoiceConnectError(
+      Object.assign(new Error("livekit_not_configured"), { status: 503, code: "livekit_not_configured" }),
+    ),
+    LIVEKIT_HINT,
+  );
+  // 只有 status（错误体解析失败）同样命中。
+  assert.equal(mapVoiceConnectError({ status: 503 }), LIVEKIT_HINT);
+  // 只有 code（脱掉 HTTP 外壳）同样命中。
+  assert.equal(mapVoiceConnectError({ code: "livekit_not_configured" }), LIVEKIT_HINT);
+});
+
+test("Task3 mapVoiceConnectError：400 agent_not_found / opening_template_required → 先保存人设提示", () => {
+  for (const code of ["agent_not_found", "opening_template_required"]) {
+    assert.equal(
+      mapVoiceConnectError(Object.assign(new Error(code), { status: 400, code })),
+      SAVE_FIRST_HINT,
+      `code=${code}`,
+    );
+    assert.equal(mapVoiceConnectError({ status: 400, code }), SAVE_FIRST_HINT, `code=${code}`);
+  }
+});
+
+test("Task3 mapVoiceConnectError：网络/超时/未知/其它 4xx-5xx → 通用重试提示", () => {
+  for (const err of [
+    new Error("fetch failed"),
+    new Error("ConnectionError: websocket closed"),
+    { status: 502, code: "voice_token_compile_failed" },
+    { status: 400, code: "agent_id_required" },
+    { status: 400, code: "spec_too_large" },
+    "boom",
+    null,
+    undefined,
+  ]) {
+    assert.equal(mapVoiceConnectError(err), GENERIC_HINT);
+  }
+});
+
+test("Task3 nextVoiceSessionState：抽屉会话状态机全迁移表（非法迁移原地不动）", () => {
+  // 正常生命周期
+  assert.equal(nextVoiceSessionState("idle", "start"), "connecting");
+  assert.equal(nextVoiceSessionState("connecting", "connected_ok"), "connected");
+  assert.equal(nextVoiceSessionState("connecting", "connect_failed"), "error");
+  assert.equal(nextVoiceSessionState("connecting", "hangup"), "closed", "连接中可取消");
+  assert.equal(nextVoiceSessionState("connected", "hangup"), "closed");
+  assert.equal(nextVoiceSessionState("connected", "remote_closed"), "closed", "对方挂断→已结束");
+  assert.equal(nextVoiceSessionState("connecting", "remote_closed"), "error", "接通前对端断开按失败算");
+  // 重试与复位
+  assert.equal(nextVoiceSessionState("error", "start"), "connecting");
+  assert.equal(nextVoiceSessionState("closed", "start"), "connecting");
+  assert.equal(nextVoiceSessionState("error", "reset"), "idle");
+  assert.equal(nextVoiceSessionState("closed", "reset"), "idle");
+  // 非法迁移一律返回原状态（绝不闪回旧状态）
+  assert.equal(nextVoiceSessionState("idle", "connected_ok"), "idle");
+  assert.equal(nextVoiceSessionState("connected", "start"), "connected");
+  assert.equal(nextVoiceSessionState("error", "hangup"), "error");
+  assert.equal(nextVoiceSessionState("idle", "reset"), "idle");
 });

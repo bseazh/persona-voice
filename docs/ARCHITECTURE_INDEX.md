@@ -100,7 +100,9 @@
 | `web/app/api/inquiry-v2/agents/route.ts` / `[agentId]/route.ts` | CCGPT S1 一等公民智能体与分组 REST 接口（列表/筛选/模板克隆/一句话生成/保存/发布/删除） |
 | `web/app/consult-v2/page.tsx` | CCGPT S1 新首页（呼出/呼入切换 + KPI 卡片 + 一句话需求生成智能体草稿） |
 | `web/app/consult-v2/agents/page.tsx` | CCGPT S1 智能体列表页（左侧分组树、筛选栏、列表操作、`+ 创建智能体` 四模式弹窗） |
-| `web/app/consult-v2/agents/[agentId]/page.tsx` | CCGPT S1 三栏 6-Tab 智能体编辑器（`459fr:439fr:256fr`、6 个配置 Tab、编译预览、发布检查与全高`文本测试`抽屉，抽屉含坏案例复跑 PASS/FAIL 判分与方案 B 四桶分诊卡） |
+| `web/app/consult-v2/agents/[agentId]/page.tsx` | CCGPT S1 三栏 6-Tab 智能体编辑器（`459fr:439fr:256fr`、6 个配置 Tab、编译预览、发布检查与全高`文本测试`抽屉（坏案例复跑 PASS/FAIL 判分与方案 B 四桶分诊卡）与`麦克风实时测试`抽屉入口） |
+| `web/components/consult-v2/LiveVoiceTestDrawer.tsx` / `.module.css` / `voice-test-helpers.ts` | W1 Day 3 麦克风实时测试抽屉（WebRTC 直连真机 Agent 的 `web-test-*` 房间：phone-balanced 徽章「不拨号不扣费」、连接状态机、首包音频延迟、转写面板（DataReceived JSON / `TranscriptionReceived`，未认识形状一律忽略）、麦克风电平条；`teardown()` 唯一清理出口覆盖关闭/对端断开/卸载三路径，`epochRef` 作废在途异步，livekit-client 在点击链路动态 import）；纯助手（`mapVoiceConnectError` 错误映射、`nextVoiceSessionState` 会话状态机）放同级 `voice-test-helpers.ts`（node --test 类型剥离不处理 JSX）并从抽屉原样 re-export |
+| `web/app/api/inquiry-v2/voice/token/route.ts` / `web/lib/inquiry-v2/voice-token-core.ts` | W1 Day 3 网页试麦令牌签发（真实桥 `agent-compile-spec` 编译已保存智能体 → `web-test-<uuid>` 房间 metadata 挂 `call_task_spec`（≤20KB 护栏）→ 铸 LiveKit 入房 JWT；校验顺序 agent_id_required 400 → livekit_not_configured 503 → agent_not_found / opening_template_required 400 → spec_too_large 400；`roomCreationSeam` 供单测短路 LiveKit 网络，全程不碰 SIP/Asterisk；Next 15 路由只许导出 HTTP 处理器，前缀常量/接缝/metadata 护栏住 `voice-token-core.ts` 供单测直测） |
 | `web/lib/inquiry-v2/workbench-helpers.ts` | CCGPT S2 工作台纯函数（14 种呼叫状态矩阵构造、外呼任务草稿校验、呼叫时段格式化校验） |
 | `web/app/api/inquiry-v2/workbench/route.ts` | CCGPT S2 工作台 REST 接口（`GET/POST /api/inquiry-v2/workbench`：任务/14 状态统计/风控/呼叫时段/质检模板） |
 | `web/app/consult-v2/workbench/*` | CCGPT S2 工作台全套 8 个子页（`outbound`/`stat`/`settings`/`risk`/`redial`/`blacklist`/`push`/`records`），统一挂载 S1 `ConsoleShell` |
