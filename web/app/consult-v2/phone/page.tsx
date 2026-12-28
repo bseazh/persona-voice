@@ -769,17 +769,25 @@ function PhoneConsoleInner() {
   };
 
   // 一键紧急挂断：点击立刻进入「已请求」视觉态，再发挂断请求（复用同一挂断接口）。
+  // 失败路径（网络异常 / 接口非 2xx）复位按钮允许操作员重试；请求被网关接受时
+  // 保持禁用直到通话结束（下一通拨号/重拨时统一复位）。
   const handleEmergencyHangup = async () => {
     if (!sessionId || emergencyStopping) return;
     setEmergencyStopping(true);
     try {
-      await fetch("/api/inquiry-v2/phone/hangup", {
+      const res = await fetch("/api/inquiry-v2/phone/hangup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_id: sessionId }),
       });
+      if (!res.ok) {
+        setEmergencyStopping(false);
+        setDialError("紧急挂断请求失败，请检查线路状态");
+        return;
+      }
       void pollStatus(sessionId);
     } catch {
+      setEmergencyStopping(false);
       setDialError("紧急挂断请求失败，请检查线路状态");
     }
   };

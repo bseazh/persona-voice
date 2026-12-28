@@ -1328,7 +1328,7 @@ export const badcaseScriptsRollback = (body: {
 export interface AgentCompileSpecOut {
   ok: boolean;
   call_task: Record<string, unknown>;
-  /** 本阶段最小提取（advanced_voice.hotwords）；W1 Day 4 升级为 extract_agent_hotwords。 */
+  /** W1 Day 4 完整提取（extract_agent_hotwords）：subjects 标签/参考型号 + 显式 advanced_voice.hotwords，casefold 去重、保持首现顺序、封顶 100。 */
   hotwords: string[];
 }
 
