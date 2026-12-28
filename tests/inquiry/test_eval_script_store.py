@@ -602,9 +602,11 @@ class PlanBApplyRegressionAndRollbackTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertTrue(result["version_id"])
             self.assertEqual(calls, [agent.agent_id])
+            # ran=True 是评审新增的回归契约（与未跑回归的全零默认区分开）。
             self.assertEqual(
                 result["regression"],
                 {
+                    "ran": True,
                     "passed": 1,
                     "failed": 1,
                     "regressed_script_ids": ["badcase-old-1"],
@@ -685,6 +687,107 @@ class PlanBApplyRegressionAndRollbackTests(unittest.TestCase):
             db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
             with self.assertRaises(ValueError):
                 rollback_agent_version(agent.agent_id, "av-not-exist", db_path=db_path)
+            agents.close()
+            scripts.close()
+
+    def test_apply_bucket_b_syncs_rendered_system_prompt(self) -> None:
+        # 评审 Important #1：桶 B 采纳后，编辑器可见的 system_prompt 必须是
+        # 改后渲染头（含新准则），不得停留在旧文本、与新 guidelines 自相矛盾。
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+            before = agents.get_agent(agent.agent_id)
+            suggestion = TriageSuggestion(
+                bucket="B",
+                root_cause="对方报价后 AI 没有追细节就道别",
+                turn_index=4,
+                can_auto_apply=True,
+                patch={
+                    "mode": "add",
+                    "guideline": {
+                        "id": "triage-sync-head",
+                        "on": "always",
+                        "when": "对方刚报完价",
+                        "do": "接着确认现货和供货时间再问租期档位",
+                    },
+                },
+            )
+            result = apply_triage_suggestion(agent.agent_id, suggestion, db_path=db_path)
+            self.assertTrue(result["ok"])
+            saved = agents.get_agent(agent.agent_id)
+            self.assertIn(
+                "对方刚报完价→接着确认现货和供货时间再问租期档位", saved.system_prompt
+            )
+            self.assertNotEqual(saved.system_prompt, before.system_prompt)
+            self.assertLessEqual(len(saved.system_prompt), 1200)
+            # 返回的 agent dict 携带同一份渲染头。
+            self.assertEqual(result["agent"]["system_prompt"], saved.system_prompt)
+            agents.close()
+            scripts.close()
+
+    def test_regression_runner_failure_is_reported_not_raised(self) -> None:
+        # 评审 Minor #2：runner 抛异常不能把异常抛给调用方——否则 agent 已改、
+        # 却拿不到 version_id 没法回滚。失败必须收敛成 regression["error"]。
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+
+            def _boom(agent_id: str) -> dict:
+                raise RuntimeError("复跑炸了")
+
+            suggestion = TriageSuggestion(
+                bucket="A",
+                root_cause="补热词",
+                can_auto_apply=True,
+                patch={"hotwords": ["H3C"]},
+            )
+            result = apply_triage_suggestion(
+                agent.agent_id, suggestion, db_path=db_path, run_regression_fn=_boom
+            )
+            self.assertTrue(result["ok"])
+            self.assertTrue(result["version_id"])
+            self.assertFalse(result["regression"]["ran"])
+            self.assertIn("复跑炸了", result["regression"]["error"])
+            # 变更本身照常落档，且拿到了可回滚的 version_id。
+            self.assertEqual(
+                agents.get_agent(agent.agent_id).advanced_voice["hotwords"], ["H3C"]
+            )
+            agents.close()
+            scripts.close()
+
+    def test_regression_ran_flag_distinguishes_real_run_from_default(self) -> None:
+        # 评审 Minor #3：默认全零回归与「真跑且全过」必须可区分。
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+
+            def _ok(agent_id: str) -> dict:
+                return {"passed": 2, "failed": 0, "regressed_script_ids": []}
+
+            first = apply_triage_suggestion(
+                agent.agent_id,
+                TriageSuggestion(
+                    bucket="A",
+                    root_cause="放宽判停",
+                    can_auto_apply=True,
+                    patch={"advanced_voice": {"max_pause_ms": 1200}},
+                ),
+                db_path=db_path,
+            )
+            self.assertFalse(first["regression"]["ran"])
+
+            second = apply_triage_suggestion(
+                agent.agent_id,
+                TriageSuggestion(
+                    bucket="A",
+                    root_cause="再放宽判停",
+                    can_auto_apply=True,
+                    patch={"advanced_voice": {"max_pause_ms": 1500}},
+                ),
+                db_path=db_path,
+                run_regression_fn=_ok,
+            )
+            self.assertTrue(second["regression"]["ran"])
+            self.assertEqual(
+                second["regression"]["regressed_script_ids"], []
+            )
             agents.close()
             scripts.close()
 

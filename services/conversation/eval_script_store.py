@@ -785,7 +785,10 @@ def _apply_bucket_b_to_record(agent: AgentRecord, patch: Any) -> AgentRecord:
             f"静态提示词超预算：加这条准则后渲染 {len(rendered)} 字 > "
             f"{MAX_SYSTEM_PROMPT_CHARS} 字上限，请缩短准则或删旧准则"
         )
-    return agent.model_copy(update={"task_spec": task_spec})
+    # 渲染头同步守卫：save_agent 原样存 system_prompt，get_agent 不重编译，
+    # 所以采纳后必须把改后渲染头写回 system_prompt，编辑器可见文本才不会
+    # 与新 guidelines 自相矛盾。
+    return agent.model_copy(update={"task_spec": task_spec, "system_prompt": rendered})
 
 
 # ---------------------------------------------------------------------------
@@ -880,20 +883,35 @@ def rollback_agent_version(
 
 
 def _run_regression(agent_id: str, run_regression_fn: Callable[[str], dict] | None) -> dict[str, Any]:
-    """采纳后跑历史台词本回归，返回 ``{passed, failed, regressed_script_ids[, results]}``。
+    """采纳后跑历史台词本回归，返回 ``{ran, passed, failed, regressed_script_ids[, results][, error]}``。
 
     ``run_regression_fn(agent_id)`` 由调用方注入（线上复跑在后续任务的路由/
-    抽屉里接线，复用 Task 1 的 ``evaluate_script_expectations`` 判分）。未注入
-    时返回全零结果：这里绝不假装跑过回归。坏案例被修好但把历史 PASS 脚本
-    改挂的，会在 ``regressed_script_ids`` 里点名，由调用方拿 ``version_id``
-    调 ``rollback_agent_version`` 还原。
+    抽屉里接线，复用 Task 1 的 ``evaluate_script_expectations`` 判分）。
+
+    - ``ran=False``：未注入 runner（默认全零，绝不假装跑过回归），或注入的
+      runner 抛异常 / 返回非 dict——失败收敛成 ``error`` 字段，采纳本身照常
+      返回 ``{ok, version_id, agent, regression}``，不让调用方拿到「报错但
+      agent 已改、又没有 version_id 可回滚」的悬空状态；
+    - ``ran=True``：runner 真跑完。坏案例被修好但把历史 PASS 脚本改挂的，
+      会在 ``regressed_script_ids`` 里点名，由调用方拿 ``version_id`` 调
+      ``rollback_agent_version`` 还原。
     """
     if run_regression_fn is None:
-        return {"passed": 0, "failed": 0, "regressed_script_ids": []}
-    raw = run_regression_fn(agent_id)
-    if not isinstance(raw, dict):
-        raise ValueError("run_regression_fn 必须返回 dict")
+        return {"ran": False, "passed": 0, "failed": 0, "regressed_script_ids": []}
+    try:
+        raw = run_regression_fn(agent_id)
+        if not isinstance(raw, dict):
+            raise ValueError(f"run_regression_fn 必须返回 dict，收到 {type(raw).__name__}")
+    except Exception as exc:  # runner 失败不拦采纳：收敛成 error 字段
+        return {
+            "ran": False,
+            "passed": 0,
+            "failed": 0,
+            "regressed_script_ids": [],
+            "error": f"{type(exc).__name__}: {exc}",
+        }
     regression: dict[str, Any] = {
+        "ran": True,
         "passed": int(raw.get("passed") or 0),
         "failed": int(raw.get("failed") or 0),
         "regressed_script_ids": [str(s) for s in (raw.get("regressed_script_ids") or [])],
