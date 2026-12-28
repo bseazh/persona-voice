@@ -433,3 +433,197 @@ export function buildCompiledPromptPreview(agent: {
     kbs.length > 0 ? kbs.join(", ") : "无",
   ].join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// W1 Day 2：坏案例复跑 + 方案 B 四桶分诊卡（纯助手，零 React/DOM 依赖）。
+// ---------------------------------------------------------------------------
+
+/** 桥侧 TriageSuggestion 的结构最小视图（与 driver-client 的 TriageSuggestionOut 同形）。 */
+export interface TriageSuggestionLike {
+  bucket: "A" | "B" | "C" | "D";
+  root_cause?: string;
+  turn_index?: number | null;
+  can_auto_apply?: boolean;
+  patch?: Record<string, unknown>;
+  before_preview?: string;
+  after_preview?: string;
+}
+
+export interface TriageCardView {
+  bucket: "A" | "B" | "C" | "D";
+  bucketLabel: string;
+  rootCause: string;
+  turnIndexLabel: string;
+  /** A/B 且 can_auto_apply=true 才允许渲染采纳按钮；C/D 或被守卫拒过的建议一律 false。 */
+  canApply: boolean;
+  beforePreview: string;
+  afterPreview: string;
+}
+
+const TRIAGE_BUCKET_LABELS: Record<TriageCardView["bucket"], string> = {
+  A: "A · 声学与参数（热词/打断等）",
+  B: "B · 提示词微调（guidelines 增改 1 条）",
+  C: "C · 记账/理解代码缺陷（仅诊断）",
+  D: "D · 通用硬规则 rules.py（仅诊断）",
+};
+
+/**
+ * 把桥侧分诊建议格式化成分诊卡视图模型。桶语义与 Python 侧
+ * ``eval_script_store.TRIAGE_BUCKETS`` 对齐；canApply 诚实跟随
+ * ``can_auto_apply``：桶 A/B 但标志为 false（例如曾被守卫拒绝）时
+ * 降级为只读，绝不渲染采纳入口。未知桶返回 null（不渲染卡片）。
+ */
+export function formatTriageCardView(
+  suggestion: TriageSuggestionLike | null | undefined,
+): TriageCardView | null {
+  const bucket = String(suggestion?.bucket ?? "").trim().toUpperCase();
+  if (bucket !== "A" && bucket !== "B" && bucket !== "C" && bucket !== "D") {
+    return null;
+  }
+  const b = bucket as TriageCardView["bucket"];
+  const canApply = (b === "A" || b === "B") && suggestion?.can_auto_apply === true;
+  const turnIndexRaw = Number(suggestion?.turn_index);
+  const turnIndexLabel =
+    Number.isInteger(turnIndexRaw) && turnIndexRaw >= 0
+      ? `第 ${turnIndexRaw} 轮`
+      : "未定位轮次";
+
+  return {
+    bucket: b,
+    bucketLabel: TRIAGE_BUCKET_LABELS[b],
+    rootCause: String(suggestion?.root_cause ?? "").trim(),
+    turnIndexLabel,
+    canApply,
+    beforePreview: String(suggestion?.before_preview ?? ""),
+    afterPreview: String(suggestion?.after_preview ?? ""),
+  };
+}
+
+export interface BadCaseRunOptions {
+  /** 坏案例台词本的客户台词（compare 的 script_turns）。 */
+  turns?: string[];
+  /** 测试模型，缺省 deepseek-chat（与抽屉既有默认一致）。 */
+  model?: string;
+  /** 台词本标题（compare 的 script_name）。 */
+  script_title?: string;
+}
+
+export interface BadCaseRunPayload {
+  action: "compare";
+  prompts: Array<{ id: string; label: string; system_prompt: string }>;
+  models: string[];
+  script_turns: string[];
+  script_name?: string;
+  save: false;
+  /** 回显台词本编号，供后续 eval-scripts run 判分使用。 */
+  script_id: string;
+  /** 内存草稿回显（Review Focus #5：复跑永远测未保存草稿）。 */
+  opening_template: string;
+  system_prompt: string;
+}
+
+/**
+ * 构造「一键复跑坏案例」的 POST /api/inquiry-v2/eval compare 请求体。
+ * 铁律（Review Focus #5）：opening_template / system_prompt 只从传入的
+ * 内存草稿 agent 读取——草稿未加载或 scriptId 为空一律返回 null，
+ * 绝不构造会落到「已保存配置」的请求；save 恒为 false，复跑不顺手保存。
+ * prompts[0].system_prompt 与抽屉既有 runTextCompare 同构（开场白 + 主提示词拼接）。
+ */
+export function buildBadCaseRunPayload(
+  agent:
+    | {
+        agent_id?: string;
+        name?: string;
+        opening_template?: string;
+        system_prompt?: string;
+      }
+    | null
+    | undefined,
+  scriptId: string,
+  options: BadCaseRunOptions = {},
+): BadCaseRunPayload | null {
+  const id = String(scriptId ?? "").trim();
+  if (!agent || !id) return null;
+
+  const openingTemplate = String(agent.opening_template ?? "");
+  const systemPrompt = String(agent.system_prompt ?? "");
+  const promptText =
+    [openingTemplate ? `开场白: ${openingTemplate}` : "", systemPrompt]
+      .filter(Boolean)
+      .join("\n") || "礼貌简洁完成询价。";
+
+  const turns = (options.turns ?? [])
+    .map((t) => String(t ?? "").trim())
+    .filter(Boolean);
+  const scriptTitle = String(options.script_title ?? "").trim();
+
+  return {
+    action: "compare",
+    prompts: [
+      {
+        id: String(agent.agent_id ?? ""),
+        label: String(agent.name ?? "").trim() || "当前草稿",
+        system_prompt: promptText,
+      },
+    ],
+    models: [String(options.model ?? "").trim() || "deepseek-chat"],
+    script_turns: turns,
+    script_name: scriptTitle || undefined,
+    save: false,
+    script_id: id,
+    opening_template: openingTemplate,
+    system_prompt: systemPrompt,
+  };
+}
+
+/** compare 单元格的结构最小视图（与 driver-client 的 EvalComparisonCellOut 同形）。 */
+export interface ComparisonCellLike {
+  status?: string;
+  transcript?: Array<{ speaker?: unknown; text?: unknown }>;
+  qa_report?: { grade?: unknown; extracted_fields?: unknown } | null;
+  score?: { qa_grade?: unknown } | null;
+}
+
+export interface RunResultLike {
+  hung_up_at_turn: number | null;
+  qa_grade: string | null;
+  extracted_fields: Record<string, unknown>;
+}
+
+const isCustomerSpeaker = (speaker: unknown): boolean => {
+  const s = String(speaker ?? "").trim().toLowerCase();
+  return s === "customer" || s === "user";
+};
+
+/**
+ * 把 compare 单元格折算成 eval-scripts run 需要的 run_result：
+ * - ``hung_up_at_turn``：客户台词未念完就结束 = 已送达客户轮数；全部送达 = null；
+ * - ``qa_grade``：qa_report.grade 优先，缺失时回退 score.qa_grade，否则 null；
+ * - ``extracted_fields``：qa_report.extracted_fields（仅收对象），否则 {}。
+ */
+export function assembleRunResultFromCell(
+  cell: ComparisonCellLike | null | undefined,
+  expectedTurnCount: number,
+): RunResultLike {
+  const transcript = Array.isArray(cell?.transcript) ? cell?.transcript ?? [] : [];
+  const delivered = transcript.filter((item) => isCustomerSpeaker(item?.speaker)).length;
+  const expected = Math.max(0, Math.trunc(Number(expectedTurnCount) || 0));
+  const hungUpAtTurn = delivered < expected ? delivered : null;
+
+  const qaReport = (cell?.qa_report ?? null) as { grade?: unknown; extracted_fields?: unknown } | null;
+  const score = (cell?.score ?? null) as { qa_grade?: unknown } | null;
+  const gradeFromReport = String(qaReport?.grade ?? "").trim();
+  const gradeFromScore = String(score?.qa_grade ?? "").trim();
+  const qaGrade = gradeFromReport || gradeFromScore || null;
+
+  let extracted: Record<string, unknown> = {};
+  if (
+    qaReport?.extracted_fields &&
+    typeof qaReport.extracted_fields === "object" &&
+    !Array.isArray(qaReport.extracted_fields)
+  ) {
+    extracted = qaReport.extracted_fields as Record<string, unknown>;
+  }
+
+  return { hung_up_at_turn: hungUpAtTurn, qa_grade: qaGrade, extracted_fields: extracted };
+}

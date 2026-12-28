@@ -5,11 +5,14 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  assembleRunResultFromCell,
+  buildBadCaseRunPayload,
   buildCompiledPromptPreview,
   buildOpeningAuditionRequest,
   checkPromptBudget,
   clampAdvancedVoiceConfig,
   evaluateAgentReadiness,
+  formatTriageCardView,
   serializeAgentSavePayload,
   togglePresetSelection,
 } from "@/lib/inquiry-v2/agent-workbench-helpers";
@@ -17,7 +20,11 @@ import type {
   AgentRecordOut,
   EvalBoundaryEvent,
   EvalBoundaryState,
+  EvalRegressionOut,
+  EvalRunDiffOut,
   EvalScriptItem,
+  EvalScriptRecordOut,
+  TriageSuggestionOut,
 } from "@/lib/inquiry-v2/driver-client";
 
 import { ConsoleShell } from "../../console-shell";
@@ -61,6 +68,20 @@ interface DrawerTurn {
   text: string;
 }
 
+// diff 预期/实际值的紧凑展示：null/空 → 「—」，对象 JSON 化，其余原样。
+const formatDiffValue = (value: unknown): string => {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "object") {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  const s = String(value);
+  return s.trim() ? s : "—";
+};
+
 export default function AgentEditorPage() {
   const params = useParams<{ agentId: string }>();
   const agentId = typeof params?.agentId === "string" ? params.agentId : "";
@@ -87,6 +108,34 @@ export default function AgentEditorPage() {
   const [boundaryState, setBoundaryState] = useState<Partial<EvalBoundaryState>>({
     silence_hits: 0,
   });
+
+  // 坏案例复跑 + 方案 B 分诊状态（W1 Day 2）
+  const [badcaseScripts, setBadcaseScripts] = useState<EvalScriptRecordOut[]>([]);
+  const [selectedBadcaseId, setSelectedBadcaseId] = useState("");
+  const [badcaseRunning, setBadcaseRunning] = useState(false);
+  const [badcaseRun, setBadcaseRun] = useState<{
+    script_id: string;
+    title: string;
+    passed: boolean;
+    diffs: EvalRunDiffOut[];
+    run_result: {
+      hung_up_at_turn: number | null;
+      qa_grade: string | null;
+      extracted_fields: Record<string, unknown>;
+    };
+    transcript: Array<{ speaker: string; text: string }>;
+  } | null>(null);
+  const [badcaseError, setBadcaseError] = useState<string | null>(null);
+  const [lastTraceTurns, setLastTraceTurns] = useState<Array<Record<string, unknown>>>([]);
+  const [triageLoading, setTriageLoading] = useState(false);
+  const [triage, setTriage] = useState<TriageSuggestionOut | null>(null);
+  const [triageApplying, setTriageApplying] = useState(false);
+  const [applyResult, setApplyResult] = useState<{
+    version_id: string;
+    regression: EvalRegressionOut;
+  } | null>(null);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [triageHint, setTriageHint] = useState<string | null>(null);
 
   // 开场白一键试听状态（W1 Day 1）
   const [auditionVars, setAuditionVars] = useState<{ supplier_short: string; contact_name: string }>({
@@ -155,6 +204,25 @@ export default function AgentEditorPage() {
       }
     })();
   }, [drawerOpen, scripts.length]);
+
+  // 打开抽屉时预载已保存的坏案例台词本（eval-scripts SQLite 清单）。
+  useEffect(() => {
+    if (!drawerOpen || badcaseScripts.length > 0) return;
+    void (async () => {
+      try {
+        const resp = await fetch("/api/inquiry-v2/eval-scripts?limit=50", { cache: "no-store" });
+        const data = await resp.json();
+        if (resp.ok && data.ok !== false && Array.isArray(data.scripts)) {
+          setBadcaseScripts(data.scripts as EvalScriptRecordOut[]);
+          if (data.scripts.length > 0) {
+            setSelectedBadcaseId(String(data.scripts[0].script_id ?? ""));
+          }
+        }
+      } catch {
+        // 预载失败不打断抽屉；点「一键复跑」时再报错。
+      }
+    })();
+  }, [drawerOpen, badcaseScripts.length]);
 
   const promptBudget = useMemo(
     () => checkPromptBudget(agent?.system_prompt ?? ""),
@@ -410,6 +478,219 @@ export default function AgentEditorPage() {
     if (!trimmed) return;
     setCustomTurnInput("");
     void runTextCompare([trimmed]);
+  };
+
+  // ---- 坏案例复跑 + 方案 B 分诊（W1 Day 2）----
+  // 错误只落在抽屉本地 badcaseError，不污染页面级 error；采纳/回滚不动编辑器草稿
+  // （Review Focus #5：草稿是复跑的唯一输入源，只有用户主动保存才会覆盖服务器配置）。
+  const selectedBadcase = useMemo(
+    () => badcaseScripts.find((s) => s.script_id === selectedBadcaseId) ?? null,
+    [badcaseScripts, selectedBadcaseId],
+  );
+
+  const runBadCaseReplay = async () => {
+    if (!agent || !selectedBadcase) return;
+    setBadcaseRunning(true);
+    setBadcaseError(null);
+    setBadcaseRun(null);
+    setTriage(null);
+    setApplyResult(null);
+    setTriageHint(null);
+    try {
+      const customerTurns = selectedBadcase.turns
+        .map((t) => String(t.text ?? ""))
+        .filter((text) => text.trim());
+      // 复跑测的是当前未保存草稿（opening_template / system_prompt 来自内存 agent）。
+      const payload = buildBadCaseRunPayload(agent, selectedBadcase.script_id, {
+        turns: customerTurns,
+        model: selectedModel,
+        script_title: selectedBadcase.title,
+      });
+      if (!payload) {
+        throw new Error("草稿未加载，无法构造复跑请求");
+      }
+      const resp = await fetch("/api/inquiry-v2/eval", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.detail || data.error || "坏案例复跑失败");
+      }
+      const cell = data.result?.cells?.[0];
+      if (!cell || cell.status !== "ok") {
+        throw new Error(String(cell?.error || "坏案例复跑执行失败"));
+      }
+      const run_result = assembleRunResultFromCell(cell, customerTurns.length);
+      const runResp = await fetch("/api/inquiry-v2/eval-scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "run",
+          script_id: selectedBadcase.script_id,
+          run_result,
+        }),
+      });
+      const runData = await runResp.json();
+      if (!runResp.ok || runData.ok === false) {
+        throw new Error(runData.detail || runData.error || "坏案例判分失败");
+      }
+      const transcript = Array.isArray(cell.transcript) ? cell.transcript : [];
+      setLastTraceTurns(
+        transcript.map((item: Record<string, unknown>, idx: number) => ({
+          turn_index: idx,
+          speaker: String(item.speaker ?? ""),
+          text: String(item.text ?? ""),
+        })),
+      );
+      setBadcaseRun({
+        script_id: selectedBadcase.script_id,
+        title: selectedBadcase.title,
+        passed: Boolean(runData.passed),
+        diffs: Array.isArray(runData.diffs) ? runData.diffs : [],
+        run_result,
+        transcript: transcript.map((item: Record<string, unknown>) => ({
+          speaker: String(item.speaker ?? ""),
+          text: String(item.text ?? ""),
+        })),
+      });
+    } catch (err) {
+      setBadcaseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBadcaseRunning(false);
+    }
+  };
+
+  const runTriageDiagnose = async () => {
+    if (!selectedBadcaseId) return;
+    setTriageLoading(true);
+    setBadcaseError(null);
+    setApplyResult(null);
+    setTriageHint(null);
+    try {
+      // 离线分诊（use_llm=false，零 API 花费）：轨迹来自上一次复跑，未复跑时为 []。
+      const resp = await fetch("/api/inquiry-v2/eval-scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "diagnose",
+          script_id: selectedBadcaseId,
+          trace_turns: lastTraceTurns,
+          use_llm: false,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.detail || data.error || "AI 诊断失败");
+      }
+      setTriage(data.suggestion as TriageSuggestionOut);
+    } catch (err) {
+      setBadcaseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTriageLoading(false);
+    }
+  };
+
+  const adoptTriageSuggestion = async () => {
+    if (!agent || !triage) return;
+    setTriageApplying(true);
+    setBadcaseError(null);
+    setTriageHint(null);
+    try {
+      const resp = await fetch("/api/inquiry-v2/eval-scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "apply",
+          agent_id: agent.agent_id,
+          suggestion: triage,
+          run_regression: true,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || data.ok === false) {
+        if (data.error === "apply_rejected") {
+          throw new Error(`采纳被守卫拒绝（${data.bucket ?? "?"} 桶）：${data.detail || ""}`);
+        }
+        throw new Error(data.detail || data.error || "采纳失败");
+      }
+      setApplyResult({
+        version_id: String(data.version_id ?? ""),
+        regression: (data.regression ?? {
+          ran: false,
+          passed: 0,
+          failed: 0,
+          regressed_script_ids: [],
+        }) as EvalRegressionOut,
+      });
+      setTriageHint("已写入服务器已保存配置；编辑器草稿未变，保存草稿会覆盖该改动。");
+    } catch (err) {
+      setBadcaseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTriageApplying(false);
+    }
+  };
+
+  const rollbackAppliedVersion = async () => {
+    if (!agent || !applyResult?.version_id) return;
+    setRollingBack(true);
+    setBadcaseError(null);
+    try {
+      const resp = await fetch("/api/inquiry-v2/eval-scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "rollback",
+          agent_id: agent.agent_id,
+          version_id: applyResult.version_id,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.detail || data.error || "回滚失败");
+      }
+      setTriageHint(`已回滚：智能体已还原到采纳前版本（${applyResult.version_id} 已撤销）。`);
+      setApplyResult(null);
+    } catch (err) {
+      setBadcaseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRollingBack(false);
+    }
+  };
+
+  const copyTriageReport = async () => {
+    if (!triage) return;
+    const view = formatTriageCardView(triage);
+    const lines = [
+      "【缺陷诊断单（方案 B 分诊 · 只读）】",
+      `台词本：${selectedBadcase ? `${selectedBadcase.title}（${selectedBadcase.script_id}）` : selectedBadcaseId || "--"}`,
+      `桶位：${view ? `${view.bucket}（${view.bucketLabel}）` : "--"}`,
+      `根因：${view?.rootCause || "--"}`,
+      `定位轮次：${view?.turnIndexLabel ?? "--"}`,
+      `改前：${view?.beforePreview || "--"}`,
+      `改后：${view?.afterPreview || "--"}`,
+      `处置建议：桶 ${view?.bucket ?? "?"} 禁止自动采纳，请人工修复（代码缺陷 / 回合硬规则）后复跑回归验证。`,
+    ];
+    const text = lines.join("\n");
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setTriageHint("缺陷诊断单已复制到剪贴板。");
+    } catch {
+      setTriageHint("复制失败，请手动选择文本复制。");
+    }
   };
 
   // 停止并释放当前试听音频（分离事件回调后再清 src，避免残留 onerror 误报）。
@@ -1122,6 +1403,204 @@ export default function AgentEditorPage() {
                   关闭
                 </button>
               </div>
+            </div>
+
+            {/* W1 Day 2：坏案例复跑 + 方案 B 四桶分诊卡（复跑测当前未保存草稿） */}
+            <div className={styles.badcaseSection}>
+              <div className={styles.inlineRow}>
+                <strong>坏案例复跑</strong>
+                <select
+                  className={styles.select}
+                  style={{ width: 200 }}
+                  value={selectedBadcaseId}
+                  onChange={(e) => {
+                    setSelectedBadcaseId(e.target.value);
+                    setBadcaseRun(null);
+                    setTriage(null);
+                    setApplyResult(null);
+                    setTriageHint(null);
+                    setBadcaseError(null);
+                    setLastTraceTurns([]);
+                  }}
+                  aria-label="坏案例台词本"
+                >
+                  {badcaseScripts.length === 0 ? (
+                    <option value="">（暂无保存的坏案例台词本）</option>
+                  ) : (
+                    badcaseScripts.map((s) => (
+                      <option key={s.script_id} value={s.script_id}>
+                        {s.title || s.script_id}
+                      </option>
+                    ))
+                  )}
+                </select>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  disabled={badcaseRunning || testRunning || !selectedBadcase}
+                  onClick={() => void runBadCaseReplay()}
+                >
+                  {badcaseRunning ? "复跑中..." : "一键复跑"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.btnAi}
+                  disabled={triageLoading || badcaseRunning || !selectedBadcaseId}
+                  onClick={() => void runTriageDiagnose()}
+                >
+                  {triageLoading ? "诊断中..." : "AI 诊断"}
+                </button>
+                {selectedBadcase ? (
+                  <a
+                    className={styles.btnSecondary}
+                    style={{ textDecoration: "none" }}
+                    href={`/api/inquiry-v2/eval-scripts?script_id=${encodeURIComponent(selectedBadcase.script_id)}&format=json`}
+                  >
+                    下载 JSON
+                  </a>
+                ) : null}
+              </div>
+              {badcaseError ? <div className={styles.badcaseError}>{badcaseError}</div> : null}
+              {badcaseRun ? (
+                <div className={styles.badcaseResultBox}>
+                  <div className={styles.inlineRow}>
+                    {badcaseRun.passed ? (
+                      <span className={styles.passBadge}>PASS</span>
+                    ) : (
+                      <span className={styles.failBadge}>FAIL</span>
+                    )}
+                    <span className={styles.badcaseMeta}>
+                      {badcaseRun.title} · 挂断轮次：
+                      {badcaseRun.run_result.hung_up_at_turn ?? "未挂断"} · 质检评级：
+                      {badcaseRun.run_result.qa_grade || "无"} · 提取字段：
+                      {Object.keys(badcaseRun.run_result.extracted_fields ?? {}).length} 个
+                    </span>
+                  </div>
+                  {badcaseRun.diffs.length > 0 ? (
+                    <div className={styles.diffList}>
+                      {badcaseRun.diffs.map((d, idx) => (
+                        <div key={`${d.field}-${idx}`} className={styles.diffRow}>
+                          <span className={styles.diffField}>{d.field}</span>
+                          <span>预期 {formatDiffValue(d.expected)}</span>
+                          <span>实际 {formatDiffValue(d.actual)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={styles.badcaseMeta}>全部预期通过，无差异。</div>
+                  )}
+                  {badcaseRun.transcript.length > 0 ? (
+                    <div className={styles.badcaseTranscript}>
+                      {badcaseRun.transcript.map((t, idx) => {
+                        const isCustomer = t.speaker === "customer" || t.speaker === "user";
+                        return (
+                          <div
+                            key={`t-${idx}`}
+                            className={isCustomer ? styles.badcaseTurnCustomer : styles.badcaseTurnAi}
+                          >
+                            {isCustomer ? "客户" : "AI"}：{t.text}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {triage
+                ? (() => {
+                    const view = formatTriageCardView(triage);
+                    if (!view) return null;
+                    const regression = applyResult?.regression;
+                    const regressedIds = regression?.regressed_script_ids ?? [];
+                    return (
+                      <div className={styles.triageCard}>
+                        <div className={styles.inlineRow}>
+                          <span
+                            className={`${styles.triageBadge} ${
+                              view.bucket === "A"
+                                ? styles.triageBadgeA
+                                : view.bucket === "B"
+                                  ? styles.triageBadgeB
+                                  : view.bucket === "C"
+                                    ? styles.triageBadgeC
+                                    : styles.triageBadgeD
+                            }`}
+                          >
+                            {view.bucket}
+                          </span>
+                          <span className={styles.badcaseMeta}>{view.bucketLabel}</span>
+                        </div>
+                        <div className={styles.badcaseMeta}>根因：{view.rootCause || "--"}</div>
+                        <div className={styles.badcaseMeta}>定位轮次：{view.turnIndexLabel}</div>
+                        <div className={styles.triagePreviewRow}>
+                          <div className={styles.triagePreviewBox}>
+                            <div className={styles.badcaseMeta}>改前</div>
+                            {view.beforePreview || "--"}
+                          </div>
+                          <div className={styles.triagePreviewArrow}>→</div>
+                          <div className={styles.triagePreviewBox}>
+                            <div className={styles.badcaseMeta}>改后</div>
+                            {view.afterPreview || "--"}
+                          </div>
+                        </div>
+                        {view.canApply ? (
+                          <div className={styles.inlineRow}>
+                            <button
+                              type="button"
+                              className={styles.btnPrimary}
+                              disabled={triageApplying}
+                              onClick={() => void adoptTriageSuggestion()}
+                            >
+                              {triageApplying ? "采纳中..." : "一键采纳并重跑回归"}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className={styles.inlineRow}>
+                            <button
+                              type="button"
+                              className={styles.btnSecondary}
+                              onClick={() => void copyTriageReport()}
+                            >
+                              复制缺陷诊断单
+                            </button>
+                            <span className={styles.badcaseMeta}>
+                              桶 C/D 禁止自动采纳，仅导出诊断报告
+                            </span>
+                          </div>
+                        )}
+                        {applyResult ? (
+                          <div className={styles.badcaseResultBox}>
+                            <div className={styles.badcaseMeta}>
+                              已采纳，版本号：{applyResult.version_id || "--"} · 回归：
+                              {regression?.ran
+                                ? `已跑 ${regression.passed + regression.failed} 条，通过 ${regression.passed}，失败 ${regression.failed}`
+                                : "未跑回归（无历史脚本）"}
+                            </div>
+                            {regressedIds.length > 0 ? (
+                              <>
+                                <div className={styles.rollbackWarning}>
+                                  回归发现 {regressedIds.length} 条历史脚本由 PASS 变 FAIL：
+                                  {regressedIds.join("、")}
+                                </div>
+                                <div className={styles.inlineRow}>
+                                  <button
+                                    type="button"
+                                    className={styles.btnSecondary}
+                                    disabled={rollingBack || !applyResult.version_id}
+                                    onClick={() => void rollbackAppliedVersion()}
+                                  >
+                                    {rollingBack ? "回滚中..." : "一键回滚"}
+                                  </button>
+                                </div>
+                              </>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {triageHint ? <div className={styles.triageHint}>{triageHint}</div> : null}
+                      </div>
+                    );
+                  })()
+                : null}
             </div>
 
             <div className={styles.drawerBody}>

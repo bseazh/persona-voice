@@ -341,3 +341,134 @@ test("POST 未知 action / save 缺 script / 缺必填字段 → 400", async () 
   assert.equal(noRunId.status, 400);
   assert.equal((await noRunId.json()).error, "script_id_required");
 });
+
+// ---------------------------------------------------------------------------
+// Task 4：抽屉纯助手（无网络，node:test 直接执行，钉住 UI 背后的纯逻辑）。
+// ---------------------------------------------------------------------------
+
+const {
+  formatTriageCardView,
+  buildBadCaseRunPayload,
+  assembleRunResultFromCell,
+} = await import("../lib/inquiry-v2/agent-workbench-helpers.ts");
+
+test("formatTriageCardView：桶 A/B 可采纳，桶 C/D 只读；can_auto_apply=false 时诚实降级", () => {
+  const a = formatTriageCardView({
+    bucket: "A",
+    root_cause: "对方开口即被打断",
+    turn_index: 1,
+    can_auto_apply: true,
+    patch: { advanced_voice: { interruption_ms: 700 } },
+    before_preview: "advanced_voice.interruption_ms: 650",
+    after_preview: "advanced_voice.interruption_ms: 700",
+  });
+  assert.ok(a, "桶 A 必须出卡片");
+  assert.equal(a.bucket, "A");
+  assert.equal(a.canApply, true);
+  assert.ok(a.bucketLabel.includes("A"));
+  assert.ok(a.turnIndexLabel.includes("1"));
+  assert.equal(a.rootCause, "对方开口即被打断");
+  assert.equal(a.beforePreview, "advanced_voice.interruption_ms: 650");
+  assert.equal(a.afterPreview, "advanced_voice.interruption_ms: 700");
+
+  assert.equal(formatTriageCardView({ bucket: "B", root_cause: "缺锚点", can_auto_apply: true, patch: {} }).canApply, true);
+  assert.equal(formatTriageCardView({ bucket: "C", root_cause: "疑似记账漏记", can_auto_apply: false, patch: {} }).canApply, false);
+  assert.equal(formatTriageCardView({ bucket: "D", root_cause: "需要回合硬规则", can_auto_apply: false, patch: {} }).canApply, false);
+
+  // 诚实降级：桶 A 但 can_auto_apply=false（曾被告卫拒绝）绝不能显示可采纳。
+  assert.equal(formatTriageCardView({ bucket: "A", root_cause: "x", can_auto_apply: false, patch: {} }).canApply, false);
+
+  // 未知桶 / 空入参 → null（不渲染卡片，绝不猜桶）。
+  assert.equal(formatTriageCardView({ bucket: "Z", root_cause: "x" }), null);
+  assert.equal(formatTriageCardView(null), null);
+  assert.equal(formatTriageCardView(undefined), null);
+});
+
+test("buildBadCaseRunPayload：只带未保存草稿的开场白/提示词，save 恒为 false（Review Focus #5）", () => {
+  const draft = {
+    agent_id: "agt-draft",
+    name: "草稿智能体",
+    // 未保存的草稿值，与任何「已保存」值都不同：
+    opening_template: "您好，这里是测试草稿开场白",
+    system_prompt: "你是工作站租赁询价助手（草稿未保存版）",
+  };
+  const payload = buildBadCaseRunPayload(draft, "badcase-1", {
+    turns: ["喂你好哪位", "我们不做4070，只做4090"],
+    model: "deepseek-chat",
+    script_title: "坏案例：提前挂断",
+  });
+  assert.ok(payload, "草稿与 scriptId 齐全时必须出 payload");
+  // Review Focus #5 钉死：进 compare 的必须是内存草稿，绝不读已保存配置。
+  assert.equal(payload.script_id, "badcase-1");
+  assert.equal(payload.opening_template, "您好，这里是测试草稿开场白");
+  assert.equal(payload.system_prompt, "你是工作站租赁询价助手（草稿未保存版）");
+  assert.equal(payload.action, "compare");
+  assert.equal(payload.save, false, "复跑绝不顺手保存");
+  assert.deepEqual(payload.models, ["deepseek-chat"]);
+  assert.deepEqual(payload.script_turns, ["喂你好哪位", "我们不做4070，只做4090"]);
+  assert.equal(payload.script_name, "坏案例：提前挂断");
+  assert.equal(payload.prompts.length, 1);
+  assert.ok(payload.prompts[0].system_prompt.includes("您好，这里是测试草稿开场白"));
+  assert.ok(payload.prompts[0].system_prompt.includes("草稿未保存版"));
+
+  // 默认值：不传 options 也能出可跑的 compare 体（空台词本、默认模型）。
+  const minimal = buildBadCaseRunPayload(draft, "badcase-2");
+  assert.ok(minimal);
+  assert.deepEqual(minimal.script_turns, []);
+  assert.deepEqual(minimal.models, ["deepseek-chat"]);
+  assert.equal(minimal.save, false);
+
+  // 安全阀：agent 未加载 / scriptId 为空白 → null，绝不发出会落到已保存配置的请求。
+  assert.equal(buildBadCaseRunPayload(null, "badcase-1"), null);
+  assert.equal(buildBadCaseRunPayload(undefined, "badcase-1"), null);
+  assert.equal(buildBadCaseRunPayload(draft, "   "), null);
+  assert.equal(buildBadCaseRunPayload(draft, ""), null);
+});
+
+test("assembleRunResultFromCell：提前挂断=已送达客户轮数；满轮=null；grade/字段兜底", () => {
+  // 提前挂断：预期 3 轮客户台词只送达 2 条 → hung_up_at_turn=2。
+  const early = assembleRunResultFromCell(
+    {
+      status: "ok",
+      transcript: [
+        { speaker: "customer", text: "喂你好哪位" },
+        { speaker: "ai", text: "您好，想了解一下贵司工作站租赁。" },
+        { speaker: "customer", text: "我们不做4070，只做4090" },
+        { speaker: "ai", text: "再见。" },
+      ],
+      qa_report: { grade: "B", extracted_fields: { monthly_rent: "2800" } },
+      score: { qa_grade: "PASS" },
+    },
+    3,
+  );
+  assert.equal(early.hung_up_at_turn, 2);
+  assert.equal(early.qa_grade, "B", "qa_report.grade 优先于 score.qa_grade");
+  assert.deepEqual(early.extracted_fields, { monthly_rent: "2800" });
+
+  // 满轮：客户台词全部送达 → null（台词念完 ≠ 挂断）。
+  const full = assembleRunResultFromCell(
+    {
+      status: "ok",
+      transcript: [
+        { speaker: "customer", text: "a" },
+        { speaker: "ai", text: "b" },
+        { speaker: "customer", text: "c" },
+        { speaker: "ai", text: "d" },
+      ],
+      qa_report: { extracted_fields: {} },
+      score: { qa_grade: "PASS" },
+    },
+    2,
+  );
+  assert.equal(full.hung_up_at_turn, null);
+  assert.equal(full.qa_grade, "PASS", "qa_report 缺 grade 时回退 score.qa_grade");
+  assert.deepEqual(full.extracted_fields, {});
+
+  // 什么都没有 → 全兜底（空轨迹 + 0 轮送达 + null grade + 空字段）。
+  const bare = assembleRunResultFromCell({ status: "ok", transcript: [] }, 2);
+  assert.equal(bare.hung_up_at_turn, 0);
+  assert.equal(bare.qa_grade, null);
+  assert.deepEqual(bare.extracted_fields, {});
+  const nothing = assembleRunResultFromCell(null, 2);
+  assert.deepEqual(nothing, { hung_up_at_turn: 0, qa_grade: null, extracted_fields: {} });
+});
