@@ -185,5 +185,59 @@ class M8DualTrackRoutingTests(unittest.TestCase):
         )
 
 
+class M8WebTestRoomRoutingTests(unittest.TestCase):
+    """W1 Day 3（裁定追加）：web-test-* 试麦房间 journal=None 也能挂 V2 编排器。
+
+    网页试麦（POST /api/inquiry-v2/voice/token）把编译规格挂房间 metadata，
+    worker 解出 configuration 后必须直连线上同款 V2 脑（LiveKitGoalAdapter），
+    否则「直连真 worker」是死管道。只追加用例，不改既有断言：
+    - is_web_test=True + dict call_task_spec（journal 有无均可）→ 'v2_goal_adapter'；
+    - is_web_test=True 但无/坏 spec → None（不挂、不崩）；
+    - 非试麦房间即使带 spec、journal=None → 仍 None（只有试麦房间放宽）。
+    """
+
+    def setUp(self) -> None:
+        self.resolve = _load_resolve_orchestrator_route()
+
+    def test_web_test_room_boots_v2_without_journal(self) -> None:
+        spec = {"call_task_spec": {"supplier_id": "s1"}}
+        # journal=None 且 route 停留 'pipeline'（试麦不走 VoiceJournal）也要挂 V2。
+        self.assertEqual(
+            self.resolve("pipeline", None, None, spec, is_web_test=True),
+            "v2_goal_adapter",
+            "试麦房间带编译规格必须挂 V2，即便没有 journal",
+        )
+        # journal 在场时同样成立（flag 不得破坏真机既有路径）。
+        self.assertEqual(
+            self.resolve("pipeline-minimax", object(), None, spec, is_web_test=True),
+            "v2_goal_adapter",
+        )
+
+    def test_web_test_room_without_spec_stays_unrouted(self) -> None:
+        self.assertIsNone(
+            self.resolve("pipeline", None, None, {}, is_web_test=True),
+            "试麦房间无 spec 不挂编排器",
+        )
+        self.assertIsNone(
+            self.resolve("pipeline", None, None, {"call_task_spec": "corrupt"}, is_web_test=True),
+            "非 dict 的 call_task_spec 在试麦房间同样视为无效",
+        )
+
+    def test_non_web_test_room_without_journal_stays_unrouted(self) -> None:
+        """放宽只属于试麦房间：demo-room 等普通网页房间 journal=None 仍不挂编排器。"""
+        spec = {"call_task_spec": {"supplier_id": "s1"}}
+        for room_route in ("pipeline", "pipeline-minimax"):
+            self.assertIsNone(
+                self.resolve(room_route, None, None, spec),
+                f"journal=None 且非试麦房间不挂编排器 route={room_route}",
+            )
+
+    def test_default_flag_keeps_journal_behavior_identical(self) -> None:
+        """不传 is_web_test（缺省 False）＝今天的行为，一字不差。"""
+        spec = {"call_task_spec": {"supplier_id": "s1"}}
+        self.assertEqual(self.resolve("pipeline-minimax", object(), None, spec), "v2_goal_adapter")
+        self.assertIsNone(self.resolve("pipeline-minimax", None, None, spec))
+
+
 if __name__ == "__main__":
     unittest.main()

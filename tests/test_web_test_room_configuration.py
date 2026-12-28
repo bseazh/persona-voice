@@ -27,7 +27,7 @@ sys.path.insert(0, str(REPO_ROOT / "services" / "agent"))
 # 用例（bocha/lark/dashscope 等）会被污染失败——纯函数测试绝不留下环境副作用。
 _ENV_SNAPSHOT = dict(os.environ)
 from agent import _configuration_for_web_test_room  # noqa: E402
-from room_kind import WEB_TEST_PREFIX  # noqa: E402
+from room_kind import WEB_TEST_PREFIX, is_web_test_room  # noqa: E402
 
 
 def _restore_env_after_agent_import() -> None:
@@ -97,6 +97,49 @@ class WebTestRoomConfigurationTests(unittest.TestCase):
             _configuration_for_web_test_room(_web_test_room(), metadata),
             {"note": "manual join"},
         )
+
+
+class WebTestRoomBootChainTests(unittest.TestCase):
+    """entrypoint 纯链组合（裁定追加范围）：metadata → configuration → 挂 V2 编排器。
+
+    钉住接房时的完整纯函数链：_configuration_for_web_test_room 解出的
+    configuration 喂给 resolve_orchestrator_route(..., is_web_test=True) 必须得到
+    'v2_goal_adapter'——「网页试麦直连线上同款 worker、编译规格驱动 V2 脑」
+    不再是死管道。仍只测纯函数：不起 LiveKit、不跑 entrypoint、零网络。
+    """
+
+    def _resolve(self, room: str, metadata):
+        from agent import resolve_orchestrator_route
+
+        configuration = _configuration_for_web_test_room(room, metadata)
+        return resolve_orchestrator_route(
+            "pipeline",
+            None,
+            None,
+            configuration,
+            is_web_test=is_web_test_room(room),
+        )
+
+    def test_metadata_with_spec_boots_v2(self) -> None:
+        metadata = json.dumps(
+            {"call_task_spec": {"call_task_id": "call_agt1", "objective": "询价"}}
+        )
+        self.assertEqual(self._resolve(_web_test_room(), metadata), "v2_goal_adapter")
+
+    def test_bad_metadata_degrades_to_no_orchestrator(self) -> None:
+        """解析失败/超限/非 dict → configuration={} → 不挂编排器（宁缺勿坏）。"""
+        for bad in (None, "{broken", "x" * (21 * 1024), '["list"]'):
+            with self.subTest(bad=str(bad)[:20]):
+                self.assertIsNone(self._resolve(_web_test_room(), bad))
+
+    def test_other_rooms_never_boot(self) -> None:
+        metadata = json.dumps({"call_task_spec": {"objective": "x"}})
+        for room in ("consult-x", "sim-ai-1", "demo-room"):
+            with self.subTest(room=room):
+                self.assertIsNone(
+                    self._resolve(room, metadata),
+                    "非试麦房间即使带 spec 也不经这条链挂编排器",
+                )
 
 
 if __name__ == "__main__":
