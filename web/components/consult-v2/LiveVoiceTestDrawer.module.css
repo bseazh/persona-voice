@@ -41,6 +41,37 @@
   flex-direction: column;
 }
 
+.inlinePanel {
+  --pv-primary: #4f7afd;
+  --pv-primary-soft: #f3f6ff;
+  --pv-primary-border: #e5ebff;
+  --pv-bg-card: #ffffff;
+  --pv-bg-subtle: #f5f7fa;
+  --pv-border: #e8e8e8;
+  --pv-ink-primary: #303133;
+  --pv-ink-secondary: #606266;
+  --pv-ink-muted: #7f838f;
+  --pv-danger: #ff5050;
+  --pv-danger-bg: #fff1f0;
+  --pv-danger-border: #ffa39e;
+  --pv-success: #33b028;
+  --pv-success-bg: #f6ffed;
+  --pv-success-border: #b7eb8f;
+  --pv-warning: #ffb025;
+  --pv-warning-bg: #fffbe6;
+  --pv-radius-md: 6px;
+  --pv-radius-pill: 100px;
+
+  width: 100%;
+  min-height: 480px;
+  background: var(--pv-bg-card);
+  border: 1px solid var(--pv-border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .drawerHeader {
   padding: 12px 18px;
   border-bottom: 1px solid var(--pv-border);

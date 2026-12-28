@@ -43,6 +43,10 @@ export interface LiveVoiceTestDrawerProps {
   /** 编辑器当前提示词草稿（仅展示对照；测试用的是服务器已保存版本）。 */
   systemPrompt: string;
   onClose: () => void;
+  /** 为 true 时直接内嵌在右栏中渲染，不弹遮罩抽屉。 */
+  inline?: boolean;
+  /** 点击「开始语音通话」后、申请 LiveKit Token 前的钩子（例如自动保存草稿）。 */
+  onBeforeConnect?: () => Promise<void>;
 }
 
 interface VoiceTurn {
@@ -72,6 +76,8 @@ export default function LiveVoiceTestDrawer({
   openingTemplate,
   systemPrompt,
   onClose,
+  inline = false,
+  onBeforeConnect,
 }: LiveVoiceTestDrawerProps) {
   const [phase, setPhaseState] = useState<VoiceSessionState>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -299,6 +305,17 @@ export default function LiveVoiceTestDrawer({
       teardown();
     };
 
+    // 0) 如配置了自动保存钩子，先保存左栏最新草稿再编译入房
+    if (onBeforeConnect) {
+      try {
+        await onBeforeConnect();
+      } catch (err) {
+        failStep(err);
+        return;
+      }
+      if (epochRef.current !== epoch) return;
+    }
+
     // 1) 取令牌（后端编译「已保存」的人设配置，20KB 护栏在路由侧）
     let tokenPayload: { token: string; livekitUrl: string };
     try {
@@ -449,93 +466,104 @@ export default function LiveVoiceTestDrawer({
   const openingPreview = openingTemplate.trim().slice(0, 60);
   const openingSuffix = openingTemplate.trim().length > 60 ? "…" : "";
 
-  return (
-    <div className={styles.drawerBackdrop} role="dialog" aria-modal="true" aria-label="麦克风实时测试抽屉">
-      <div className={styles.drawerPanel}>
-        <div className={styles.drawerHeader}>
-          <div className={styles.headerMain}>
-            <strong className={styles.headerTitle}>麦克风实时测试 · {agentName || "未命名智能体"}</strong>
-            <span className={styles.acousticBadge}>真机同款声学参数 (phone-balanced) · 不拨号不扣费</span>
-          </div>
+  const panelContent = (
+    <div className={inline ? styles.inlinePanel : styles.drawerPanel}>
+      <div className={styles.drawerHeader}>
+        <div className={styles.headerMain}>
+          <strong className={styles.headerTitle}>
+            {inline ? "语音对话测试" : "麦克风实时测试"} · {agentName || "未命名智能体"}
+          </strong>
+          <span className={styles.acousticBadge}>
+            {inline
+              ? "LiveKit 全双工 · Qwen ASR 实时字幕 · MiniMax speech-2.8-hd（南方小哥）"
+              : "真机同款声学参数 (phone-balanced) · 不拨号不扣费"}
+          </span>
+        </div>
+        {!inline && (
           <button type="button" className={styles.closeBtn} onClick={handleClose}>
             关闭
           </button>
-        </div>
-
-        <div className={styles.noticeBar}>
-          本抽屉连接的是「已保存」的智能体配置（服务器端编译）；编辑器里尚未保存的开场白 /
-          提示词修改不会参与本次测试，请先点「保存」。
-        </div>
-
-        <div className={styles.controlBar}>
-          <button
-            type="button"
-            className={styles.startBtn}
-            disabled={!canStart}
-            onClick={() => void handleStart()}
-          >
-            {phase === "connecting" ? "连接中..." : "开始语音测试"}
-          </button>
-          <button
-            type="button"
-            className={styles.muteBtn}
-            disabled={phase !== "connected"}
-            onClick={() => void handleToggleMute()}
-          >
-            {muted ? "取消静音" : "静音"}
-          </button>
-          <button
-            type="button"
-            className={styles.hangupBtn}
-            disabled={phase !== "connected" && phase !== "connecting"}
-            onClick={handleHangup}
-          >
-            挂断结束
-          </button>
-          <span className={`${styles.stateChip} ${styles[phase]}`}>{PHASE_LABEL[phase]}</span>
-          <span className={styles.latencyLabel}>
-            首包音频延迟：{firstAudioLatencyMs === null ? "—" : `${firstAudioLatencyMs} ms`}
-          </span>
-        </div>
-
-        <div className={styles.meterRow}>
-          <span className={styles.meterLabel}>麦克风电平</span>
-          <div className={styles.meterTrack}>
-            <div ref={meterBarRef} className={styles.meterBar} />
-          </div>
-        </div>
-
-        {errorMsg && (
-          <div className={styles.errorBox} role="alert">
-            {errorMsg}
-          </div>
         )}
+      </div>
 
-        <div className={styles.drawerBody}>
-          {turns.length === 0 ? (
-            <div className={styles.waitingHint}>
-              {phase === "connected"
-                ? "等待语音…（对着麦克风说任意一句话即可开始）"
-                : "点「开始语音测试」后将连接真机同款 LiveKit 语音 Agent"}
-            </div>
-          ) : (
-            turns.map((turn) => (
-              <div
-                key={turn.id}
-                className={
-                  turn.role === "customer"
-                    ? styles.bubbleCustomer
-                    : turn.role === "system"
-                      ? styles.bubbleSystem
-                      : styles.bubbleAi
-                }
-              >
-                {turn.text}
-              </div>
-            ))
-          )}
+      <div className={styles.noticeBar}>
+        {onBeforeConnect
+          ? "点击「开始语音通话」会自动保存左栏最新开场白与提示词并接通 LiveKit，直接开口说话即可像真机打电话一样实时对话（不拨号、不扣费）。"
+          : "本抽屉连接的是「已保存」的智能体配置（服务器端编译）；编辑器里尚未保存的开场白 / 提示词修改不会参与本次测试，请先点「保存」。"}
+      </div>
+
+      <div className={styles.controlBar}>
+        <button
+          type="button"
+          className={styles.startBtn}
+          disabled={!canStart}
+          onClick={() => void handleStart()}
+        >
+          {phase === "connecting" ? "连接中..." : inline ? "开始语音通话" : "开始语音测试"}
+        </button>
+        <button
+          type="button"
+          className={styles.muteBtn}
+          disabled={phase !== "connected"}
+          onClick={() => void handleToggleMute()}
+        >
+          {muted ? "取消静音" : "静音"}
+        </button>
+        <button
+          type="button"
+          className={styles.hangupBtn}
+          disabled={phase !== "connected" && phase !== "connecting"}
+          onClick={handleHangup}
+        >
+          挂断结束
+        </button>
+        <span className={`${styles.stateChip} ${styles[phase]}`}>{PHASE_LABEL[phase]}</span>
+        <span className={styles.latencyLabel}>
+          首包音频延迟：{firstAudioLatencyMs === null ? "—" : `${firstAudioLatencyMs} ms`}
+        </span>
+      </div>
+
+      <div className={styles.meterRow}>
+        <span className={styles.meterLabel}>语音音量</span>
+        <div className={styles.meterTrack}>
+          <div ref={meterBarRef} className={styles.meterBar} />
         </div>
+      </div>
 
+      {errorMsg && (
+        <div className={styles.errorBox} role="alert">
+          {errorMsg}
+        </div>
+      )}
+
+      <div className={styles.drawerBody}>
+        {turns.length === 0 ? (
+          <div className={styles.waitingHint}>
+            {phase === "connected"
+              ? "通话中，请直接开口说话…（实时 ASR 识别文字，支持随时打断）"
+              : inline
+                ? "点击「开始语音通话」后直接开口说话，AI 将以 speech-2.8-hd（南方小哥）实时语音回复"
+                : "点「开始语音测试」后将连接真机同款 LiveKit 语音 Agent"}
+          </div>
+        ) : (
+          turns.map((turn) => (
+            <div
+              key={turn.id}
+              className={
+                turn.role === "customer"
+                  ? styles.bubbleCustomer
+                  : turn.role === "system"
+                    ? styles.bubbleSystem
+                    : styles.bubbleAi
+              }
+            >
+              {turn.text}
+            </div>
+          ))
+        )}
+      </div>
+
+      {!inline && (
         <div className={styles.drawerFooter}>
           <details className={styles.draftBox}>
             <summary className={styles.draftSummary}>编辑器草稿对照（仅显示，不参与本次测试）</summary>
@@ -546,7 +574,17 @@ export default function LiveVoiceTestDrawer({
             <div className={styles.draftLine}>提示词：{systemPrompt.length} 字</div>
           </details>
         </div>
-      </div>
+      )}
+    </div>
+  );
+
+  if (inline) {
+    return panelContent;
+  }
+
+  return (
+    <div className={styles.drawerBackdrop} role="dialog" aria-modal="true" aria-label="麦克风实时测试抽屉">
+      {panelContent}
     </div>
   );
 }
