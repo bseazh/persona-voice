@@ -194,10 +194,11 @@ class TestOfflineFallbackOpeningPrefixCleanup(unittest.TestCase):
                     self.assertNotIn(
                         part, rec.opening_template, f"开场白不得含指令前缀 {part!r}（需求：{req}）"
                     )
-                self.assertIn(must_keep, rec.opening_template, f"开场白必须保留标的 {must_keep!r}")
+                self.assertEqual(rec.opening_template, "你好，请问是{supplier_short}吗？")
                 spec_subjects = (rec.task_spec or {}).get("subjects") or []
                 self.assertTrue(spec_subjects, "task_spec.subjects 不能为空")
                 subject_label = str(spec_subjects[0].get("label") or "")
+                self.assertIn(must_keep, subject_label, f"标的名必须保留标的 {must_keep!r}")
                 for part in forbidden_parts:
                     self.assertNotIn(part, subject_label, f"标的名不得含指令前缀 {part!r}")
 
@@ -212,7 +213,7 @@ class TestOfflineFallbackOpeningPrefixCleanup(unittest.TestCase):
         with _without_llm_keys(), self._store() as store:
             for req, keep in cases:
                 rec = store.create_from_request(req, mode="offline")
-                self.assertIn(keep, rec.opening_template, f"开场白必须保留采购名词 {keep!r}（需求：{req}）")
+                self.assertEqual(rec.opening_template, "你好，请问是{supplier_short}吗？")
                 subjects = (rec.task_spec or {}).get("subjects") or []
                 label = str((subjects[0] if subjects else {}).get("label") or "")
                 self.assertIn(keep, label, f"标的名必须保留采购名词 {keep!r}")

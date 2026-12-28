@@ -43,15 +43,14 @@ def prefer_phone_for_room(room_name: str) -> bool:
     return is_real_device_room(room_name) or is_web_test_room(room_name)
 
 
-def should_wait_for_hello(route: str, v2_opening: bool) -> bool:
-    """pipeline-minimax + v2 开场时启用接通后等对方先开口。
+def uses_phone_voice_controller(room_name: str) -> bool:
+    """真机房间与 web-test-* 试麦房间共用同一套 VoiceController 防呆链路（绝不碰 SIP/写库）。"""
+    return is_real_device_room(room_name) or is_web_test_room(room_name)
 
-    FR-010 只改正「sim-ai-* 被排除」这一处：原条件为
-    ``v2_opening and route == 'pipeline-minimax' and not startswith('sim-ai-')``，
-    因此 sim-ai-* 之外的房间（含 web 演练）本来就启用。这里去掉 sim-ai 排除，
-    只保留 route / v2_opening 两项，既让真机生效，又不改变其它房间的既有行为。
-    """
-    return bool(v2_opening) and route == "pipeline-minimax"
+
+def should_wait_for_hello(route: str, v2_opening: bool, room_name: str = "") -> bool:
+    """pipeline-minimax 或 web-test-* + v2 开场时启用接通后等对方先开口（与真机同源）。"""
+    return bool(v2_opening) and (route == "pipeline-minimax" or is_web_test_room(room_name))
 
 
 def should_play_v2_opening(route: str, room_name: str, v2_opening: str | None) -> bool:
@@ -59,3 +58,23 @@ def should_play_v2_opening(route: str, room_name: str, v2_opening: str | None) -
     if not v2_opening or not str(v2_opening).strip():
         return False
     return route == "pipeline-minimax" or is_web_test_room(room_name)
+
+
+class NoopVoiceJournal:
+    """In-memory no-op journal for web-test-* rooms so VoiceController runs 1:1 with real phone
+    (2s start guard, <=2-char backchannel filter, 0ms assistant/hostile hangup, silence watchdog,
+    farewell auto-close) without touching PostgreSQL or SIP."""
+
+    def emit(self, action: str, payload: dict | None = None) -> None:
+        return None
+
+    async def request(self, action: str, payload: dict | None = None) -> dict:
+        if action == "heartbeat":
+            return {"closed": False, "ending": False, "phone_remaining_seconds": None}
+        return {}
+
+    async def flush(self) -> None:
+        return None
+
+    async def close(self) -> None:
+        return None

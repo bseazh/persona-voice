@@ -272,9 +272,22 @@ def _derive_name_from_request(request_text: str, spec: InquiryTaskSpec) -> str:
 def _build_default_opening(spec: InquiryTaskSpec) -> str:
     if spec.prompt_config and spec.prompt_config.opening_template.strip():
         return spec.prompt_config.opening_template.strip()
-    subject_label = spec.subjects[0].label if spec.subjects else "相关产品"
-    buyer = (spec.buyer_identity or "采购专员").strip()
-    return f"您好，我是{buyer}，想咨询一下{subject_label}的报价和供货情况，您现在方便吗？"
+    return "你好，请问是{supplier_short}吗？"
+
+
+def _with_base_phone_guidelines(spec: InquiryTaskSpec) -> InquiryTaskSpec:
+    """统一合并 _base_phone_guidelines.json（16 条跨行业通用真人电话口语准则）。
+
+    真机拨打与网页语音测试共用此单一入口，确保新建人设与旧草稿人设都带上同一套
+    短句/接话/防复述/被打断/加微信/收尾准则，且不会重复叠加同 id 准则。
+    """
+    from services.task.main_agent.intake import merge_base_guidelines
+
+    raw = spec.model_dump(mode="json")
+    prompt_cfg = dict(raw.get("prompt_config") or {})
+    prompt_cfg["inherit_base_guidelines"] = True
+    raw["prompt_config"] = prompt_cfg
+    return InquiryTaskSpec.model_validate(merge_base_guidelines(raw))
 
 
 AGENT_HOTWORDS_CAP = 100
@@ -633,7 +646,7 @@ class AgentStore:
         if not text and not (name or "").strip():
             raise ValueError("request_text or name is required")
         intake_result = self._intake_result(text, mode=mode, llm_complete=llm_complete)
-        spec = intake_result.spec
+        spec = _with_base_phone_guidelines(intake_result.spec)
         if intake_result.matched_profile:
             intake_source, used_llm = "profile", False
         elif intake_result.parser_source == "llm":
@@ -716,13 +729,16 @@ class AgentStore:
             p for p in _normalize_presets(agent.conversation_presets) if p in CONVERSATION_PRESET_IDS
         ]  # type: ignore[assignment]
         base_prompt_cfg.decision_mode = "llm_driven"
+        base_prompt_cfg.inherit_base_guidelines = True
         raw_tts_voice = str((agent.advanced_voice or {}).get("tts_voice") or "").strip()
         base_prompt_cfg.tts_voice = "" if raw_tts_voice.lower() == "default" else raw_tts_voice
-        inquiry = inquiry.model_copy(update={"prompt_config": base_prompt_cfg})
+        inquiry = _with_base_phone_guidelines(
+            inquiry.model_copy(update={"prompt_config": base_prompt_cfg})
+        )
 
         target_supplier = supplier or SupplierRef(
             supplier_id="sup_preview",
-            name="测试供应商",
+            name="智回",
             phone="19221659824",
         )
         return CallTaskSpec.from_inquiry_task(

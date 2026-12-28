@@ -20,12 +20,14 @@ from preflight import preflight_enabled
 from minimax_tts import MinimaxTTS
 # Phase 0（FR-010）：真机房间分类收敛到纯函数，改正三处把 sim-ai-* 当非真机的判断。
 from room_kind import (
+    NoopVoiceJournal,
     channel_mode_for_room,
     is_real_device_room,
     is_web_test_room,
     prefer_phone_for_room,
     should_play_v2_opening,
     should_wait_for_hello,
+    uses_phone_voice_controller,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -505,7 +507,10 @@ async def persona_voice(ctx: JobContext) -> None:
                 speech_to_text.set_user_speaking(event.new_state == 'speaking')
 
     attach_phone_transcript(session, ctx.room.name)
-    controller=VoiceController(ctx,session,journal) if journal else None
+    controller_journal = journal if journal is not None else (
+        NoopVoiceJournal() if uses_phone_voice_controller(ctx.room.name) else None
+    )
+    controller = VoiceController(ctx, session, controller_journal) if controller_journal is not None else None
     if controller:
         controller.voice_route = route
         controller._r7_last_tts_discard_ms = None  # R7：捕获最近一次 TTS 丢弃毫秒数。
@@ -517,15 +522,16 @@ async def persona_voice(ctx: JobContext) -> None:
             if not controller.handle_opening_transcript(transcript, is_final=is_final):
                 controller.handle_barge_in_transcript(transcript, is_final=is_final)
         # R7 改动 5：tee journal.emit 捕获 tts_interrupted_ms（供 turn_interrupted.discarded_ms）。
-        _base_emit = journal.emit
-        def _r7_emit_capture(action, payload=None):
-            if action == 'tts_interrupted_ms':
-                try:
-                    controller._r7_last_tts_discard_ms = (payload or {}).get('ms')
-                except Exception:
-                    pass
-            return _base_emit(action, payload)
-        journal.emit = _r7_emit_capture
+        if journal is not None:
+            _base_emit = journal.emit
+            def _r7_emit_capture(action, payload=None):
+                if action == 'tts_interrupted_ms':
+                    try:
+                        controller._r7_last_tts_discard_ms = (payload or {}).get('ms')
+                    except Exception:
+                        pass
+                return _base_emit(action, payload)
+            journal.emit = _r7_emit_capture
     # 动态问题大纲：V2 GoalAdapter（call_task_spec）。阶段 6.3 已删除 V1 路线 A
     # （ProcurementOrchestrator / question_outline 编排），无 call_task_spec 的
     # 会话（电话自由对话）直接用 business_instructions，不挂编排器。
@@ -672,7 +678,7 @@ async def persona_voice(ctx: JobContext) -> None:
         # 400/座机/分机号保留短暂静听窗防抢话 IVR；1xx 手机直拨仍保持 0s 接通即说。
         hello_window_s = float(os.getenv('IVR_LISTEN_WINDOW_S', '1.5'))
     hello_gate = None
-    if hello_window_s > 0 and should_wait_for_hello(route, v2_opening):
+    if hello_window_s > 0 and should_wait_for_hello(route, v2_opening, ctx.room.name):
         from wait_for_hello import HelloGate
         hello_gate = HelloGate()
 
