@@ -30,7 +30,7 @@
 | `services/task/schemas/prompt_config.py` | 档案 `guidelines` / `preferences` / 模块化 `conversation_presets` / `skill_overrides` 契约 |
 | `services/task/profiles/plc_replacement.json` | PLC 国产替代场景档案（核心 Goal + 默认人设 + 8 条准则） |
 | `services/task/profiles/workstation_rental_dual.json` | 工作站双档租赁场景档案 |
-| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）、P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`）与 P4 CRM/重呼/触达/KB 审核（`crm_leads`、`crm_blacklist`、`redial_jobs`、`outreach_logs`、`kb_candidates`） |
+| `services/task/runtime/checkpointer.py` | SQLite 询价任务队列、演练会话、P3 质检/对比矩阵（`qa_reports`、`eval_runs`）、P1 跨通记忆（`supplier_memories`）、P2 Skill/插件配置（`skill_groups`、`skill_items`、`plugin_configs`）与 P4 CRM/重呼/触达/KB 审核（`crm_leads`、`crm_blacklist`、`redial_jobs`、`outreach_logs`、`kb_candidates`）；Core-4Loop 增量 `eval_scripts`（坏案例台词本）与 `agent_versions`（人设版本快照，方案 B 回滚用） |
 | `services/task/agent_store.py` | CCGPT S1 一等公民智能体与分组持久化（`agent_groups`/`agents` 表、内置 `profiles/*.json` 模板克隆、发布前置校验） |
 | `services/task/campaign_store.py` | CCGPT S2 外呼任务编排（未发布 `draft` Agent 拒绝启动）、14 种呼叫状态统计聚合、风控时段/频次预检与质检模板 CRUD（`campaign_groups`/`campaigns`/`risk_rules`/`qa_templates`/`call_time_rules`） |
 | `services/task/knowledge_store.py` | CCGPT S3 知识库分组、QA 与中文句界长文档自动切片（≤500 字/50 字重叠）、离线检索（含 P4 已审核 `kb_candidates`）、意向标签组与提示词模板 CRUD（`knowledge_bases`/`kb_items`/`intention_groups`/`prompt_templates`） |
@@ -52,6 +52,7 @@
 | `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口（支持 `opening_asr_line` 开场并行小助理拦截 `END_OPENING_ASSISTANT`）；主脑出口（`OpenAICompatibleResponder.reply`）剥 `<r>` 隐藏判读、去机器腔、埋白盒快照 |
 | `services/conversation/simulated_call.py` | 离线模拟通话（AI 演供应商，命令 `scripts/sim_call.py`）；`ScriptedSupplier` / `load_script_config` 支持 `opening_asr` 与台词本，`check_whitebox_hard_rules` 对 `policy_action="hangup"` 静音挂断豁免，每通落 `trace-*.json`；支持 `run_comparison_matrix`（6×6 对比矩阵）与 `simulate_boundary_event`（边界事件模拟） |
 | `services/conversation/scoring.py` | 通话多维打分与防自嗨 A–F 质检（`CallScore` / `score_call` / `QaReport` / `evaluate_call_qa` / `format_tagged_transcript`：仅依据 `<CUSTOMER>` 原话分级、前置过滤与 ≤3 标签硬截断） |
+| `services/conversation/eval_script_store.py` | 坏案例台词本存储与判分（Core-4Loop 契约 #1，接入 SQLite `eval_scripts` 表）：`EvalScriptStore` CRUD、`extract_from_call` 只取 customer 轮次、`evaluate_script_expectations` 自动判分（PASS/FAIL + diff）与 `export_sim_call_json`（`sim_call.py --script-file` 100% 兼容）；方案 B AI 分诊与版本回滚后续接入 |
 
 ### 3. 记账脑、语音网关与交付（`services/ledger/`、`services/agent/`、`services/delivery/`）
 | 文件 | 一句话职责 |

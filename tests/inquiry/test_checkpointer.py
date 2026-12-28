@@ -74,6 +74,9 @@ class SQLiteCheckpointerTests(unittest.TestCase):
                     "prompt_templates",
                     "crm_saved_filters",
                     "crm_follow_logs",
+                    # Core-4Loop 契约 #1（W1 Day 2）：坏案例台词本与人设版本快照。
+                    "eval_scripts",
+                    "agent_versions",
                 },
             )
 

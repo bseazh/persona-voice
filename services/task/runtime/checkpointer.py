@@ -15,6 +15,8 @@ Schema (6 tables):
 - ``qa_reports(call_id, grade, tags_json, reason_summary, extracted_json, score_json, skipped_by_filter, updated_at)``
 - ``eval_runs(run_id, script_name, prompt_count, model_count, ok_cells, error_cells, summary_json, created_at)``
 - ``supplier_memories(phone, task_id, facts_json, calls_json, summary, disposition, updated_at)``
+- ``eval_scripts(script_id, title, agent_id, source_session_id, turns_json, expectations_json, created_at, updated_at)``
+- ``agent_versions(version_id, agent_id, version, snapshot_json, created_at)``
 """
 from __future__ import annotations
 
@@ -383,6 +385,33 @@ CREATE TABLE IF NOT EXISTS prompt_templates (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS eval_scripts (
+    script_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    agent_id TEXT NOT NULL DEFAULT '',
+    source_session_id TEXT NOT NULL DEFAULT '',
+    turns_json TEXT NOT NULL DEFAULT '[]',
+    expectations_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_eval_scripts_agent_updated
+    ON eval_scripts(agent_id, updated_at DESC, script_id ASC);
+
+-- Core-4Loop 方案 B：人设版本快照（每次采纳建议前整条落档，支持一键回滚）。
+CREATE TABLE IF NOT EXISTS agent_versions (
+    version_id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    UNIQUE (agent_id, version)
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_versions_agent_version
+    ON agent_versions(agent_id, version DESC);
 """
 
 
