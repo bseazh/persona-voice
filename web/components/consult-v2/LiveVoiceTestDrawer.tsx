@@ -24,9 +24,11 @@ import styles from "./LiveVoiceTestDrawer.module.css";
 import {
   mapVoiceConnectError,
   nextVoiceSessionState,
+  upsertVoiceTurn,
   VOICE_ERR_GENERIC,
   type VoiceSessionEvent,
   type VoiceSessionState,
+  type VoiceTranscriptTurn,
 } from "./voice-test-helpers";
 
 // node --test 的类型剥离不处理 JSX，纯助手放同级 voice-test-helpers.ts；这里
@@ -49,11 +51,7 @@ export interface LiveVoiceTestDrawerProps {
   onBeforeConnect?: () => Promise<void>;
 }
 
-interface VoiceTurn {
-  id: number;
-  role: "ai" | "customer" | "system";
-  text: string;
-}
+type VoiceTurn = VoiceTranscriptTurn;
 
 const MAX_TURNS = 200; // 防爆：长测试最多保留最近 200 条
 
@@ -98,6 +96,7 @@ export default function LiveVoiceTestDrawer({
   const analyserSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const meterBarRef = useRef<HTMLDivElement | null>(null);
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
   const remoteTracksRef = useRef<RemoteAudioTrack[]>([]);
   const connectDoneAtRef = useRef<number | null>(null);
   const firstAudioSeenRef = useRef(false);
@@ -109,13 +108,31 @@ export default function LiveVoiceTestDrawer({
     return next;
   }, []);
 
-  const appendTurn = useCallback((role: VoiceTurn["role"], text: string) => {
-    const clean = text.trim();
-    if (!clean) return;
-    turnIdRef.current += 1;
-    const turn: VoiceTurn = { id: turnIdRef.current, role, text: clean };
-    setTurns((prev) => [...prev.slice(-(MAX_TURNS - 1)), turn]);
-  }, []);
+  const appendTurn = useCallback(
+    (role: VoiceTurn["role"], text: string, opts?: { segmentId?: string; final?: boolean }) => {
+      const clean = text.trim();
+      if (!clean) return;
+      setTurns((prev) =>
+        upsertVoiceTurn(
+          prev,
+          { role, text: clean, segmentId: opts?.segmentId, final: opts?.final },
+          () => {
+            turnIdRef.current += 1;
+            return turnIdRef.current;
+          },
+          MAX_TURNS,
+        ),
+      );
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const el = bodyScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [turns]);
 
   /** 唯一清理出口：三个退出路径（关闭/对端断开/卸载）全部汇入这里。 */
   const teardown = useCallback(() => {
@@ -278,9 +295,12 @@ export default function LiveVoiceTestDrawer({
       const isLocal = participant !== undefined && participant === roomRef.current?.localParticipant;
       for (const segment of segments) {
         if (!segment || typeof segment !== "object") continue;
-        const text = (segment as { text?: unknown }).text;
-        if (typeof text !== "string" || !text.trim()) continue;
-        appendTurn(isLocal ? "customer" : "ai", text);
+        const seg = segment as { id?: unknown; text?: unknown; final?: unknown };
+        if (typeof seg.text !== "string" || !seg.text.trim()) continue;
+        appendTurn(isLocal ? "customer" : "ai", seg.text, {
+          segmentId: typeof seg.id === "string" ? seg.id : undefined,
+          final: typeof seg.final === "boolean" ? seg.final : undefined,
+        });
       }
     },
     [appendTurn],
@@ -536,7 +556,7 @@ export default function LiveVoiceTestDrawer({
         </div>
       )}
 
-      <div className={styles.drawerBody}>
+      <div ref={bodyScrollRef} className={styles.drawerBody}>
         {turns.length === 0 ? (
           <div className={styles.waitingHint}>
             {phase === "connected"

@@ -192,7 +192,7 @@ test("(d) buildRoomMetadata 纯助手：>20KB 返回 null（路由映射 spec_to
 // node --test 的 TypeScript 类型剥离不处理 JSX，无法直接 import .tsx；纯助手按
 // 契约放抽屉同级小模块 voice-test-helpers.ts（抽屉文件原样 re-export 保持
 // 「从抽屉导出」的 TS 使用方契约）。这里只钉纯助手行为，不钉事件形状。
-const { mapVoiceConnectError, nextVoiceSessionState } = await import(
+const { mapVoiceConnectError, nextVoiceSessionState, upsertVoiceTurn } = await import(
   "../components/consult-v2/voice-test-helpers.ts"
 );
 
@@ -279,4 +279,30 @@ test("resolveLivekitAgentName defaults to persona-voice-agent and respects overr
     resolveLivekitAgentName({ LIVEKIT_AGENT_NAME: "custom-agent" }),
     "custom-agent",
   );
+});
+
+test("upsertVoiceTurn merges streaming partial segments by segmentId and deduplicates DataReceived finals", () => {
+  let turns = [];
+  let seq = 0;
+  const nextId = () => ++seq;
+
+  // Streaming AI partials with the same segmentId update a single bubble in place
+  turns = upsertVoiceTurn(turns, { role: "ai", text: "您", segmentId: "seg_ai_1", final: false }, nextId);
+  turns = upsertVoiceTurn(turns, { role: "ai", text: "您好，我是深圳觅拓", segmentId: "seg_ai_1", final: true }, nextId);
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].text, "您好，我是深圳觅拓");
+
+  // Streaming customer ASR partials with the same segmentId update one bubble
+  turns = upsertVoiceTurn(turns, { role: "customer", text: "喂喂喂，能", segmentId: "seg_u_1", final: false }, nextId);
+  turns = upsertVoiceTurn(turns, { role: "customer", text: "喂喂喂，能听到我说。", segmentId: "seg_u_1", final: true }, nextId);
+  assert.equal(turns.length, 2);
+  assert.equal(turns[1].text, "喂喂喂，能听到我说。");
+
+  // Duplicate DataReceived final without segmentId does not create a second identical bubble
+  turns = upsertVoiceTurn(turns, { role: "customer", text: "喂喂喂，能听到我说。" }, nextId);
+  assert.equal(turns.length, 2);
+
+  // New distinct sentence appends normally
+  turns = upsertVoiceTurn(turns, { role: "ai", text: "请问你们4090月租多少钱？", segmentId: "seg_ai_2", final: true }, nextId);
+  assert.equal(turns.length, 3);
 });

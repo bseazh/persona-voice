@@ -82,3 +82,74 @@ export function mapVoiceConnectError(err: unknown): string {
   }
   return VOICE_ERR_GENERIC;
 }
+
+export interface VoiceTranscriptTurn {
+  id: number;
+  role: "ai" | "customer" | "system";
+  text: string;
+  segmentId?: string;
+  final?: boolean;
+}
+
+export interface IncomingVoiceTurn {
+  role: "ai" | "customer" | "system";
+  text: string;
+  segmentId?: string;
+  final?: boolean;
+}
+
+/**
+ * 流式字幕合并器：
+ * 1) 带 segmentId 的增量分段（LiveKit TranscriptionReceived）：按 (segmentId, role) 原地更新同一气泡，
+ *    不再把「您 → 您好 → 您好，我…」拆成几十个气泡；
+ * 2) 无 segmentId 的终稿（DataReceived 推送）：若最近 3 条中已有同角色相同/包含文本，原地去重更新，
+ *    防止 TranscriptionReceived 与 DataReceived 双路到达时重复刷出两条一样的气泡。
+ */
+export function upsertVoiceTurn(
+  turns: VoiceTranscriptTurn[],
+  incoming: IncomingVoiceTurn,
+  nextId: () => number,
+  maxTurns = 200,
+): VoiceTranscriptTurn[] {
+  const clean = incoming.text.trim();
+  if (!clean) return turns;
+  const segId = incoming.segmentId?.trim() || undefined;
+
+  if (segId) {
+    const idx = turns.findIndex((t) => t.segmentId === segId && t.role === incoming.role);
+    if (idx !== -1) {
+      const next = turns.slice();
+      next[idx] = {
+        ...next[idx],
+        text: clean,
+        final: incoming.final ?? next[idx].final,
+      };
+      return next;
+    }
+  } else {
+    const lookbackStart = Math.max(0, turns.length - 4);
+    for (let i = turns.length - 1; i >= lookbackStart; i -= 1) {
+      const prev = turns[i];
+      if (prev.role !== incoming.role) continue;
+      if (prev.text === clean || clean.startsWith(prev.text) || prev.text.startsWith(clean)) {
+        const next = turns.slice();
+        next[i] = {
+          ...prev,
+          text: clean.length >= prev.text.length ? clean : prev.text,
+          final: true,
+        };
+        return next;
+      }
+      break;
+    }
+  }
+
+  const created: VoiceTranscriptTurn = {
+    id: nextId(),
+    role: incoming.role,
+    text: clean,
+    ...(segId ? { segmentId: segId } : {}),
+    ...(incoming.final !== undefined ? { final: incoming.final } : {}),
+  };
+  return [...turns.slice(-(maxTurns - 1)), created];
+}
