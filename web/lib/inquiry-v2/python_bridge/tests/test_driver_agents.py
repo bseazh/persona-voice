@@ -208,6 +208,50 @@ class TestDriverAgents(unittest.TestCase):
             self.assertEqual(agent["status"], "draft")
             self.assertTrue(agent["opening_template"].strip())
 
+    def test_agents_save_reports_intake_source_and_used_llm(self) -> None:
+        """收口优化：agents_save 返回体必须携带 intake_source / used_llm 可观测字段。
+
+        工作站文本命中已知档案 → "profile"；档案未命中的离线兜底 → "offline_fallback"。
+        既有字段一律不受影响。
+        """
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "agents_bridge_obs.db")
+
+            code_hit, out_hit = _run_driver_cli(
+                "agents_save",
+                {
+                    "db_path": db_path,
+                    "request": "深圳需要租赁两台4090工作站，配128G内存，问半年租和一年租报价",
+                    "name": "档案命中观测",
+                    "direction": "outbound",
+                    "mode": "offline",
+                },
+            )
+            self.assertEqual(code_hit, 0, out_hit)
+            self.assertTrue(out_hit.get("ok"))
+            agent_hit = out_hit["agent"]
+            self.assertEqual(agent_hit.get("intake_source"), "profile")
+            self.assertIs(agent_hit.get("used_llm"), False)
+            # 既有字段不受影响
+            self.assertTrue(agent_hit.get("opening_template"))
+
+            code_fb, out_fb = _run_driver_cli(
+                "agents_save",
+                {
+                    "db_path": db_path,
+                    "request": "帮我问注塑机配件厂家，没联系人姓氏，问螺杆报价和质保期",
+                    "name": "离线兜底观测",
+                    "direction": "outbound",
+                    "mode": "offline",
+                },
+            )
+            self.assertEqual(code_fb, 0, out_fb)
+            self.assertTrue(out_fb.get("ok"))
+            agent_fb = out_fb["agent"]
+            self.assertEqual(agent_fb.get("intake_source"), "offline_fallback")
+            self.assertIs(agent_fb.get("used_llm"), False)
+            self.assertTrue(agent_fb.get("opening_template"))
+
 
 if __name__ == "__main__":
     unittest.main()

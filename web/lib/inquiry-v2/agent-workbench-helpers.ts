@@ -372,6 +372,11 @@ export function buildOpeningAuditionRequest(
   for (const [key, value] of Object.entries(input?.variables ?? {})) {
     variables[key] = String(value ?? "");
   }
+  // 「供应商简称」输入同时服务于 {supplier_short} 与 {supplier_name} 两种模板写法：
+  // 简称非空且调用方未显式给出全称（含空串占位）时，自动补齐同值。
+  if (variables.supplier_short && !variables.supplier_name) {
+    variables.supplier_name = variables.supplier_short;
+  }
 
   const speedRaw = Number(input?.speed);
   const speed = Number.isFinite(speedRaw) ? Math.min(2.0, Math.max(0.5, speedRaw)) : 1.0;

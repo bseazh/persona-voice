@@ -37,8 +37,6 @@ MAX_SYSTEM_PROMPT_CHARS = 1200
 VALID_DIRECTIONS = ("outbound", "inbound")
 VALID_STATUSES = ("draft", "published")
 
-_LIVE_LLM_TIMEOUT_S = 12
-
 _LIVE_LLM_PROVIDER_DEFAULTS: tuple[tuple[str, str, str, str], ...] = (
     # (api key env, base URL override env, default base URL, default model)
     ("DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "https://api.deepseek.com", "deepseek-chat"),
@@ -50,6 +48,50 @@ _LIVE_LLM_PROVIDER_DEFAULTS: tuple[tuple[str, str, str, str], ...] = (
         "qwen-plus",
     ),
 )
+
+_INTAKE_LLM_DEFAULT_TIMEOUT_S = 25
+
+
+def _intake_llm_timeout_s() -> int:
+    """INTAKE_LLM_TIMEOUT_S 环境变量，未设置/非法值一律安全回落 25s。
+
+    12s 曾把生产推理模型拖到每次超时回退离线（2026-12-28 验收实测）；
+    默认放宽到 25s，把开关交给环境变量。
+    """
+    raw = (os.environ.get("INTAKE_LLM_TIMEOUT_S") or "").strip()
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return _INTAKE_LLM_DEFAULT_TIMEOUT_S
+    return value if value > 0 else _INTAKE_LLM_DEFAULT_TIMEOUT_S
+
+
+def _intake_llm_model(default_model: str, base_url: str) -> str:
+    """解析 intake 专用模型：INTAKE_LLM_MODEL > LLM_MODEL > 按端点选快模型默认。
+
+    - INTAKE_LLM_MODEL 显式指定时无条件优先；
+    - LLM_MODEL（生产主脑模型）继续可用作默认：配合 ``_intake_llm_extra_body``
+      在 dashscope 兼容端点关闭 thinking 后，实测 deepseek-v4.1-flash-1017
+      从 32s 降到 2~5s 完成整份结构化编译；
+    - 两者都未设置时：dashscope 兼容端点回落 qwen-plus（deepseek-chat /
+      qwen-turbo 等名字在该端点实测 404），其他端点用各 provider 行默认。
+    """
+    explicit = (os.environ.get("INTAKE_LLM_MODEL") or "").strip()
+    if explicit:
+        return explicit
+    from_env = (os.environ.get("LLM_MODEL") or "").strip()
+    if from_env:
+        return from_env
+    if "dashscope" in (base_url or ""):
+        return "qwen-plus"
+    return default_model
+
+
+def _intake_llm_extra_body(base_url: str) -> dict[str, Any]:
+    """dashscope 兼容端点对混合推理模型关闭 thinking；其他端点不带该参数。"""
+    if "dashscope" in (base_url or ""):
+        return {"enable_thinking": False}
+    return {}
 
 _PROMPT_CLAMP_SEPARATORS = ("\n", "。", "！", "？", "；", "! ", "? ", ". ")
 _PROMPT_CLAMP_MIN_KEEP_CHARS = 200
@@ -84,6 +126,8 @@ class AgentRecord(BaseModel):
     skill_ids: list[str] = Field(default_factory=list)
     kb_ids: list[str] = Field(default_factory=list)
     qa_template_id: str = "default"
+    intake_source: str = ""  # "profile" | "llm" | "offline_fallback"；空=非 intake 创建（克隆/手工）
+    used_llm: bool = False
     advanced_voice: dict[str, Any] = Field(default_factory=default_advanced_voice)
     task_spec: dict[str, Any] = Field(default_factory=dict)
     created_at: str = ""
@@ -140,21 +184,24 @@ def _resolve_live_llm_complete() -> Callable[[str], str] | None:
     """Env-keyed OpenAI-compatible chat-completion callable; None when no key is set.
 
     Resolution order: DEEPSEEK_API_KEY → OPENAI_API_KEY → DASHSCOPE_API_KEY.
-    Only os.environ is read (never .env files); 12s timeout, no retries — callers
-    must fall back to offline intake on any exception.
+    Only os.environ is read (never .env files); timeout via INTAKE_LLM_TIMEOUT_S
+    (default 25s), no retries — callers must fall back to offline intake on any
+    exception.
     """
     for key_env, base_url_env, default_base_url, default_model in _LIVE_LLM_PROVIDER_DEFAULTS:
         api_key = os.environ.get(key_env)
         if not api_key:
             continue
         base_url = (os.environ.get(base_url_env) if base_url_env else "") or default_base_url
-        model = os.environ.get("LLM_MODEL") or default_model
+        model = _intake_llm_model(default_model, base_url)
+        extra_body = _intake_llm_extra_body(base_url)
 
         def _complete(
             prompt: str,
             _api_key: str = api_key,
             _base_url: str = base_url,
             _model: str = model,
+            _extra_body: dict[str, Any] = extra_body,
         ) -> str:
             response = requests.post(
                 f"{_base_url.rstrip('/')}/chat/completions",
@@ -164,8 +211,9 @@ def _resolve_live_llm_complete() -> Callable[[str], str] | None:
                     "messages": [{"role": "user", "content": prompt}],
                     "temperature": 0.2,
                     "stream": False,
+                    **_extra_body,
                 },
-                timeout=_LIVE_LLM_TIMEOUT_S,
+                timeout=_intake_llm_timeout_s(),
             )
             response.raise_for_status()
             payload = response.json()
@@ -282,6 +330,8 @@ class AgentStore:
             skill_ids=list(cfg.get("skill_ids") or []),
             kb_ids=list(cfg.get("kb_ids") or []),
             qa_template_id=cfg.get("qa_template_id") or "default",
+            intake_source=str(cfg.get("intake_source") or ""),
+            used_llm=bool(cfg.get("used_llm") or False),
             advanced_voice=adv,
             task_spec=dict(cfg.get("task_spec") or {}),
             created_at=row.get("created_at") or "",
@@ -305,6 +355,8 @@ class AgentStore:
         advanced_voice: dict[str, Any] | None = None,
         task_spec: dict[str, Any] | None = None,
         agent_id: str | None = None,
+        intake_source: str = "",
+        used_llm: bool = False,
     ) -> AgentRecord:
         clean_name = _validate_agent_inputs(name=name, direction=direction, status=status)
         adv = default_advanced_voice()
@@ -325,6 +377,8 @@ class AgentStore:
             qa_template_id=qa_template_id or "default",
             advanced_voice=adv,
             task_spec=dict(task_spec or {}),
+            intake_source=intake_source or "",
+            used_llm=bool(used_llm),
         )
         return self.save_agent(record)
 
@@ -364,6 +418,8 @@ class AgentStore:
             "qa_template_id": record.qa_template_id or "default",
             "advanced_voice": adv,
             "task_spec": dict(record.task_spec or {}),
+            "intake_source": record.intake_source or "",
+            "used_llm": bool(record.used_llm),
         }
         saved = self._cp.save_agent(
             record.agent_id,
@@ -475,6 +531,12 @@ class AgentStore:
             raise ValueError("request_text or name is required")
         intake_result = self._intake_result(text, mode=mode, llm_complete=llm_complete)
         spec = intake_result.spec
+        if intake_result.matched_profile:
+            intake_source, used_llm = "profile", False
+        elif intake_result.parser_source == "llm":
+            intake_source, used_llm = "llm", True
+        else:
+            intake_source, used_llm = "offline_fallback", False
         agent_name = (name or "").strip() or _derive_name_from_request(text, spec)
         opening = _build_default_opening(spec)
         presets = (
@@ -493,6 +555,8 @@ class AgentStore:
             system_prompt=system_prompt,
             conversation_presets=presets,
             task_spec=spec.model_dump(mode="json"),
+            intake_source=intake_source,
+            used_llm=used_llm,
         )
 
     def publish_agent(self, agent_id: str) -> AgentRecord:
