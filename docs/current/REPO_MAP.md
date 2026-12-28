@@ -212,7 +212,7 @@
 |---|---|
 | `web/app/api/consult-phone/route.ts` | 路由 /api/consult-phone：POST |
 
-### web/app/api/inquiry-v2（42 个）
+### web/app/api/inquiry-v2（43 个）
 
 | 文件 | 说明 |
 |---|---|
@@ -255,6 +255,7 @@
 | `web/app/api/inquiry-v2/tasks/[taskId]/route.ts` | 路由 /api/inquiry-v2/tasks/[taskId]：GET |
 | `web/app/api/inquiry-v2/tasks/route.ts` | 路由 /api/inquiry-v2/tasks：GET、POST |
 | `web/app/api/inquiry-v2/voice/asr/route.ts` | 路由 /api/inquiry-v2/voice/asr：POST |
+| `web/app/api/inquiry-v2/voice/clone/route.ts` | 路由 /api/inquiry-v2/voice/clone：POST |
 | `web/app/api/inquiry-v2/voice/token/route.ts` | 路由 /api/inquiry-v2/voice/token：POST |
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | 路由 /api/inquiry-v2/voice/tts：GET、POST |
 | `web/app/api/inquiry-v2/workbench/route.ts` | 路由 /api/inquiry-v2/workbench：GET、POST |
@@ -302,7 +303,7 @@
 | `web/lib/phone.ts` | （无说明） |
 | `web/lib/qwen-asr.ts` | （无说明） |
 
-### web/lib/inquiry-v2（22 个）
+### web/lib/inquiry-v2（23 个）
 
 | 文件 | 说明 |
 |---|---|
@@ -325,6 +326,7 @@
 | `web/lib/inquiry-v2/skill-helpers.ts` | Pure helper functions for /consult-v2/skills workbench (CCGPT P2). |
 | `web/lib/inquiry-v2/task-queue.ts` | FR-014 · Phase 5 服务端任务队列：web 侧纯函数（与 driver.py 约定一一对应）。 |
 | `web/lib/inquiry-v2/types.ts` | Shared view types between the consult-v2 workbench UI and the python_bridge driver. |
+| `web/lib/inquiry-v2/voice-clone-core.ts` | MiniMax Voice Cloning core helpers (upload audio -> create cloned voice_id). |
 | `web/lib/inquiry-v2/voice-token-core.ts` | 网页试麦令牌签发的可测试内核（W1 Day 3）：把房间创建接缝、房名前缀常量与 |
 | `web/lib/inquiry-v2/voice-tts-worker.ts` | Persistent warm Python TTS worker pool (singleton per Node process). |
 | `web/lib/inquiry-v2/workbench-helpers.ts` | Pure TypeScript helpers for CCGPT S2 Workbench UI (/consult-v2/workbench/*). |
@@ -343,7 +345,7 @@
 | `services/agent/consultation_voice.py` | `tests/inquiry/test_brain_led_dialogue.py`（19）、`tests/inquiry/test_call_archive.py`（33）、`tests/inquiry/test_ccgpt_presets.py`（9）、`tests/inquiry/test_conversation_rules.py`（24）、`tests/inquiry/test_conversation_turn.py`（14）、`tests/inquiry/test_filler_audio_r5.py`（14）、`tests/inquiry/test_ivr_dtmf.py`（25）、`tests/inquiry/test_llm_node_decision.py`（19）、`tests/inquiry/test_m10_llm_driven.py`（5）、`tests/inquiry/test_m85_hardening.py`（15）、`tests/inquiry/test_m8_route_b.py`（10）、`tests/inquiry/test_m9a.py`（7）、`tests/inquiry/test_m9d.py`（20）、`tests/inquiry/test_m9g_naturalness.py`（6）、`tests/inquiry/test_phase0_benchmark_config.py`（6）、`tests/inquiry/test_phase0_config_fields.py`（8）、`tests/inquiry/test_phase3_ending_paths.py`（4）、`tests/inquiry/test_phase4_baseline.py`（3）、`tests/inquiry/test_r7_echo_and_turn_policy.py`（7）、`tests/inquiry/test_silence_watchdog_glue.py`（13）、`tests/inquiry/test_turn_equivalence.py`（4）、`tests/inquiry/test_voice_tuning_real_call.py`（5）、`tests/inquiry/test_w2_ivr_and_acoustic_guardrails.py`（8）、`tests/test_ccgpt_p1_agent_adapters.py`（10）、`tests/test_ccgpt_voice_pipeline.py`（13）、`tests/test_voice_consultation.py`（5）、`tests/test_voice_post_call_qa.py`（6） |
 | `services/agent/dtmf.py` | `tests/inquiry/test_ivr_dtmf.py`（25） |
 | `services/agent/filler_audio.py` | `tests/inquiry/test_conversation_rules.py`（24）、`tests/inquiry/test_filler_audio_r5.py`（14）、`tests/test_ccgpt_p2_runtime_overrides.py`（4） |
-| `services/agent/minimax_tts.py` | `tests/test_ccgpt_p1_agent_adapters.py`（10）、`tests/test_minimax_tts.py`（12）、`tests/test_opening_audio.py`（10） |
+| `services/agent/minimax_tts.py` | `tests/inquiry/test_voice_clone_tts_wiring.py`（3）、`tests/test_ccgpt_p1_agent_adapters.py`（10）、`tests/test_minimax_tts.py`（12）、`tests/test_opening_audio.py`（10） |
 | `services/agent/opening_audio.py` | `tests/inquiry/test_w2_ivr_and_acoustic_guardrails.py`（8）、`tests/test_opening_audio.py`（10） |
 | `services/agent/phone_transcript.py` | `tests/test_phone_transcript.py`（1） |
 | `services/agent/preflight.py` | `tests/test_preflight.py`（9） |
@@ -393,7 +395,7 @@
 | `services/ledger/phone_agent/session_core.py` | `tests/inquiry/test_brain_led_dialogue.py`（19）、`tests/inquiry/test_call_archive.py`（33）、`tests/inquiry/test_ccgpt_p1_brain_voice.py`（12）、`tests/inquiry/test_ccgpt_sim_scenarios.py`（7）、`tests/inquiry/test_ccgpt_slot4_and_turn.py`（8）、`tests/inquiry/test_conversation_context.py`（13）、`tests/inquiry/test_conversation_turn.py`（14）、`tests/inquiry/test_l1_e2e.py`（21）、`tests/inquiry/test_livekit_adapter.py`（17）、`tests/inquiry/test_llm_node_decision.py`（19）、`tests/inquiry/test_m10_llm_driven.py`（5）、`tests/inquiry/test_m85_hardening.py`（15）、`tests/inquiry/test_m8_route_b.py`（10）、`tests/inquiry/test_m9a.py`（7）、`tests/inquiry/test_m9b.py`（15）、`tests/inquiry/test_m9d.py`（20）、`tests/inquiry/test_m9g_naturalness.py`（6）、`tests/inquiry/test_prompt_preview_parity.py`（3）、`tests/inquiry/test_silence_watchdog_glue.py`（13）、`tests/inquiry/test_simulated_call.py`（26）、`tests/test_voice_post_call_qa.py`（6） |
 | `services/phone-console/managed_calls.py` | `tests/test_phone_managed.py`（7） |
 | `services/phone-console/server.py` | `tests/test_phone_console.py`（4） |
-| `services/task/agent_store.py` | `tests/inquiry/test_agent_intake_auto.py`（3）、`tests/inquiry/test_ccgpt_s1_agent_store.py`（6）、`tests/inquiry/test_ccgpt_s2_workbench.py`（4）、`tests/inquiry/test_eval_script_store.py`（38）、`tests/inquiry/test_intake_llm_tune.py`（17）、`tests/test_agent_hotwords_forwarding.py`（15）、`web/lib/inquiry-v2/python_bridge/tests/test_agent_compile_bridge.py`（7）、`web/lib/inquiry-v2/python_bridge/tests/test_eval_and_preview_bridge.py`（20） |
+| `services/task/agent_store.py` | `tests/inquiry/test_agent_intake_auto.py`（3）、`tests/inquiry/test_ccgpt_s1_agent_store.py`（6）、`tests/inquiry/test_ccgpt_s2_workbench.py`（4）、`tests/inquiry/test_eval_script_store.py`（38）、`tests/inquiry/test_intake_llm_tune.py`（17）、`tests/inquiry/test_voice_clone_tts_wiring.py`（3）、`tests/test_agent_hotwords_forwarding.py`（15）、`web/lib/inquiry-v2/python_bridge/tests/test_agent_compile_bridge.py`（7）、`web/lib/inquiry-v2/python_bridge/tests/test_eval_and_preview_bridge.py`（20） |
 | `services/task/campaign_store.py` | `tests/inquiry/test_ccgpt_s2_workbench.py`（4）、`tests/inquiry/test_ccgpt_s4_crm_upgrade.py`（5） |
 | `services/task/knowledge_store.py` | `tests/inquiry/test_ccgpt_s3_kb_and_intentions.py`（5） |
 | `services/task/main_agent/auto_report.py` | `tests/inquiry/test_brain_led_dialogue.py`（19）、`tests/inquiry/test_call_archive.py`（33）、`tests/inquiry/test_ccgpt_p1_brain_voice.py`（12）、`tests/inquiry/test_ccgpt_presets.py`（9）、`tests/inquiry/test_ccgpt_slot4_and_turn.py`（8）、`tests/inquiry/test_checkpointer.py`（4）、`tests/inquiry/test_conversation_context.py`（13）、`tests/inquiry/test_conversation_turn.py`（14）、`tests/inquiry/test_dialogue_profile.py`（28）、`tests/inquiry/test_discovery.py`（35）、`tests/inquiry/test_ec4c10af_fixes.py`（11）、`tests/inquiry/test_feedback_advisor.py`（8）、`tests/inquiry/test_feishu_idempotency.py`（6）、`tests/inquiry/test_filler_audio_r5.py`（14）、`tests/inquiry/test_first_round_refactor.py`（5）、`tests/inquiry/test_intake_options.py`（10）、`tests/inquiry/test_l1_e2e.py`（21）、`tests/inquiry/test_livekit_adapter.py`（17）、`tests/inquiry/test_llm_node_decision.py`（19）、`tests/inquiry/test_m10_llm_driven.py`（5）、`tests/inquiry/test_m85_hardening.py`（15）、`tests/inquiry/test_m8_route_b.py`（10）、`tests/inquiry/test_m9a.py`（7）、`tests/inquiry/test_m9b.py`（15）、`tests/inquiry/test_m9d.py`（20）、`tests/inquiry/test_m9g_naturalness.py`（6）、`tests/inquiry/test_main_agent.py`（30）、`tests/inquiry/test_phase4_baseline.py`（3）、`tests/inquiry/test_prompt_preview_parity.py`（3）、`tests/inquiry/test_r6_natural_dialog.py`（4）、`tests/inquiry/test_r8_generic_architecture.py`（7）、`tests/inquiry/test_silence_watchdog_glue.py`（13）、`tests/inquiry/test_simulated_call.py`（26）、`tests/inquiry/test_task_queue.py`（24）、`tests/inquiry/test_turn_mode.py`（10）、`tests/inquiry/test_turn_policy_and_derobotize.py`（10）、`tests/inquiry/test_verifier_compare.py`（32）、`tests/inquiry/test_voice_tuning_real_call.py`（5）、`tests/test_voice_post_call_qa.py`（6） |
@@ -422,7 +424,7 @@
 | `web/app/api/inquiry-v2/prompt-preview/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/app/api/inquiry-v2/voice/token/route.ts` | `web/tests/voice-token-route.test.mjs`（11） |
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | `web/tests/opening-audition-route.test.mjs`（10） |
-| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/minimal-nav-ui.test.mjs`（4）、`web/tests/opening-audition-route.test.mjs`（10） |
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/minimal-nav-ui.test.mjs`（4）、`web/tests/opening-audition-route.test.mjs`（10）、`web/tests/voice-clone-route.test.mjs`（5） |
 | `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（11）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-closure-actions.test.mjs`（3）、`web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `web/tests/ccgpt-crm-ui.test.mjs`（4） |
@@ -437,12 +439,13 @@
 | `web/lib/inquiry-v2/s4-helpers.ts` | `web/tests/ccgpt-s4-ui.test.mjs`（4） |
 | `web/lib/inquiry-v2/skill-helpers.ts` | `web/tests/ccgpt-skills-ui.test.mjs`（4） |
 | `web/lib/inquiry-v2/task-queue.ts` | `web/tests/task-queue.test.mjs`（6） |
+| `web/lib/inquiry-v2/voice-clone-core.ts` | `web/tests/voice-clone-route.test.mjs`（5） |
 | `web/lib/inquiry-v2/voice-token-core.ts` | `web/tests/voice-token-route.test.mjs`（11） |
 | `web/lib/inquiry-v2/workbench-helpers.ts` | `web/tests/ccgpt-s2-ui.test.mjs`（3） |
 
 ## 3. 没有任何测试引用的源码文件
 
-共 42 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
+共 43 个（只列 services/、web/lib/、web/app/api/ 下的源码；`__init__.py` 和脚本不在此列）。
 
 - `services/agent/qwen_stt.py`
 - `web/app/api/consult-phone/route.ts`
@@ -478,6 +481,7 @@
 - `web/app/api/inquiry-v2/tasks/[taskId]/route.ts`
 - `web/app/api/inquiry-v2/tasks/route.ts`
 - `web/app/api/inquiry-v2/voice/asr/route.ts`
+- `web/app/api/inquiry-v2/voice/clone/route.ts`
 - `web/app/api/inquiry-v2/workbench/route.ts`
 - `web/lib/consultation.ts`
 - `web/lib/feishu-schema.ts`
@@ -487,7 +491,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（125 个文件，共 1296 条用例）
+## 4. 测试文件清单（127 个文件，共 1304 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -565,6 +569,7 @@
 | `tests/inquiry/test_turn_policy_and_derobotize.py` | 10 | `services/conversation/de_robotize.py`、`services/conversation/prompt_builder.py`、`services/conversation/rules.py`、`services/ledger/goal_manager/ledger.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py` |
 | `tests/inquiry/test_verifier_compare.py` | 32 | `services/delivery/compare/feishu_writer.py`、`services/delivery/compare/rental_compare.py`、`services/delivery/verifier/grounded_verifier.py`、`services/ledger/goal_manager/completion.py`、`services/ledger/goal_manager/ledger.py`、`services/ledger/goal_manager/reducer.py`、`services/ledger/goal_manager/selector.py`、`services/ledger/goal_manager/snapshot.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/inquiry/test_voice_bridge_env.py` | 9 | `services/conversation/web_voice_bridge.py` |
+| `tests/inquiry/test_voice_clone_tts_wiring.py` | 3 | `services/agent/minimax_tts.py`、`services/task/agent_store.py` |
 | `tests/inquiry/test_voice_tuning_real_call.py` | 5 | `services/agent/consultation_voice.py`、`services/agent/silence_watchdog.py`、`services/conversation/brain.py`、`services/conversation/context.py`、`services/conversation/prompt_builder.py`、`services/conversation/rules.py`、`services/conversation/turn.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py` |
 | `tests/inquiry/test_w2_ivr_and_acoustic_guardrails.py` | 8 | `services/agent/consultation_voice.py`、`services/agent/opening_audio.py`、`services/agent/runtime_overrides.py`、`services/conversation/ivr.py`、`services/conversation/rules.py`、`services/conversation/skill_registry.py` |
 | `tests/test_agent_hotwords_forwarding.py` | 15 | `services/agent/qwen_streaming_stt.py`、`services/task/agent_store.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
@@ -615,4 +620,5 @@
 | `web/tests/phone-dial-agent-id.test.mjs` | 21 | `web/app/api/inquiry-v2/phone/dial/route.ts`、`web/app/api/inquiry-v2/phone/hangup/route.ts`、`web/lib/inquiry-v2/driver-client.ts`、`web/lib/inquiry-v2/phone-presets.ts` |
 | `web/tests/phone-presets.test.mjs` | 4 | `web/lib/inquiry-v2/phone-presets.ts`、`web/lib/inquiry-v2/prompt-preview.ts`、`web/lib/inquiry-v2/rehearsal.ts` |
 | `web/tests/task-queue.test.mjs` | 6 | `web/lib/inquiry-v2/task-queue.ts` |
+| `web/tests/voice-clone-route.test.mjs` | 5 | `web/lib/inquiry-v2/agent-workbench-helpers.ts`、`web/lib/inquiry-v2/voice-clone-core.ts` |
 | `web/tests/voice-token-route.test.mjs` | 11 | `web/app/api/inquiry-v2/voice/token/route.ts`、`web/components/consult-v2/voice-test-helpers.ts`、`web/lib/inquiry-v2/driver-client.ts`、`web/lib/inquiry-v2/voice-token-core.ts` |
