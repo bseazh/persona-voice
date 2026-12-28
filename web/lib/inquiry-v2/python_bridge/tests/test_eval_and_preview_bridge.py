@@ -404,33 +404,69 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
                 agents.close()
                 scripts.close()
 
-    def test_apply_run_regression_grades_agent_scripts_via_executor(self) -> None:
-        """run_regression=true：回归 runner 枚举该 agent 全部台词本并逐条判分。"""
+    def test_apply_run_regression_reports_only_pass_to_fail_flips(self) -> None:
+        """真 PASS→FAIL 语义（控制器裁定 A）：采纳前先跑基线，回归只点名「改前 PASS
+        ∧ 改后 FAIL」的台词本；改前改后都 FAIL 的不叫回归。
+
+        规格更正：旧测试把「采纳后所有未过」都当回归（含一直在坏的目标本），
+        与 plan Review Focus #3 与 store 契约（PASS→FAIL 才算）不符，按新规格改写。
+        """
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
             try:
-                # 给坏案例补上会 FAIL 的预期（漏采 monthly_rent）。
                 store = EvalScriptStore(db_path=db_path)
-                record = store.get_script(target.script_id)
-                self.assertIsNotNone(record)
+                # X：预期「采纳后修好」（采纳前 PASS、采纳后 FAIL 才可能点名——
+                # 这里反过来造「采纳把它改坏」：采纳前 PASS，采纳后 FAIL）。
+                x_id = "badcase-flip-x"
                 store.save_script(
                     {
-                        "script_id": record.script_id,
-                        "title": record.title,
-                        "agent_id": record.agent_id,
-                        "source_session_id": record.source_session_id,
-                        "turns": record.turns,
+                        "script_id": x_id,
+                        "title": "历史 PASS 台词本（会被这次采纳改坏）",
+                        "agent_id": agent.agent_id,
+                        "source_session_id": "consult-flip-x",
+                        "turns": [{"role": "customer", "text": "4090一个月多少钱"}],
+                        "expectations": {"must_extract_fields": ["monthly_rent"]},
+                    }
+                )
+                # Y：改前改后都 FAIL（不算回归）。
+                y_id = "badcase-flip-y"
+                store.save_script(
+                    {
+                        "script_id": y_id,
+                        "title": "一直坏的台词本",
+                        "agent_id": agent.agent_id,
+                        "source_session_id": "consult-flip-y",
+                        "turns": [{"role": "customer", "text": "4070有货吗"}],
                         "expectations": {"must_extract_fields": ["monthly_rent"]},
                     }
                 )
                 store.close()
 
+                call_log: list[tuple[str, str]] = []
+                store = EvalScriptStore(db_path=db_path)
+                n_scripts = len(store.list_scripts(agent_id=agent.agent_id, limit=200))
+                store.close()
+
                 def fake_executor(script, *, db_path=None, agent_id=None):
-                    return {
+                    sid = str(script.get("script_id"))
+                    # agent 名下共 n_scripts 本：前 n 次 = 采纳前基线，后 n 次 = 复跑。
+                    phase = "pre" if len(call_log) < n_scripts else "post"
+                    call_log.append((phase, sid))
+                    pass_rr = {
+                        "hung_up_at_turn": None,
+                        "qa_grade": "PASS",
+                        "extracted_fields": {"monthly_rent": 950},
+                    }
+                    fail_rr = {
                         "hung_up_at_turn": 1,
                         "qa_grade": "FAIL",
                         "extracted_fields": {},
                     }
+                    if sid == x_id:
+                        return pass_rr if phase == "pre" else fail_rr
+                    if sid == y_id:
+                        return fail_rr  # Y 改前改后都 FAIL
+                    return pass_rr  # target（_plan_b_env 的坏案例，无预期门槛）：两轮都 PASS
 
                 with patch.object(driver, "_execute_script_simulation", fake_executor):
                     out = driver.COMMANDS["eval-scripts-apply"](
@@ -449,17 +485,137 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
                 self.assertTrue(out.get("ok"), out)
                 regression = out["regression"]
                 self.assertTrue(regression["ran"])
-                self.assertEqual(regression["failed"], 1)
-                self.assertEqual(regression["passed"], 0)
-                self.assertEqual(
-                    regression["regressed_script_ids"], [target.script_id]
-                )
-                self.assertEqual(
-                    regression["results"][0]["script_id"], target.script_id
-                )
+                # 基线 + 复跑：每本台词本跑两遍。
+                self.assertEqual(len(call_log), n_scripts * 2)
+                # 只点名 X（PASS→FAIL）；Y 一直在坏、target 两轮都 PASS，不叫回归。
+                self.assertEqual(regression["regressed_script_ids"], [x_id])
+                # passed/failed 取复跑（post）计数。
+                self.assertEqual(regression["passed"], 1)
+                self.assertEqual(regression["failed"], 2)
+                results_by_id = {
+                    r["script_id"]: r for r in regression.get("results", [])
+                }
+                self.assertFalse(results_by_id[x_id]["passed"])
+                self.assertFalse(results_by_id[y_id]["passed"])
+                self.assertTrue(results_by_id[target.script_id]["passed"])
             finally:
                 agents.close()
                 scripts.close()
+
+    def test_apply_run_regression_baseline_failure_surfaces_error_not_abort(self) -> None:
+        """基线跑挂（executor 抛异常）不许拦采纳：收敛成 regression.error（ran=false），
+        与 store「runner 失败不拦采纳」同一契约。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+            try:
+
+                def broken_executor(script, *, db_path=None, agent_id=None):
+                    raise RuntimeError("executor exploded")
+
+                with patch.object(driver, "_execute_script_simulation", broken_executor):
+                    out = driver.COMMANDS["eval-scripts-apply"](
+                        {
+                            "db_path": db_path,
+                            "agent_id": agent.agent_id,
+                            "suggestion": {
+                                "bucket": "A",
+                                "root_cause": "放宽打断窗",
+                                "can_auto_apply": True,
+                                "patch": {"advanced_voice": {"interruption_ms": 600}},
+                            },
+                            "run_regression": True,
+                        }
+                    )
+                self.assertTrue(out.get("ok"), out)
+                self.assertTrue(out["version_id"], "采纳本身必须成功并留版本号")
+                regression = out["regression"]
+                self.assertFalse(regression["ran"])
+                self.assertIn("executor exploded", str(regression.get("error", "")))
+                # agent 照常落档。
+                saved = agents.get_agent(agent.agent_id)
+                self.assertEqual(saved.advanced_voice.get("interruption_ms"), 600)
+            finally:
+                agents.close()
+                scripts.close()
+
+
+class ExecuteScriptSimulationTests(unittest.TestCase):
+    """_execute_script_simulation 真身：挂断语义与离线复跑（executor 可替换层之下）。"""
+
+    @staticmethod
+    def _force_offline():
+        """把 resolve_llm_endpoint 钉成无 Key，测试绝不触网（无论本机环境变量）。"""
+        return patch(
+            "services.ledger.phone_agent.event_extractor.resolve_llm_endpoint",
+            return_value=("", "", "qwen-flash"),
+        )
+
+    def test_full_replay_reports_no_hangup(self) -> None:
+        """台词本念完才结束（台词耗尽/道别）＝剧本设计，不算挂断。
+
+        规格更正（控制器裁定 B）：旧行为把「2 句台词本完整复跑」记成
+        hung_up_at_turn=2，让 must_not_hangup_before_turn=3 的自家预期必挂——
+        假阳性。新语义：只有客户还有没念完的台词（turn_count < len(lines)）
+        才记挂断轮数。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "eval-exec-replay.db")
+            store = EvalScriptStore(db_path=db_path)
+            record = store.save_script(
+                {
+                    "script_id": "badcase-exec-replay",
+                    "title": "两句完整台词本",
+                    "turns": [
+                        {"role": "customer", "text": "4090一个月多少钱"},
+                        {"role": "customer", "text": "押金多少"},
+                    ],
+                    "expectations": {"must_not_hangup_before_turn": 3},
+                }
+            )
+            store.close()
+            with self._force_offline():
+                out = driver.COMMANDS["eval-scripts-run"](
+                    {"db_path": db_path, "script_id": record.script_id, "execute": True}
+                )
+            self.assertTrue(out.get("ok"), out)
+            self.assertTrue(out["passed"], out)
+            self.assertIsNone(out["run_result"]["hung_up_at_turn"], out)
+
+    def test_hangup_mapping_only_when_lines_remain(self) -> None:
+        """挂断轮数只在「客户还有台词没念完」时记录（裁定 B 的映射表）。"""
+        from services.conversation import simulated_call as sc_module
+
+        cases = [
+            # (end_reason, turn_count, lines, 期望 hung_up_at_turn)
+            ("supplier_hangup", 2, ["a", "b"], None),  # 台词耗尽＝剧本设计
+            ("supplier_hangup", 1, ["a", "b"], 1),  # 第 1 句后被掐断
+            ("agent_farewell", 2, ["a", "b"], None),  # 自然道别
+            ("agent_farewell", 1, ["a", "b"], 1),  # 没听完就道别＝提前挂断
+            ("max_turns", 1, ["a", "b"], 1),
+        ]
+        for end_reason, turn_count, lines, expected in cases:
+            with self.subTest(end_reason=end_reason, turn_count=turn_count):
+
+                async def fake_run_simulated_call(**_kwargs):
+                    return {
+                        "end_reason": end_reason,
+                        "turn_count": turn_count,
+                        "judge": None,
+                    }
+
+                with self._force_offline():
+                    with patch.object(
+                        sc_module, "run_simulated_call", fake_run_simulated_call
+                    ):
+                        out = driver._execute_script_simulation({"lines": lines})
+                self.assertEqual(out["hung_up_at_turn"], expected)
+                self.assertIsNone(out["qa_grade"])
+                self.assertEqual(out["extracted_fields"], {})
+
+    def test_executor_without_lines_is_rejected(self) -> None:
+        with self._force_offline():
+            with self.assertRaises(ValueError) as ctx:
+                driver._execute_script_simulation({"lines": []})
+        self.assertIn("script_has_no_lines", str(ctx.exception))
 
 
 if __name__ == "__main__":

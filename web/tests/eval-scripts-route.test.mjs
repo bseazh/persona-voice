@@ -28,7 +28,8 @@ const postReq = (body) =>
     body: JSON.stringify(body),
   });
 
-// 同一个临时库跑完全部用例：driver 每次冷启动约 2s，按流程合并断言控制桥调用数。
+// 每个用例一个全新的临时库（tmpdb 造新目录），driver 每次冷启动约 2s，
+// 按流程合并断言控制桥调用数。
 const tmpdb = () => path.join(mkdtempSync(path.join(os.tmpdir(), "eval-route-")), "eval.db");
 
 async function saveScript(dbPath, overrides = {}) {
@@ -155,10 +156,12 @@ test("POST run 双模式：注入 run_result 判 PASS/FAIL，缺参报 run_resul
   const noneRes = await POST(
     postReq({ db_path: dbPath, action: "run", script_id: "badcase-route-run" }),
   );
-  assert.equal(noneRes.status, 502);
+  // 规格更正（裁定 C 后的加严）：缺 run_result 且未开 execute 是客户端入参错误，
+  // 路由预校验直接 400，不再打到桥换 502。
+  assert.equal(noneRes.status, 400);
   const noneOut = await noneRes.json();
   assert.equal(noneOut.ok, false);
-  assert.match(String(noneOut.detail), /run_result_or_execute_required/);
+  assert.equal(noneOut.error, "run_result_or_execute_required");
 });
 
 test("POST diagnose 离线兜底：打断轨迹 → 桶 A 可自动采纳（零 API 花费）", async () => {
@@ -225,6 +228,56 @@ test("POST apply 桶 C/D 必须 400 apply_rejected 且桶名机器可读", async
     assert.equal(out.bucket, bucket);
     assert.match(String(out.detail), /bucket_not_auto_applicable/);
   }
+});
+
+test("POST apply 基础设施崩溃 → 502（不冒充客户端拒绝）；守卫 ValueError → 400", async () => {
+  const dbPath = tmpdb();
+  const agent = await runDriver("agents_clone_template", {
+    db_path: dbPath,
+    profile_id: "workstation_rental_dual",
+    name: "路由基础设施智能体",
+  });
+  // db_path 指向目录 → sqlite 打不开（OperationalError，非 ValueError）→ 502。
+  const infraRes = await POST(
+    postReq({
+      db_path: path.dirname(dbPath),
+      action: "apply",
+      agent_id: agent.agent.agent_id,
+      suggestion: {
+        bucket: "A",
+        root_cause: "放宽打断窗",
+        can_auto_apply: true,
+        patch: { advanced_voice: { interruption_ms: 700 } },
+      },
+    }),
+  );
+  assert.equal(infraRes.status, 502);
+  const infraOut = await infraRes.json();
+  assert.equal(infraOut.ok, false);
+  assert.equal(infraOut.error, "eval_scripts_apply_failed");
+  assert.match(String(infraOut.detail), /OperationalError|Error/);
+  assert.notEqual(infraOut.error, "apply_rejected");
+});
+
+test("POST rollback 未知版本号 → 404 agent_version_not_found", async () => {
+  const dbPath = tmpdb();
+  const agent = await runDriver("agents_clone_template", {
+    db_path: dbPath,
+    profile_id: "workstation_rental_dual",
+    name: "路由404智能体",
+  });
+  const res = await POST(
+    postReq({
+      db_path: dbPath,
+      action: "rollback",
+      agent_id: agent.agent.agent_id,
+      version_id: "av-does-not-exist",
+    }),
+  );
+  assert.equal(res.status, 404);
+  const out = await res.json();
+  assert.equal(out.ok, false);
+  assert.equal(out.error, "agent_version_not_found");
 });
 
 test("POST apply 桶 A 默认零回归 → rollback 精确还原", async () => {

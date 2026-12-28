@@ -34,6 +34,7 @@ services/conversation/eval_script_store.py, driver maps payload <-> store):
   eval-scripts-run     {script_id, run_result? | execute?} -> {passed, diffs, run_result}
   eval-scripts-diagnose{script_id, trace_turns, use_llm?} -> {suggestion} (offline unless use_llm)
   eval-scripts-apply   {agent_id, suggestion, run_regression?} -> {version_id, agent, regression}
+                       (run_regression=true: baseline + post-apply rerun, reports true PASS→FAIL flips)
   eval-scripts-rollback{agent_id, version_id}            -> {agent, version_id, version}
 
 mode="live" runs the real qwen responder/extractor (needs provider credentials in env);
@@ -1951,16 +1952,22 @@ def _execute_script_simulation(
 ) -> dict[str, Any]:
     """复跑一例坏案例台词本（离线文字模拟），返回 ``run_result`` 形状的一通结果。
 
-    模块级可替换钩子：``eval-scripts-run`` 的 ``execute`` 分支与采纳后的回归
-    runner 都只经由本函数进入模拟，测试 monkeypatch 这里即可，绝不触网。
+    模块级可替换钩子：``eval-scripts-run`` 的 ``execute`` 分支与采纳前基线/采纳后
+    回归都只经由本函数进入模拟，测试 monkeypatch 这里即可，绝不触网。
     复用 ``scripts/sim_call.py`` 同一条链路（``simulated_call.run_simulated_call``
     + ``ScriptedSupplier`` 照本念）；有模型 Key 时走真主脑/真记账/评审，没有时
     回落 DeterministicDemoResponder + 规则记账 + 无评审（0-token 确定性）。
+
+    ``hung_up_at_turn``（裁定 B）：只在客户还有台词没念完（``turn_count <
+    len(lines)``）时记挂断轮数；台词念完才结束（对方台词耗尽 / 主脑自然道别）
+    是剧本设计，一律 ``None``。
+    ``qa_grade``：评审跑过且计分成功时给 ``"PASS"``/``"FAIL"``（评审总分 ≥7 为
+    PASS），否则 ``None``——``expected_grade`` 的词表就是 PASS/FAIL（判分不区分
+    大小写）。
     """
     from datetime import datetime
 
     from services.conversation import simulated_call as sc
-    from services.conversation.call_loop import END_AGENT_FAREWELL
     from services.conversation.text_sim import (
         DeterministicDemoResponder,
         OpenAICompatibleResponder,
@@ -2032,10 +2039,11 @@ def _execute_script_simulation(
         )
     )
 
-    # hung_up_at_turn：主脑自然道别（agent_farewell）不算挂断；台词没念完就
-    # 结束（对方挂断/轮数上限/账本收尾/时间预算）一律按提前挂断，记录结束时的轮数。
+    # hung_up_at_turn（裁定 B）：客户还有台词没念完（turn_count < len(lines)）
+    # 才算提前挂断，记录结束时的轮数；台词念完才结束（台词耗尽 / 自然道别）
+    # 是剧本设计，不算挂断。
     hung_up_at_turn = (
-        call["turn_count"] if call.get("end_reason") != END_AGENT_FAREWELL else None
+        call["turn_count"] if call["turn_count"] < len(lines) else None
     )
     judge_out = call.get("judge") or {}
     qa_grade = (
@@ -2178,59 +2186,51 @@ def _cmd_eval_script_diagnose(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "suggestion": suggestion.model_dump(mode="json")}
 
 
-def _make_eval_regression_runner(agent_id: str, db_path: str | None):
-    """采纳后回归 runner：复跑该 agent 名下全部台词本并逐条判分。
+def _grade_agent_scripts(agent_id: str, db_path: str | None) -> list[dict[str, Any]]:
+    """枚举该 agent 名下全部台词本，逐条复跑并判分（不统计，只给逐条结果）。
 
-    无历史基线存储：``regressed_script_ids`` = 本轮未过的台词本编号，与采纳前
-    结果的对照由调用方（抽屉/工作台）负责。executor 走同一个可替换钩子，测试
-    monkeypatch 即可，绝不触网。
-    """
+    executor 走同一个可替换钩子 ``_execute_script_simulation``，测试 monkeypatch
+    即可，绝不触网。"""
     from services.conversation.eval_script_store import (
         EvalScriptStore,
         evaluate_script_expectations,
     )
 
-    def _runner(agent_id_inner: str) -> dict[str, Any]:
-        passed = 0
-        failed = 0
-        regressed: list[str] = []
-        results: list[dict[str, Any]] = []
-        with EvalScriptStore(db_path=db_path) as store:
-            records = store.list_scripts(agent_id=agent_id_inner, limit=200)
-            for record in records:
-                script_json = store.export_sim_call_json(record.script_id)
-                run_result = _execute_script_simulation(
-                    script_json, db_path=db_path, agent_id=agent_id_inner
-                )
-                grade = evaluate_script_expectations(run_result, record.expectations)
-                if grade["passed"]:
-                    passed += 1
-                else:
-                    failed += 1
-                    regressed.append(record.script_id)
-                results.append(
-                    {
-                        "script_id": record.script_id,
-                        "title": record.title,
-                        "passed": grade["passed"],
-                        "diffs": grade["diffs"],
-                    }
-                )
-        return {
-            "passed": passed,
-            "failed": failed,
-            "regressed_script_ids": regressed,
-            "results": results,
-        }
-
-    return _runner
+    results: list[dict[str, Any]] = []
+    with EvalScriptStore(db_path=db_path) as store:
+        records = store.list_scripts(agent_id=agent_id, limit=200)
+        for record in records:
+            script_json = store.export_sim_call_json(record.script_id)
+            run_result = _execute_script_simulation(
+                script_json, db_path=db_path, agent_id=agent_id
+            )
+            grade = evaluate_script_expectations(run_result, record.expectations)
+            results.append(
+                {
+                    "script_id": record.script_id,
+                    "title": record.title,
+                    "passed": grade["passed"],
+                    "diffs": grade["diffs"],
+                }
+            )
+    return results
 
 
 def _cmd_eval_script_apply(payload: dict[str, Any]) -> dict[str, Any]:
     """采纳一条分诊建议：守卫 → 改前版本快照 → 落档 → 回归上报。
 
-    桶 C/D（或守卫违例）的 ``ValueError`` 原样上抛，由路由映射成 400。
     ``run_regression`` 缺省 false：不注入 runner，回归 honest 全零。
+
+    ``run_regression=true``（裁定 A，真 PASS→FAIL 语义）：采纳**之前**先对
+    该 agent 名下全部台词本跑一遍基线（pre），再把「复跑（post）并与基线对照」
+    的闭包交给 ``apply_triage_suggestion``——``regressed_script_ids`` 只点名
+    「改前 PASS ∧ 改后 FAIL」的真回归，``passed``/``failed`` 取 post 计数。
+    注意基线 + 复跑意味着每本台词本模拟两遍（成本 ×2）。
+
+    基线跑挂不拦采纳：异常收进闭包，在 store 的 ``_run_regression`` 里落成
+    ``regression.error``（``ran: false``），采纳照常返回 ``version_id``。
+
+    桶 C/D（或守卫违例）的 ``ValueError`` 原样上抛，由路由映射成 400。
     """
     from services.conversation.eval_script_store import apply_triage_suggestion
 
@@ -2239,11 +2239,40 @@ def _cmd_eval_script_apply(payload: dict[str, Any]) -> dict[str, Any]:
     if not agent_id or not isinstance(suggestion, dict):
         raise ValueError("payload requires `agent_id` and `suggestion` object")
     db_path = payload.get("db_path") or None
-    run_regression_fn = (
-        _make_eval_regression_runner(agent_id, db_path)
-        if payload.get("run_regression")
-        else None
-    )
+
+    run_regression_fn = None
+    if payload.get("run_regression"):
+        baseline_error: Exception | None = None
+        baseline: dict[str, dict[str, Any]] = {}
+        try:
+            baseline = {
+                row["script_id"]: row
+                for row in _grade_agent_scripts(agent_id, db_path)
+            }
+        except Exception as exc:  # noqa: BLE001 — 基线失败不拦采纳，收进 regression.error
+            baseline_error = exc
+
+        def _post_vs_baseline_runner(agent_id_inner: str) -> dict[str, Any]:
+            if baseline_error is not None:
+                raise ValueError(
+                    f"regression_baseline_failed: {baseline_error}"
+                )
+            post = _grade_agent_scripts(agent_id_inner, db_path)
+            regressed = [
+                row["script_id"]
+                for row in post
+                if not row["passed"]
+                and baseline.get(row["script_id"], {}).get("passed") is True
+            ]
+            return {
+                "passed": sum(1 for row in post if row["passed"]),
+                "failed": sum(1 for row in post if not row["passed"]),
+                "regressed_script_ids": regressed,
+                "results": post,
+            }
+
+        run_regression_fn = _post_vs_baseline_runner
+
     result = apply_triage_suggestion(
         agent_id,
         suggestion,

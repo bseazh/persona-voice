@@ -58,7 +58,12 @@ SCRIPT_ID_PREFIX = "badcase"
 
 
 class EvalExpectations(BaseModel):
-    """台词本回归预期：字段缺省（None / 空列表）= 不设该门槛。"""
+    """台词本回归预期：字段缺省（None / 空列表）= 不设该门槛。
+
+    ``expected_grade`` 词表锁定为 ``"PASS"``/``"FAIL"``（管线实际产出：模拟
+    评审总分 ≥7 记 PASS，其余 FAIL；离线无评审为 None；判分去空白大写比较，
+    ``"pass"`` 也命中）。
+    """
 
     must_not_hangup_before_turn: int | None = None
     expected_grade: str | None = None
@@ -892,8 +897,9 @@ def _run_regression(agent_id: str, run_regression_fn: Callable[[str], dict] | No
       runner 抛异常 / 返回非 dict——失败收敛成 ``error`` 字段，采纳本身照常
       返回 ``{ok, version_id, agent, regression}``，不让调用方拿到「报错但
       agent 已改、又没有 version_id 可回滚」的悬空状态；
-    - ``ran=True``：runner 真跑完。坏案例被修好但把历史 PASS 脚本改挂的，
-      会在 ``regressed_script_ids`` 里点名，由调用方拿 ``version_id`` 调
+    - ``ran=True``：runner 真跑完。``regressed_script_ids`` 的契约是真回归：
+      只点名「采纳前 PASS ∧ 采纳后 FAIL」的台词本（runner 采纳前跑基线、采纳后
+      复跑并对照，本函数只透传 runner 的结果），由调用方拿 ``version_id`` 调
       ``rollback_agent_version`` 还原。
     """
     if run_regression_fn is None:

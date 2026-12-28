@@ -15,6 +15,21 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// 桥失败信息的精确形态：ok:false 时 error = "TypeName: message"。按错误码精确
+// 匹配 404 并返回对应的资源缺失错误码，不再用 "not found" 子串宽匹配
+// （避免把别的错认成资源缺失）。
+const NOT_FOUND_PATTERNS: Array<[RegExp, string]> = [
+  [/^script_not_found$/, "script_not_found"],
+  [/^KeyError: eval_script not found:/, "script_not_found"],
+  [/^ValueError: agent_version_not_found/, "agent_version_not_found"],
+];
+const matchNotFoundDetail = (detail: string): string | null => {
+  for (const [re, code] of NOT_FOUND_PATTERNS) {
+    if (re.test(detail)) return code;
+  }
+  return null;
+};
+
 /** GET /api/inquiry-v2/eval-scripts — 台词本清单 / 单条 / ?format=json 下载。 */
 export async function GET(req: Request) {
   const params = (req as { nextUrl?: URL }).nextUrl?.searchParams
@@ -51,8 +66,9 @@ export async function GET(req: Request) {
     return Response.json({ ok: true, scripts: out.scripts });
   } catch (err) {
     const detail = err instanceof Error ? String((err as DriverError).detail ?? err.message) : String(err);
-    if (detail.includes("script_not_found") || detail.includes("not found")) {
-      return Response.json({ ok: false, error: "script_not_found", detail }, { status: 404 });
+    const notFoundCode = matchNotFoundDetail(detail);
+    if (notFoundCode !== null) {
+      return Response.json({ ok: false, error: notFoundCode, detail }, { status: 404 });
     }
     return Response.json(
       { ok: false, error: "eval_scripts_load_failed", detail },
@@ -93,6 +109,13 @@ export async function POST(req: Request) {
   }
   if ((action === "run" || action === "diagnose") && !payload.script_id) {
     return Response.json({ ok: false, error: "script_id_required" }, { status: 400 });
+  }
+  if (action === "run" && payload.run_result === undefined && payload.execute !== true) {
+    // 双模式必须二选一：注入 run_result（确定性判分）或 execute=true（复跑）。
+    return Response.json(
+      { ok: false, error: "run_result_or_execute_required" },
+      { status: 400 },
+    );
   }
   if (action === "diagnose" && !Array.isArray(payload.trace_turns)) {
     return Response.json({ ok: false, error: "trace_turns_required" }, { status: 400 });
@@ -177,19 +200,28 @@ export async function POST(req: Request) {
     const detail =
       err instanceof Error ? String((err as DriverError).detail ?? err.message) : String(err);
     if (action === "apply") {
-      // 分诊采纳的所有拒绝（桶 C/D、守卫违例、agent 不存在）都归 400 apply_rejected，
-      // 桶名放进 detail/bucket 供前端机器可读地展示。
-      const bucketRaw = (payload.suggestion as { bucket?: unknown } | undefined)?.bucket;
-      const bucket = ["A", "B", "C", "D"].includes(String(bucketRaw))
-        ? String(bucketRaw)
-        : undefined;
+      // 分诊采纳的守卫拒绝（桶 C/D 硬拒、参数钳制、台词/1,200 字守卫、agent
+      // 不存在）都以 ValueError 形态从桥返回 → 400 apply_rejected（桶名放进
+      // detail/bucket 供前端机器可读地展示）；其余（sqlite 打不开等基础设施
+      // 崩溃）→ 502，不冒充客户端拒绝。
+      if (detail.startsWith("ValueError:")) {
+        const bucketRaw = (payload.suggestion as { bucket?: unknown } | undefined)?.bucket;
+        const bucket = ["A", "B", "C", "D"].includes(String(bucketRaw))
+          ? String(bucketRaw)
+          : undefined;
+        return Response.json(
+          { ok: false, error: "apply_rejected", detail, ...(bucket ? { bucket } : {}) },
+          { status: 400 },
+        );
+      }
       return Response.json(
-        { ok: false, error: "apply_rejected", detail, ...(bucket ? { bucket } : {}) },
-        { status: 400 },
+        { ok: false, error: "eval_scripts_apply_failed", detail },
+        { status: 502 },
       );
     }
-    if (detail.includes("script_not_found") || detail.includes("not found")) {
-      return Response.json({ ok: false, error: "script_not_found", detail }, { status: 404 });
+    const notFoundCode = matchNotFoundDetail(detail);
+    if (notFoundCode !== null) {
+      return Response.json({ ok: false, error: notFoundCode, detail }, { status: 404 });
     }
     return Response.json(
       { ok: false, error: `eval_scripts_${action}_failed`, detail },
