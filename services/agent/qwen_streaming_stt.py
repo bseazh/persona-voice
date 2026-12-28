@@ -151,9 +151,13 @@ def create_asr_adapter(
 
 
 class QwenStreamingSTT(QwenSTT):
-    def __init__(self, *, audit=None, **kwargs):
+    def __init__(self, *, audit=None, hotwords=None, **kwargs):
         super().__init__(**kwargs)
         self.audit = audit
+        # W1 Day 4：领域热词（编译规格提取）经 _normalize_hotwords(max_words=100)
+        # 钳制后挂在适配器上；脏/超长清单绝不打断 STT 启动，无规格会话为空元组、
+        # 行为与不带该参数时一致。
+        self.hotwords = _normalize_hotwords(hotwords, max_words=100)
         self._preflights = set()
         self._speaking = None
         self._active_stream = None
