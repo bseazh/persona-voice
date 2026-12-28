@@ -37,6 +37,7 @@ from services.task.runtime.checkpointer import (
 )
 from services.task.schemas import (
     CallTaskSpec,
+    FieldScope,
     FieldSpec,
     InquiryTaskSpec,
     SubjectSpec,
@@ -726,10 +727,18 @@ def _render_static_head(agent: AgentRecord, task_spec: dict[str, Any]) -> str:
             task_id=f"task_{agent.agent_id}",
             profile_id=agent.source_profile_id or "custom_agent",
             objective=agent.name,
-            transaction_type=TransactionType.OTHER,
+            # 修复一处与 17ebb3b 同类的潜伏崩溃（W1 Day 4 终审裁定 fast-follow）：
+            # 原写法用了不存在的 TransactionType.OTHER 与 FieldSpec 的旧字段名
+            # （key/data_type/required），任何走本回退分支的调用一进来就
+            # AttributeError/ValidationError。该分支目前被桶 B 守卫
+            # （bucket_b_requires_task_spec）挡住不可达，但按现 schema 补最小合法
+            # 形状以绝后患，语义不变：单 subject 锚定智能体名 + 一个 quote_summary
+            # 目标字段；枚举无 OTHER，取系统默认业务场景 rental（prompt_builder
+            # 不渲染该字段，不影响话术），报价类字段按档案惯例用 offer scope。
+            transaction_type=TransactionType.RENTAL,
             subjects=[SubjectSpec(id="item_1", label=agent.name)],
             target_fields=[
-                FieldSpec(key="quote_summary", label="核心报价", data_type="string", required=True)
+                FieldSpec(id="quote_summary", label="核心报价", scope=FieldScope.OFFER)
             ],
         )
     )
