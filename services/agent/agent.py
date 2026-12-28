@@ -22,6 +22,7 @@ from minimax_tts import MinimaxTTS
 from room_kind import (
     channel_mode_for_room,
     is_real_device_room,
+    is_web_test_room,
     prefer_phone_for_room,
     should_wait_for_hello,
 )
@@ -43,6 +44,33 @@ from services.conversation.rules import (
 )
 
 logger = logging.getLogger("persona-voice-agent")
+
+# W1 Day 3：试麦房间 metadata 的硬上限（与路由侧 20KB 护栏同值）。
+WEB_TEST_METADATA_MAX_CHARS = 20 * 1024
+
+
+def _configuration_for_web_test_room(room_name: str, room_metadata: str | None) -> dict:
+    """web-test-* 试麦房间：从房间 metadata 解出 open() 的 configuration。
+
+    网页试麦（POST /api/inquiry-v2/voice/token）把编译好的规格
+    ``{call_task_spec}`` 以 JSON 字符串挂在房间 metadata 上；worker 接房时
+    在这里解出来，让真机同款回合链路拿到配置。行为边界：
+    - 仅 web-test-* 生效（判断唯一来源是 room_kind.is_web_test_room）；
+    - metadata 必须是 JSON 对象（dict），其余类型一律 {}；
+    - 任何解析失败或超过 ``WEB_TEST_METADATA_MAX_CHARS`` 硬上限 → {}
+      （宁可空配，不可坏配，绝不打断 worker 接房）。
+    """
+    if not is_web_test_room(room_name):
+        return {}
+    if not isinstance(room_metadata, str) or not room_metadata:
+        return {}
+    if len(room_metadata) > WEB_TEST_METADATA_MAX_CHARS:
+        return {}
+    try:
+        parsed = json.loads(room_metadata)
+    except (ValueError, TypeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def _resolve_vad_timeout_s(
@@ -224,6 +252,8 @@ def resolve_orchestrator_route(
     journal,
     business_instructions,
     configuration: dict,
+    *,
+    is_web_test: bool = False,
 ) -> str | None:
     """M8 routing (pure; unit-tested in tests/inquiry/test_m8_route_b.py).
 
@@ -231,12 +261,18 @@ def resolve_orchestrator_route(
     call_task_spec (V2 brain on LiveKitGoalAdapter), else None.
     阶段 6.3 删除 V1 路线 A（ProcurementOrchestrator / question_outline 编排）后，
     不再回退 V1：无 call_task_spec 的会话（自由对话）不挂编排器。
+    W1 Day 3（裁定追加）：web-test-* 试麦房间不走 VoiceJournal（journal=None、
+    route 停留 'pipeline'），但「直连线上同款 worker」要求编译规格驱动 V2 脑
+    ——只要带 dict call_task_spec 就挂 v2_goal_adapter。``is_web_test`` 由调用方
+    经 room_kind.is_web_test_room 派生；缺省 False 时其余房间行为与今天完全一致
+    （journal + pipeline-minimax 双门槛照旧）。
     """
+    has_spec = isinstance(configuration.get('call_task_spec'), dict)
+    if is_web_test:
+        return 'v2_goal_adapter' if has_spec else None
     if not journal or route != 'pipeline-minimax':
         return None
-    if isinstance(configuration.get('call_task_spec'), dict):
-        return 'v2_goal_adapter'
-    return None
+    return 'v2_goal_adapter' if has_spec else None
 
 
 def _load_silero_vad(silence_s: float):
@@ -287,6 +323,13 @@ async def persona_voice(ctx: JobContext) -> None:
         except Exception:
             await journal.close()
             raise
+    elif is_web_test_room(ctx.room.name):
+        # W1 Day 3：浏览器试麦房间（web-test-*）不走 VoiceJournal，配置直接来自
+        # 房间 metadata 里的编译规格（POST /api/inquiry-v2/voice/token 挂上去的）。
+        # 解析失败/超限一律得 {}，其余房间维持今天的原样（configuration 恒 {}）。
+        configuration = _configuration_for_web_test_room(
+            ctx.room.name, getattr(ctx.room, "metadata", None)
+        )
     speech_to_text=None
     if route in ('pipeline', 'pipeline-minimax'):
         # M8.5: real-phone rooms default to the phone-balanced VAD profile (0.70s
@@ -358,9 +401,12 @@ async def persona_voice(ctx: JobContext) -> None:
                                        "max_retries": 2, "max_speech_duration": 10.0},
             ),
         )
+        # R7：orchestrator.core.turn_id 在后面才创建，用引用字典回填。声明提到
+        # journal 块之外：W1 Day 3 起 web-test-* 试麦房间（journal=None）挂编排器
+        # 时也要回填；闭包与回填共享同一个 dict，真机路径行为不变。
+        orch_ref: dict = {}
         if journal and route == 'pipeline-minimax':
             user_stage: dict = {}
-            orch_ref: dict = {}  # R7：orchestrator.core.turn_id 在后面才创建，用引用字典回填。
             @session.on('agent_false_interruption')
             def false_interruption(event):
                 # R8 Step 5：LiveKit 原生假打断（单字口癖不掐断，静默后断点续播）观测。
@@ -444,7 +490,8 @@ async def persona_voice(ctx: JobContext) -> None:
     v2_opening=None
     opening_audio=None
     v2_task=None  # brain-led（1.8）：知识库按档案声明挂载时要读 prompt_config
-    orch_mode=resolve_orchestrator_route(route,journal,business_instructions,configuration)
+    orch_mode=resolve_orchestrator_route(route,journal,business_instructions,configuration,
+                                         is_web_test=is_web_test_room(ctx.room.name))
     if orch_mode=='v2_goal_adapter':
         import sys
         if str(ROOT) not in sys.path:
@@ -455,8 +502,10 @@ async def persona_voice(ctx: JobContext) -> None:
         if v2_task.prompt_config and v2_task.prompt_config.opening_template.strip():
             from services.conversation.prompt_builder import render_opening_template
             v2_opening = render_opening_template(v2_task).strip()
-        channel_mode = channel_mode_for_room(ctx.room.name)  # FR-010: sim-ai-* 真机记为 l3_sip_phone
-        orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit, channel=channel_mode)
+        channel_mode = channel_mode_for_room(ctx.room.name)  # FR-010: sim-ai-* 真机记为 l3_sip_phone；web-test-* 自动得 l2_web_voice
+        # W1 Day 3：试麦房间 journal=None → audit=None（adapter 内部对 None 已有守卫，
+        # 不上报账本事件）；真机房间仍传 journal.emit，行为不变。
+        orchestrator = LiveKitGoalAdapter(v2_task, audit=journal.emit if journal else None, channel=channel_mode)
         orch_ref['core'] = orchestrator.core  # R7：供 turn_latency 回填 turn_id。
         decoupled_chat = os.getenv("INQUIRY_DECOUPLED_CHAT", "0").strip().lower() in ("1", "true", "yes")
         if decoupled_chat:
@@ -549,7 +598,7 @@ async def persona_voice(ctx: JobContext) -> None:
         )
         if kb_declared:
             from procurement_knowledge import ProcurementKnowledge
-            knowledge=ProcurementKnowledge(audit=journal.emit)
+            knowledge=ProcurementKnowledge(audit=journal.emit if journal else None)  # 试麦房间无账簿
             ctx.add_shutdown_callback(knowledge.aclose)
     assistant=ConsultationAssistant(controller,business_instructions,knowledge)
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator

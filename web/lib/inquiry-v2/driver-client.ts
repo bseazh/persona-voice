@@ -113,7 +113,9 @@ export type DriverCommand =
   | "eval-scripts-run"
   | "eval-scripts-diagnose"
   | "eval-scripts-apply"
-  | "eval-scripts-rollback";
+  | "eval-scripts-rollback"
+  // W1 Day 3：网页试麦令牌路由的编译入口（纯本地，绝不拨号）。
+  | "agent-compile-spec";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -1321,3 +1323,17 @@ export const badcaseScriptsRollback = (body: {
   version_id: string;
   db_path?: string;
 }) => runDriver<EvalScriptRollbackOut>("eval-scripts-rollback", body);
+
+// W1 Day 3：网页试麦令牌路由的编译入口（AgentStore.compile_agent_record_to_call_spec）。
+export interface AgentCompileSpecOut {
+  ok: boolean;
+  call_task: Record<string, unknown>;
+  /** 本阶段最小提取（advanced_voice.hotwords）；W1 Day 4 升级为 extract_agent_hotwords。 */
+  hotwords: string[];
+}
+
+export const agentCompileSpec = (body: {
+  agent_id: string;
+  supplier?: { supplier_id?: string; name?: string; phone?: string };
+  db_path?: string;
+}) => runDriver<AgentCompileSpecOut>("agent-compile-spec", body);

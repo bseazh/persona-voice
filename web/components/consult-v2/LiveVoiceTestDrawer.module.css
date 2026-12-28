@@ -1,0 +1,316 @@
+/* 麦克风实时测试抽屉（W1 Day 3 · Module 2B）。
+ * 视觉与编辑器文本测试抽屉同语言（--pv-* Token、右侧全高面板）。
+ * Token 块定义在根类上作为兜底：抽屉通常挂在 ConsoleShell 内（其上已有全局
+ * --pv-*），此处的同值声明保证独立挂载/预览时也完整着色。 */
+.drawerBackdrop {
+  --pv-primary: #4f7afd;
+  --pv-primary-soft: #f3f6ff;
+  --pv-primary-border: #e5ebff;
+  --pv-bg-card: #ffffff;
+  --pv-bg-subtle: #f5f7fa;
+  --pv-border: #e8e8e8;
+  --pv-ink-primary: #303133;
+  --pv-ink-secondary: #606266;
+  --pv-ink-muted: #7f838f;
+  --pv-danger: #ff5050;
+  --pv-danger-bg: #fff1f0;
+  --pv-danger-border: #ffa39e;
+  --pv-success: #33b028;
+  --pv-success-bg: #f6ffed;
+  --pv-success-border: #b7eb8f;
+  --pv-warning: #ffb025;
+  --pv-warning-bg: #fffbe6;
+  --pv-radius-md: 6px;
+  --pv-radius-pill: 100px;
+  --pv-shadow-drawer: -2px 0 8px rgba(0, 0, 0, 0.15);
+
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.32);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 120;
+}
+
+.drawerPanel {
+  width: min(520px, 100vw);
+  height: 100vh;
+  background: var(--pv-bg-card);
+  box-shadow: var(--pv-shadow-drawer);
+  display: flex;
+  flex-direction: column;
+}
+
+.drawerHeader {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--pv-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.headerMain {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.headerTitle {
+  font-size: 15px;
+  color: var(--pv-ink-primary);
+}
+
+.acousticBadge {
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--pv-primary);
+  background: var(--pv-primary-soft);
+  border: 1px solid var(--pv-primary-border);
+  border-radius: var(--pv-radius-pill);
+  padding: 2px 10px;
+}
+
+.closeBtn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--pv-radius-md);
+  border: 1px solid var(--pv-border);
+  background: var(--pv-bg-card);
+  color: var(--pv-ink-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.closeBtn:hover {
+  color: var(--pv-primary);
+  border-color: var(--pv-primary);
+}
+
+.noticeBar {
+  margin: 10px 18px 0;
+  padding: 8px 12px;
+  border-radius: var(--pv-radius-md);
+  background: var(--pv-warning-bg);
+  border: 1px solid #ffe7ba;
+  color: #ad6800;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.controlBar {
+  padding: 12px 18px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.startBtn,
+.muteBtn,
+.hangupBtn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--pv-radius-md);
+  border: 1px solid var(--pv-border);
+  background: var(--pv-bg-card);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.startBtn {
+  color: #fff;
+  background: var(--pv-primary);
+  border-color: var(--pv-primary);
+}
+
+.startBtn:disabled {
+  background: #a8bdfc;
+  border-color: #a8bdfc;
+  cursor: not-allowed;
+}
+
+.muteBtn:not(:disabled):hover,
+.hangupBtn:not(:disabled):hover {
+  color: var(--pv-primary);
+  border-color: var(--pv-primary);
+}
+
+.hangupBtn:not(:disabled) {
+  color: var(--pv-danger);
+  border-color: #ffcdc8;
+}
+
+.hangupBtn:not(:disabled):hover {
+  background: #fff1f0;
+  border-color: var(--pv-danger);
+}
+
+.muteBtn:disabled,
+.hangupBtn:disabled,
+.startBtn:disabled {
+  color: #c0c4cc;
+  cursor: not-allowed;
+}
+
+.stateChip {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: var(--pv-radius-pill);
+  border: 1px solid var(--pv-border);
+  background: var(--pv-bg-subtle);
+  font-size: 12px;
+  color: var(--pv-ink-secondary);
+}
+
+.idle,
+.closed {
+  color: var(--pv-ink-secondary);
+}
+
+.connecting {
+  color: #ad6800;
+  background: #fffbe6;
+  border-color: #ffe7ba;
+}
+
+.connected {
+  color: var(--pv-success);
+  background: var(--pv-success-bg);
+  border-color: var(--pv-success-border);
+}
+
+.error {
+  color: var(--pv-danger);
+  background: var(--pv-danger-bg);
+  border-color: var(--pv-danger-border);
+}
+
+.latencyLabel {
+  font-size: 12px;
+  color: var(--pv-ink-muted);
+}
+
+.meterRow {
+  margin: 10px 18px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.meterLabel {
+  font-size: 12px;
+  color: var(--pv-ink-muted);
+  flex-shrink: 0;
+}
+
+.meterTrack {
+  flex: 1;
+  height: 8px;
+  border-radius: var(--pv-radius-pill);
+  background: var(--pv-bg-subtle);
+  border: 1px solid var(--pv-border);
+  overflow: hidden;
+}
+
+.meterBar {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--pv-radius-pill);
+  background: var(--pv-primary);
+  transition: width 0.08s linear;
+}
+
+.errorBox {
+  margin: 10px 18px 0;
+  padding: 8px 12px;
+  border-radius: var(--pv-radius-md);
+  background: var(--pv-danger-bg);
+  border: 1px solid var(--pv-danger-border);
+  color: var(--pv-danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.drawerBody {
+  flex: 1;
+  margin: 12px 18px 0;
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #f9fafe;
+  border: 1px solid #eef1f6;
+  border-radius: var(--pv-radius-md);
+  min-height: 0;
+}
+
+.waitingHint {
+  align-self: center;
+  font-size: 12px;
+  color: var(--pv-ink-muted);
+  background: var(--pv-bg-subtle);
+  padding: 4px 10px;
+  border-radius: var(--pv-radius-pill);
+}
+
+.bubbleAi {
+  align-self: flex-start;
+  max-width: 85%;
+  background: var(--pv-bg-card);
+  border: 1px solid var(--pv-border);
+  border-radius: 12px 0 12px 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubbleCustomer {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--pv-primary-soft);
+  border: 1px solid var(--pv-primary-border);
+  border-radius: 0 12px 12px 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubbleSystem {
+  align-self: center;
+  font-size: 12px;
+  color: var(--pv-ink-muted);
+  background: var(--pv-bg-subtle);
+  padding: 4px 10px;
+  border-radius: var(--pv-radius-pill);
+}
+
+.drawerFooter {
+  border-top: 1px solid var(--pv-border);
+  margin-top: 12px;
+  padding: 10px 18px 14px;
+  background: var(--pv-bg-card);
+}
+
+.draftBox {
+  font-size: 12px;
+  color: var(--pv-ink-muted);
+}
+
+.draftSummary {
+  cursor: pointer;
+  color: var(--pv-ink-secondary);
+}
+
+.draftLine {
+  margin-top: 6px;
+  line-height: 1.6;
+  word-break: break-word;
+}

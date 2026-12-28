@@ -29,6 +29,7 @@ import type {
 } from "@/lib/inquiry-v2/driver-client";
 
 import { ConsoleShell } from "../../console-shell";
+import LiveVoiceTestDrawer from "@/components/consult-v2/LiveVoiceTestDrawer";
 import styles from "./editor.module.css";
 
 type EditorTab = "basic" | "skills" | "knowledge" | "analysis" | "flow" | "advanced";
@@ -100,6 +101,8 @@ export default function AgentEditorPage() {
 
   // 文本测试抽屉状态
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // 麦克风实时测试抽屉（W1 Day 3：WebRTC 直连 web-test-* 房间，不拨号不扣费）
+  const [voiceDrawerOpen, setVoiceDrawerOpen] = useState(false);
   const [scripts, setScripts] = useState<EvalScriptItem[]>([]);
   const [selectedScriptName, setSelectedScriptName] = useState("");
   const [selectedModel, setSelectedModel] = useState("deepseek-chat");
@@ -826,6 +829,14 @@ export default function AgentEditorPage() {
               disabled={loading || !agent}
             >
               文本测试
+            </button>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              onClick={() => setVoiceDrawerOpen(true)}
+              disabled={loading || !agent}
+            >
+              麦克风实时测试
             </button>
             <Link
               href={`/consult-v2/phone?agent_id=${encodeURIComponent(agentId)}`}
@@ -1708,6 +1719,18 @@ export default function AgentEditorPage() {
             </div>
           </div>
         </div>
+      )}
+      {/* 麦克风实时测试抽屉（W1 Day 3）：WebRTC 直连真机 Agent 的 web-test-* 房间；
+          传入编辑器当前草稿仅作展示对照，实际测试编译的是「已保存」配置 */}
+      {voiceDrawerOpen && (
+        <LiveVoiceTestDrawer
+          open
+          agentId={agentId}
+          agentName={agent?.name ?? ""}
+          openingTemplate={agent?.opening_template ?? ""}
+          systemPrompt={agent?.system_prompt ?? ""}
+          onClose={() => setVoiceDrawerOpen(false)}
+        />
       )}
     </ConsoleShell>
   );

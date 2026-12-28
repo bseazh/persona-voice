@@ -37,6 +37,12 @@ services/conversation/eval_script_store.py, driver maps payload <-> store):
                        (run_regression=true: baseline + post-apply rerun, reports true PASS→FAIL flips)
   eval-scripts-rollback{agent_id, version_id}            -> {agent, version_id, version}
 
+Agent-compile commands (W1 Day 3, web mic-test token route; never dials a phone):
+  agent-compile-spec  {agent_id, supplier?, db_path?} -> {call_task, hotwords}
+                      (compile via AgentStore.compile_agent_record_to_call_spec;
+                       hotwords = MINIMAL extraction from advanced_voice.hotwords —
+                       subjects 提取与 100 上限在 W1 Day 4 (Stage 3) 升级为 extract_agent_hotwords)
+
 mode="live" runs the real qwen responder/extractor (needs provider credentials in env);
 when credentials are absent live intake degrades to the deterministic offline template
 (`mode_effective="offline"` + `degraded_reason`) instead of failing the workbench.
@@ -2344,6 +2350,54 @@ def _cmd_eval_script_rollback(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, **result}
 
 
+def _cmd_agent_compile_spec(payload: dict[str, Any]) -> dict[str, Any]:
+    """W1 Day 3：把一个智能体编译成网页试麦房间用的 CallTaskSpec（0-token，纯本地）。
+
+    输入 ``{agent_id, supplier?, db_path?}``（supplier 是 SupplierRef 形状的 dict，
+    缺键用 preview 默认补齐）→ 输出 ``{ok: True, call_task: <model_dump>, hotwords}``。
+    - 编译委托 ``AgentStore.compile_agent_record_to_call_spec``；未知 agent_id 抛
+      与 store 同文案的 ``ValueError: Unknown agent: ...``（桥统一变 ok:false，
+      路由映射 400 agent_not_found）；
+    - agent 的 ``opening_template`` 空白 → ``ValueError: opening_template_required``
+      （与 agents_publish 同款守卫，路由映射 400）；
+    - hotwords 本阶段只做最小提取：读 agent 记录的 ``advanced_voice.hotwords``
+      （显式键、只收 str、strip、去重、丢空白、保持首现顺序）。subjects 提取与
+      100 上限在 W1 Day 4 (Stage 3) 升级为 extract_agent_hotwords。
+    """
+    from services.task.agent_store import AgentStore
+
+    agent_id = str(payload.get("agent_id") or "").strip()
+    if not agent_id:
+        raise ValueError("payload requires non-empty `agent_id`")
+    db_path = payload.get("db_path") or None
+    with AgentStore(db_path=db_path) as store:
+        agent = store.get_agent(agent_id)
+        if agent is None:
+            # 与 store.compile_agent_to_call_spec 同文案：路由按前缀映射 agent_not_found。
+            raise ValueError(f"Unknown agent: {agent_id}")
+        if not (agent.opening_template or "").strip():
+            raise ValueError("opening_template_required")
+        supplier_raw = payload.get("supplier")
+        supplier = None
+        if isinstance(supplier_raw, dict) and supplier_raw:
+            supplier = SupplierRef(
+                supplier_id=str(supplier_raw.get("supplier_id") or "sup_preview"),
+                name=str(supplier_raw.get("name") or "测试供应商"),
+                phone=str(supplier_raw.get("phone") or "19221659824"),
+            )
+        spec = AgentStore.compile_agent_record_to_call_spec(agent, supplier)
+    hotwords: list[str] = []
+    seen: set[str] = set()
+    for raw in (agent.advanced_voice or {}).get("hotwords") or []:
+        if not isinstance(raw, str):
+            continue
+        word = raw.strip()
+        if word and word not in seen:
+            seen.add(word)
+            hotwords.append(word)
+    return {"ok": True, "call_task": spec.model_dump(mode="json"), "hotwords": hotwords}
+
+
 COMMANDS = {
     "profiles": _cmd_profiles,
     "prompt-preview": _cmd_prompt_preview,
@@ -2431,6 +2485,8 @@ COMMANDS = {
     "eval-scripts-diagnose": _cmd_eval_script_diagnose,
     "eval-scripts-apply": _cmd_eval_script_apply,
     "eval-scripts-rollback": _cmd_eval_script_rollback,
+    # W1 Day 3：网页试麦令牌路由的编译入口（纯本地，绝不拨号）。
+    "agent-compile-spec": _cmd_agent_compile_spec,
 }
 
 
