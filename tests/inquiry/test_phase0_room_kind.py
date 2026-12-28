@@ -77,5 +77,55 @@ class WaitForHelloRoomTests(unittest.TestCase):
         self.assertFalse(should_wait_for_hello("pipeline-minimax", False))
 
 
+# ---------------------------------------------------------------------------
+# W1 Day 3 追加：web-test-* 浏览器试麦房间分类。
+# 只追加，不改上方 FR-010 守护测试的任何断言。
+# ---------------------------------------------------------------------------
+
+from room_kind import is_web_test_room, WEB_TEST_PREFIX  # noqa: E402
+
+
+class WebTestRoomTests(unittest.TestCase):
+    """浏览器试麦房间（web-test-*）：不是真机、不走 SIP，但 VAD 与真机同档。
+
+    试麦的目的就是在浏览器里复刻真机打断手感，因此 prefer_phone_for_room
+    对 web-test-* 返回 True；渠道标签仍是 l2_web_voice，永远不会触发
+    SIP/Asterisk 拨号。
+    """
+
+    def test_web_test_room_is_web_test(self) -> None:
+        self.assertTrue(is_web_test_room("web-test-abc"))
+        self.assertTrue(is_web_test_room("web-test-"))
+
+    def test_other_rooms_are_not_web_test(self) -> None:
+        self.assertFalse(is_web_test_room("sim-ai-1"))
+        self.assertFalse(is_web_test_room("consult-x"))
+        self.assertFalse(is_web_test_room("demo-room"))
+        # 前缀是 "web-test-"（带连字符），"web-testing-*" 不算试麦房间。
+        self.assertFalse(is_web_test_room("web-testing-1"))
+
+    def test_prefix_constant_matches_spec(self) -> None:
+        self.assertEqual(WEB_TEST_PREFIX, "web-test-")
+
+    def test_web_test_room_is_not_real_device(self) -> None:
+        self.assertFalse(is_real_device_room("web-test-abc"))
+
+    def test_real_device_rooms_still_real_device(self) -> None:
+        # 回归守护：新增 web-test-* 分类不得影响真机识别。
+        self.assertTrue(is_real_device_room("sim-ai-1"))
+        self.assertTrue(is_real_device_room("consult-x"))
+
+    def test_web_test_room_channel_is_web_voice(self) -> None:
+        self.assertEqual(channel_mode_for_room("web-test-abc"), "l2_web_voice")
+
+    def test_web_test_room_uses_phone_profile(self) -> None:
+        self.assertTrue(prefer_phone_for_room("web-test-abc"))
+
+    def test_generic_rooms_keep_no_phone_profile(self) -> None:
+        # 回归守护：普通 web 演练房间保持原有 False。
+        self.assertFalse(prefer_phone_for_room("demo-room"))
+        self.assertFalse(prefer_phone_for_room("web-demo-1"))
+
+
 if __name__ == "__main__":
     unittest.main()
