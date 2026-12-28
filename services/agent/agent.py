@@ -22,6 +22,7 @@ from minimax_tts import MinimaxTTS
 from room_kind import (
     channel_mode_for_room,
     is_real_device_room,
+    is_web_test_room,
     prefer_phone_for_room,
     should_wait_for_hello,
 )
@@ -43,6 +44,33 @@ from services.conversation.rules import (
 )
 
 logger = logging.getLogger("persona-voice-agent")
+
+# W1 Day 3：试麦房间 metadata 的硬上限（与路由侧 20KB 护栏同值）。
+WEB_TEST_METADATA_MAX_CHARS = 20 * 1024
+
+
+def _configuration_for_web_test_room(room_name: str, room_metadata: str | None) -> dict:
+    """web-test-* 试麦房间：从房间 metadata 解出 open() 的 configuration。
+
+    网页试麦（POST /api/inquiry-v2/voice/token）把编译好的规格
+    ``{call_task_spec}`` 以 JSON 字符串挂在房间 metadata 上；worker 接房时
+    在这里解出来，让真机同款回合链路拿到配置。行为边界：
+    - 仅 web-test-* 生效（判断唯一来源是 room_kind.is_web_test_room）；
+    - metadata 必须是 JSON 对象（dict），其余类型一律 {}；
+    - 任何解析失败或超过 ``WEB_TEST_METADATA_MAX_CHARS`` 硬上限 → {}
+      （宁可空配，不可坏配，绝不打断 worker 接房）。
+    """
+    if not is_web_test_room(room_name):
+        return {}
+    if not isinstance(room_metadata, str) or not room_metadata:
+        return {}
+    if len(room_metadata) > WEB_TEST_METADATA_MAX_CHARS:
+        return {}
+    try:
+        parsed = json.loads(room_metadata)
+    except (ValueError, TypeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def _resolve_vad_timeout_s(
@@ -287,6 +315,13 @@ async def persona_voice(ctx: JobContext) -> None:
         except Exception:
             await journal.close()
             raise
+    elif is_web_test_room(ctx.room.name):
+        # W1 Day 3：浏览器试麦房间（web-test-*）不走 VoiceJournal，配置直接来自
+        # 房间 metadata 里的编译规格（POST /api/inquiry-v2/voice/token 挂上去的）。
+        # 解析失败/超限一律得 {}，其余房间维持今天的原样（configuration 恒 {}）。
+        configuration = _configuration_for_web_test_room(
+            ctx.room.name, getattr(ctx.room, "metadata", None)
+        )
     speech_to_text=None
     if route in ('pipeline', 'pipeline-minimax'):
         # M8.5: real-phone rooms default to the phone-balanced VAD profile (0.70s
