@@ -29,9 +29,10 @@ from services.conversation.eval_script_store import (
     evaluate_script_expectations,
     list_agent_versions,
     rollback_agent_version,
+    _render_static_head,
 )
 from services.conversation.simulated_call import load_script_config
-from services.task.agent_store import AgentStore
+from services.task.agent_store import AgentRecord, AgentStore
 from services.task.runtime.checkpointer import SQLiteCheckpointer
 
 
@@ -910,6 +911,24 @@ class PlanBParkedMinorTests(unittest.TestCase):
             EvalExpectations(expected_grade="A"),
         )
         self.assertEqual(result, {"passed": True, "diffs": []})
+
+
+class StaticHeadFallbackTests(unittest.TestCase):
+    """终审（W1 Day 4）裁定的 fast-follow，与 17ebb3b 同类缺陷。
+
+    ``_render_static_head`` 的空 task_spec 回退分支曾用不存在的
+    ``TransactionType.OTHER`` 与 FieldSpec 旧字段名（key/data_type/required），
+    任何未来调用者一进来就 AttributeError/ValidationError。桶 B 守卫
+    （``bucket_b_requires_task_spec``）目前使该分支经 apply_triage_suggestion
+    不可达，所以按终审裁定直接经模块接口调用私有助手做锁定现状式防回归。
+    """
+
+    def test_empty_task_spec_fallback_is_schema_valid_and_renderable(self) -> None:
+        # 防回归：空 task_spec 回退分支须可运行（终审裁定 fast-follow，当前不可达路径）
+        agent = AgentRecord(agent_id="agent_fallback_1", name="回退分支测试智能体")
+        rendered = _render_static_head(agent, {})
+        self.assertIsInstance(rendered, str)
+        self.assertTrue(rendered.strip())
 
 
 if __name__ == "__main__":
