@@ -24,9 +24,10 @@ export async function POST(req: NextRequest) {
     }
 
     await db.query(
-      "UPDATE consult_sessions SET voice_state='ending' WHERE id=$1 AND mode='phone' AND status='active'",
+      "UPDATE consult_sessions SET voice_state='ending', reason='operator_hangup' WHERE id=$1 AND mode='phone' AND status='active'",
       [sessionId],
     );
+    await event(sessionId, "operator_hangup", { engine: "v2", reason: "operator_hangup" });
     const result = await phoneRequest("hangup", { request_id: sessionId });
     await event(sessionId, "phone.hangup_requested", { engine: "v2" });
 

@@ -134,6 +134,7 @@ export type CallArchive = {
     template_id: string | null;
     template_title: string | null;
     template_version: number | null;
+    agent_id: string | null;
   };
   config: Record<string, unknown> | null;
   turns: { turn_id: number; events: { kind: string; created_at: string | null; payload: unknown }[] }[];
@@ -154,6 +155,8 @@ export type CallArchive = {
   /** 可选遥测与质检摘要（旧通话安全降级为 null，不出现 NaN）。 */
   telemetry: {
     tts_cost_cny_est: number | null;
+    qa_status: string | null;
+    qa_error: string | null;
     qa_report: Record<string, unknown> | null;
     score: Record<string, unknown> | null;
   };
@@ -162,6 +165,8 @@ export type CallArchive = {
 export type ArchiveTelemetrySummary = {
   ttsCostCny: number | null;
   ttsCostLabel: string;
+  qaStatus: string | null;
+  qaError: string | null;
   qaGrade: string | null;
   hasValidScore: boolean;
   totalScore: number | null;
@@ -431,6 +436,15 @@ export function summarizeArchiveTelemetry(
   const ttsCostCny = finiteNonNegative(telemetry?.tts_cost_cny_est);
   const ttsCostLabel = ttsCostCny !== null ? `¥${ttsCostCny.toFixed(3)}` : "—";
 
+  const qaStatus =
+    typeof telemetry?.qa_status === "string" && telemetry.qa_status.trim()
+      ? telemetry.qa_status.trim()
+      : null;
+  const qaError =
+    typeof telemetry?.qa_error === "string" && telemetry.qa_error.trim()
+      ? telemetry.qa_error.trim()
+      : null;
+
   const qaReport = asRecord(telemetry?.qa_report);
   const rawGrade = typeof qaReport?.grade === "string" ? qaReport.grade.trim().toUpperCase() : "";
   const qaGrade = rawGrade ? rawGrade : null;
@@ -452,10 +466,18 @@ export function summarizeArchiveTelemetry(
   return {
     ttsCostCny,
     ttsCostLabel,
+    qaStatus,
+    qaError,
     qaGrade,
     hasValidScore,
     totalScore,
   };
+}
+
+function nonEmptyString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
 }
 
 /**
@@ -463,7 +485,12 @@ export function summarizeArchiveTelemetry(
  */
 export function buildCallArchive(input: CallArchiveInput): CallArchive {
   const { session, messages, events } = input;
-  const tpl = (session.template || {}) as { id?: unknown; title?: unknown; version?: unknown };
+  const tpl = (session.template || {}) as {
+    id?: unknown;
+    title?: unknown;
+    version?: unknown;
+    agent_id?: unknown;
+  };
 
   const byTurn = new Map<number, CallArchive["turns"][number]>();
   const asrByMessageId = new Map<string, number>();
@@ -531,6 +558,16 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
   const callResult = asRecord(input.result?.call_result);
   const sessionReport = asRecord(session.report);
   const ttsCostCnyEst = extractTtsCostCny(events, callResult, input.archive, input.result);
+  const qaStatus =
+    nonEmptyString(input.result?.qa_status) ??
+    nonEmptyString(callResult?.qa_status) ??
+    nonEmptyString(input.archive?.qa_status) ??
+    nonEmptyString(sessionReport?.qa_status);
+  const qaError =
+    nonEmptyString(input.result?.qa_error) ??
+    nonEmptyString(callResult?.qa_error) ??
+    nonEmptyString(input.archive?.qa_error) ??
+    nonEmptyString(sessionReport?.qa_error);
   const qaReport =
     asRecord(callResult?.qa_report) ??
     asRecord(input.result?.qa_report) ??
@@ -541,6 +578,13 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
     asRecord(input.result?.score) ??
     asRecord(input.archive?.score) ??
     asRecord(sessionReport?.score);
+  const agentId =
+    nonEmptyString(tpl.agent_id) ??
+    nonEmptyString(input.config?.agent_id) ??
+    nonEmptyString(callResult?.agent_id) ??
+    nonEmptyString(input.result?.agent_id) ??
+    nonEmptyString(sessionReport?.agent_id) ??
+    nonEmptyString(input.archive?.agent_id);
 
   return {
     ok: true,
@@ -562,6 +606,7 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
       template_id: typeof tpl.id === "string" ? tpl.id : null,
       template_title: typeof tpl.title === "string" ? tpl.title : null,
       template_version: typeof tpl.version === "number" ? tpl.version : null,
+      agent_id: agentId,
     },
     config: input.config ?? null,
     turns: [...byTurn.values()].sort((a, b) => a.turn_id - b.turn_id),
@@ -579,6 +624,8 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
     },
     telemetry: {
       tts_cost_cny_est: ttsCostCnyEst,
+      qa_status: qaStatus,
+      qa_error: qaError,
       qa_report: qaReport,
       score,
     },

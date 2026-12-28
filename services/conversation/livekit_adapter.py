@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
-import os
 import time
+from dataclasses import asdict, is_dataclass
 from typing import Any, Callable, Literal
 
+from services.conversation.scoring import evaluate_call_qa, score_call
 from services.ledger.phone_agent import (
     EventExtractor,
     OpenAICompatibleExtractor,
@@ -34,12 +36,16 @@ class LiveKitGoalAdapter:
         channel: Literal["l2_web_voice", "l3_sip_phone"] = "l2_web_voice",
         debounce_seconds: float = 1.8,
         max_debounce_restarts: int = 3,
+        post_call_qa_fn: Callable[..., Any] | None = None,
+        post_call_qa_timeout_s: float = 8.0,
     ) -> None:
         self.core = PhoneSessionCore(call_task, extractor=extractor or OpenAICompatibleExtractor())
         self.audit = audit
         self.channel = channel
         self.debounce_seconds = debounce_seconds
         self.max_debounce_restarts = max_debounce_restarts
+        self.post_call_qa_fn = post_call_qa_fn
+        self.post_call_qa_timeout_s = float(post_call_qa_timeout_s)
         self.started_at = time.monotonic()
         self.pending: asyncio.Task[None] | None = None
         self.enabled = True
@@ -190,6 +196,79 @@ class LiveKitGoalAdapter:
             duration_seconds=time.monotonic() - self.started_at,
         )
 
+    @staticmethod
+    def _default_post_call_qa(
+        call_id: str,
+        transcript: list[dict[str, Any]],
+        res_dict: dict[str, Any],
+    ) -> dict[str, Any]:
+        duration_s = float(res_dict.get("duration_seconds", 0.0) or 0.0)
+        hangup_reason = str(res_dict.get("hangup_reason") or "")
+        pre_disp = hangup_reason if hangup_reason.upper().startswith(("F_", "E_")) else None
+        qa_report = evaluate_call_qa(
+            call_id,
+            transcript,
+            duration_s=duration_s,
+            pre_disposition=pre_disp,
+        )
+        score_obj = score_call(
+            call_id,
+            transcript=transcript,
+            result={
+                "duration_s": duration_s,
+                "qa_grade": qa_report.grade,
+                "hangup_reason": hangup_reason,
+            },
+        )
+        return {"qa_report": asdict(qa_report), "score": asdict(score_obj)}
+
+    @staticmethod
+    def _to_plain_dict(value: Any) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        if is_dataclass(value) and not isinstance(value, type):
+            return asdict(value)
+        if isinstance(value, dict):
+            return value
+        return None
+
+    async def _run_post_call_qa(
+        self, res_dict: dict[str, Any]
+    ) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None, str | None]:
+        transcript = list(res_dict.get("transcript") or [])
+        call_id = str(res_dict.get("call_task_id") or "")
+        if self.post_call_qa_fn is None and not transcript:
+            return ("skipped", None, None, None)
+
+        fn = self.post_call_qa_fn or self._default_post_call_qa
+
+        async def _invoke() -> Any:
+            if inspect.iscoroutinefunction(fn):
+                return await fn(call_id, transcript, res_dict)
+            out = await asyncio.to_thread(fn, call_id, transcript, res_dict)
+            if inspect.isawaitable(out):
+                return await out
+            return out
+
+        try:
+            raw = await asyncio.wait_for(
+                _invoke(),
+                timeout=max(0.01, self.post_call_qa_timeout_s),
+            )
+            if isinstance(raw, tuple) and len(raw) == 2:
+                qa_report = self._to_plain_dict(raw[0])
+                score = self._to_plain_dict(raw[1])
+            elif isinstance(raw, dict):
+                qa_report = self._to_plain_dict(raw.get("qa_report"))
+                score = self._to_plain_dict(raw.get("score"))
+            else:
+                qa_report, score = None, None
+            return ("completed", qa_report, score, None)
+        except Exception as err:
+            err_msg = f"{type(err).__name__}: {err}" if str(err) else type(err).__name__
+            logger.warning("post_call_qa_failed: %s", err_msg)
+            return ("pending_retry", None, None, err_msg)
+
     async def aclose(self) -> None:
         if self._closed:
             return
@@ -204,8 +283,18 @@ class LiveKitGoalAdapter:
         if self.audit:
             try:
                 res_dict = self.export_call_result().model_dump(mode="json")
+                qa_status, qa_report, score, qa_error = await self._run_post_call_qa(res_dict)
                 # FR-009：逐字稿不再清空。整条事件超过 20KB 时由 VoiceJournal.emit
                 # 统一把正文落文件、事件里只留引用，所以这里保留完整内容。
-                self.audit("v2_call_result", {"call_result": res_dict})
+                self.audit(
+                    "v2_call_result",
+                    {
+                        "call_result": res_dict,
+                        "qa_status": qa_status,
+                        "qa_report": qa_report,
+                        "score": score,
+                        "qa_error": qa_error,
+                    },
+                )
             except Exception as err:
                 logger.warning("v2_call_result_emit_failed: %s", err)

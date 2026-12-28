@@ -157,11 +157,13 @@ export interface HangupReasonView {
 /** /api/consult/events 返回的事件行（kind 带 voice. 前缀，payload 可能是溢出引用）。 */
 export interface ConsultEventRow {
   seq?: number;
-  kind: string;
+  kind?: string;
+  type?: string;
   payload?: Record<string, unknown> | null;
 }
 
 const HANGUP_NORMAL: HangupReasonView = { code: "normal", label: "正常结束", tone: "ok" };
+const HANGUP_OPERATOR: HangupReasonView = { code: "operator_hangup", label: "人工紧急挂断", tone: "warn" };
 const HANGUP_ASSISTANT: HangupReasonView = { code: "assistant_intercept", label: "小助理拦截", tone: "warn" };
 const HANGUP_NO_ANSWER: HangupReasonView = { code: "no_answer", label: "无人接听", tone: "warn" };
 const HANGUP_HOSTILE: HangupReasonView = { code: "hostile", label: "暴躁挂断", tone: "danger" };
@@ -193,7 +195,7 @@ const REASON_TAG_MAP: Record<string, HangupReasonView> = {
   // closed reason 与拨号路由落库原因（无前缀、无冒号的完整字符串）
   all_questions_answered: HANGUP_NORMAL,
   participant_disconnected: HANGUP_NORMAL,
-  operator_hangup: HANGUP_NORMAL,
+  operator_hangup: HANGUP_OPERATOR,
   hello_streak_wechat_hangup: HANGUP_ASSISTANT,
   voice_provider_error: HANGUP_LINE_ERROR,
   agent_shutdown: HANGUP_LINE_ERROR,
@@ -231,11 +233,21 @@ function classifyCallResult(callResult: unknown): HangupReasonView | null {
 
 function classifyEventRows(rows: ConsultEventRow[]): HangupReasonView {
   // 归因优先级（后往前扫，取第一个可判定的信号）：
-  // v2_call_result(行内 call_result) > call_disposition > closed > dial_rejected。
+  // operator_hangup > v2_call_result(行内 call_result) > call_disposition > closed > dial_rejected。
   const candidates: Array<() => HangupReasonView | null> = [
     () => {
       for (const row of rows) {
-        if (row.kind !== "voice.v2_call_result") continue;
+        const evKind = row.kind || row.type;
+        if (evKind === "operator_hangup" || evKind === "voice.operator_hangup") {
+          return HANGUP_OPERATOR;
+        }
+      }
+      return null;
+    },
+    () => {
+      for (const row of rows) {
+        const evKind = row.kind || row.type;
+        if (evKind !== "voice.v2_call_result") continue;
         const payload = row.payload;
         if (!payload || typeof payload !== "object") continue;
         if ((payload as { spilled?: unknown }).spilled) continue; // 溢出引用，行内没有 call_result
@@ -246,7 +258,8 @@ function classifyEventRows(rows: ConsultEventRow[]): HangupReasonView {
     },
     () => {
       for (const row of rows) {
-        if (row.kind !== "voice.call_disposition") continue;
+        const evKind = row.kind || row.type;
+        if (evKind !== "voice.call_disposition") continue;
         const view = classifyRawReason((row.payload as { disposition?: unknown } | null)?.disposition);
         if (view) return view;
       }
@@ -254,7 +267,8 @@ function classifyEventRows(rows: ConsultEventRow[]): HangupReasonView {
     },
     () => {
       for (const row of rows) {
-        if (row.kind !== "voice.closed") continue;
+        const evKind = row.kind || row.type;
+        if (evKind !== "voice.closed") continue;
         const view = classifyRawReason((row.payload as { reason?: unknown } | null)?.reason);
         if (view) return view;
       }
@@ -262,7 +276,8 @@ function classifyEventRows(rows: ConsultEventRow[]): HangupReasonView {
     },
     () => {
       for (const row of rows) {
-        if (row.kind === "voice.dial_rejected") return HANGUP_LINE_ERROR;
+        const evKind = row.kind || row.type;
+        if (evKind === "voice.dial_rejected") return HANGUP_LINE_ERROR;
       }
       return null;
     },
@@ -299,7 +314,7 @@ export function classifyHangupReason(
   }
   if (!eventsOrStatus || typeof eventsOrStatus !== "object") return HANGUP_UNKNOWN;
   const obj = eventsOrStatus as Record<string, unknown>;
-  if ("kind" in obj && !("status" in obj) && !("reason" in obj) && !("call_result" in obj)) {
+  if (("kind" in obj || "type" in obj) && !("status" in obj) && !("reason" in obj) && !("call_result" in obj)) {
     return classifyEventRows([obj as unknown as ConsultEventRow]);
   }
   return classifyStatusPayload(obj);
