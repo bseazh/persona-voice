@@ -17,6 +17,12 @@ export interface MegaNavGroup {
   subItems: MegaNavSubItem[];
 }
 
+export interface MinimalNavItem {
+  id: "personas" | "phone" | "calls";
+  label: string;
+  href: string;
+}
+
 export interface HomeKpiInput {
   direction?: "outbound" | "inbound";
   total_calls?: number;
@@ -125,6 +131,30 @@ export function buildMegaNavGroups(): MegaNavGroup[] {
       ],
     },
   ];
+}
+
+export function buildMinimalNavItems(): MinimalNavItem[] {
+  return [
+    { id: "personas", label: "我的人设", href: "/consult-v2" },
+    { id: "phone", label: "真机拨号", href: "/consult-v2/phone" },
+    { id: "calls", label: "通话记录", href: "/consult-v2/calls" },
+  ];
+}
+
+function matchesPathPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+export function isMinimalNavActive(pathname: string, item: MinimalNavItem): boolean {
+  if (item.id === "personas") {
+    return (
+      pathname === "/consult-v2" ||
+      pathname === "/consult-v2/" ||
+      matchesPathPrefix(pathname, "/consult-v2/home") ||
+      matchesPathPrefix(pathname, "/consult-v2/agents")
+    );
+  }
+  return matchesPathPrefix(pathname, item.href);
 }
 
 function safeInt(v: unknown): number {
