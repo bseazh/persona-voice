@@ -576,15 +576,16 @@ class AgentStore:
         updated = agent.model_copy(update={"status": "published"})
         return self.save_agent(updated)
 
-    def compile_agent_to_call_spec(
-        self,
-        agent_id: str,
+    @staticmethod
+    def compile_agent_record_to_call_spec(
+        agent: AgentRecord,
         supplier: SupplierRef | None = None,
     ) -> CallTaskSpec:
-        agent = self.get_agent(agent_id)
-        if agent is None:
-            raise ValueError(f"Unknown agent: {agent_id}")
+        """把一条 AgentRecord（内存对象，可来自快照而非 store）编译成 CallTaskSpec。
 
+        识别级拆分（勿增实体）：原本是 ``compile_agent_to_call_spec`` 的方法体，
+        拆出记录级入口供「改前配置快照」离线编译使用（回归基线必须按采纳前的
+        配置跑），id 级入口只做 get_agent 查找后委托，行为对既有调用方不变。"""
         if agent.task_spec:
             inquiry = InquiryTaskSpec.model_validate(agent.task_spec)
         else:
@@ -626,3 +627,13 @@ class AgentStore:
             supplier=target_supplier,
             call_task_id=f"call_{agent.agent_id}",
         )
+
+    def compile_agent_to_call_spec(
+        self,
+        agent_id: str,
+        supplier: SupplierRef | None = None,
+    ) -> CallTaskSpec:
+        agent = self.get_agent(agent_id)
+        if agent is None:
+            raise ValueError(f"Unknown agent: {agent_id}")
+        return AgentStore.compile_agent_record_to_call_spec(agent, supplier)

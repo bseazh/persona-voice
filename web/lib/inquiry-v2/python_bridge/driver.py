@@ -1949,6 +1949,7 @@ def _execute_script_simulation(
     agent_id: str | None = None,
     max_turns: int | None = None,
     out_dir: Path | None = None,
+    agent_snapshot: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """复跑一例坏案例台词本（离线文字模拟），返回 ``run_result`` 形状的一通结果。
 
@@ -1957,6 +1958,11 @@ def _execute_script_simulation(
     复用 ``scripts/sim_call.py`` 同一条链路（``simulated_call.run_simulated_call``
     + ``ScriptedSupplier`` 照本念）；有模型 Key 时走真主脑/真记账/评审，没有时
     回落 DeterministicDemoResponder + 规则记账 + 无评审（0-token 确定性）。
+
+    ``agent_snapshot``（更正 #2）：采纳回归的基线阶段传入「改前」整档
+    ``model_dump()``，模拟按快照配置编译（``AgentStore.compile_agent_record_to_call_spec``），
+    完全跳过 store 读——保证 PASS→FAIL 对照的基线真的是采纳前的行为；
+    缺省 ``None`` 走 ``agent_id`` 的 store 读（= 当时已保存配置）。
 
     ``hung_up_at_turn``（裁定 B）：只在客户还有台词没念完（``turn_count <
     len(lines)``）时记挂断轮数；台词念完才结束（对方台词耗尽 / 主脑自然道别）
@@ -1989,7 +1995,14 @@ def _execute_script_simulation(
         raise ValueError("script_has_no_lines")
 
     task = None
-    if agent_id:
+    if agent_snapshot is not None:
+        # 快照路径：按「改前」整档编译，完全跳过 store 读（更正 #2）。
+        from services.task.agent_store import AgentRecord, AgentStore
+
+        task = AgentStore.compile_agent_record_to_call_spec(
+            AgentRecord.model_validate(agent_snapshot)
+        )
+    elif agent_id:
         from services.task.agent_store import AgentStore
 
         agents = AgentStore(db_path=db_path)
@@ -2186,10 +2199,16 @@ def _cmd_eval_script_diagnose(payload: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "suggestion": suggestion.model_dump(mode="json")}
 
 
-def _grade_agent_scripts(agent_id: str, db_path: str | None) -> list[dict[str, Any]]:
+def _grade_agent_scripts(
+    agent_id: str,
+    db_path: str | None,
+    agent_snapshot: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """枚举该 agent 名下全部台词本，逐条复跑并判分（不统计，只给逐条结果）。
 
     回归枚举每 agent 上限 ``limit=200`` 本台词本。
+    ``agent_snapshot``（更正 #2）：提供时每笔模拟按「改前」快照配置编译
+    （基线阶段用）；缺省读 store 当时的已保存配置（复跑阶段用）。
     executor 走同一个可替换钩子 ``_execute_script_simulation``，测试 monkeypatch
     即可，绝不触网。"""
     from services.conversation.eval_script_store import (
@@ -2203,7 +2222,10 @@ def _grade_agent_scripts(agent_id: str, db_path: str | None) -> list[dict[str, A
         for record in records:
             script_json = store.export_sim_call_json(record.script_id)
             run_result = _execute_script_simulation(
-                script_json, db_path=db_path, agent_id=agent_id
+                script_json,
+                db_path=db_path,
+                agent_id=agent_id,
+                agent_snapshot=agent_snapshot,
             )
             grade = evaluate_script_expectations(run_result, record.expectations)
             results.append(
@@ -2222,17 +2244,22 @@ def _cmd_eval_script_apply(payload: dict[str, Any]) -> dict[str, Any]:
 
     ``run_regression`` 缺省 false：不注入 runner，回归 honest 全零。
 
-    ``run_regression=true``（裁定 A，真 PASS→FAIL 语义）：把「复跑（post）并与
-    基线对照」的闭包交给 ``apply_triage_suggestion``。基线**懒执行**（final-review
-    #2）：首次进入闭包时才对该 agent 名下全部台词本评分并就地 memoize——采纳被
-    守卫拒绝（``bucket_not_auto_applicable`` / ``empty_patch`` 等）时闭包根本不会
-    被调用，零模拟成本。``regressed_script_ids`` 只点名「基线 PASS ∧ 复跑 FAIL」
-    的真回归，``passed``/``failed`` 取 post 计数。注意基线 + 复跑意味着每本
-    台词本模拟两遍（成本 ×2）。
+    ``run_regression=true``（裁定 A，真 PASS→FAIL 语义）：调用 store **之前**先
+    读一次 ``AgentStore.get_agent``，把「改前」整档 ``model_dump()`` 存成快照
+    （更正 #2：闭包在 ``save_agent`` 之后才被调用， executor 又按执行时的
+    store 配置编译——不锁改前快照，基线就会拿新配置冒充旧配置，真回归
+    PASS→FAIL 不再被点名）。随后把「复跑（post）并与基线对照」的闭包交给
+    ``apply_triage_suggestion``。基线**懒执行**（final-review #2）：首次进入闭包
+    时才对该 agent 名下全部台词本按快照评分并就地 memoize——采纳被守卫拒绝
+    （``bucket_not_auto_applicable`` / ``empty_patch`` 等）时闭包根本不会被调用，
+    零模拟成本。``regressed_script_ids`` 只点名「基线（改前配置）PASS ∧
+    复跑（改后配置）FAIL」的真回归，``passed``/``failed`` 取 post 计数。
+    注意基线 + 复跑意味着每本台词本模拟两遍（成本 ×2）。
 
     基线跑挂不拦采纳：异常在闭包里转成 ``ValueError("regression_baseline_failed:
     ...")``，由 store 的 ``_run_regression`` 落成 ``regression.error``
-    （``ran: false``），采纳照常返回 ``version_id``。
+    （``ran: false``），采纳照常返回 ``version_id``。agent 查不到时不在此拦，
+    让 store 自己的 ``agent_not_found`` 照旧上抛。
 
     桶 C/D（或守卫违例）的 ``ValueError`` 原样上抛，由路由映射成 400。
     """
@@ -2246,17 +2273,33 @@ def _cmd_eval_script_apply(payload: dict[str, Any]) -> dict[str, Any]:
 
     run_regression_fn = None
     if payload.get("run_regression"):
+        from services.task.agent_store import AgentStore
+
+        # 改前配置快照（零模拟成本的一次读）；查不到 agent 时不拦，
+        # 由 store 的 apply_triage_suggestion 报 agent_not_found（现状契约）。
+        _agents = AgentStore(db_path=db_path)
+        try:
+            _pre_record = _agents.get_agent(agent_id)
+        finally:
+            _agents.close()
+        pre_agent: dict[str, Any] | None = (
+            _pre_record.model_dump() if _pre_record is not None else None
+        )
+
         baseline: dict[str, dict[str, Any]] | None = None
 
         def _post_vs_baseline_runner(agent_id_inner: str) -> dict[str, Any]:
             # 基线懒执行 + 就地 memoize：守卫/拒绝（发生在 store 调用闭包之前）
-            # 时这里根本不执行，零模拟成本（final-review #2）。
+            # 时这里根本不执行，零模拟成本（final-review #2）。基线一律按
+            # 改前快照配置评分；复跑不带快照，读改后新配置（更正 #2）。
             nonlocal baseline
             if baseline is None:
                 try:
                     baseline = {
                         row["script_id"]: row
-                        for row in _grade_agent_scripts(agent_id_inner, db_path)
+                        for row in _grade_agent_scripts(
+                            agent_id_inner, db_path, agent_snapshot=pre_agent
+                        )
                     }
                 except Exception as exc:  # noqa: BLE001 — 基线失败不拦采纳，收进 regression.error
                     raise ValueError(f"regression_baseline_failed: {exc}") from exc

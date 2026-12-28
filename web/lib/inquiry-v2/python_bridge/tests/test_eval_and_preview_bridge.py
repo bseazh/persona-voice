@@ -251,7 +251,9 @@ class EvalScriptsRunTests(unittest.TestCase):
 
             captured: dict = {}
 
-            def fake_executor(script, *, db_path=None, agent_id=None):
+            def fake_executor(
+                script, *, db_path=None, agent_id=None, agent_snapshot=None
+            ):
                 captured["script"] = script
                 captured["agent_id"] = agent_id
                 captured["db_path"] = db_path
@@ -477,7 +479,9 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
                 n_scripts = len(store.list_scripts(agent_id=agent.agent_id, limit=200))
                 store.close()
 
-                def fake_executor(script, *, db_path=None, agent_id=None):
+                def fake_executor(
+                    script, *, db_path=None, agent_id=None, agent_snapshot=None
+                ):
                     sid = str(script.get("script_id"))
                     # agent 名下共 n_scripts 本：前 n 次 = 采纳前基线，后 n 次 = 复跑。
                     phase = "pre" if len(call_log) < n_scripts else "post"
@@ -539,7 +543,9 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
             db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
             try:
 
-                def broken_executor(script, *, db_path=None, agent_id=None):
+                def broken_executor(
+                    script, *, db_path=None, agent_id=None, agent_snapshot=None
+                ):
                     raise RuntimeError("executor exploded")
 
                 with patch.object(driver, "_execute_script_simulation", broken_executor):
@@ -576,7 +582,9 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
             try:
                 calls: list[str] = []
 
-                def counting_executor(script, *, db_path=None, agent_id=None):
+                def counting_executor(
+                    script, *, db_path=None, agent_id=None, agent_snapshot=None
+                ):
                     calls.append(str(script.get("script_id")))
                     return {
                         "hung_up_at_turn": None,
@@ -628,7 +636,9 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
 
                 calls: list[str] = []
 
-                def pass_executor(script, *, db_path=None, agent_id=None):
+                def pass_executor(
+                    script, *, db_path=None, agent_id=None, agent_snapshot=None
+                ):
                     calls.append(str(script.get("script_id")))
                     return {
                         "hung_up_at_turn": None,
@@ -658,6 +668,156 @@ class EvalScriptsApplyRollbackTests(unittest.TestCase):
                     "基线 + 复跑各 N 次，多跑少跑都不行",
                 )
                 self.assertEqual(out["regression"]["regressed_script_ids"], [])
+            finally:
+                agents.close()
+                scripts.close()
+
+    def test_apply_regression_baseline_receives_pre_mutation_snapshot(self) -> None:
+        """（更正 #2a）基线模拟必须拿到「改前」配置快照：pre 阶段每笔调用都带
+        ``agent_snapshot``（advanced_voice 是改前值），post 阶段一律不带
+        （读 store 里的改后新配置）。没有快照的基线 = 拿新配置冒充旧配置。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+            try:
+                store = EvalScriptStore(db_path=db_path)
+                n_scripts = len(
+                    store.list_scripts(agent_id=agent.agent_id, limit=200)
+                )
+                store.close()
+                self.assertGreater(n_scripts, 0)
+
+                snapshots: list[dict | None] = []
+
+                def snapshot_probe(
+                    script, *, db_path=None, agent_id=None, agent_snapshot=None
+                ):
+                    snapshots.append(agent_snapshot)
+                    return {
+                        "hung_up_at_turn": None,
+                        "qa_grade": "PASS",
+                        "extracted_fields": {"monthly_rent": 950},
+                    }
+
+                with patch.object(
+                    driver, "_execute_script_simulation", snapshot_probe
+                ):
+                    out = driver.COMMANDS["eval-scripts-apply"](
+                        {
+                            "db_path": db_path,
+                            "agent_id": agent.agent_id,
+                            "suggestion": {
+                                "bucket": "A",
+                                "root_cause": "放宽打断窗",
+                                "can_auto_apply": True,
+                                "patch": {"advanced_voice": {"interruption_ms": 700}},
+                            },
+                            "run_regression": True,
+                        }
+                    )
+                self.assertTrue(out.get("ok"), out)
+                self.assertEqual(len(snapshots), n_scripts * 2)
+                pre_calls, post_calls = snapshots[:n_scripts], snapshots[n_scripts:]
+                for snap in pre_calls:
+                    self.assertIsNotNone(
+                        snap, "基线（pre）必须带改前配置快照（否则拿新配置冒充）"
+                    )
+                    adv = snap.get("advanced_voice", {})
+                    self.assertEqual(adv.get("max_pause_ms"), 900)
+                    self.assertEqual(
+                        adv.get("interruption_ms"),
+                        350,
+                        "快照必须是改前值（本次采纳把 350 改成 700）",
+                    )
+                for snap in post_calls:
+                    self.assertIsNone(
+                        snap, "复跑（post）不带快照：必须读 store 里的改后配置"
+                    )
+            finally:
+                agents.close()
+                scripts.close()
+
+    def test_apply_regression_flip_uses_real_config_semantics(self) -> None:
+        """（更正 #2b）真配置语义的 PASS→FAIL（Review Focus #3 / 裁定 A）：fake
+        只按快照有无判分——带改前快照（pre）PASS、无快照（post）FAIL 的台词本
+        必须被点名进 ``regressed_script_ids``；新旧配置都 FAIL 的不点名。与调用
+        顺序无关：判分只看「当时模拟用的是哪份配置」。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path, agents, agent, scripts, target = _plan_b_env(tmpdir)
+            try:
+                store = EvalScriptStore(db_path=db_path)
+                x_id = "badcase-config-flip-x"
+                store.save_script(
+                    {
+                        "script_id": x_id,
+                        "title": "旧配置 PASS、新配置 FAIL（真回归）",
+                        "agent_id": agent.agent_id,
+                        "source_session_id": "consult-config-x",
+                        "turns": [{"role": "customer", "text": "4090一个月多少钱"}],
+                        "expectations": {"must_extract_fields": ["monthly_rent"]},
+                    }
+                )
+                y_id = "badcase-config-flip-y"
+                store.save_script(
+                    {
+                        "script_id": y_id,
+                        "title": "新旧配置都 FAIL（不算回归）",
+                        "agent_id": agent.agent_id,
+                        "source_session_id": "consult-config-y",
+                        "turns": [{"role": "customer", "text": "4070有货吗"}],
+                        "expectations": {"must_extract_fields": ["monthly_rent"]},
+                    }
+                )
+                store.close()
+
+                pass_rr = {
+                    "hung_up_at_turn": None,
+                    "qa_grade": "PASS",
+                    "extracted_fields": {"monthly_rent": 950},
+                }
+                fail_rr = {
+                    "hung_up_at_turn": 1,
+                    "qa_grade": "FAIL",
+                    "extracted_fields": {},
+                }
+
+                def config_semantics_executor(
+                    script, *, db_path=None, agent_id=None, agent_snapshot=None
+                ):
+                    sid = str(script.get("script_id"))
+                    if sid == y_id:
+                        return fail_rr  # 新旧配置都坏：不是这次采纳造成的
+                    if sid == x_id:
+                        # 采纳改坏：改前配置 PASS，改后配置 FAIL。
+                        return pass_rr if agent_snapshot is not None else fail_rr
+                    return pass_rr  # target（无预期门槛）：两轮都 PASS
+
+                with patch.object(
+                    driver, "_execute_script_simulation", config_semantics_executor
+                ):
+                    out = driver.COMMANDS["eval-scripts-apply"](
+                        {
+                            "db_path": db_path,
+                            "agent_id": agent.agent_id,
+                            "suggestion": {
+                                "bucket": "A",
+                                "root_cause": "放宽打断窗",
+                                "can_auto_apply": True,
+                                "patch": {"advanced_voice": {"interruption_ms": 700}},
+                            },
+                            "run_regression": True,
+                        }
+                    )
+                self.assertTrue(out.get("ok"), out)
+                regression = out["regression"]
+                self.assertTrue(regression["ran"])
+                self.assertEqual(
+                    regression["regressed_script_ids"],
+                    [x_id],
+                    "真 PASS→FAIL 回归必须被点名（安全网不许静默失效）",
+                )
+                # passed/failed 取 post 计数：target PASS，x/y FAIL。
+                self.assertEqual(regression["passed"], 1)
+                self.assertEqual(regression["failed"], 2)
             finally:
                 agents.close()
                 scripts.close()
