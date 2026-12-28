@@ -52,3 +52,10 @@ def should_wait_for_hello(route: str, v2_opening: bool) -> bool:
     只保留 route / v2_opening 两项，既让真机生效，又不改变其它房间的既有行为。
     """
     return bool(v2_opening) and route == "pipeline-minimax"
+
+
+def should_play_v2_opening(route: str, room_name: str, v2_opening: str | None) -> bool:
+    """True when v2_opening is non-empty AND (route == 'pipeline-minimax' OR web-test-*)."""
+    if not v2_opening or not str(v2_opening).strip():
+        return False
+    return route == "pipeline-minimax" or is_web_test_room(room_name)

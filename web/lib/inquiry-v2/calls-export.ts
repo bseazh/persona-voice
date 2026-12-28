@@ -110,7 +110,7 @@ const HANGUP_LABEL_MAP: Record<string, string> = {
   user_stopped: "正常结束",
   all_questions_answered: "正常结束",
   participant_disconnected: "正常结束",
-  operator_hangup: "正常结束",
+  operator_hangup: "人工紧急挂断",
   f_wrong_number: "正常结束",
   no_answer: "无人接听",
   voicemail: "小助理拦截",

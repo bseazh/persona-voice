@@ -127,5 +127,31 @@ class WebTestRoomTests(unittest.TestCase):
         self.assertFalse(prefer_phone_for_room("web-demo-1"))
 
 
+# ---------------------------------------------------------------------------
+# W1 Fri + W2 Task 3 追加：web-test-* 开场白播报判定（should_play_v2_opening）。
+# ---------------------------------------------------------------------------
+
+from room_kind import should_play_v2_opening  # noqa: E402
+
+
+class ShouldPlayV2OpeningTests(unittest.TestCase):
+    def test_web_test_room_plays_v2_opening_even_on_pipeline_route(self) -> None:
+        self.assertTrue(should_play_v2_opening("pipeline", "web-test-123", "您好"))
+        # 回归守护：web-test-* 仍然不是真机，渠道仍是 l2_web_voice。
+        self.assertFalse(is_real_device_room("web-test-123"))
+        self.assertEqual(channel_mode_for_room("web-test-123"), "l2_web_voice")
+
+    def test_non_web_test_pipeline_room_does_not_play_v2_opening(self) -> None:
+        self.assertFalse(should_play_v2_opening("pipeline", "demo-room", "您好"))
+
+    def test_pipeline_minimax_plays_v2_opening(self) -> None:
+        self.assertTrue(should_play_v2_opening("pipeline-minimax", "sim-ai-1", "您好"))
+
+    def test_empty_opening_never_plays(self) -> None:
+        self.assertFalse(should_play_v2_opening("pipeline", "web-test-123", ""))
+        self.assertFalse(should_play_v2_opening("pipeline-minimax", "sim-ai-1", ""))
+        self.assertFalse(should_play_v2_opening("pipeline", "web-test-123", "   "))
+
+
 if __name__ == "__main__":
     unittest.main()

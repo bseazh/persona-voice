@@ -24,6 +24,7 @@ from room_kind import (
     is_real_device_room,
     is_web_test_room,
     prefer_phone_for_room,
+    should_play_v2_opening,
     should_wait_for_hello,
 )
 
@@ -643,7 +644,7 @@ async def persona_voice(ctx: JobContext) -> None:
         def _hello_state(event):
             hello_gate.on_user_state(event.new_state)
     await session.start(agent=assistant, room=ctx.room)
-    if v2_opening and route == 'pipeline-minimax':
+    if should_play_v2_opening(route, ctx.room.name, v2_opening):
         # R4 改动 2：开场句改「先报自己 + 最后确认对方」的极短句（~18 字，2.2s 说完），
         # 问句放最后：对方抢答「是的」不会切掉关键信息；整体 allow_interruptions=False
         # 防接通瞬间杂音/误识别截断开场（仅开场这一句，后续轮次保持可打断）。

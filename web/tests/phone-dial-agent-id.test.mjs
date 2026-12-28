@@ -32,6 +32,7 @@ const { NextRequest } = await import("next/server");
 const { TEST_AUTH_TOKEN, queries, events } = await import("./helpers/consultation-stub.mjs");
 const { phoneCalls } = await import("./helpers/phone-stub.mjs");
 const { POST: dialPOST } = await import("../app/api/inquiry-v2/phone/dial/route.ts");
+const { POST: hangupPOST } = await import("../app/api/inquiry-v2/phone/hangup/route.ts");
 const { runDriver } = await import("../lib/inquiry-v2/driver-client.ts");
 
 const BASE = "http://localhost/api/inquiry-v2/phone/dial";
@@ -354,7 +355,6 @@ test("(T3-2a) 正常结束：participant_disconnected / llm_end_call 前缀 / no
   const expect = { code: "normal", label: "正常结束", tone: "ok" };
   for (const input of [
     { status: "closed", reason: "participant_disconnected" },
-    { status: "closed", reason: "operator_hangup" },
     { status: "closed", reason: "all_questions_answered" },
     { status: "closed", reason: "llm_end_call:all_questions_answered" },
     { call_result: { hangup_reason: "normal_completion" } },
@@ -489,4 +489,52 @@ test("(T3-3) 重拨草稿：保留 agent_id/号码/供应商名，绝不携带�
   // 防御：号码缺失 → null（没有号码无从重拨）。
   assert.equal(buildRedialDraft({ agent_id: "agt-9" }), null);
   assert.equal(buildRedialDraft(null), null);
+});
+
+// ============================================================================
+// W1 Fri + W2 Task 3：operator_hangup 独立归因（人工紧急挂断）
+// ============================================================================
+test("(Task3-1) classifyHangupReason：operator_hangup 事件与 reason 归为 人工紧急挂断（warn/danger）", () => {
+  for (const input of [
+    [{ type: "operator_hangup", payload: {} }],
+    [{ kind: "operator_hangup", payload: {} }],
+    { status: "closed", reason: "operator_hangup" },
+    { call_result: { hangup_reason: "operator_hangup" } },
+    [
+      { seq: 1, kind: "operator_hangup", payload: { engine: "v2" } },
+      { seq: 2, kind: "voice.closed", payload: { reason: "participant_disconnected" } },
+      { seq: 3, kind: "voice.v2_call_result", payload: { call_result: { hangup_reason: "normal_completion" } } },
+    ],
+  ]) {
+    const view = classifyHangupReason(input);
+    assert.equal(view.code, "operator_hangup", JSON.stringify(input));
+    assert.equal(view.label, "人工紧急挂断", JSON.stringify(input));
+    assert.ok(view.tone === "warn" || view.tone === "danger", JSON.stringify(input));
+  }
+});
+
+test("(Task3-2) POST /api/inquiry-v2/phone/hangup 在挂断前落库 operator_hangup 事件与 reason", async () => {
+  const sessionId = "11111111-2222-4333-8444-555555555555";
+  const before = snapshot();
+  const req = new NextRequest("http://localhost/api/inquiry-v2/phone/hangup", {
+    method: "POST",
+    body: JSON.stringify({ session_id: sessionId }),
+    headers: { cookie: `consultation_session=${TEST_AUTH_TOKEN}` },
+  });
+  const res = await hangupPOST(req);
+  assert.equal(res.status, 200);
+  const out = await res.json();
+  assert.equal(out.ok, true);
+
+  const newEvents = events.slice(before.evs);
+  const opIdx = newEvents.findIndex((e) => e.name === "operator_hangup");
+  const reqIdx = newEvents.findIndex((e) => e.name === "phone.hangup_requested");
+  assert.ok(opIdx >= 0, "必须发出 operator_hangup 事件");
+  assert.ok(reqIdx > opIdx, "operator_hangup 必须先于 phone.hangup_requested 发出");
+  assert.equal(phoneCalls.length - before.calls, 1);
+
+  const updates = queries
+    .slice(before.qs)
+    .filter((q) => q.sql.includes("UPDATE consult_sessions") && q.sql.includes("operator_hangup"));
+  assert.equal(updates.length, 1, "必须将 consult_sessions.reason 记为 operator_hangup");
 });

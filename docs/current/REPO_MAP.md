@@ -349,7 +349,7 @@
 | `services/agent/preflight.py` | `tests/test_preflight.py`（9） |
 | `services/agent/procurement_knowledge.py` | `tests/test_procurement_knowledge.py`（12） |
 | `services/agent/qwen_streaming_stt.py` | `tests/test_agent_hotwords_forwarding.py`（15）、`tests/test_ccgpt_p1_agent_adapters.py`（10）、`tests/test_qwen_preflight.py`（2） |
-| `services/agent/room_kind.py` | `tests/inquiry/test_phase0_room_kind.py`（20）、`tests/test_voice_post_call_qa.py`（6）、`tests/test_web_test_room_configuration.py`（10） |
+| `services/agent/room_kind.py` | `tests/inquiry/test_phase0_room_kind.py`（24）、`tests/test_voice_post_call_qa.py`（6）、`tests/test_web_test_room_configuration.py`（10） |
 | `services/agent/runtime_overrides.py` | `tests/test_ccgpt_p2_runtime_overrides.py`（4） |
 | `services/agent/silence_watchdog.py` | `tests/inquiry/test_call_archive.py`（33）、`tests/inquiry/test_silence_watchdog.py`（8）、`tests/inquiry/test_silence_watchdog_glue.py`（13）、`tests/inquiry/test_turn_equivalence.py`（4）、`tests/inquiry/test_voice_tuning_real_call.py`（5） |
 | `services/agent/turn_profile.py` | `tests/inquiry/test_conversation_rules.py`（24）、`tests/inquiry/test_m85_hardening.py`（15）、`tests/inquiry/test_r7_echo_and_turn_policy.py`（7） |
@@ -415,8 +415,8 @@
 | `web/app/api/inquiry-v2/compare/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/app/api/inquiry-v2/eval-scripts/route.ts` | `web/tests/eval-scripts-route.test.mjs`（13） |
 | `web/app/api/inquiry-v2/intake/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
-| `web/app/api/inquiry-v2/phone/dial/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9）、`web/tests/phone-dial-agent-id.test.mjs`（19） |
-| `web/app/api/inquiry-v2/phone/hangup/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
+| `web/app/api/inquiry-v2/phone/dial/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9）、`web/tests/phone-dial-agent-id.test.mjs`（21） |
+| `web/app/api/inquiry-v2/phone/hangup/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9）、`web/tests/phone-dial-agent-id.test.mjs`（21） |
 | `web/app/api/inquiry-v2/phone/readiness/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/phone/status/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/prompt-preview/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
@@ -424,12 +424,12 @@
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | `web/tests/opening-audition-route.test.mjs`（10） |
 | `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/opening-audition-route.test.mjs`（10） |
 | `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（11）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
-| `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-export.test.mjs`（4） |
+| `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-closure-actions.test.mjs`（3）、`web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `web/tests/ccgpt-crm-ui.test.mjs`（4） |
-| `web/lib/inquiry-v2/driver-client.ts` | `web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/opening-audition-route.test.mjs`（10）、`web/tests/phone-dial-agent-id.test.mjs`（19）、`web/tests/voice-token-route.test.mjs`（11） |
+| `web/lib/inquiry-v2/driver-client.ts` | `web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/opening-audition-route.test.mjs`（10）、`web/tests/phone-dial-agent-id.test.mjs`（21）、`web/tests/voice-token-route.test.mjs`（11） |
 | `web/lib/inquiry-v2/eval-helpers.ts` | `web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/phone-guardrails.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
-| `web/lib/inquiry-v2/phone-presets.ts` | `web/tests/phone-dial-agent-id.test.mjs`（19）、`web/tests/phone-presets.test.mjs`（4） |
+| `web/lib/inquiry-v2/phone-presets.ts` | `web/tests/phone-dial-agent-id.test.mjs`（21）、`web/tests/phone-presets.test.mjs`（4） |
 | `web/lib/inquiry-v2/prompt-preview.ts` | `web/tests/m10-prompt-config.test.mjs`（4）、`web/tests/phone-presets.test.mjs`（4） |
 | `web/lib/inquiry-v2/rehearsal.ts` | `web/tests/m85-export.test.mjs`（6）、`web/tests/m9a-dual-rehearsal.test.mjs`（2）、`web/tests/m9b-scripts.test.mjs`（1）、`web/tests/phone-presets.test.mjs`（4） |
 | `web/lib/inquiry-v2/report-export.ts` | `web/tests/m85-export.test.mjs`（6） |
@@ -487,7 +487,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（122 个文件，共 1275 条用例）
+## 4. 测试文件清单（123 个文件，共 1284 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -544,7 +544,7 @@
 | `tests/inquiry/test_opening_template_fallback.py` | 7 | `services/conversation/prompt_builder.py` |
 | `tests/inquiry/test_phase0_benchmark_config.py` | 6 | `services/agent/consultation_voice.py` |
 | `tests/inquiry/test_phase0_config_fields.py` | 8 | `services/agent/consultation_voice.py` |
-| `tests/inquiry/test_phase0_room_kind.py` | 20 | `services/agent/room_kind.py` |
+| `tests/inquiry/test_phase0_room_kind.py` | 24 | `services/agent/room_kind.py` |
 | `tests/inquiry/test_phase0_turn_metrics.py` | 10 | `scripts/eval_turn_metrics.py` |
 | `tests/inquiry/test_phase2_eval_behavior.py` | 13 | `services/conversation/live_session.py`、`services/conversation/turn.py` |
 | `tests/inquiry/test_phase3_ending_paths.py` | 4 | `services/agent/consultation_voice.py` |
@@ -592,6 +592,7 @@
 | `web/lib/inquiry-v2/python_bridge/tests/test_eval_and_preview_bridge.py` | 20 | `services/conversation/brain.py`、`services/conversation/context.py`、`services/conversation/eval_script_store.py`、`services/conversation/rules.py`、`services/conversation/simulated_call.py`、`services/conversation/turn.py`、`services/task/agent_store.py`、`web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_opening_preview_bridge.py` | 3 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/tests/call-archive.test.mjs` | 11 | `web/lib/inquiry-v2/call-archive.ts` |
+| `web/tests/calls-closure-actions.test.mjs` | 3 | `web/lib/inquiry-v2/calls-export.ts` |
 | `web/tests/calls-export.test.mjs` | 4 | `web/lib/inquiry-v2/calls-export.ts` |
 | `web/tests/ccgpt-crm-ui.test.mjs` | 4 | `web/lib/inquiry-v2/crm-helpers.ts` |
 | `web/tests/ccgpt-eval-ui.test.mjs` | 12 | `web/lib/inquiry-v2/call-archive.ts`、`web/lib/inquiry-v2/eval-helpers.ts` |
@@ -609,7 +610,7 @@
 | `web/tests/m9a-dual-rehearsal.test.mjs` | 2 | `web/lib/inquiry-v2/rehearsal.ts` |
 | `web/tests/m9b-scripts.test.mjs` | 1 | `web/lib/inquiry-v2/rehearsal.ts` |
 | `web/tests/opening-audition-route.test.mjs` | 10 | `web/app/api/inquiry-v2/voice/tts/route.ts`、`web/lib/inquiry-v2/agent-workbench-helpers.ts`、`web/lib/inquiry-v2/driver-client.ts` |
-| `web/tests/phone-dial-agent-id.test.mjs` | 19 | `web/app/api/inquiry-v2/phone/dial/route.ts`、`web/lib/inquiry-v2/driver-client.ts`、`web/lib/inquiry-v2/phone-presets.ts` |
+| `web/tests/phone-dial-agent-id.test.mjs` | 21 | `web/app/api/inquiry-v2/phone/dial/route.ts`、`web/app/api/inquiry-v2/phone/hangup/route.ts`、`web/lib/inquiry-v2/driver-client.ts`、`web/lib/inquiry-v2/phone-presets.ts` |
 | `web/tests/phone-presets.test.mjs` | 4 | `web/lib/inquiry-v2/phone-presets.ts`、`web/lib/inquiry-v2/prompt-preview.ts`、`web/lib/inquiry-v2/rehearsal.ts` |
 | `web/tests/task-queue.test.mjs` | 6 | `web/lib/inquiry-v2/task-queue.ts` |
 | `web/tests/voice-token-route.test.mjs` | 11 | `web/app/api/inquiry-v2/voice/token/route.ts`、`web/components/consult-v2/voice-test-helpers.ts`、`web/lib/inquiry-v2/driver-client.ts`、`web/lib/inquiry-v2/voice-token-core.ts` |
