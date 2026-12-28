@@ -53,6 +53,10 @@ class CallTaskSpec(BaseModel):
     prompt_config: PromptConfig | None = None
     # M9-G: "quick_screen" = 30 秒初筛 + 导流微信 (only core fields asked in-call).
     call_mode: Literal["full", "quick_screen"] = "full"
+    # W1 Day 4：拨号路由嵌入的 STT 领域热词，worker 侧
+    # extract_hotwords_from_call_task_spec 消费（显式键优先于 subjects 回落）；
+    # None = 不透传。from_inquiry_task 不填（None），由路由按需嵌入。
+    hotwords: list[str] | None = None
 
     @classmethod
     def from_inquiry_task(

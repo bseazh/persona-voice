@@ -7,9 +7,9 @@
   未知 agent_id 透传 store 的 ``ValueError: Unknown agent: ...`` → 桥统一 ``ok:false``；
 - agent 的 ``opening_template`` 空白 → ``ValueError: opening_template_required``
   （与 agents_publish 同款守卫，路由映射 400）；
-- hotwords 本阶段只做最小提取：读 agent 记录的 ``advanced_voice.hotwords``
-  （显式键、str-strip、去重、丢空白），subjects 提取与 100 上限在
-  W1 Day 4 (Stage 3) 升级为 extract_agent_hotwords；
+- hotwords（W1 Day 4 Stage 3 起）来自 ``extract_agent_hotwords``：档案 subjects
+  的标签/参考型号 + 显式 ``advanced_voice.hotwords``，strip、casefold 去重、
+  丢空白/脏项、保持首现顺序、封顶 100；
 - supplier 可选透传（SupplierRef 形状的 dict），不传用 preview 默认供应商。
 
 Run: .venv-agent/bin/python -m unittest web/lib/inquiry-v2/python_bridge/tests/test_agent_compile_bridge.py -v
@@ -92,8 +92,20 @@ class AgentCompileSpecCommandTests(unittest.TestCase):
             # 不传 supplier → preview 默认供应商（19221659824 白名单测试号）。
             self.assertEqual(call_task["supplier"]["supplier_id"], "sup_preview")
             self.assertEqual(call_task["supplier"]["phone"], "19221659824")
-            # 未配置 hotwords → 空清单，绝不编造。
-            self.assertEqual(out["hotwords"], [])
+            # W1 Day 4 (Stage 3)：hotwords 升级为 extract_agent_hotwords（subjects
+            # 标签/型号 + 显式 advanced_voice.hotwords，封顶 100）。克隆智能体未配
+            # 显式词也得 subject 派生词——原「未配置 → 空清单」断言随规格升级改钉
+            # 新契约（绝不编造 subjects/显式词之外的内容），细节见下方 subjects 用例。
+            self.assertEqual(out["hotwords"], [
+                "低配版 · RTX 4070 塔式工作站",
+                "联想 ThinkStation P3",
+                "戴尔 Precision 3680",
+                "惠普 Z 系列",
+                "高配版 · RTX 4090 塔式工作站",
+                "联想 ThinkStation P5/P7",
+                "戴尔 Precision 5860",
+                "浪潮/华为塔式工作站",
+            ])
 
     def test_supplier_passthrough(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -114,7 +126,12 @@ class AgentCompileSpecCommandTests(unittest.TestCase):
             self.assertEqual(out["call_task"]["supplier"]["name"], "网页试麦供应商")
 
     def test_hotwords_minimal_extraction_dedupe_and_strip(self) -> None:
-        """advanced_voice.hotwords：显式键、strip、去重、丢空白，保持首现顺序。"""
+        """显式 advanced_voice.hotwords：strip、casefold 去重、丢空白/脏项/单字、首现顺序。
+
+        W1 Day 4 (Stage 3) 起 hotwords = subjects 标签/型号在前、显式词在后
+        （extract_agent_hotwords），本例沿用原显式词清单，钉住显式词段的清洗语义
+        不变（原「仅显式词」断言随规格升级改钉新契约）。
+        """
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = str(Path(tmpdir) / "compile-bridge-hotwords.db")
             agent = _make_agent(
@@ -123,7 +140,48 @@ class AgentCompileSpecCommandTests(unittest.TestCase):
             )
             out = driver.COMMANDS[COMMAND]({"agent_id": agent.agent_id, "db_path": db_path})
             self.assertTrue(out.get("ok"), out)
-            self.assertEqual(out["hotwords"], ["4090", "显卡租赁", "RTX"])
+            self.assertEqual(out["hotwords"], [
+                "低配版 · RTX 4070 塔式工作站",
+                "联想 ThinkStation P3",
+                "戴尔 Precision 3680",
+                "惠普 Z 系列",
+                "高配版 · RTX 4090 塔式工作站",
+                "联想 ThinkStation P5/P7",
+                "戴尔 Precision 5860",
+                "浪潮/华为塔式工作站",
+                "4090",
+                "显卡租赁",
+                "RTX",
+            ])
+
+    def test_hotwords_include_subject_tokens_and_explicit(self) -> None:
+        """W1 Day 4 (Stage 3)：subjects 标签/型号进 hotwords，显式词排在 subjects 之后。
+
+        档案 subjects 的 label 与 reference_models 全部按首现顺序入列；显式
+        advanced_voice.hotwords 去重后追加在后；与 subject 词 casefold 撞车的显式词
+        只保留首现；单字与脏项丢弃。封顶 100 由 extract_agent_hotwords 单元测试钉住。
+        """
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "compile-bridge-hotwords-subjects.db")
+            agent = _make_agent(
+                db_path,
+                advanced_voice={
+                    "hotwords": ["租赁专线", "联想 ThinkStation P3", " x ", 42, None]
+                },
+            )
+            out = driver.COMMANDS[COMMAND]({"agent_id": agent.agent_id, "db_path": db_path})
+            self.assertTrue(out.get("ok"), out)
+            self.assertEqual(out["hotwords"], [
+                "低配版 · RTX 4070 塔式工作站",
+                "联想 ThinkStation P3",
+                "戴尔 Precision 3680",
+                "惠普 Z 系列",
+                "高配版 · RTX 4090 塔式工作站",
+                "联想 ThinkStation P5/P7",
+                "戴尔 Precision 5860",
+                "浪潮/华为塔式工作站",
+                "租赁专线",
+            ])
 
     def test_unknown_agent_maps_to_store_value_error(self) -> None:
         """未知 agent → 命令层抛 store 同文案 ValueError；线协议层变 {ok:false, error}。"""

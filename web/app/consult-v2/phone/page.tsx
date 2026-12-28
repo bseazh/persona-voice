@@ -1,15 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConsoleShell } from "../console-shell";
 import styles from "../console.module.css";
 import type { PromptPreviewOut } from "@/lib/inquiry-v2/driver-client";
 import {
+  buildDirectAgentDialPayload,
+  buildRedialDraft,
   buyerFactEntriesForTemplate,
+  classifyHangupReason,
   describeWhitelistNumber,
   lineTypeBadge,
+  type HangupReasonView,
+  type HangupTone,
 } from "@/lib/inquiry-v2/phone-presets";
 import {
   checkCallTaskSize,
@@ -78,7 +84,49 @@ interface PhoneStatusPayload {
   reason?: string | null;
   messages: Array<{ id?: string; role: string; text: string; interrupted?: boolean }>;
   events?: Array<{ seq?: number; kind: string; payload?: Record<string, unknown> }>;
+  call_result?: Record<string, unknown> | null;
 }
+
+// ---- W1 Day 4 Task 3：直选人设拨号 / 实时监控 / 紧急挂断 / 一键重拨 -----------
+interface SavedAgentOption {
+  agent_id: string;
+  name: string;
+  status?: string;
+  direction?: string;
+  opening_template?: string;
+  advanced_voice?: { hotwords?: unknown } & Record<string, unknown>;
+}
+
+/** /api/consult/events 的事件行（kind 带 voice. 前缀；payload 超限时只剩溢出引用）。 */
+interface ConsultEventRowView {
+  seq?: number;
+  kind: string;
+  payload?: Record<string, unknown> | null;
+}
+
+interface TranscriptTurnView {
+  key: string;
+  role: "assistant" | "user";
+  text: string;
+  interrupted: boolean;
+}
+
+const AGENT_DIAL_ERROR_LABELS: Record<string, string> = {
+  agent_id_required: "缺少人设编号，请重新选择人设",
+  agent_not_found: "人设不存在或已删除，请刷新人设列表后重试",
+  opening_template_required: "该人设开场白为空，请先在人设编辑器补全开场白再拨号",
+  spec_too_large: "人设编译后的任务超过 20KB 上限，请精简人设配置",
+  agent_compile_failed: "人设编译失败，请稍后重试或检查后端日志",
+};
+
+/** 实时监控卡最多展示的话轮数（最新在最后）。 */
+const TRANSCRIPT_MONITOR_MAX_TURNS = 30;
+
+const hangupToneBadgeClass = (tone: HangupTone): string => {
+  if (tone === "ok") return styles.badgeGreen;
+  if (tone === "danger") return styles.badgeRed;
+  return styles.badgeAmber;
+};
 
 function buildCallTaskFromSpec(
   spec: ProfileSpec,
@@ -137,7 +185,7 @@ function goalBadge(status: string): { label: string; className: string } {
   }
 }
 
-export default function PhoneConsolePage() {
+function PhoneConsoleInner() {
   const [step, setStep] = useState<StepId>("setup");
   const [profiles, setProfiles] = useState<ProfileOption[]>([]);
   const [profilesLoading, setProfilesLoading] = useState(true);
@@ -170,6 +218,27 @@ export default function PhoneConsolePage() {
   const [callStatus, setCallStatus] = useState<PhoneStatusPayload | null>(null);
   const [showSampleAnswers, setShowSampleAnswers] = useState(true);
   const pollTimerRef = useRef<number | null>(null);
+
+  // ---- W1 Day 4 Task 3：直选人设拨号 / 实时监控 / 紧急挂断 / 一键重拨 ----
+  const searchParams = useSearchParams();
+  const [savedAgents, setSavedAgents] = useState<SavedAgentOption[]>([]);
+  const [agentsLoading, setAgentsLoading] = useState(false);
+  const [agentsError, setAgentsError] = useState<string | null>(null);
+  const [agentModeId, setAgentModeId] = useState("");
+  const [supplierNameOverride, setSupplierNameOverride] = useState("");
+  const [pendingUrlAgentId, setPendingUrlAgentId] = useState("");
+  const [urlAgentMissing, setUrlAgentMissing] = useState(false);
+  const [agentsLoadedOnce, setAgentsLoadedOnce] = useState(false);
+  const [consultEvents, setConsultEvents] = useState<ConsultEventRowView[]>([]);
+  const [emergencyStopping, setEmergencyStopping] = useState(false);
+  const [redialNotice, setRedialNotice] = useState<string | null>(null);
+  const agentsEpochRef = useRef(0);
+  const transcriptTimerRef = useRef<number | null>(null);
+  const transcriptEpochRef = useRef(0);
+  // 拨号瞬间的上下文快照（一键重拨只允许从这里取，不携带旧会话标识）。
+  const dialedContextRef = useRef<{ agent_id: string; number: string; supplier_name: string } | null>(
+    null,
+  );
 
   const applySpec = useCallback((spec: ProfileSpec) => {
     setActiveSpec(spec);
@@ -239,13 +308,63 @@ export default function PhoneConsolePage() {
     }
   }, []);
 
+  const loadAgents = useCallback(async () => {
+    const epoch = ++agentsEpochRef.current;
+    setAgentsLoading(true);
+    setAgentsError(null);
+    try {
+      const res = await fetch("/api/inquiry-v2/agents", { cache: "no-store" });
+      if (res.status === 401) {
+        setNeedsLogin(true);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        agents?: SavedAgentOption[];
+        error?: string;
+      };
+      if (agentsEpochRef.current !== epoch) return;
+      if (!res.ok || !data.ok || !Array.isArray(data.agents)) {
+        setAgentsError(data.error || "加载人设列表失败，请稍后重试");
+        return;
+      }
+      setSavedAgents(data.agents);
+    } catch {
+      if (agentsEpochRef.current !== epoch) return;
+      setAgentsError("网络请求失败，无法读取已保存人设");
+    } finally {
+      if (agentsEpochRef.current === epoch) {
+        setAgentsLoading(false);
+        setAgentsLoadedOnce(true);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     void loadProfiles();
     void checkReadiness();
+    void loadAgents();
     return () => {
       if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
+      if (transcriptTimerRef.current) window.clearInterval(transcriptTimerRef.current);
     };
-  }, [loadProfiles, checkReadiness]);
+  }, [loadProfiles, checkReadiness, loadAgents]);
+
+  // ?agent_id= 直选预选：URL 带了编号就等列表到位后自动选中。
+  useEffect(() => {
+    const wanted = (searchParams.get("agent_id") || "").trim();
+    if (wanted) setPendingUrlAgentId(wanted);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!pendingUrlAgentId || !agentsLoadedOnce) return;
+    if (savedAgents.some((a) => a.agent_id === pendingUrlAgentId)) {
+      setAgentModeId(pendingUrlAgentId);
+    } else {
+      setUrlAgentMissing(true);
+    }
+    setPendingUrlAgentId("");
+  }, [pendingUrlAgentId, savedAgents, agentsLoadedOnce]);
 
   const pollStatus = useCallback(async (id: string) => {
     try {
@@ -283,6 +402,52 @@ export default function PhoneConsolePage() {
       }
     };
   }, [sessionId, pollStatus]);
+
+  const callEnded = callStatus?.status === "closed" || callStatus?.voice_state === "ended";
+
+  // 实时逐字稿监控：拨号期间每 2 秒拉一次 /api/consult/events（voice.message 行），
+  // 通话结束后停轮询（保留最后一帧）。异步回包一律带 epoch 守卫防串话。
+  const pollTranscript = useCallback(async (id: string, epoch: number) => {
+    try {
+      const res = await fetch(`/api/consult/events?id=${encodeURIComponent(id)}`, {
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        setNeedsLogin(true);
+        return;
+      }
+      if (!res.ok) return;
+      const rows = (await res.json().catch(() => null)) as ConsultEventRowView[] | null;
+      if (!Array.isArray(rows)) return;
+      if (transcriptEpochRef.current !== epoch) return;
+      setConsultEvents(rows);
+    } catch {
+      // 软失败：下一轮 2 秒轮询自动重试。
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!sessionId || callEnded) {
+      if (transcriptTimerRef.current) {
+        window.clearInterval(transcriptTimerRef.current);
+        transcriptTimerRef.current = null;
+      }
+      return;
+    }
+    const epoch = ++transcriptEpochRef.current;
+    void pollTranscript(sessionId, epoch);
+    if (transcriptTimerRef.current) window.clearInterval(transcriptTimerRef.current);
+    transcriptTimerRef.current = window.setInterval(
+      () => void pollTranscript(sessionId, epoch),
+      2000,
+    );
+    return () => {
+      if (transcriptTimerRef.current) {
+        window.clearInterval(transcriptTimerRef.current);
+        transcriptTimerRef.current = null;
+      }
+    };
+  }, [sessionId, callEnded, pollTranscript]);
 
   const whitelistOptions = useMemo(() => {
     const raw =
@@ -322,6 +487,70 @@ export default function PhoneConsolePage() {
   );
 
   const buyerFactRows = useMemo(() => buyerFactEntriesForTemplate(buyerFacts), [buyerFacts]);
+
+  // ---- 直选人设派生数据 -------------------------------------------------------
+  const agentModeActive = agentModeId.trim().length > 0;
+  const selectedAgent = useMemo(
+    () => savedAgents.find((a) => a.agent_id === agentModeId) || null,
+    [savedAgents, agentModeId],
+  );
+  const agentHotwords = useMemo(() => {
+    const raw = selectedAgent?.advanced_voice?.hotwords;
+    if (!Array.isArray(raw)) return [];
+    const words = raw
+      .filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+      .map((w) => w.trim());
+    return Array.from(new Set(words)).slice(0, 12);
+  }, [selectedAgent]);
+  const agentOpeningPreview = useMemo(() => {
+    const template = (selectedAgent?.opening_template || "").trim();
+    if (!template) return "";
+    const effName = supplierNameOverride.trim() || describeWhitelistNumber(targetNumber).name;
+    return template
+      .replaceAll("{supplier_name}", effName)
+      .replaceAll("{supplier_short}", effName.replace(/[（(][^）)]*[）)]/g, ""));
+  }, [selectedAgent, supplierNameOverride, targetNumber]);
+  const agentDialPayload = useMemo(
+    () =>
+      buildDirectAgentDialPayload({
+        agentId: agentModeId,
+        number: targetNumber,
+        consent,
+        supplierName: supplierNameOverride,
+      }),
+    [agentModeId, targetNumber, consent, supplierNameOverride],
+  );
+
+  // ---- 实时监控派生：voice.message 事件 → 紧凑话轮（最新在最后，上限 30 轮） ----
+  const transcriptTurns = useMemo(() => {
+    const turns: TranscriptTurnView[] = [];
+    for (const row of consultEvents) {
+      if (row.kind !== "voice.message") continue;
+      const payload = (row.payload || {}) as {
+        id?: unknown;
+        role?: unknown;
+        text?: unknown;
+        interrupted?: unknown;
+      };
+      const text = typeof payload.text === "string" ? payload.text : "";
+      const role =
+        payload.role === "assistant" ? "assistant" : payload.role === "user" ? "user" : null;
+      if (!role || !text.trim()) continue;
+      turns.push({
+        key: typeof payload.id === "string" ? payload.id : `seq-${row.seq ?? turns.length}`,
+        role,
+        text,
+        interrupted: payload.interrupted === true,
+      });
+    }
+    return turns.slice(-TRANSCRIPT_MONITOR_MAX_TURNS);
+  }, [consultEvents]);
+
+  // 挂断原因徽标：通话结束后归因（优先状态接口的 call_result/reason，缺了退事件流）。
+  const hangupBadge: HangupReasonView | null = useMemo(() => {
+    if (!callEnded) return null;
+    return classifyHangupReason(callStatus ?? consultEvents);
+  }, [callEnded, callStatus, consultEvents]);
 
   const liveGoalsMap = useMemo(() => {
     const map = new Map<string, LiveGoalItem>();
@@ -435,10 +664,64 @@ export default function PhoneConsolePage() {
   };
 
   const handleDial = async () => {
+    if (dialing) return;
+    // 直选人设模式：服务端按 agent_id 编译任务，请求体只有 number/consent/agent_id
+    // （supplier_name 可选），新 request_id 由服务端生成。
+    if (agentModeActive) {
+      const payload = agentDialPayload;
+      // 载荷为 null = 缺人设/号码；知情确认在此与按钮禁用态双重把守（与模板路径同款）。
+      if (!payload || !consent) return;
+      setDialing(true);
+      setDialError(null);
+      setCallStatus(null);
+      setConsultEvents([]);
+      setEmergencyStopping(false);
+      setRedialNotice(null);
+      dialedContextRef.current = {
+        agent_id: payload.agent_id,
+        number: payload.number,
+        supplier_name: payload.supplier_name || "",
+      };
+      try {
+        const res = await fetch("/api/inquiry-v2/phone/dial", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            title: `直选人设 · ${selectedAgent?.name || payload.agent_id} · ${describeWhitelistNumber(payload.number).name}`,
+          }),
+        });
+        if (res.status === 401) {
+          setNeedsLogin(true);
+          return;
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          session_id?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.session_id) {
+          setDialError(
+            AGENT_DIAL_ERROR_LABELS[data.error || ""] || data.error || "发起拨号失败",
+          );
+          return;
+        }
+        setSessionId(data.session_id);
+      } catch {
+        setDialError("网络请求失败，拨号未确认");
+      } finally {
+        setDialing(false);
+      }
+      return;
+    }
     if (!draftCallTask || !confirmed || !consent) return;
     setDialing(true);
     setDialError(null);
     setCallStatus(null);
+    setConsultEvents([]);
+    setEmergencyStopping(false);
+    setRedialNotice(null);
+    dialedContextRef.current = { agent_id: "", number: targetNumber, supplier_name: "" };
     try {
       const res = await fetch("/api/inquiry-v2/phone/dial", {
         method: "POST",
@@ -485,7 +768,52 @@ export default function PhoneConsolePage() {
     }
   };
 
-  const callEnded = callStatus?.status === "closed" || callStatus?.voice_state === "ended";
+  // 一键紧急挂断：点击立刻进入「已请求」视觉态，再发挂断请求（复用同一挂断接口）。
+  // 失败路径（网络异常 / 接口非 2xx）复位按钮允许操作员重试；请求被网关接受时
+  // 保持禁用直到通话结束（下一通拨号/重拨时统一复位）。
+  const handleEmergencyHangup = async () => {
+    if (!sessionId || emergencyStopping) return;
+    setEmergencyStopping(true);
+    try {
+      const res = await fetch("/api/inquiry-v2/phone/hangup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId }),
+      });
+      if (!res.ok) {
+        setEmergencyStopping(false);
+        setDialError("紧急挂断请求失败，请检查线路状态");
+        return;
+      }
+      void pollStatus(sessionId);
+    } catch {
+      setEmergencyStopping(false);
+      setDialError("紧急挂断请求失败，请检查线路状态");
+    }
+  };
+
+  // 一键手动重拨：恢复上一通的 agent_id + 号码（供应商名）草稿；知情确认必须重新
+  // 勾选，旧会话/请求编号全部丢弃（新编号由下一次拨号请求的服务端重新生成）。
+  const handleManualRedial = () => {
+    const draft = buildRedialDraft(dialedContextRef.current);
+    if (!draft) {
+      setRedialNotice("没有可用的重拨号码（上一通未记录目标号码）。");
+      return;
+    }
+    setTargetNumber(draft.number);
+    setAgentModeId(draft.agentId);
+    setSupplierNameOverride(draft.supplierName);
+    setConsent(false);
+    setSessionId(null);
+    setCallStatus(null);
+    setConsultEvents([]);
+    setEmergencyStopping(false);
+    setDialError(null);
+    setRedialNotice(
+      `已恢复重拨草稿（${draft.number}${draft.agentId ? ` · 人设 ${draft.agentId}` : ""}）。请重新勾选知情确认后再发起拨号；新通话将由服务端生成全新请求编号。`,
+    );
+  };
+
   const selectedEntry = describeWhitelistNumber(targetNumber);
 
   return (
@@ -848,7 +1176,7 @@ export default function PhoneConsolePage() {
             {/* STEP 2 */}
             <div role="tabpanel" aria-labelledby="tab-dial" hidden={step !== "dial"}>
               <div className={styles.stack}>
-                {!confirmed && (
+                {!confirmed && !agentModeActive && (
                   <div className={styles.bannerAmber}>
                     <span>尚未在步骤 1 确认本次字段表，拨号按钮暂已锁定。</span>
                     <button type="button" onClick={() => setStep("setup")} className={styles.btn}>
@@ -856,6 +1184,107 @@ export default function PhoneConsolePage() {
                     </button>
                   </div>
                 )}
+
+                {redialNotice && (
+                  <div className={styles.bannerAmber}>
+                    <span>{redialNotice}</span>
+                  </div>
+                )}
+
+                {/* W1 Day 4 Task 3：直选人设拨号（?agent_id= 预选 / 下拉选择 / 热词徽标） */}
+                <section data-testid="agent-direct-dial-card" className={styles.card}>
+                  <div className={styles.rowBetween}>
+                    <div>
+                      <h2 className={styles.cardTitle}>直选人设拨号（跳过模板任务）</h2>
+                      <p className={styles.cardHint}>
+                        选中已保存人设后直接拨号：服务端按人设自动编译任务并下发领域热词，无需步骤 1；
+                        拨号请求体只含 number / consent / agent_id（供应商名可选覆写）。
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadAgents()}
+                      className={styles.btn}
+                    >
+                      {agentsLoading ? "刷新中…" : "刷新人设"}
+                    </button>
+                  </div>
+
+                  {agentsError && <div className={styles.bannerError}>{agentsError}</div>}
+                  {urlAgentMissing && (
+                    <div className={styles.bannerAmber}>
+                      <span>链接里的 agent_id 不在已保存列表中，请手动选择人设。</span>
+                    </div>
+                  )}
+
+                  <hr className={styles.divider} />
+
+                  <div className={styles.grid2}>
+                    <div>
+                      <label htmlFor="agent-select" className={styles.label}>
+                        选择已保存人设
+                      </label>
+                      <select
+                        id="agent-select"
+                        value={agentModeId}
+                        onChange={(e) => setAgentModeId(e.target.value)}
+                        className={styles.select}
+                      >
+                        <option value="">不使用（走步骤 1 模板任务）</option>
+                        {savedAgents.map((a) => (
+                          <option key={a.agent_id} value={a.agent_id}>
+                            {a.name}
+                            {a.status ? `（${a.status === "published" ? "已发布" : "草稿"}）` : ""}
+                          </option>
+                        ))}
+                        {agentModeId && !savedAgents.some((a) => a.agent_id === agentModeId) && (
+                          <option value={agentModeId}>当前人设 {agentModeId}</option>
+                        )}
+                      </select>
+                      {selectedAgent?.direction === "inbound" && (
+                        <p className={styles.cardHint}>注意：该人设是呼入方向，外呼话术可能不适用。</p>
+                      )}
+                    </div>
+                    <div>
+                      <label htmlFor="supplier-name-override" className={styles.label}>
+                        供应商名称覆写（可选）
+                      </label>
+                      <input
+                        id="supplier-name-override"
+                        type="text"
+                        value={supplierNameOverride}
+                        onChange={(e) => setSupplierNameOverride(e.target.value)}
+                        placeholder={describeWhitelistNumber(targetNumber).name}
+                        className={styles.input}
+                      />
+                    </div>
+                  </div>
+
+                  {agentModeActive && (
+                    <div style={{ marginTop: 14 }}>
+                      <div className={styles.rowBetween}>
+                        <span className={styles.label}>开场白预览（只读，来自所选人设）</span>
+                        <div className={styles.row}>
+                          {agentHotwords.length > 0 ? (
+                            <>
+                              <span className={styles.cardHint}>STT 热词：</span>
+                              {agentHotwords.map((word) => (
+                                <span key={word} className={styles.badgeBlue}>
+                                  {word}
+                                </span>
+                              ))}
+                            </>
+                          ) : (
+                            <span className={styles.badge}>该人设未配置领域热词</span>
+                          )}
+                        </div>
+                      </div>
+                      <p className={styles.goalItemHint} style={{ marginTop: 6 }}>
+                        {agentOpeningPreview || "（该人设开场白为空，拨号将被服务端拒绝；请先在编辑器补全）"}
+                      </p>
+                    </div>
+                  )}
+                </section>
 
                 <section data-testid="dial-target-card" className={styles.card}>
                   <div className={styles.rowBetween}>
@@ -950,16 +1379,21 @@ export default function PhoneConsolePage() {
                         data-testid="phone-page-dial"
                         type="button"
                         disabled={
-                          !confirmed ||
-                          !consent ||
                           dialing ||
                           !readiness?.dial_enabled ||
-                          !readiness?.gateway_online
+                          !readiness?.gateway_online ||
+                          (agentModeActive
+                            ? !agentDialPayload || !consent
+                            : !confirmed || !consent)
                         }
                         onClick={() => void handleDial()}
                         className={styles.btnPrimary}
                       >
-                        {dialing ? "正在拨号…" : "发起真机拨号"}
+                        {dialing
+                          ? "正在拨号…"
+                          : agentModeActive
+                            ? "直拨选中人设"
+                            : "发起真机拨号"}
                       </button>
                     </div>
                   </div>
@@ -987,7 +1421,78 @@ export default function PhoneConsolePage() {
                       )}
                     </div>
                   )}
+
+                  {callEnded && hangupBadge && (
+                    <div
+                      data-testid="aftercall-bar"
+                      className={styles.row}
+                      style={{ marginTop: 12, justifyContent: "space-between" }}
+                    >
+                      <span
+                        className={`${hangupToneBadgeClass(hangupBadge.tone)} ${styles.tabular}`}
+                      >
+                        挂断原因：{hangupBadge.label}
+                      </span>
+                      <button
+                        data-testid="manual-redial"
+                        type="button"
+                        onClick={handleManualRedial}
+                        className={styles.btnDanger}
+                      >
+                        一键手动重拨
+                      </button>
+                    </div>
+                  )}
                 </section>
+
+                {/* W1 Day 4 Task 3：实时逐字稿监控 + 一键紧急挂断（通话进行中显示） */}
+                {sessionId && !callEnded && (
+                  <section data-testid="live-monitor-card" className={styles.card}>
+                    <div className={styles.rowBetween}>
+                      <div>
+                        <h2 className={styles.cardTitle}>实时逐字稿监控（事件流）</h2>
+                        <p className={styles.cardHint}>
+                          每 2 秒从通话事件流同步 voice.message 行，最新对白在最下方（最多保留{" "}
+                          {TRANSCRIPT_MONITOR_MAX_TURNS} 轮）。
+                        </p>
+                      </div>
+                      <button
+                        data-testid="emergency-hangup"
+                        type="button"
+                        onClick={() => void handleEmergencyHangup()}
+                        disabled={emergencyStopping}
+                        className={styles.btnDanger}
+                      >
+                        {emergencyStopping ? "挂断请求已发送…" : "一键紧急挂断"}
+                      </button>
+                    </div>
+                    {emergencyStopping && (
+                      <div className={styles.bannerError}>
+                        紧急挂断已请求，正在等待线路切断……
+                      </div>
+                    )}
+                    <div className={styles.bubbles} style={{ maxHeight: 260, overflowY: "auto" }}>
+                      {transcriptTurns.length === 0 ? (
+                        <p className={styles.emptyCell}>接通后这里按事件流实时滚动双边对白。</p>
+                      ) : (
+                        transcriptTurns.map((t) => (
+                          <div
+                            key={t.key}
+                            className={t.role === "assistant" ? styles.bubbleGroupAgent : styles.bubbleGroupUser}
+                          >
+                            <span className={styles.bubbleMeta}>
+                              {t.role === "assistant" ? "AI 采购" : "对方"}
+                              {t.interrupted ? " · 被打断" : ""}
+                            </span>
+                            <div className={t.role === "assistant" ? styles.bubbleAgent : styles.bubbleUser}>
+                              {t.text}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </section>
+                )}
 
                 <section className={styles.grid2}>
                   <div data-testid="phone-page-transcript" className={styles.card}>
@@ -1134,5 +1639,14 @@ export default function PhoneConsolePage() {
       </div>
     </div>
     </ConsoleShell>
+  );
+}
+
+/** useSearchParams 需要 Suspense 边界（Next 15 静态预渲染要求），页面主体包在内层。 */
+export default function PhoneConsolePage() {
+  return (
+    <Suspense fallback={null}>
+      <PhoneConsoleInner />
+    </Suspense>
   );
 }

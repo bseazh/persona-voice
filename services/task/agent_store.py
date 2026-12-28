@@ -20,6 +20,7 @@ from services.task.main_agent.intake import (
 from services.task.runtime.checkpointer import SQLiteCheckpointer
 from services.task.schemas import (
     CallTaskSpec,
+    FieldScope,
     FieldSpec,
     InquiryTaskSpec,
     SubjectSpec,
@@ -274,6 +275,87 @@ def _build_default_opening(spec: InquiryTaskSpec) -> str:
     subject_label = spec.subjects[0].label if spec.subjects else "相关产品"
     buyer = (spec.buyer_identity or "采购专员").strip()
     return f"您好，我是{buyer}，想咨询一下{subject_label}的报价和供货情况，您现在方便吗？"
+
+
+AGENT_HOTWORDS_CAP = 100
+
+
+def _clean_hotword_tokens(raw_items: Any, *, limit: int = AGENT_HOTWORDS_CAP) -> list[str]:
+    """热词候选清洗：只收 str、strip、丢空白/单字、casefold 去重、首现顺序、截 limit。
+
+    语义对齐 ``services/agent/qwen_streaming_stt._normalize_hotwords``（适配器侧
+    还会再钳一次，这里提前清洗让桥/路由拿到同一形状）；任何脏项逐个跳过不抛。
+    """
+    cap = max(0, int(limit))
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in raw_items or []:
+        if len(result) >= cap:
+            break
+        if not isinstance(item, str):
+            continue
+        token = item.strip()
+        if len(token) < 2:
+            continue
+        key = token.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(token)
+    return result
+
+
+def _subject_hotword_candidates(subjects: Any) -> list[str]:
+    """收集 subject 的标签与参考型号候选；dict / pydantic 两形状都收，脏行逐项跳过。"""
+    if not isinstance(subjects, (list, tuple)):
+        return []
+    candidates: list[str] = []
+    for subject in subjects:
+        if isinstance(subject, dict):
+            label = subject.get("label")
+            models = subject.get("reference_models")
+        else:
+            label = getattr(subject, "label", None)
+            models = getattr(subject, "reference_models", None)
+        if isinstance(label, str):
+            candidates.append(label)
+        if isinstance(models, (list, tuple)):
+            candidates.extend(item for item in models if isinstance(item, str))
+    return candidates
+
+
+def extract_agent_hotwords(agent: AgentRecord, call_spec: CallTaskSpec) -> list[str]:
+    """提取智能体的领域 ASR 热词：subject 标签/参考型号 + 显式 advanced_voice.hotwords。
+
+    顺序：编译规格里 subjects 的标签与参考型号在前，操作员在 ``advanced_voice``
+    里配的显式热词在后；strip、casefold 去重、保持首现顺序、封顶 100
+    （``AGENT_HOTWORDS_CAP``，与 STT 适配器 ``_normalize_hotwords`` 的上限同值）。
+    ``agent-compile-spec`` 桥命令与 STT 热词透传共用本函数，提取逻辑只此一份。
+    """
+    candidates = _subject_hotword_candidates(getattr(call_spec, "subjects", None))
+    explicit = (agent.advanced_voice or {}).get("hotwords")
+    if isinstance(explicit, (list, tuple)):
+        candidates.extend(explicit)
+    return _clean_hotword_tokens(candidates)
+
+
+def extract_hotwords_from_call_task_spec(raw_spec: dict | None) -> tuple[str, ...]:
+    """worker 接房配置里的编译规格 → STT 热词元组（纯助手，agent.py 导入使用）。
+
+    显式 ``hotwords`` 键（list/tuple 且清洗后非空）优先；缺键、非 list、清洗后为空
+    一律回落 ``subjects`` 标签/型号。``None``、非 dict、任何脏形状都返回空元组，
+    绝不抛——热词缺失不允许打断 STT 启动（W1 Day 4）。
+    """
+    if not isinstance(raw_spec, dict):
+        return ()
+    explicit = raw_spec.get("hotwords")
+    if isinstance(explicit, (list, tuple)):
+        cleaned = _clean_hotword_tokens(explicit)
+        if cleaned:
+            return tuple(cleaned)
+    return tuple(
+        _clean_hotword_tokens(_subject_hotword_candidates(raw_spec.get("subjects")))
+    )
 
 
 class AgentStore:
@@ -589,18 +671,24 @@ class AgentStore:
         if agent.task_spec:
             inquiry = InquiryTaskSpec.model_validate(agent.task_spec)
         else:
+            # 修复一处潜伏崩溃（W1 Day 4 热词透传测试期间发现，Task 2 直拨编译依赖
+            # 本分支）：原写法用了不存在的 TransactionType.OTHER 与 FieldSpec 的旧
+            # 字段名（key/data_type/required），任何空 task_spec 智能体一编译就
+            # AttributeError/ValidationError。按现 schema 补最小合法形状，语义不变：
+            # 单 subject 锚定智能体名 + 一个 quote_summary 目标字段；枚举无 OTHER，
+            # 取系统默认业务场景 rental（prompt_builder 不渲染该字段，不影响话术），
+            # 报价类字段按档案惯例用 offer scope。
             inquiry = InquiryTaskSpec(
                 task_id=f"task_{agent.agent_id}",
                 profile_id=agent.source_profile_id or "custom_agent",
                 objective=agent.name,
-                transaction_type=TransactionType.OTHER,
+                transaction_type=TransactionType.RENTAL,
                 subjects=[SubjectSpec(id="item_1", label=agent.name)],
                 target_fields=[
                     FieldSpec(
-                        key="quote_summary",
+                        id="quote_summary",
                         label="核心报价",
-                        data_type="string",
-                        required=True,
+                        scope=FieldScope.OFFER,
                     )
                 ],
             )

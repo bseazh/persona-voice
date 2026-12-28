@@ -122,3 +122,257 @@ export function buyerFactEntriesForTemplate(
   }
   return entries;
 }
+
+// ============================================================================
+// W1 Day 4 Task 3：直选人设拨号 / 挂断原因归类 / 一键重拨草稿（纯函数，零 IO）。
+//
+// classifyHangupReason 的五个 UI 标签与后端真实词表的映射（词表出处见
+// web/tests/phone-dial-agent-id.test.mjs T3 段注释）：
+//   正常结束(ok)    ← ledger hangup_reason: normal_completion / time_limit_reached /
+//                     wrong_number / supplier_not_matched / user_stopped；
+//                     closed: all_questions_answered / participant_disconnected /
+//                     operator_hangup / llm_end_call:*
+//   小助理拦截(warn) ← disposition F_assistant；ledger voicemail（turn.py 把
+//                     F_assistant 映射为 VOICEMAIL）；closed: assistant_intercept:* /
+//                     skill_hangup:F_assistant / hello_streak_wechat_hangup
+//   无人接听(warn)  ← no_answer（ledger 与 closed 同名）
+//   暴躁挂断(danger) ← disposition E_hostile；ledger supplier_rejected（turn.py 把
+//                     E_hostile 映射为 SUPPLIER_REJECTED）；closed: skill_hangup:E_hostile
+//   线路异常(danger) ← ledger technical_error；closed: voice_provider_error /
+//                     agent_shutdown / phone_rejected（拨号路由建立失败落库）；
+//                     voice.dial_rejected 事件
+// 归因优先级：voice.v2_call_result 的行内 call_result.hangup_reason（超限溢出时
+// payload 只剩 {spilled,ref} 引用，跳过）> voice.call_disposition 的 disposition >
+// voice.closed 的 reason > voice.dial_rejected。认不出的 → unknown。
+// ============================================================================
+
+export type HangupTone = "ok" | "warn" | "danger";
+
+export interface HangupReasonView {
+  code: string;
+  label: string;
+  tone: HangupTone;
+}
+
+/** /api/consult/events 返回的事件行（kind 带 voice. 前缀，payload 可能是溢出引用）。 */
+export interface ConsultEventRow {
+  seq?: number;
+  kind: string;
+  payload?: Record<string, unknown> | null;
+}
+
+const HANGUP_NORMAL: HangupReasonView = { code: "normal", label: "正常结束", tone: "ok" };
+const HANGUP_ASSISTANT: HangupReasonView = { code: "assistant_intercept", label: "小助理拦截", tone: "warn" };
+const HANGUP_NO_ANSWER: HangupReasonView = { code: "no_answer", label: "无人接听", tone: "warn" };
+const HANGUP_HOSTILE: HangupReasonView = { code: "hostile", label: "暴躁挂断", tone: "danger" };
+const HANGUP_LINE_ERROR: HangupReasonView = { code: "line_error", label: "线路异常", tone: "danger" };
+const HANGUP_UNKNOWN: HangupReasonView = { code: "unknown", label: "未知原因", tone: "warn" };
+
+/** closed 事件 / 会话 reason 的前缀族：前缀本身已决定标签。 */
+const CLOSED_REASON_PREFIX_TAGS: Record<string, HangupReasonView> = {
+  assistant_intercept: HANGUP_ASSISTANT,
+  llm_end_call: HANGUP_NORMAL,
+};
+
+/** 前缀剥离后剩余部分 / disposition / ledger hangup_reason 的精确对照。 */
+const REASON_TAG_MAP: Record<string, HangupReasonView> = {
+  // ledger HangupReason（services/task/schemas/enums.py）
+  normal_completion: HANGUP_NORMAL,
+  time_limit_reached: HANGUP_NORMAL,
+  wrong_number: HANGUP_NORMAL,
+  supplier_not_matched: HANGUP_NORMAL,
+  user_stopped: HANGUP_NORMAL,
+  no_answer: HANGUP_NO_ANSWER,
+  voicemail: HANGUP_ASSISTANT,
+  supplier_rejected: HANGUP_HOSTILE,
+  technical_error: HANGUP_LINE_ERROR,
+  // disposition（services/conversation/rules.py 技能处置标签，小写后比对）
+  f_assistant: HANGUP_ASSISTANT,
+  e_hostile: HANGUP_HOSTILE,
+  f_wrong_number: HANGUP_NORMAL,
+  // closed reason 与拨号路由落库原因（无前缀、无冒号的完整字符串）
+  all_questions_answered: HANGUP_NORMAL,
+  participant_disconnected: HANGUP_NORMAL,
+  operator_hangup: HANGUP_NORMAL,
+  hello_streak_wechat_hangup: HANGUP_ASSISTANT,
+  voice_provider_error: HANGUP_LINE_ERROR,
+  agent_shutdown: HANGUP_LINE_ERROR,
+  phone_rejected: HANGUP_LINE_ERROR,
+};
+
+function classifyRawReason(raw: unknown): HangupReasonView | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const text = raw.trim().toLowerCase();
+  const colonIdx = text.indexOf(":");
+  const head = colonIdx >= 0 ? text.slice(0, colonIdx) : text;
+  const tail = colonIdx >= 0 ? text.slice(colonIdx + 1) : "";
+  if (colonIdx >= 0 && CLOSED_REASON_PREFIX_TAGS[head]) {
+    return CLOSED_REASON_PREFIX_TAGS[head];
+  }
+  if (colonIdx >= 0 && head === "skill_hangup") {
+    return REASON_TAG_MAP[tail.trim()] ?? null;
+  }
+  return REASON_TAG_MAP[text] ?? null;
+}
+
+function classifyCallResult(callResult: unknown): HangupReasonView | null {
+  if (!callResult || typeof callResult !== "object") return null;
+  const byHangupReason = classifyRawReason(
+    (callResult as { hangup_reason?: unknown }).hangup_reason,
+  );
+  if (byHangupReason) return byHangupReason;
+  // CallResult.call_outcome（M9-B：completed / pending_callback /
+  // pending_written_quote / contact_only / not_matched）都属「通话自然走完」，
+  // 挂断异常由 hangup_reason 表达，这里只作次级兜底。
+  const outcome = (callResult as { call_outcome?: unknown }).call_outcome;
+  if (typeof outcome === "string" && outcome.trim()) return HANGUP_NORMAL;
+  return null;
+}
+
+function classifyEventRows(rows: ConsultEventRow[]): HangupReasonView {
+  // 归因优先级（后往前扫，取第一个可判定的信号）：
+  // v2_call_result(行内 call_result) > call_disposition > closed > dial_rejected。
+  const candidates: Array<() => HangupReasonView | null> = [
+    () => {
+      for (const row of rows) {
+        if (row.kind !== "voice.v2_call_result") continue;
+        const payload = row.payload;
+        if (!payload || typeof payload !== "object") continue;
+        if ((payload as { spilled?: unknown }).spilled) continue; // 溢出引用，行内没有 call_result
+        const view = classifyCallResult((payload as { call_result?: unknown }).call_result);
+        if (view) return view;
+      }
+      return null;
+    },
+    () => {
+      for (const row of rows) {
+        if (row.kind !== "voice.call_disposition") continue;
+        const view = classifyRawReason((row.payload as { disposition?: unknown } | null)?.disposition);
+        if (view) return view;
+      }
+      return null;
+    },
+    () => {
+      for (const row of rows) {
+        if (row.kind !== "voice.closed") continue;
+        const view = classifyRawReason((row.payload as { reason?: unknown } | null)?.reason);
+        if (view) return view;
+      }
+      return null;
+    },
+    () => {
+      for (const row of rows) {
+        if (row.kind === "voice.dial_rejected") return HANGUP_LINE_ERROR;
+      }
+      return null;
+    },
+  ];
+  for (const pick of candidates) {
+    const view = pick();
+    if (view) return view;
+  }
+  return HANGUP_UNKNOWN;
+}
+
+function classifyStatusPayload(status: Record<string, unknown>): HangupReasonView {
+  const byCallResult = classifyCallResult(status.call_result);
+  if (byCallResult) return byCallResult;
+  const byReason = classifyRawReason(status.reason);
+  if (byReason) return byReason;
+  return HANGUP_UNKNOWN;
+}
+
+/**
+ * 把真机挂断原因归入五个 UI 标签（+unknown 兜底）。
+ * 输入二选一：
+ *  - /api/consult/events 的行数组（或单行对象）：按 voice.v2_call_result →
+ *    voice.call_disposition → voice.closed → voice.dial_rejected 优先级归因；
+ *  - /api/inquiry-v2/phone/status 的载荷对象：先 call_result.hangup_reason
+ *    （次选 call_outcome），再会话 reason 字符串。
+ */
+export function classifyHangupReason(
+  eventsOrStatus: ConsultEventRow[] | ConsultEventRow | object | null | undefined,
+): HangupReasonView {
+  if (Array.isArray(eventsOrStatus)) {
+    if (eventsOrStatus.length === 0) return HANGUP_UNKNOWN;
+    return classifyEventRows(eventsOrStatus as ConsultEventRow[]);
+  }
+  if (!eventsOrStatus || typeof eventsOrStatus !== "object") return HANGUP_UNKNOWN;
+  const obj = eventsOrStatus as Record<string, unknown>;
+  if ("kind" in obj && !("status" in obj) && !("reason" in obj) && !("call_result" in obj)) {
+    return classifyEventRows([obj as unknown as ConsultEventRow]);
+  }
+  return classifyStatusPayload(obj);
+}
+
+// ---- 直选人设拨号载荷与一键重拨草稿 ------------------------------------------
+
+export interface DirectAgentDialPayload {
+  number: string;
+  consent: boolean;
+  agent_id: string;
+  supplier_name?: string;
+}
+
+/**
+ * 构造直选人设拨号请求体：`{number, consent, agent_id, supplier_name?}`。
+ * supplier_name 空白时省略键；绝不携带 call_task（直拨模式由服务端编译）。
+ * agent_id / number 任一空白 → null（UI 层按钮禁用兜底）。
+ */
+export function buildDirectAgentDialPayload(input: {
+  agentId?: string | null;
+  number?: string | null;
+  consent?: boolean;
+  supplierName?: string | null;
+} | null | undefined): DirectAgentDialPayload | null {
+  if (!input || typeof input !== "object") return null;
+  const agentId = typeof input.agentId === "string" ? input.agentId.trim() : "";
+  const number = typeof input.number === "string" ? input.number.trim() : "";
+  if (!agentId || !number) return null;
+  const supplierName = typeof input.supplierName === "string" ? input.supplierName.trim() : "";
+  return {
+    number,
+    consent: input.consent === true,
+    agent_id: agentId,
+    ...(supplierName ? { supplier_name: supplierName } : {}),
+  };
+}
+
+export interface RedialDraft {
+  agentId: string;
+  number: string;
+  supplierName: string;
+}
+
+/**
+ * 一键重拨草稿：只保留 agent_id / 号码 / 供应商名。新 request_id / session_id 由
+ * 下一次拨号请求重新生成（服务端 randomUUID），草稿绝不携带旧通话的任何会话
+ * 标识——lastCall 里混进 session_id/request_id 也会被丢弃。
+ * 号码缺失 → null（没有号码无从重拨）。
+ */
+export function buildRedialDraft(
+  lastCall: {
+    agent_id?: string | null;
+    agentId?: string | null;
+    number?: string | null;
+    supplier_name?: string | null;
+    supplierName?: string | null;
+  } | null | undefined,
+): RedialDraft | null {
+  if (!lastCall || typeof lastCall !== "object") return null;
+  const number = typeof lastCall.number === "string" ? lastCall.number.trim() : "";
+  if (!number) return null;
+  const agentId =
+    typeof lastCall.agentId === "string" && lastCall.agentId.trim()
+      ? lastCall.agentId.trim()
+      : typeof lastCall.agent_id === "string"
+        ? lastCall.agent_id.trim()
+        : "";
+  const supplierName =
+    typeof lastCall.supplierName === "string" && lastCall.supplierName.trim()
+      ? lastCall.supplierName.trim()
+      : typeof lastCall.supplier_name === "string"
+        ? lastCall.supplier_name.trim()
+        : "";
+  return { agentId, number, supplierName };
+}

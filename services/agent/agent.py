@@ -42,6 +42,8 @@ from services.conversation.rules import (
     VAD_TIMEOUT_S,
     WAIT_FOR_HELLO_WINDOW_S,
 )
+# W1 Day 4：编译规格 → STT 领域热词的纯助手（提取逻辑只在 agent_store 一份）。
+from services.task.agent_store import extract_hotwords_from_call_task_spec
 
 logger = logging.getLogger("persona-voice-agent")
 
@@ -330,6 +332,11 @@ async def persona_voice(ctx: JobContext) -> None:
         configuration = _configuration_for_web_test_room(
             ctx.room.name, getattr(ctx.room, "metadata", None)
         )
+    # W1 Day 4：编译规格里的领域热词 → STT（显式 hotwords 键优先，缺了回落 subjects）。
+    # 任何房间种类都安全：无规格/脏形状 → 空元组，适配器自然默认，行为不变。
+    stt_hotwords = extract_hotwords_from_call_task_spec(
+        configuration.get('call_task_spec') if isinstance(configuration, dict) else None
+    )
     speech_to_text=None
     if route in ('pipeline', 'pipeline-minimax'):
         # M8.5: real-phone rooms default to the phone-balanced VAD profile (0.70s
@@ -342,10 +349,13 @@ async def persona_voice(ctx: JobContext) -> None:
         ctx.add_shutdown_callback(synthesis.aclose)
         if route == 'pipeline-minimax':
             # TTS key comes from open (MiniMax); ASR uses the saved Qwen key via stt_key.
+            # W1 Day 4：带编译规格的会话把领域热词透传给 STT（无规格 → 空元组）。
             speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None,
-                                              key=speech.get('stt_key'), workspace=speech.get('workspace')) if consultation else QwenSTT()
+                                              key=speech.get('stt_key'), workspace=speech.get('workspace'),
+                                              hotwords=stt_hotwords) if consultation else QwenSTT()
         else:
-            speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None, **speech) if consultation or os.getenv('ASR_MODE', 'streaming') == 'streaming' else QwenSTT()
+            # W1 Day 4：同上，非 consultation 的流式路径（含 web-test 试麦）同样透传。
+            speech_to_text = QwenStreamingSTT(audit=journal.emit if journal else None, hotwords=stt_hotwords, **speech) if consultation or os.getenv('ASR_MODE', 'streaming') == 'streaming' else QwenSTT()
         vad_cache = ctx.proc.userdata.get("vad_cache") if hasattr(ctx, "proc") else None
         vad_silence = profile['vad_silence']
         vad = (vad_cache.get(vad_silence) if isinstance(vad_cache, dict) else None) or _load_silero_vad(vad_silence)

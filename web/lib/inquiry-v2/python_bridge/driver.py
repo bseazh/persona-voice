@@ -40,8 +40,8 @@ services/conversation/eval_script_store.py, driver maps payload <-> store):
 Agent-compile commands (W1 Day 3, web mic-test token route; never dials a phone):
   agent-compile-spec  {agent_id, supplier?, db_path?} -> {call_task, hotwords}
                       (compile via AgentStore.compile_agent_record_to_call_spec;
-                       hotwords = MINIMAL extraction from advanced_voice.hotwords —
-                       subjects 提取与 100 上限在 W1 Day 4 (Stage 3) 升级为 extract_agent_hotwords)
+                       hotwords = extract_agent_hotwords：档案 subjects 的标签/参考型号
+                       + 显式 advanced_voice.hotwords，去重、封顶 100)
 
 mode="live" runs the real qwen responder/extractor (needs provider credentials in env);
 when credentials are absent live intake degrades to the deterministic offline template
@@ -2360,11 +2360,10 @@ def _cmd_agent_compile_spec(payload: dict[str, Any]) -> dict[str, Any]:
       路由映射 400 agent_not_found）；
     - agent 的 ``opening_template`` 空白 → ``ValueError: opening_template_required``
       （与 agents_publish 同款守卫，路由映射 400）；
-    - hotwords 本阶段只做最小提取：读 agent 记录的 ``advanced_voice.hotwords``
-      （显式键、只收 str、strip、去重、丢空白、保持首现顺序）。subjects 提取与
-      100 上限在 W1 Day 4 (Stage 3) 升级为 extract_agent_hotwords。
+    - hotwords 委托 ``extract_agent_hotwords``（W1 Day 4 Stage 3）：档案 subjects
+      的标签/参考型号 + 显式 ``advanced_voice.hotwords``，casefold 去重、封顶 100。
     """
-    from services.task.agent_store import AgentStore
+    from services.task.agent_store import AgentStore, extract_agent_hotwords
 
     agent_id = str(payload.get("agent_id") or "").strip()
     if not agent_id:
@@ -2386,16 +2385,11 @@ def _cmd_agent_compile_spec(payload: dict[str, Any]) -> dict[str, Any]:
                 phone=str(supplier_raw.get("phone") or "19221659824"),
             )
         spec = AgentStore.compile_agent_record_to_call_spec(agent, supplier)
-    hotwords: list[str] = []
-    seen: set[str] = set()
-    for raw in (agent.advanced_voice or {}).get("hotwords") or []:
-        if not isinstance(raw, str):
-            continue
-        word = raw.strip()
-        if word and word not in seen:
-            seen.add(word)
-            hotwords.append(word)
-    return {"ok": True, "call_task": spec.model_dump(mode="json"), "hotwords": hotwords}
+    return {
+        "ok": True,
+        "call_task": spec.model_dump(mode="json"),
+        "hotwords": extract_agent_hotwords(agent, spec),
+    }
 
 
 COMMANDS = {
