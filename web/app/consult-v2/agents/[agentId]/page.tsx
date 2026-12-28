@@ -28,6 +28,10 @@ import type {
 
 import { ConsoleShell } from "../../console-shell";
 import LiveVoiceTestDrawer from "@/components/consult-v2/LiveVoiceTestDrawer";
+import {
+  buildVoiceBadCaseSavePayload,
+  type VoiceTranscriptTurn,
+} from "@/components/consult-v2/voice-test-helpers";
 import styles from "./editor.module.css";
 
 type RightTab = "text" | "voice";
@@ -522,22 +526,26 @@ export default function AgentEditorPage() {
     }
   };
 
-  const runTriageDiagnose = async () => {
-    if (!selectedBadcaseId) return;
+  const runTriageDiagnose = async (
+    scriptIdOverride?: string,
+    traceTurnsOverride?: Array<{ role: string; text: string }>,
+  ) => {
+    const targetScriptId = scriptIdOverride || selectedBadcaseId;
+    if (!targetScriptId) return;
     const epoch = ++badcaseEpochRef.current;
     setTriageLoading(true);
     setBadcaseError(null);
     setApplyResult(null);
     setTriageHint(null);
     try {
-      // 离线分诊（use_llm=false，零 API 花费）：轨迹来自上一次复跑，未复跑时为 []。
+      // 离线分诊（use_llm=false，零 API 花费）：轨迹来自上一次复跑或语音对话，未复跑时为 []。
       const resp = await fetch("/api/inquiry-v2/eval-scripts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "diagnose",
-          script_id: selectedBadcaseId,
-          trace_turns: lastTraceTurns,
+          script_id: targetScriptId,
+          trace_turns: traceTurnsOverride ?? lastTraceTurns,
           use_llm: false,
         }),
       });
@@ -553,6 +561,40 @@ export default function AgentEditorPage() {
     } finally {
       setTriageLoading(false);
     }
+  };
+
+  const handleSaveVoiceAsBadCase = async (voiceTurns: VoiceTranscriptTurn[]) => {
+    const payload = buildVoiceBadCaseSavePayload(agentId, agent?.name ?? "", voiceTurns);
+    if (!payload) {
+      throw new Error("至少需要 1 句你的语音记录，才能存为坏案例。");
+    }
+    const resp = await fetch("/api/inquiry-v2/eval-scripts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      script?: EvalScriptRecordOut;
+      error?: string;
+      detail?: string;
+    };
+    if (!resp.ok || data.ok === false || !data.script) {
+      throw new Error(data.detail || data.error || "保存坏案例失败");
+    }
+    const saved = data.script;
+    const traceTurns = voiceTurns
+      .filter((t) => t.role === "customer" || t.role === "ai")
+      .map((t) => ({ role: t.role, text: t.text }));
+    setBadcaseScripts((prev) => [saved, ...prev.filter((s) => s.script_id !== saved.script_id)]);
+    setSelectedBadcaseId(saved.script_id);
+    setLastTraceTurns(traceTurns);
+    setBadcaseRun(null);
+    setTriage(null);
+    setApplyResult(null);
+    setTriageHint("已将刚才的语音通话存为坏案例，正在执行 4 桶 AI 分诊...");
+    setRightTab("text");
+    await runTriageDiagnose(saved.script_id, traceTurns);
   };
 
   const adoptTriageSuggestion = async () => {
@@ -1464,6 +1506,7 @@ export default function AgentEditorPage() {
                   openingTemplate={agent?.opening_template ?? ""}
                   systemPrompt={agent?.system_prompt ?? ""}
                   onBeforeConnect={handleAutoSaveBeforeVoiceCall}
+                  onSaveAsBadCase={handleSaveVoiceAsBadCase}
                   onClose={() => setRightTab("text")}
                 />
               )}

@@ -49,6 +49,8 @@ export interface LiveVoiceTestDrawerProps {
   inline?: boolean;
   /** 点击「开始语音通话」后、申请 LiveKit Token 前的钩子（例如自动保存草稿）。 */
   onBeforeConnect?: () => Promise<void>;
+  /** 把本次语音通话一键存为坏案例并进入 4 桶 AI 分诊。 */
+  onSaveAsBadCase?: (turns: VoiceTranscriptTurn[]) => Promise<void>;
 }
 
 type VoiceTurn = VoiceTranscriptTurn;
@@ -76,12 +78,14 @@ export default function LiveVoiceTestDrawer({
   onClose,
   inline = false,
   onBeforeConnect,
+  onSaveAsBadCase,
 }: LiveVoiceTestDrawerProps) {
   const [phase, setPhaseState] = useState<VoiceSessionState>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [firstAudioLatencyMs, setFirstAudioLatencyMs] = useState<number | null>(null);
   const [turns, setTurns] = useState<VoiceTurn[]>([]);
+  const [savingBadCase, setSavingBadCase] = useState(false);
 
   const phaseRef = useRef<VoiceSessionState>("idle");
   const mutedRef = useRef(false);
@@ -453,7 +457,7 @@ export default function LiveVoiceTestDrawer({
       startMeter(localTrack.mediaStreamTrack);
     }
     goPhase("connected_ok");
-  }, [agentId, goPhase, teardown, turnFromDataMessage, handleTranscription, startMeter, appendTurn]);
+  }, [agentId, goPhase, teardown, turnFromDataMessage, handleTranscription, startMeter, appendTurn, onBeforeConnect]);
 
   const handleToggleMute = useCallback(async () => {
     const room = roomRef.current;
@@ -480,6 +484,22 @@ export default function LiveVoiceTestDrawer({
     onClose();
   }, [teardown, onClose]);
 
+  const hasCustomerTurns = turns.some((t) => t.role === "customer" && t.text.trim().length > 0);
+
+  const handleSaveBadCaseClick = useCallback(async () => {
+    if (!onSaveAsBadCase || !hasCustomerTurns || savingBadCase) return;
+    setSavingBadCase(true);
+    setErrorMsg(null);
+    try {
+      teardown();
+      await onSaveAsBadCase(turns);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "保存坏案例失败");
+    } finally {
+      setSavingBadCase(false);
+    }
+  }, [hasCustomerTurns, onSaveAsBadCase, savingBadCase, teardown, turns]);
+
   if (!open) return null;
 
   const canStart = Boolean(agentId) && (phase === "idle" || phase === "error" || phase === "closed");
@@ -499,7 +519,25 @@ export default function LiveVoiceTestDrawer({
               : "真机同款声学参数 (phone-balanced) · 不拨号不扣费"}
           </span>
         </div>
-        {!inline && (
+        {inline && onSaveAsBadCase && (
+        <div className={styles.drawerFooter}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, color: "var(--pv-ink-muted)" }}>
+              发现答得机械或抢话？一键存为坏案例进入 4 桶 AI 分诊
+            </span>
+            <button
+              type="button"
+              className={styles.startBtn}
+              disabled={!hasCustomerTurns || savingBadCase}
+              onClick={() => void handleSaveBadCaseClick()}
+            >
+              {savingBadCase ? "保存并诊断中..." : "存为坏案例并 AI 诊断 →"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!inline && (
           <button type="button" className={styles.closeBtn} onClick={handleClose}>
             关闭
           </button>
@@ -582,6 +620,24 @@ export default function LiveVoiceTestDrawer({
           ))
         )}
       </div>
+
+      {inline && onSaveAsBadCase && (
+        <div className={styles.drawerFooter}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, color: "var(--pv-ink-muted)" }}>
+              发现答得机械或抢话？一键存为坏案例进入 4 桶 AI 分诊
+            </span>
+            <button
+              type="button"
+              className={styles.startBtn}
+              disabled={!hasCustomerTurns || savingBadCase}
+              onClick={() => void handleSaveBadCaseClick()}
+            >
+              {savingBadCase ? "保存并诊断中..." : "存为坏案例并 AI 诊断 →"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {!inline && (
         <div className={styles.drawerFooter}>

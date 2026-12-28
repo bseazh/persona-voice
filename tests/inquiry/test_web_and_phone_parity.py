@@ -95,6 +95,26 @@ class TestWebAndPhoneParity(unittest.TestCase):
         self.assertEqual(status.get("closed"), False)
         self.assertEqual(status.get("ending"), False)
 
+    def test_base_guidelines_cover_segmented_number_dictation_within_budget(self) -> None:
+        from services.task.main_agent.intake import load_profile
+
+        spec = load_profile("workstation_rental_dual")
+        wechat = next((g for g in spec.prompt_config.guidelines if g.id == "wechat_pitch"), None)
+        self.assertIsNotNone(wechat)
+        self.assertIn("分段报号", wechat.do)
+        self.assertIn("11位", wechat.do)
+        for profile_id in ("workstation_rental_dual", "plc_replacement"):
+            p_spec = load_profile(profile_id)
+            from services.task.schemas.call_task import CallTaskSpec, SupplierRef
+
+            call_spec = CallTaskSpec.from_inquiry_task(
+                p_spec,
+                supplier=SupplierRef(supplier_id="s1", name="智回", phone="19221659824"),
+                call_task_id=f"call_{profile_id}",
+            )
+            prompt = build_chat_brain_prompt(call_spec)
+            self.assertLessEqual(len(prompt), 1200, f"{profile_id} prompt exceeded 1200 chars: {len(prompt)}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -153,3 +153,46 @@ export function upsertVoiceTurn(
   };
   return [...turns.slice(-(maxTurns - 1)), created];
 }
+
+export interface VoiceBadCaseSavePayload {
+  action: "save";
+  agent_id: string;
+  title: string;
+  turns: Array<{ role: "customer"; text: string; delay_ms: number }>;
+  expectations: {
+    must_not_hangup_before_turn: number;
+    expected_grade: string | null;
+    must_extract_fields: string[];
+  };
+}
+
+/**
+ * 把「语音对话测试」中刚录到的客户 ASR 话轮打包为 POST /api/inquiry-v2/eval-scripts (action="save") 请求体。
+ * 若 0 条客户话轮返回 null，前端禁用按钮避免存入空坏案例。
+ */
+export function buildVoiceBadCaseSavePayload(
+  agentId: string,
+  agentName: string,
+  turns: VoiceTranscriptTurn[],
+): VoiceBadCaseSavePayload | null {
+  const cleanAgentId = String(agentId ?? "").trim();
+  if (!cleanAgentId) return null;
+  const customerTurns = turns
+    .filter((t) => t.role === "customer" && typeof t.text === "string" && t.text.trim().length > 0)
+    .map((t) => ({ role: "customer" as const, text: t.text.trim(), delay_ms: 400 }));
+  if (customerTurns.length === 0) return null;
+
+  const shortName = String(agentName ?? "").trim().slice(0, 20) || cleanAgentId;
+  const preview = customerTurns[0].text.slice(0, 14);
+  return {
+    action: "save",
+    agent_id: cleanAgentId,
+    title: `语音复盘：${shortName}（${preview}）`,
+    turns: customerTurns,
+    expectations: {
+      must_not_hangup_before_turn: customerTurns.length,
+      expected_grade: null,
+      must_extract_fields: [],
+    },
+  };
+}

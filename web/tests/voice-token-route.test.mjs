@@ -192,9 +192,12 @@ test("(d) buildRoomMetadata 纯助手：>20KB 返回 null（路由映射 spec_to
 // node --test 的 TypeScript 类型剥离不处理 JSX，无法直接 import .tsx；纯助手按
 // 契约放抽屉同级小模块 voice-test-helpers.ts（抽屉文件原样 re-export 保持
 // 「从抽屉导出」的 TS 使用方契约）。这里只钉纯助手行为，不钉事件形状。
-const { mapVoiceConnectError, nextVoiceSessionState, upsertVoiceTurn } = await import(
-  "../components/consult-v2/voice-test-helpers.ts"
-);
+const {
+  mapVoiceConnectError,
+  nextVoiceSessionState,
+  upsertVoiceTurn,
+  buildVoiceBadCaseSavePayload,
+} = await import("../components/consult-v2/voice-test-helpers.ts");
 
 const MIC_HINT = "无法访问麦克风：请在浏览器地址栏允许麦克风权限后重试";
 const LIVEKIT_HINT = "LiveKit 未配置：请在服务器环境变量中设置 LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET";
@@ -305,4 +308,33 @@ test("upsertVoiceTurn merges streaming partial segments by segmentId and dedupli
   // New distinct sentence appends normally
   turns = upsertVoiceTurn(turns, { role: "ai", text: "请问你们4090月租多少钱？", segmentId: "seg_ai_2", final: true }, nextId);
   assert.equal(turns.length, 3);
+});
+
+test("buildVoiceBadCaseSavePayload builds eval_scripts save payload from voice turns and returns null on 0 customer turns", () => {
+  assert.equal(
+    buildVoiceBadCaseSavePayload("ag_1", "工作站人设", [
+      { id: 1, role: "ai", text: "你好，请问是智回吗？" },
+      { id: 2, role: "system", text: "对方已结束" },
+    ]),
+    null,
+  );
+
+  const payload = buildVoiceBadCaseSavePayload("ag_1", "工作站人设", [
+    { id: 1, role: "ai", text: "你好，请问是智回吗？" },
+    { id: 2, role: "customer", text: "180" },
+    { id: 3, role: "ai", text: "好，180开头，后面几位您说下。" },
+    { id: 4, role: "customer", text: "773" },
+  ]);
+  assert.ok(payload);
+  assert.equal(payload.action, "save");
+  assert.equal(payload.agent_id, "ag_1");
+  assert.equal(payload.turns.length, 2);
+  assert.deepEqual(
+    payload.turns.map((t) => ({ role: t.role, text: t.text })),
+    [
+      { role: "customer", text: "180" },
+      { role: "customer", text: "773" },
+    ],
+  );
+  assert.equal(payload.expectations.must_not_hangup_before_turn, 2);
 });
