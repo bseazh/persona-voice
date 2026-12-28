@@ -267,3 +267,226 @@ test("(3b) 既无 agent_id 也无 call_task → 400 缺少 call_task（原始路
   assert.equal(out.ok, false);
   assert.ok(out.error.includes("call_task"));
 });
+
+// ============================================================================
+// W1 Day 4 Task 3：/consult-v2/phone 纯助手函数（append-only）。
+// 三个纯函数、零 IO、零桩依赖（不碰 @/lib/phone 与 @/lib/consultation）：
+//   - buildDirectAgentDialPayload：直选人设拨号请求体（不含 call_task）；
+//   - classifyHangupReason：把真机事件流/状态接口里的真实挂断词表归入五个 UI 标签。
+//     词表与代码库实况对齐（services/task/schemas/enums.py HangupReason、
+//     services/conversation/turn.py disposition_to_hangup_reason、
+//     consultation_voice.py 的 closed/call_disposition/dial_rejected 事件、
+//     phone/dial 路由落库的 phone_rejected）：
+//       正常结束(ok)    ← normal_completion / time_limit_reached / wrong_number /
+//                        supplier_not_matched / user_stopped；closed 前缀
+//                        llm_end_call:*、all_questions_answered、
+//                        participant_disconnected、operator_hangup
+//       小助理拦截(warn) ← disposition F_assistant、ledger voicemail、closed 前缀
+//                        assistant_intercept:* / skill_hangup:F_assistant、
+//                        hello_streak_wechat_hangup
+//       无人接听(warn)  ← no_answer（ledger 与 closed 同名）
+//       暴躁挂断(danger) ← disposition E_hostile、ledger supplier_rejected
+//                        （E_hostile 在 turn.py 映射为 SUPPLIER_REJECTED）、
+//                        closed skill_hangup:E_hostile
+//       线路异常(danger) ← technical_error、voice_provider_error、agent_shutdown、
+//                        phone_rejected、dial_rejected 事件（拨号建立失败）
+//     归因优先级：ledger v2_call_result.hangup_reason（溢出引用跳过）>
+//     call_disposition > closed > dial_rejected；认不出的 → unknown。
+//   - buildRedialDraft：一键重拨草稿只保留 agent_id/号码/供应商名；
+//     新 request_id 由拨号路由生成（草稿绝不携带旧 session/request 编号）。
+// ============================================================================
+const {
+  buildDirectAgentDialPayload,
+  classifyHangupReason,
+  buildRedialDraft,
+} = await import("../lib/inquiry-v2/phone-presets.ts");
+
+// ---- (T3-1) buildDirectAgentDialPayload：直拨请求体形状 ----------------------
+test("(T3-1a) 直拨载荷：{number, consent, agent_id}，supplier_name 空白省略、非空携带，绝不夹带 call_task", () => {
+  const minimal = buildDirectAgentDialPayload({
+    agentId: "agt-1",
+    number: "19221659824",
+    consent: true,
+    supplierName: "   ",
+  });
+  assert.deepEqual(minimal, { number: "19221659824", consent: true, agent_id: "agt-1" });
+  assert.equal("supplier_name" in minimal, false, "空白供应商名必须省略键");
+  assert.equal("call_task" in minimal, false, "直拨模式绝不携带 call_task");
+  assert.equal("title" in minimal, false);
+
+  const full = buildDirectAgentDialPayload({
+    agentId: "  agt-1  ",
+    number: " 19221659824 ",
+    consent: true,
+    supplierName: "优易电脑租赁（深圳）有限公司",
+  });
+  assert.equal(full.agent_id, "agt-1", "agent_id 必须去除首尾空白");
+  assert.equal(full.number, "19221659824");
+  assert.equal(full.supplier_name, "优易电脑租赁（深圳）有限公司", "非空供应商名必须透传");
+  assert.equal(
+    Object.keys(full).sort().join(","),
+    "agent_id,consent,number,supplier_name",
+    "载荷键集必须精确",
+  );
+});
+
+test("(T3-1b) 直拨载荷防御：consent 原样透传；agent_id/号码空白 → null（UI 禁用态兜底）", () => {
+  assert.equal(
+    buildDirectAgentDialPayload({ agentId: "agt-1", number: "19221659824", consent: false }).consent,
+    false,
+    "consent 只透传不做强制翻转",
+  );
+  assert.equal(
+    buildDirectAgentDialPayload({ agentId: "   ", number: "19221659824", consent: true }),
+    null,
+    "空白 agent_id 必须返回 null",
+  );
+  assert.equal(
+    buildDirectAgentDialPayload({ agentId: "agt-1", number: "", consent: true }),
+    null,
+    "空号码必须返回 null",
+  );
+  assert.equal(buildDirectAgentDialPayload(null), null);
+});
+
+// ---- (T3-2) classifyHangupReason：五个标签 + unknown 兜底 --------------------
+test("(T3-2a) 正常结束：participant_disconnected / llm_end_call 前缀 / normal_completion → ok", () => {
+  const expect = { code: "normal", label: "正常结束", tone: "ok" };
+  for (const input of [
+    { status: "closed", reason: "participant_disconnected" },
+    { status: "closed", reason: "operator_hangup" },
+    { status: "closed", reason: "all_questions_answered" },
+    { status: "closed", reason: "llm_end_call:all_questions_answered" },
+    { call_result: { hangup_reason: "normal_completion" } },
+    { call_result: { hangup_reason: "time_limit_reached" } },
+    { call_result: { hangup_reason: "wrong_number" } },
+    { call_result: { hangup_reason: "supplier_not_matched" } },
+    { call_result: { hangup_reason: "user_stopped" } },
+  ]) {
+    assert.deepEqual(classifyHangupReason(input), expect, JSON.stringify(input));
+  }
+});
+
+test("(T3-2b) 小助理拦截：F_assistant 处置 / voicemail / assistant_intercept 与 skill_hangup 前缀 → warn", () => {
+  const expect = { code: "assistant_intercept", label: "小助理拦截", tone: "warn" };
+  for (const input of [
+    { kind: "voice.call_disposition", payload: { disposition: "F_assistant" } },
+    { call_result: { hangup_reason: "voicemail" } },
+    { kind: "voice.closed", payload: { reason: "assistant_intercept:ivr_menu" } },
+    { kind: "voice.closed", payload: { reason: "skill_hangup:F_assistant" } },
+    { kind: "voice.closed", payload: { reason: "hello_streak_wechat_hangup" } },
+  ]) {
+    assert.deepEqual(classifyHangupReason(input), expect, JSON.stringify(input));
+  }
+});
+
+test("(T3-2c) 无人接听：no_answer（ledger 与 closed 同名）→ warn", () => {
+  const expect = { code: "no_answer", label: "无人接听", tone: "warn" };
+  assert.deepEqual(classifyHangupReason({ call_result: { hangup_reason: "no_answer" } }), expect);
+  assert.deepEqual(
+    classifyHangupReason([{ kind: "voice.closed", payload: { reason: "no_answer" } }]),
+    expect,
+  );
+});
+
+test("(T3-2d) 暴躁挂断：E_hostile 处置 / ledger supplier_rejected / skill_hangup:E_hostile → danger", () => {
+  const expect = { code: "hostile", label: "暴躁挂断", tone: "danger" };
+  for (const input of [
+    { kind: "voice.call_disposition", payload: { disposition: "E_hostile" } },
+    { call_result: { hangup_reason: "supplier_rejected" } },
+    { kind: "voice.closed", payload: { reason: "skill_hangup:E_hostile" } },
+  ]) {
+    assert.deepEqual(classifyHangupReason(input), expect, JSON.stringify(input));
+  }
+});
+
+test("(T3-2e) 线路异常：technical_error / voice_provider_error / agent_shutdown / phone_rejected / dial_rejected → danger", () => {
+  const expect = { code: "line_error", label: "线路异常", tone: "danger" };
+  for (const input of [
+    { call_result: { hangup_reason: "technical_error" } },
+    { status: "closed", reason: "voice_provider_error" },
+    { status: "closed", reason: "agent_shutdown" },
+    { status: "closed", reason: "phone_rejected" },
+    [{ kind: "voice.dial_rejected", payload: { reason: "opening_template_missing" } }],
+  ]) {
+    assert.deepEqual(classifyHangupReason(input), expect, JSON.stringify(input));
+  }
+});
+
+test("(T3-2f) 归因优先级：v2_call_result(行内) > call_disposition > closed > dial_rejected；溢出引用跳过", () => {
+  // 行内 ledger 结果压过一切。
+  const inline = [
+    { seq: 1, kind: "voice.call_disposition", payload: { disposition: "F_assistant" } },
+    { seq: 2, kind: "voice.v2_call_result", payload: { call_result: { hangup_reason: "supplier_rejected" } } },
+  ];
+  assert.deepEqual(classifyHangupReason(inline), { code: "hostile", label: "暴躁挂断", tone: "danger" });
+
+  // v2_call_result 超限溢出（payload 只剩引用，无 call_result）→ 跳过，落到 disposition。
+  const spilled = [
+    { seq: 1, kind: "voice.closed", payload: { reason: "participant_disconnected" } },
+    { seq: 2, kind: "voice.call_disposition", payload: { disposition: "E_hostile" } },
+    { seq: 3, kind: "voice.v2_call_result", payload: { spilled: true, ref: "evt-4.json" } },
+  ];
+  assert.deepEqual(classifyHangupReason(spilled), { code: "hostile", label: "暴躁挂断", tone: "danger" });
+
+  // disposition 压过 closed。
+  assert.deepEqual(
+    classifyHangupReason([
+      { seq: 1, kind: "voice.closed", payload: { reason: "participant_disconnected" } },
+      { seq: 2, kind: "voice.call_disposition", payload: { disposition: "E_hostile" } },
+    ]),
+    { code: "hostile", label: "暴躁挂断", tone: "danger" },
+  );
+
+  // 只有溢出 v2_call_result + closed → closed 兜底。
+  assert.deepEqual(
+    classifyHangupReason([
+      { seq: 1, kind: "voice.v2_call_result", payload: { spilled: true, ref: "evt-1.json" } },
+      { seq: 2, kind: "voice.closed", payload: { reason: "no_answer" } },
+    ]),
+    { code: "no_answer", label: "无人接听", tone: "warn" },
+  );
+});
+
+test("(T3-2g) 兜底：认不出的原因 / 空事件流 / null → unknown 未知原因 warn", () => {
+  assert.deepEqual(classifyHangupReason({ status: "closed", reason: "future_reason_xyz" }), {
+    code: "unknown",
+    label: "未知原因",
+    tone: "warn",
+  });
+  assert.deepEqual(classifyHangupReason([]), { code: "unknown", label: "未知原因", tone: "warn" });
+  assert.deepEqual(classifyHangupReason(null), { code: "unknown", label: "未知原因", tone: "warn" });
+  assert.deepEqual(classifyHangupReason(undefined), { code: "unknown", label: "未知原因", tone: "warn" });
+});
+
+// ---- (T3-3) buildRedialDraft：一键重拨草稿 ----------------------------------
+test("(T3-3) 重拨草稿：保留 agent_id/号码/供应商名，绝不携带旧 session/request 编号", () => {
+  const draft = buildRedialDraft({
+    agent_id: "agt-9",
+    number: "13802559061",
+    supplier_name: "显控科技（深圳宝安）",
+    // 旧通话的标识混进 lastCall 也绝不许泄漏到草稿里：
+    session_id: "old-session-id",
+    sessionId: "old-session-id",
+    request_id: "old-request-id",
+    requestId: "old-request-id",
+  });
+  assert.deepEqual(draft, {
+    agentId: "agt-9",
+    number: "13802559061",
+    supplierName: "显控科技（深圳宝安）",
+  });
+  for (const key of ["session_id", "sessionId", "request_id", "requestId", "consent"]) {
+    assert.equal(key in draft, false, `重拨草稿绝不能携带旧标识 ${key}`);
+  }
+
+  // 页面内存态的驼峰输入同款保留；供应商名缺省补空串。
+  assert.deepEqual(
+    buildRedialDraft({ agentId: "agt-9", number: "13802559061" }),
+    { agentId: "agt-9", number: "13802559061", supplierName: "" },
+  );
+
+  // 防御：号码缺失 → null（没有号码无从重拨）。
+  assert.equal(buildRedialDraft({ agent_id: "agt-9" }), null);
+  assert.equal(buildRedialDraft(null), null);
+});
