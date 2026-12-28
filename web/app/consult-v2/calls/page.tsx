@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ConsoleShell } from "../console-shell";
 import styles from "../console.module.css";
 import {
+  buildBadCaseExtractPayload,
+  buildCallRedialHref,
   buildCallsCsv,
   buildCallsMarkdown,
   formatBytes,
@@ -13,6 +15,7 @@ import {
   statusLabel,
   type CallSummaryRow,
 } from "@/lib/inquiry-v2/calls-export";
+import { classifyHangupReason, type HangupTone } from "@/lib/inquiry-v2/phone-presets";
 import type { TurnTraceCard } from "@/lib/inquiry-v2/call-archive";
 import {
   computeRadarPolygonPoints,
@@ -39,6 +42,7 @@ type CallScoreView = {
 type ArchiveDetail = {
   call_id: string;
   header: {
+    id?: string;
     title: string;
     phone_number: string | null;
     status: string;
@@ -47,6 +51,7 @@ type ArchiveDetail = {
     created_at: string | null;
     ended_at: string | null;
     duration_ms: number | null;
+    agent_id?: string | null;
   };
   /** 全链路白盒：一轮一卡；白盒监控上线前的通话为空数组。 */
   trace: TurnTraceCard[];
@@ -66,6 +71,8 @@ type ArchiveDetail = {
   };
   telemetry?: {
     tts_cost_cny_est?: number | null;
+    qa_status?: string | null;
+    qa_error?: string | null;
     qa_report?: QaReportView | null;
     score?: CallScoreView | null;
   };
@@ -115,6 +122,25 @@ function statusBadgeClass(row: CallSummaryRow): string {
   if (row.status === "active") return styles.badgeAmber;
   if (row.recording.available || row.message_count > 0) return styles.badgeGreen;
   return styles.badge;
+}
+
+function hangupBadgeClass(tone: HangupTone): string {
+  if (tone === "ok") return styles.badgeGreen;
+  if (tone === "danger") return styles.badgeRed;
+  return styles.badgeAmber;
+}
+
+function rowHangupView(row: CallSummaryRow) {
+  return classifyHangupReason({
+    reason: row.reason,
+    call_result:
+      row.summary.hangup_reason || row.summary.outcome
+        ? {
+            hangup_reason: row.summary.hangup_reason,
+            call_outcome: row.summary.outcome,
+          }
+        : undefined,
+  });
 }
 
 /** 去掉【…】标题行，只留正文（标题在行首已经显示）。 */
@@ -337,6 +363,13 @@ export default function CallsSummaryPage() {
   const [liveScore, setLiveScore] = useState<CallScoreView | null>(null);
   const [qaLoading, setQaLoading] = useState(false);
   const [qaError, setQaError] = useState<string | null>(null);
+  const [badCaseLoading, setBadCaseLoading] = useState(false);
+  const [badCaseError, setBadCaseError] = useState<string | null>(null);
+  const [badCaseToast, setBadCaseToast] = useState<{
+    scriptId: string;
+    title: string;
+    agentId: string;
+  } | null>(null);
 
   const loadCalls = useCallback(async () => {
     setLoading(true);
@@ -379,6 +412,8 @@ export default function CallsSummaryPage() {
     setLiveQaReport(null);
     setLiveScore(null);
     setQaError(null);
+    setBadCaseError(null);
+    setBadCaseToast(null);
     try {
       const res = await fetch(`/api/inquiry-v2/calls/${encodeURIComponent(callId)}`, {
         cache: "no-store",
@@ -505,6 +540,16 @@ export default function CallsSummaryPage() {
       }
       setLiveQaReport(data.qa_report ?? null);
       setLiveScore(data.score ?? null);
+      // 刷新档案详情，同步更新 qa_status / qa_report / score
+      const refreshRes = await fetch(`/api/inquiry-v2/calls/${encodeURIComponent(selectedId)}`, {
+        cache: "no-store",
+      });
+      if (refreshRes.ok) {
+        const refreshed = (await refreshRes.json().catch(() => null)) as
+          | (ArchiveDetail & { ok?: boolean })
+          | null;
+        if (refreshed?.ok) setDetail(refreshed);
+      }
     } catch {
       setQaError("质检请求失败，请稍后重试");
     } finally {
@@ -512,8 +557,71 @@ export default function CallsSummaryPage() {
     }
   }, [detail, selectedId, selectedRow?.duration_ms]);
 
+  const badCasePayload = useMemo(() => buildBadCaseExtractPayload(detail), [detail]);
+
+  const handleExportBadCase = useCallback(async () => {
+    if (!badCasePayload) {
+      setBadCaseError("本通电话暂无对方有效发言，无法生成坏案例台词本");
+      return;
+    }
+    setBadCaseLoading(true);
+    setBadCaseError(null);
+    setBadCaseToast(null);
+    try {
+      const res = await fetch("/api/inquiry-v2/eval-scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(badCasePayload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        script?: { script_id?: string; title?: string; agent_id?: string };
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setBadCaseError(data.error || "导出坏案例台词本失败");
+        return;
+      }
+      setBadCaseToast({
+        scriptId: data.script?.script_id || "",
+        title: data.script?.title || badCasePayload.title,
+        agentId: data.script?.agent_id || badCasePayload.agent_id,
+      });
+    } catch {
+      setBadCaseError("网络请求失败，请稍后重试");
+    } finally {
+      setBadCaseLoading(false);
+    }
+  }, [badCasePayload]);
+
   const activeQaReport = liveQaReport ?? detail?.telemetry?.qa_report ?? null;
   const activeScore = liveScore ?? detail?.telemetry?.score ?? null;
+  const qaStatus = detail?.telemetry?.qa_status ?? null;
+  const needsQaRetry = qaStatus === "pending_retry" || !activeQaReport;
+  const drawerHangupView = useMemo(() => {
+    if (!detail && !selectedRow) return null;
+    return classifyHangupReason({
+      reason: detail?.header.reason ?? selectedRow?.reason ?? null,
+      call_result:
+        detail?.result.call_result ??
+        (detail?.result.hangup_reason
+          ? { hangup_reason: detail.result.hangup_reason }
+          : selectedRow?.summary.hangup_reason || selectedRow?.summary.outcome
+            ? {
+                hangup_reason: selectedRow?.summary.hangup_reason,
+                call_outcome: selectedRow?.summary.outcome,
+              }
+            : undefined),
+    });
+  }, [detail, selectedRow]);
+  const drawerRedialHref = useMemo(
+    () =>
+      buildCallRedialHref({
+        agentId: detail?.header.agent_id ?? selectedRow?.agent_id ?? selectedRow?.summary.agent_id ?? null,
+        phoneNumber: detail?.header.phone_number ?? selectedRow?.phone_number ?? null,
+      }),
+    [detail?.header.agent_id, detail?.header.phone_number, selectedRow],
+  );
   const qaBadge = formatQaBadge(activeQaReport?.grade ?? null);
   const ttsCostLabel = formatTtsCostCny(detail?.telemetry?.tts_cost_cny_est ?? null);
   const canRenderRadar = shouldRenderRadarChart(activeScore);
@@ -672,70 +780,97 @@ export default function CallsSummaryPage() {
                       <th>状态</th>
                       <th className={styles.textRight}>时长</th>
                       <th className={styles.textCenter}>录音</th>
+                      <th className={styles.textRight}>操作</th>
                     </tr>
                   </thead>
                   <tbody>
                     {loading && (
                       <tr>
-                        <td colSpan={9} className={styles.emptyCell}>
+                        <td colSpan={10} className={styles.emptyCell}>
                           正在加载通话记录…
                         </td>
                       </tr>
                     )}
                     {!loading && filtered.length === 0 && (
                       <tr>
-                        <td colSpan={9} className={styles.emptyCell}>
+                        <td colSpan={10} className={styles.emptyCell}>
                           暂无符合条件的通话记录
                         </td>
                       </tr>
                     )}
                     {!loading &&
-                      filtered.map((row) => (
-                        <tr
-                          key={row.id}
-                          onClick={() => void openDetail(row.id)}
-                          className={`${styles.tableRowClickable} ${
-                            row.id === selectedId ? styles.tableRowSelected : ""
-                          }`}
-                        >
-                          <td>
-                            <div className={styles.cellMain}>
-                              {row.summary.supplier_name || row.title || "未命名通话"}
-                            </div>
-                            <div className={styles.cellSub}>
-                              {formatTime(row.created_at)} · {row.message_count} 条对话
-                            </div>
-                          </td>
-                          <td className={`${styles.mono} ${styles.tabular}`}>
-                            {row.phone_number || "—"}
-                          </td>
-                          <td>
-                            {row.summary.recommended_model || <span className={styles.cellEmpty}>—</span>}
-                          </td>
-                          <td className={styles.tabular}>
-                            {row.summary.price || <span className={styles.cellEmpty}>—</span>}
-                          </td>
-                          <td>
-                            {row.summary.stock || <span className={styles.cellEmpty}>—</span>}
-                          </td>
-                          <td>
-                            {row.summary.invoice || <span className={styles.cellEmpty}>—</span>}
-                          </td>
-                          <td>
-                            <span className={statusBadgeClass(row)}>{statusLabel(row)}</span>
-                          </td>
-                          <td className={`${styles.textRight} ${styles.tabular}`}>
-                            {formatDuration(row.duration_ms)}
-                          </td>
-                          <td className={styles.textCenter}>
-                            {row.recording.available ? (
-                              <span className={styles.badgeBlue}>可播放</span>
-                            ) : (
-                              <span className={styles.cellEmpty}>暂无</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                      filtered.map((row) => {
+                        const hangup = rowHangupView(row);
+                        const redialHref = buildCallRedialHref({
+                          agentId: row.agent_id ?? row.summary.agent_id ?? null,
+                          phoneNumber: row.phone_number,
+                        });
+                        return (
+                          <tr
+                            key={row.id}
+                            onClick={() => void openDetail(row.id)}
+                            className={`${styles.tableRowClickable} ${
+                              row.id === selectedId ? styles.tableRowSelected : ""
+                            }`}
+                          >
+                            <td>
+                              <div className={styles.cellMain}>
+                                {row.summary.supplier_name || row.title || "未命名通话"}
+                              </div>
+                              <div className={styles.cellSub}>
+                                {formatTime(row.created_at)} · {row.message_count} 条对话
+                              </div>
+                            </td>
+                            <td className={`${styles.mono} ${styles.tabular}`}>
+                              {row.phone_number || "—"}
+                            </td>
+                            <td>
+                              {row.summary.recommended_model || <span className={styles.cellEmpty}>—</span>}
+                            </td>
+                            <td className={styles.tabular}>
+                              {row.summary.price || <span className={styles.cellEmpty}>—</span>}
+                            </td>
+                            <td>
+                              {row.summary.stock || <span className={styles.cellEmpty}>—</span>}
+                            </td>
+                            <td>
+                              {row.summary.invoice || <span className={styles.cellEmpty}>—</span>}
+                            </td>
+                            <td>
+                              <div className={styles.row} style={{ gap: 6, flexWrap: "wrap" }}>
+                                <span className={statusBadgeClass(row)}>{statusLabel(row)}</span>
+                                {hangup.code !== "unknown" && (
+                                  <span className={hangupBadgeClass(hangup.tone)}>{hangup.label}</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className={`${styles.textRight} ${styles.tabular}`}>
+                              {formatDuration(row.duration_ms)}
+                            </td>
+                            <td className={styles.textCenter}>
+                              {row.recording.available ? (
+                                <span className={styles.badgeBlue}>可播放</span>
+                              ) : (
+                                <span className={styles.cellEmpty}>暂无</span>
+                              )}
+                            </td>
+                            <td className={styles.textRight}>
+                              {row.status !== "active" && row.phone_number ? (
+                                <Link
+                                  href={redialHref}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className={styles.btnGhost}
+                                  style={{ color: "var(--blue)" }}
+                                >
+                                  一键重拨
+                                </Link>
+                              ) : (
+                                <span className={styles.cellEmpty}>—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
@@ -754,21 +889,35 @@ export default function CallsSummaryPage() {
           <aside className={styles.drawerPanel} role="dialog" aria-label="通话详情">
             <div className={styles.drawerHeader}>
               <div>
-                <h2 className={styles.cardTitle}>
-                  {selectedRow?.summary.supplier_name ||
-                    detail?.header.title ||
-                    selectedRow?.title ||
-                    "通话详情"}
-                </h2>
+                <div className={styles.row} style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <h2 className={styles.cardTitle}>
+                    {selectedRow?.summary.supplier_name ||
+                      detail?.header.title ||
+                      selectedRow?.title ||
+                      "通话详情"}
+                  </h2>
+                  {drawerHangupView && (
+                    <span className={hangupBadgeClass(drawerHangupView.tone)}>
+                      {drawerHangupView.label}
+                    </span>
+                  )}
+                </div>
                 <p className={styles.cellSub}>
                   {selectedRow?.phone_number || detail?.header.phone_number || "—"} ·{" "}
                   {formatTime(selectedRow?.created_at || detail?.header.created_at || null)} ·{" "}
                   {formatDuration(selectedRow?.duration_ms ?? detail?.header.duration_ms ?? null)}
                 </p>
               </div>
-              <button type="button" onClick={() => setSelectedId(null)} className={styles.btnGhost}>
-                关闭
-              </button>
+              <div className={styles.row} style={{ gap: 8 }}>
+                {(detail?.header.phone_number || selectedRow?.phone_number) && (
+                  <Link href={drawerRedialHref} className={styles.btn}>
+                    一键重拨
+                  </Link>
+                )}
+                <button type="button" onClick={() => setSelectedId(null)} className={styles.btnGhost}>
+                  关闭
+                </button>
+              </div>
             </div>
 
             <div className={styles.drawerBody}>
@@ -812,18 +961,58 @@ export default function CallsSummaryPage() {
                     <span className={styles.costPill} title="预估 TTS 合成费用">
                       TTS 成本 {ttsCostLabel}
                     </span>
+                    {qaStatus === "pending_retry" && (
+                      <span
+                        className={styles.badgeAmber}
+                        title={detail?.telemetry?.qa_error || "挂断后自动质检超时或失败，可点击重新质检"}
+                      >
+                        待重试质检
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    className={styles.btn}
-                    disabled={qaLoading || detailLoading || !detail || detail.transcript.length === 0}
-                    onClick={() => void handleRunLiveQa()}
-                  >
-                    {qaLoading ? "质检中…" : "实时质检"}
-                  </button>
+                  <div className={styles.row} style={{ gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      disabled={qaLoading || detailLoading || !detail || detail.transcript.length === 0}
+                      onClick={() => void handleRunLiveQa()}
+                    >
+                      {qaLoading ? "质检中…" : needsQaRetry ? "重新质检" : "实时质检"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      disabled={badCaseLoading || detailLoading || !badCasePayload}
+                      title={
+                        badCasePayload
+                          ? "提取对方真实台词生成坏案例台词本"
+                          : "本通电话暂无对方有效发言，无法生成坏案例台词本"
+                      }
+                      onClick={() => void handleExportBadCase()}
+                    >
+                      {badCaseLoading ? "生成中…" : "一键转为坏案例台词本"}
+                    </button>
+                  </div>
                 </div>
 
                 {qaError && <div className={styles.bannerError}>{qaError}</div>}
+                {badCaseError && <div className={styles.bannerError}>{badCaseError}</div>}
+                {badCaseToast && (
+                  <div className={styles.bannerSuccess}>
+                    已生成坏案例台词本「{badCaseToast.title}」
+                    {badCaseToast.scriptId ? `（${badCaseToast.scriptId}）` : ""}。{" "}
+                    <Link
+                      href={
+                        badCaseToast.agentId
+                          ? `/consult-v2/agents/${encodeURIComponent(badCaseToast.agentId)}`
+                          : "/consult-v2/eval"
+                      }
+                      style={{ color: "inherit", textDecoration: "underline", fontWeight: 600 }}
+                    >
+                      前往人设工作台复跑与 Plan B 诊断 →
+                    </Link>
+                  </div>
+                )}
 
                 {Array.isArray(activeQaReport?.tags) && activeQaReport.tags.length > 0 && (
                   <div className={styles.tagList}>

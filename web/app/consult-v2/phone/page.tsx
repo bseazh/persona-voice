@@ -235,6 +235,7 @@ function PhoneConsoleInner() {
   const agentsEpochRef = useRef(0);
   const transcriptTimerRef = useRef<number | null>(null);
   const transcriptEpochRef = useRef(0);
+  const hasUrlNumberRef = useRef(false);
   // 拨号瞬间的上下文快照（一键重拨只允许从这里取，不携带旧会话标识）。
   const dialedContextRef = useRef<{ agent_id: string; number: string; supplier_name: string } | null>(
     null,
@@ -292,7 +293,7 @@ function PhoneConsoleInner() {
       const data = (await res.json().catch(() => ({}))) as PhoneReadinessState;
       setNeedsLogin(false);
       setReadiness(data);
-      if (Array.isArray(data.whitelist) && data.whitelist.length > 0) {
+      if (Array.isArray(data.whitelist) && data.whitelist.length > 0 && !hasUrlNumberRef.current) {
         setTargetNumber((prev) =>
           data.whitelist!.includes(prev)
             ? prev
@@ -350,10 +351,16 @@ function PhoneConsoleInner() {
     };
   }, [loadProfiles, checkReadiness, loadAgents]);
 
-  // ?agent_id= 直选预选：URL 带了编号就等列表到位后自动选中。
+  // ?agent_id= 与 ?number= 直选预选：URL 带了参数就自动预填（一键重拨落地，知情确认需重新勾选）。
   useEffect(() => {
     const wanted = (searchParams.get("agent_id") || "").trim();
     if (wanted) setPendingUrlAgentId(wanted);
+    const wantedNumber = (searchParams.get("number") || "").trim();
+    if (wantedNumber) {
+      hasUrlNumberRef.current = true;
+      setTargetNumber(wantedNumber);
+      setConsent(false);
+    }
   }, [searchParams]);
 
   useEffect(() => {
