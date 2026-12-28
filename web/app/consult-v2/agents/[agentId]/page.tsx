@@ -7,12 +7,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   assembleRunResultFromCell,
   buildBadCaseRunPayload,
-  buildCompiledPromptPreview,
   buildOpeningAuditionRequest,
   checkPromptBudget,
   clampAdvancedVoiceConfig,
   describeRegressionOutcome,
-  evaluateAgentReadiness,
   formatTriageCardView,
   serializeAgentSavePayload,
   togglePresetSelection,
@@ -32,16 +30,7 @@ import { ConsoleShell } from "../../console-shell";
 import LiveVoiceTestDrawer from "@/components/consult-v2/LiveVoiceTestDrawer";
 import styles from "./editor.module.css";
 
-type EditorTab = "basic" | "skills" | "knowledge" | "analysis" | "flow" | "advanced";
-
-const TABS: Array<{ id: EditorTab; label: string }> = [
-  { id: "basic", label: "基础" },
-  { id: "skills", label: "技能" },
-  { id: "knowledge", label: "知识" },
-  { id: "analysis", label: "分析" },
-  { id: "flow", label: "流程" },
-  { id: "advanced", label: "高级" },
-];
+type RightTab = "text" | "voice";
 
 const PRESET_OPTIONS = [
   { id: "noise_guard", label: "杂音/听不清安抚" },
@@ -49,19 +38,6 @@ const PRESET_OPTIONS = [
   { id: "wechat_handoff", label: "引导加微信" },
   { id: "price_anchor", label: "直接报预算锚点" },
   { id: "short_turn", label: "口语短句两句内" },
-];
-
-const SKILL_OPTIONS = [
-  { id: "skill_wechat_handoff", label: "转接微信技能" },
-  { id: "skill_callback_schedule", label: "预约回呼技能" },
-  { id: "skill_price_probe", label: "阶梯报价追问" },
-  { id: "skill_invoice_check", label: "13%专票核验" },
-];
-
-const KB_OPTIONS = [
-  { id: "workstation_rental_dual", label: "工作站租赁知识库" },
-  { id: "plc_replacement", label: "PLC 国产替代知识库" },
-  { id: "supplier_faq", label: "供应商常见异议库" },
 ];
 
 interface DrawerTurn {
@@ -92,15 +68,11 @@ export default function AgentEditorPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [activeTab, setActiveTab] = useState<EditorTab>("basic");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [customSkillInput, setCustomSkillInput] = useState("");
-  const [customKbInput, setCustomKbInput] = useState("");
-
-  // 文本测试抽屉状态
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  // 右栏测试区 Tab（文字 & 坏案例测试 | 麦克风实时试麦）
+  const [rightTab, setRightTab] = useState<RightTab>("text");
   // 麦克风实时测试抽屉（W1 Day 3：WebRTC 直连 web-test-* 房间，不拨号不扣费）
   const [voiceDrawerOpen, setVoiceDrawerOpen] = useState(false);
   const [scripts, setScripts] = useState<EvalScriptItem[]>([]);
@@ -195,7 +167,7 @@ export default function AgentEditorPage() {
   }, []);
 
   useEffect(() => {
-    if (!drawerOpen || scripts.length > 0) return;
+    if (scripts.length > 0) return;
     void (async () => {
       try {
         const resp = await fetch("/api/inquiry-v2/eval?limit=12", { cache: "no-store" });
@@ -207,14 +179,14 @@ export default function AgentEditorPage() {
           }
         }
       } catch {
-        // Ignore script preload errors in drawer; user can still type turns manually.
+        // Ignore script preload errors; user can still type turns manually.
       }
     })();
-  }, [drawerOpen, scripts.length]);
+  }, [scripts.length]);
 
-  // 打开抽屉时预载已保存的坏案例台词本（eval-scripts SQLite 清单）。
+  // 预载已保存的坏案例台词本（eval-scripts SQLite 清单）。
   useEffect(() => {
-    if (!drawerOpen || badcaseScripts.length > 0) return;
+    if (badcaseScripts.length > 0) return;
     void (async () => {
       try {
         const resp = await fetch("/api/inquiry-v2/eval-scripts?limit=50", { cache: "no-store" });
@@ -226,38 +198,14 @@ export default function AgentEditorPage() {
           }
         }
       } catch {
-        // 预载失败不打断抽屉；点「一键复跑」时再报错。
+        // 预载失败不打断页面；点「一键复跑」时再报错。
       }
     })();
-  }, [drawerOpen, badcaseScripts.length]);
+  }, [badcaseScripts.length]);
 
   const promptBudget = useMemo(
     () => checkPromptBudget(agent?.system_prompt ?? ""),
     [agent?.system_prompt],
-  );
-
-  const readiness = useMemo(
-    () =>
-      evaluateAgentReadiness({
-        name: agent?.name,
-        opening_template: agent?.opening_template,
-        system_prompt: agent?.system_prompt,
-      }),
-    [agent?.name, agent?.opening_template, agent?.system_prompt],
-  );
-
-  const compiledPreview = useMemo(
-    () =>
-      buildCompiledPromptPreview({
-        name: agent?.name,
-        direction: agent?.direction,
-        opening_template: agent?.opening_template,
-        system_prompt: agent?.system_prompt,
-        conversation_presets: agent?.conversation_presets,
-        skill_ids: agent?.skill_ids,
-        kb_ids: agent?.kb_ids,
-      }),
-    [agent],
   );
 
   const clampedVoice = useMemo(
@@ -279,19 +227,6 @@ export default function AgentEditorPage() {
         advanced_voice: {
           ...merged,
           ...clamped,
-        },
-      };
-    });
-  };
-
-  const updateTaskSpecField = (key: string, value: unknown) => {
-    setAgent((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        task_spec: {
-          ...(prev.task_spec ?? {}),
-          [key]: value,
         },
       };
     });
@@ -351,7 +286,7 @@ export default function AgentEditorPage() {
       const data = await resp.json();
       if (!resp.ok || data.ok === false) {
         if (data.error === "opening_template_required") {
-          throw new Error("发布失败：开场白模板不能为空（opening_template_required），请在「基础」Tab 填写开场白后重试。");
+          throw new Error("发布失败：开场白模板不能为空（opening_template_required），请在左侧填写开场白后重试。");
         }
         throw new Error(data.detail || data.error || "发布失败");
       }
@@ -790,12 +725,12 @@ export default function AgentEditorPage() {
   }, [agent, auditionVars, clampedVoice.tts_speed, stopAuditionAudio]);
 
   return (
-    <ConsoleShell title="智能体三栏工作台">
+    <ConsoleShell title="人设工作区">
       <div className={styles.editorRoot}>
         <header className={styles.topBar}>
           <div className={styles.topLeft}>
-            <Link href="/consult-v2/agents" className={styles.backLink}>
-              ← 返回列表
+            <Link href="/consult-v2" className={styles.backLink}>
+              ← 返回我的人设
             </Link>
             <input
               type="text"
@@ -824,34 +759,19 @@ export default function AgentEditorPage() {
             </button>
             <button
               type="button"
-              className={styles.btnAi}
-              onClick={() => setDrawerOpen(true)}
-              disabled={loading || !agent}
-            >
-              文本测试
-            </button>
-            <button
-              type="button"
               className={styles.btnSecondary}
-              onClick={() => setVoiceDrawerOpen(true)}
-              disabled={loading || !agent}
-            >
-              麦克风实时测试
-            </button>
-            <Link
-              href={`/consult-v2/phone?agent_id=${encodeURIComponent(agentId)}`}
-              className={styles.btnSecondary}
-            >
-              语音测试
-            </Link>
-            <button
-              type="button"
-              className={styles.btnPrimary}
               onClick={() => void handlePublish()}
               disabled={loading || publishing || !agent}
             >
               {publishing ? "发布中..." : "发布"}
             </button>
+            <Link
+              href={`/consult-v2/phone?agent_id=${encodeURIComponent(agentId)}`}
+              className={styles.btnPrimary}
+              style={{ textDecoration: "none" }}
+            >
+              用它打真机电话 →
+            </Link>
           </div>
         </header>
 
@@ -865,31 +785,141 @@ export default function AgentEditorPage() {
         )}
         {notice && <div className={styles.bannerSuccess}>{notice}</div>}
 
-        <nav className={styles.tabBar} aria-label="智能体配置分栏">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`${styles.tabBtn} ${activeTab === tab.id ? styles.tabBtnActive : ""}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-
         {loading || !agent ? (
-          <div className={styles.colCard}>正在加载智能体配置...</div>
+          <div className={styles.colCard}>正在加载人设配置...</div>
         ) : (
-          <div className={styles.threeCols}>
-            {/* 左栏：当前 Tab 配置 */}
+          <div className={styles.twoCols}>
+            {/* 左栏：4 项核心配置 + 默认折叠的高级语音与防呆参数 */}
             <section className={styles.colCard}>
               <h2 className={styles.colTitle}>
-                <span>{TABS.find((t) => t.id === activeTab)?.label}配置</span>
+                <span>人设与开场白配置</span>
               </h2>
 
-              {activeTab === "basic" && (
-                <>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="agent-opening">
+                  开场白模板（发布必填）
+                </label>
+                <textarea
+                  id="agent-opening"
+                  rows={3}
+                  className={styles.textarea}
+                  placeholder="例如：您好，我们这边想采购几台工作站，方便报个含税价吗？"
+                  value={agent.opening_template}
+                  onChange={(e) => updateAgentField("opening_template", e.target.value)}
+                />
+              </div>
+
+              <div className={styles.field}>
+                <span className={styles.label}>开场白一键试听（变量留空由后端智能兜底）</span>
+                <div className={styles.auditionVarRow}>
+                  <label className={styles.auditionVarItem}>
+                    <span>供应商简称</span>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={auditionVars.supplier_short}
+                      onChange={(e) =>
+                        setAuditionVars((prev) => ({ ...prev, supplier_short: e.target.value }))
+                      }
+                      placeholder="留空则智能兜底"
+                    />
+                  </label>
+                  <label className={styles.auditionVarItem}>
+                    <span>联系人姓氏</span>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={auditionVars.contact_name}
+                      onChange={(e) =>
+                        setAuditionVars((prev) => ({ ...prev, contact_name: e.target.value }))
+                      }
+                      placeholder="留空则智能兜底"
+                    />
+                  </label>
+                </div>
+                {auditionPreviewText && (
+                  <pre className={styles.auditionPreview}>试听文本：{auditionPreviewText}</pre>
+                )}
+                <div className={styles.auditionControls}>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    disabled={auditionLoading || !agent}
+                    onClick={() => void handleAuditionOpening()}
+                  >
+                    {auditionLoading ? "合成中..." : "一键试听 TTS"}
+                  </button>
+                  {auditionPlaying && (
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={stopAuditionAudio}
+                    >
+                      停止播放
+                    </button>
+                  )}
+                  {auditionLatencyMs !== null && (
+                    <span className={styles.auditionLatency}>
+                      TTS 延迟 {auditionLatencyMs} ms
+                    </span>
+                  )}
+                </div>
+                {auditionError && (
+                  <div className={styles.auditionError} role="alert">
+                    {auditionError}
+                  </div>
+                )}
+              </div>
+
+              <div className={styles.field}>
+                <div className={styles.labelRow}>
+                  <label className={styles.label} htmlFor="agent-prompt">
+                    静态系统提示词（上限 1,200 字）
+                  </label>
+                  <span className={promptBudget.ok ? styles.budgetOk : styles.budgetOver}>
+                    {promptBudget.chars} / 1,200 字
+                    {!promptBudget.ok ? `（超出 ${promptBudget.overBy}）` : ""}
+                  </span>
+                </div>
+                <textarea
+                  id="agent-prompt"
+                  rows={8}
+                  className={styles.textarea}
+                  placeholder="输入精炼人设与核心询问目标，建议保持口语化、不超过 1,200 字。"
+                  value={agent.system_prompt}
+                  onChange={(e) => updateAgentField("system_prompt", e.target.value)}
+                />
+              </div>
+
+              <div className={styles.field}>
+                <span className={styles.label}>常用护栏开关（对话预设）</span>
+                <div className={styles.chipGrid}>
+                  {PRESET_OPTIONS.map((preset) => {
+                    const active = agent.conversation_presets.includes(preset.id);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={`${styles.toggleChip} ${
+                          active ? styles.toggleChipActive : ""
+                        }`}
+                        onClick={() =>
+                          updateAgentField(
+                            "conversation_presets",
+                            togglePresetSelection(agent.conversation_presets, preset.id),
+                          )
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <details className={styles.advancedDetails}>
+                <summary className={styles.advancedSummary}>高级语音与防呆参数</summary>
+                <div className={styles.advancedBody}>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="agent-direction">
                       通话方向
@@ -908,128 +938,6 @@ export default function AgentEditorPage() {
                       <option value="outbound">呼出 (Outbound)</option>
                       <option value="inbound">呼入 (Inbound)</option>
                     </select>
-                  </div>
-
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="agent-opening">
-                      开场白模板（发布必填）
-                    </label>
-                    <textarea
-                      id="agent-opening"
-                      rows={3}
-                      className={styles.textarea}
-                      placeholder="例如：您好，我们这边想采购几台工作站，方便报个含税价吗？"
-                      value={agent.opening_template}
-                      onChange={(e) => updateAgentField("opening_template", e.target.value)}
-                    />
-                  </div>
-
-                  <div className={styles.field}>
-                    <span className={styles.label}>开场白一键试听（试听变量留空由后端智能兜底）</span>
-                    <div className={styles.auditionVarRow}>
-                      <label className={styles.auditionVarItem}>
-                        <span>供应商简称</span>
-                        <input
-                          type="text"
-                          className={styles.input}
-                          value={auditionVars.supplier_short}
-                          onChange={(e) =>
-                            setAuditionVars((prev) => ({ ...prev, supplier_short: e.target.value }))
-                          }
-                          placeholder="留空则智能兜底"
-                        />
-                      </label>
-                      <label className={styles.auditionVarItem}>
-                        <span>联系人姓氏</span>
-                        <input
-                          type="text"
-                          className={styles.input}
-                          value={auditionVars.contact_name}
-                          onChange={(e) =>
-                            setAuditionVars((prev) => ({ ...prev, contact_name: e.target.value }))
-                          }
-                          placeholder="留空则智能兜底"
-                        />
-                      </label>
-                    </div>
-                    {auditionPreviewText && (
-                      <pre className={styles.auditionPreview}>试听文本：{auditionPreviewText}</pre>
-                    )}
-                    <div className={styles.auditionControls}>
-                      <button
-                        type="button"
-                        className={styles.btnPrimary}
-                        disabled={auditionLoading || !agent}
-                        onClick={() => void handleAuditionOpening()}
-                      >
-                        {auditionLoading ? "合成中..." : "一键试听"}
-                      </button>
-                      {auditionPlaying && (
-                        <button
-                          type="button"
-                          className={styles.btnSecondary}
-                          onClick={stopAuditionAudio}
-                        >
-                          停止播放
-                        </button>
-                      )}
-                      {auditionLatencyMs !== null && (
-                        <span className={styles.auditionLatency}>
-                          TTS 延迟 {auditionLatencyMs} ms
-                        </span>
-                      )}
-                    </div>
-                    {auditionError && (
-                      <div className={styles.auditionError} role="alert">
-                        {auditionError}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className={styles.field}>
-                    <div className={styles.labelRow}>
-                      <label className={styles.label} htmlFor="agent-prompt">
-                        静态系统提示词（上限 1,200 字）
-                      </label>
-                      <span className={promptBudget.ok ? styles.budgetOk : styles.budgetOver}>
-                        {promptBudget.chars} / {promptBudget.maxChars} 字
-                        {!promptBudget.ok ? `（超出 ${promptBudget.overBy}）` : ""}
-                      </span>
-                    </div>
-                    <textarea
-                      id="agent-prompt"
-                      rows={8}
-                      className={styles.textarea}
-                      placeholder="输入精炼人设与核心询问目标，建议保持口语化、不超过 1,200 字。"
-                      value={agent.system_prompt}
-                      onChange={(e) => updateAgentField("system_prompt", e.target.value)}
-                    />
-                  </div>
-
-                  <div className={styles.field}>
-                    <span className={styles.label}>对话预设（模块化开关）</span>
-                    <div className={styles.chipGrid}>
-                      {PRESET_OPTIONS.map((preset) => {
-                        const active = agent.conversation_presets.includes(preset.id);
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            className={`${styles.toggleChip} ${
-                              active ? styles.toggleChipActive : ""
-                            }`}
-                            onClick={() =>
-                              updateAgentField(
-                                "conversation_presets",
-                                togglePresetSelection(agent.conversation_presets, preset.id),
-                              )
-                            }
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
 
                   <div className={styles.inlineRow}>
@@ -1062,177 +970,7 @@ export default function AgentEditorPage() {
                       />
                     </div>
                   </div>
-                </>
-              )}
 
-              {activeTab === "skills" && (
-                <>
-                  <div className={styles.field}>
-                    <span className={styles.label}>已挂载技能（点击切换）</span>
-                    <div className={styles.chipGrid}>
-                      {SKILL_OPTIONS.map((skill) => {
-                        const active = agent.skill_ids.includes(skill.id);
-                        return (
-                          <button
-                            key={skill.id}
-                            type="button"
-                            className={`${styles.toggleChip} ${
-                              active ? styles.toggleChipActive : ""
-                            }`}
-                            onClick={() =>
-                              updateAgentField(
-                                "skill_ids",
-                                togglePresetSelection(agent.skill_ids, skill.id),
-                              )
-                            }
-                          >
-                            {skill.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className={styles.inlineRow}>
-                    <input
-                      type="text"
-                      className={styles.input}
-                      placeholder="输入自定义技能 ID..."
-                      value={customSkillInput}
-                      onChange={(e) => setCustomSkillInput(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className={styles.btnSecondary}
-                      onClick={() => {
-                        const v = customSkillInput.trim();
-                        if (!v) return;
-                        updateAgentField("skill_ids", togglePresetSelection(agent.skill_ids, v));
-                        setCustomSkillInput("");
-                      }}
-                    >
-                      添加
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {activeTab === "knowledge" && (
-                <>
-                  <div className={styles.field}>
-                    <span className={styles.label}>知识库与场景档案绑定</span>
-                    <div className={styles.chipGrid}>
-                      {KB_OPTIONS.map((kb) => {
-                        const active = agent.kb_ids.includes(kb.id);
-                        return (
-                          <button
-                            key={kb.id}
-                            type="button"
-                            className={`${styles.toggleChip} ${
-                              active ? styles.toggleChipActive : ""
-                            }`}
-                            onClick={() =>
-                              updateAgentField(
-                                "kb_ids",
-                                togglePresetSelection(agent.kb_ids, kb.id),
-                              )
-                            }
-                          >
-                            {kb.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className={styles.inlineRow}>
-                    <input
-                      type="text"
-                      className={styles.input}
-                      placeholder="输入自定义知识库 ID..."
-                      value={customKbInput}
-                      onChange={(e) => setCustomKbInput(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className={styles.btnSecondary}
-                      onClick={() => {
-                        const v = customKbInput.trim();
-                        if (!v) return;
-                        updateAgentField("kb_ids", togglePresetSelection(agent.kb_ids, v));
-                        setCustomKbInput("");
-                      }}
-                    >
-                      绑定
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {activeTab === "analysis" && (
-                <>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="qa-template-select">
-                      质检与意向分级模板
-                    </label>
-                    <select
-                      id="qa-template-select"
-                      className={styles.select}
-                      value={agent.qa_template_id || "default_af_qa"}
-                      onChange={(e) => updateAgentField("qa_template_id", e.target.value)}
-                    >
-                      <option value="default_af_qa">标准 A-F 意向分级（防自嗨）</option>
-                      <option value="strict_quote_qa">严格报价核验模板</option>
-                      <option value="inbound_triage_qa">呼入分流质检模板</option>
-                    </select>
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="qa-notes">
-                      分析关注要点
-                    </label>
-                    <textarea
-                      id="qa-notes"
-                      rows={5}
-                      className={styles.textarea}
-                      placeholder="例如：重点提取含税单价、交期天数、13% 专票与微信联系方式。"
-                      value={String(agent.task_spec?.qa_notes ?? "")}
-                      onChange={(e) => updateTaskSpecField("qa_notes", e.target.value)}
-                    />
-                  </div>
-                </>
-              )}
-
-              {activeTab === "flow" && (
-                <>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="flow-objective">
-                      核心任务目标 (Objective)
-                    </label>
-                    <input
-                      id="flow-objective"
-                      type="text"
-                      className={styles.input}
-                      value={String(agent.task_spec?.objective ?? "")}
-                      onChange={(e) => updateTaskSpecField("objective", e.target.value)}
-                      placeholder="例如：询问双档工作站月租与押金"
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="flow-handoff">
-                      流转与转人工规则备注
-                    </label>
-                    <textarea
-                      id="flow-handoff"
-                      rows={5}
-                      className={styles.textarea}
-                      value={String(agent.task_spec?.handoff_notes ?? "")}
-                      onChange={(e) => updateTaskSpecField("handoff_notes", e.target.value)}
-                      placeholder="例如：对方同意加微信或要求转人工销售时，记录微信号并礼貌收尾。"
-                    />
-                  </div>
-                </>
-              )}
-
-              {activeTab === "advanced" && (
-                <>
                   <div className={styles.sliderRow}>
                     <div className={styles.labelRow}>
                       <span className={styles.label}>停顿判定窗口 (max_pause_ms: 300–2000ms)</span>
@@ -1322,416 +1060,428 @@ export default function AgentEditorPage() {
                       onChange={(e) => updateAdvancedVoice({ tts_speed: Number(e.target.value) })}
                     />
                   </div>
-                </>
-              )}
+
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="agent-hotwords">
+                      识别热词（逗号分隔）
+                    </label>
+                    <input
+                      id="agent-hotwords"
+                      type="text"
+                      className={styles.input}
+                      placeholder="例如：4090，含税，月租，专票"
+                      value={
+                        Array.isArray(agent.advanced_voice?.hotwords)
+                          ? agent.advanced_voice.hotwords.join("，")
+                          : String(agent.advanced_voice?.hotwords ?? "")
+                      }
+                      onChange={(e) => {
+                        const list = e.target.value
+                          .split(/[,，\n]/)
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        updateAdvancedVoice({ hotwords: list });
+                      }}
+                    />
+                  </div>
+                </div>
+              </details>
             </section>
 
-            {/* 中栏：实时编译提示词预览 */}
+            {/* 右栏：常驻测试区（文字 & 坏案例测试 | 麦克风实时试麦） */}
             <section className={styles.colCard}>
-              <h2 className={styles.colTitle}>
-                <span>编译提示词实时预览</span>
-                <span className={promptBudget.ok ? styles.budgetOk : styles.budgetOver}>
-                  {promptBudget.chars}/1200
-                </span>
-              </h2>
-              <pre className={styles.previewBox}>{compiledPreview}</pre>
-            </section>
-
-            {/* 右栏：元信息与发布检查清单 */}
-            <aside className={styles.colCard}>
-              <h2 className={styles.colTitle}>发布检查清单</h2>
-              <div className={styles.checkList}>
-                {readiness.checks.map((item) => (
-                  <div
-                    key={item.key}
-                    className={`${styles.checkItem} ${item.ok ? styles.checkOk : styles.checkFail}`}
-                  >
-                    <strong>
-                      {item.ok ? "✓" : "!"} {item.label}
-                    </strong>
-                    <span>{item.detail}</span>
-                  </div>
-                ))}
-              </div>
-
-              <h2 className={styles.colTitle}>智能体元信息</h2>
-              <div className={styles.metaList}>
-                <div className={styles.metaRow}>
-                  <span>ID</span>
-                  <span className={styles.metaVal}>{agent.agent_id}</span>
-                </div>
-                <div className={styles.metaRow}>
-                  <span>来源模板</span>
-                  <span className={styles.metaVal}>{agent.source_profile_id || "自定义"}</span>
-                </div>
-                <div className={styles.metaRow}>
-                  <span>质检模板</span>
-                  <span className={styles.metaVal}>{agent.qa_template_id || "default"}</span>
-                </div>
-                <div className={styles.metaRow}>
-                  <span>ASR / 音色</span>
-                  <span className={styles.metaVal}>
-                    {agent.advanced_voice?.asr_provider || "qwen"} /{" "}
-                    {agent.advanced_voice?.tts_voice || "默认"}
-                  </span>
-                </div>
-              </div>
-            </aside>
-          </div>
-        )}
-      </div>
-
-      {/* 文本测试全高右侧抽屉 */}
-      {drawerOpen && (
-        <div className={styles.drawerBackdrop} role="dialog" aria-modal="true" aria-label="文本测试抽屉">
-          <div className={styles.drawerPanel}>
-            <div className={styles.drawerHeader}>
-              <div className={styles.inlineRow}>
-                <strong>文本测试</strong>
-                <select
-                  className={styles.select}
-                  style={{ width: 150 }}
-                  value={selectedModel}
-                  onChange={(e) => setSelectedModel(e.target.value)}
-                  aria-label="测试模型"
-                >
-                  <option value="deepseek-chat">deepseek-chat</option>
-                  <option value="qwen-plus">qwen-plus</option>
-                </select>
-                <select
-                  className={styles.select}
-                  style={{ width: 160 }}
-                  value={selectedScriptName}
-                  onChange={(e) => setSelectedScriptName(e.target.value)}
-                  aria-label="测试剧本"
-                >
-                  {scripts.length === 0 ? (
-                    <option value="">默认对话剧本</option>
-                  ) : (
-                    scripts.map((s) => (
-                      <option key={s.name} value={s.name}>
-                        {s.name} ({s.lines_count}轮)
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-              <div className={styles.inlineRow}>
+              <div className={styles.rightTabBar} role="tablist" aria-label="人设测试模式">
                 <button
                   type="button"
-                  className={styles.btnPrimary}
-                  disabled={testRunning}
-                  onClick={() => void runTextCompare()}
-                >
-                  {testRunning ? "运行中..." : "跑一轮测试"}
-                </button>
-                <button
-                  type="button"
-                  className={styles.btnSecondary}
-                  onClick={() => setDrawerOpen(false)}
-                >
-                  关闭
-                </button>
-              </div>
-            </div>
-
-            {/* W1 Day 2：坏案例复跑 + 方案 B 四桶分诊卡（复跑测当前未保存草稿） */}
-            <div className={styles.badcaseSection}>
-              <div className={styles.inlineRow}>
-                <strong>坏案例复跑</strong>
-                <select
-                  className={styles.select}
-                  style={{ width: 200 }}
-                  value={selectedBadcaseId}
-                  disabled={triageApplying}
-                  onChange={(e) => {
-                    // 推进纪元：在途复跑/诊断/采纳完成后的写入一律作废。
-                    badcaseEpochRef.current += 1;
-                    setSelectedBadcaseId(e.target.value);
-                    setBadcaseRun(null);
-                    setTriage(null);
-                    setApplyResult(null);
-                    setTriageHint(null);
-                    setBadcaseError(null);
-                    setLastTraceTurns([]);
+                  role="tab"
+                  aria-selected={rightTab === "text"}
+                  className={`${styles.rightTabBtn} ${
+                    rightTab === "text" ? styles.rightTabBtnActive : ""
+                  }`}
+                  onClick={() => {
+                    setVoiceDrawerOpen(false);
+                    setRightTab("text");
                   }}
-                  aria-label="坏案例台词本"
                 >
-                  {badcaseScripts.length === 0 ? (
-                    <option value="">（暂无保存的坏案例台词本）</option>
-                  ) : (
-                    badcaseScripts.map((s) => (
-                      <option key={s.script_id} value={s.script_id}>
-                        {s.title || s.script_id}
-                      </option>
-                    ))
-                  )}
-                </select>
-                <button
-                  type="button"
-                  className={styles.btnPrimary}
-                  disabled={triageApplying || badcaseRunning || testRunning || !selectedBadcase}
-                  onClick={() => void runBadCaseReplay()}
-                >
-                  {badcaseRunning ? "复跑中..." : "一键复跑"}
+                  文字 &amp; 坏案例测试
                 </button>
                 <button
                   type="button"
-                  className={styles.btnAi}
-                  disabled={
-                    triageApplying || triageLoading || badcaseRunning || !selectedBadcaseId
-                  }
-                  onClick={() => void runTriageDiagnose()}
+                  role="tab"
+                  aria-selected={rightTab === "voice"}
+                  className={`${styles.rightTabBtn} ${
+                    rightTab === "voice" ? styles.rightTabBtnActive : ""
+                  }`}
+                  onClick={() => {
+                    setRightTab("voice");
+                    setVoiceDrawerOpen(true);
+                  }}
                 >
-                  {triageLoading ? "诊断中..." : "AI 诊断"}
+                  麦克风实时试麦
                 </button>
-                {selectedBadcase ? (
-                  <a
-                    className={styles.btnSecondary}
-                    style={{ textDecoration: "none" }}
-                    href={`/api/inquiry-v2/eval-scripts?script_id=${encodeURIComponent(selectedBadcase.script_id)}&format=json`}
-                  >
-                    下载 JSON
-                  </a>
-                ) : null}
               </div>
-              {badcaseError ? <div className={styles.badcaseError}>{badcaseError}</div> : null}
-              {badcaseRun ? (
-                <div className={styles.badcaseResultBox}>
-                  <div className={styles.inlineRow}>
-                    {badcaseRun.passed ? (
-                      <span className={styles.passBadge}>PASS</span>
-                    ) : (
-                      <span className={styles.failBadge}>FAIL</span>
-                    )}
-                    <span className={styles.badcaseMeta}>
-                      {badcaseRun.title} · 挂断轮次：
-                      {badcaseRun.run_result.hung_up_at_turn ?? "未挂断"} · 质检评级：
-                      {badcaseRun.run_result.qa_grade || "无"} · 提取字段：
-                      {Object.keys(badcaseRun.run_result.extracted_fields ?? {}).length} 个
-                    </span>
+
+              {rightTab === "text" ? (
+                <>
+                  <div className={styles.inlineTestToolbar}>
+                    <div className={styles.inlineRow}>
+                      <select
+                        className={styles.select}
+                        style={{ width: 148 }}
+                        value={selectedModel}
+                        onChange={(e) => setSelectedModel(e.target.value)}
+                        aria-label="测试模型"
+                      >
+                        <option value="deepseek-chat">deepseek-chat</option>
+                        <option value="qwen-plus">qwen-plus</option>
+                      </select>
+                      <select
+                        className={styles.select}
+                        style={{ width: 160 }}
+                        value={selectedScriptName}
+                        onChange={(e) => setSelectedScriptName(e.target.value)}
+                        aria-label="测试剧本"
+                      >
+                        {scripts.length === 0 ? (
+                          <option value="">默认对话剧本</option>
+                        ) : (
+                          scripts.map((s) => (
+                            <option key={s.name} value={s.name}>
+                              {s.name} ({s.lines_count}轮)
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      disabled={testRunning}
+                      onClick={() => void runTextCompare()}
+                    >
+                      {testRunning ? "运行中..." : "跑一轮测试"}
+                    </button>
                   </div>
-                  {badcaseRun.diffs.length > 0 ? (
-                    <div className={styles.diffList}>
-                      {badcaseRun.diffs.map((d, idx) => (
-                        <div key={`${d.field}-${idx}`} className={styles.diffRow}>
-                          <span className={styles.diffField}>{d.field}</span>
-                          <span>预期 {formatDiffValue(d.expected)}</span>
-                          <span>实际 {formatDiffValue(d.actual)}</span>
-                        </div>
-                      ))}
+
+                  {/* W1 Day 2：坏案例复跑 + 方案 B 四桶分诊卡（复跑测当前未保存草稿） */}
+                  <div className={styles.badcaseSection}>
+                    <div className={styles.inlineRow}>
+                      <strong>坏案例复跑</strong>
+                      <select
+                        className={styles.select}
+                        style={{ width: 190 }}
+                        value={selectedBadcaseId}
+                        disabled={triageApplying}
+                        onChange={(e) => {
+                          badcaseEpochRef.current += 1;
+                          setSelectedBadcaseId(e.target.value);
+                          setBadcaseRun(null);
+                          setTriage(null);
+                          setApplyResult(null);
+                          setTriageHint(null);
+                          setBadcaseError(null);
+                          setLastTraceTurns([]);
+                        }}
+                        aria-label="坏案例台词本"
+                      >
+                        {badcaseScripts.length === 0 ? (
+                          <option value="">（暂无保存的坏案例台词本）</option>
+                        ) : (
+                          badcaseScripts.map((s) => (
+                            <option key={s.script_id} value={s.script_id}>
+                              {s.title || s.script_id}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        className={styles.btnPrimary}
+                        disabled={triageApplying || badcaseRunning || testRunning || !selectedBadcase}
+                        onClick={() => void runBadCaseReplay()}
+                      >
+                        {badcaseRunning ? "复跑中..." : "一键复跑"}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.btnAi}
+                        disabled={
+                          triageApplying || triageLoading || badcaseRunning || !selectedBadcaseId
+                        }
+                        onClick={() => void runTriageDiagnose()}
+                      >
+                        {triageLoading ? "诊断中..." : "AI 诊断"}
+                      </button>
+                      {selectedBadcase ? (
+                        <a
+                          className={styles.btnSecondary}
+                          style={{ textDecoration: "none" }}
+                          href={`/api/inquiry-v2/eval-scripts?script_id=${encodeURIComponent(selectedBadcase.script_id)}&format=json`}
+                        >
+                          下载 JSON
+                        </a>
+                      ) : null}
                     </div>
-                  ) : (
-                    <div className={styles.badcaseMeta}>全部预期通过，无差异。</div>
-                  )}
-                  {badcaseRun.transcript.length > 0 ? (
-                    <div className={styles.badcaseTranscript}>
-                      {badcaseRun.transcript.map((t, idx) => {
-                        const isCustomer = t.speaker === "customer" || t.speaker === "user";
-                        return (
-                          <div
-                            key={`t-${idx}`}
-                            className={isCustomer ? styles.badcaseTurnCustomer : styles.badcaseTurnAi}
-                          >
-                            {isCustomer ? "客户" : "AI"}：{t.text}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-              {triage
-                ? (() => {
-                    const view = formatTriageCardView(triage);
-                    if (!view) return null;
-                    const regression = applyResult?.regression;
-                    const regressedIds = regression?.regressed_script_ids ?? [];
-                    return (
-                      <div className={styles.triageCard}>
+                    {badcaseError ? <div className={styles.badcaseError}>{badcaseError}</div> : null}
+                    {badcaseRun ? (
+                      <div className={styles.badcaseResultBox}>
                         <div className={styles.inlineRow}>
-                          <span
-                            className={`${styles.triageBadge} ${
-                              view.bucket === "A"
-                                ? styles.triageBadgeA
-                                : view.bucket === "B"
-                                  ? styles.triageBadgeB
-                                  : view.bucket === "C"
-                                    ? styles.triageBadgeC
-                                    : styles.triageBadgeD
-                            }`}
-                          >
-                            {view.bucket}
+                          {badcaseRun.passed ? (
+                            <span className={styles.passBadge}>PASS</span>
+                          ) : (
+                            <span className={styles.failBadge}>FAIL</span>
+                          )}
+                          <span className={styles.badcaseMeta}>
+                            {badcaseRun.title} · 挂断轮次：
+                            {badcaseRun.run_result.hung_up_at_turn ?? "未挂断"} · 质检评级：
+                            {badcaseRun.run_result.qa_grade || "无"} · 提取字段：
+                            {Object.keys(badcaseRun.run_result.extracted_fields ?? {}).length} 个
                           </span>
-                          <span className={styles.badcaseMeta}>{view.bucketLabel}</span>
                         </div>
-                        <div className={styles.badcaseMeta}>根因：{view.rootCause || "--"}</div>
-                        <div className={styles.badcaseMeta}>定位轮次：{view.turnIndexLabel}</div>
-                        <div className={styles.triagePreviewRow}>
-                          <div className={styles.triagePreviewBox}>
-                            <div className={styles.badcaseMeta}>改前</div>
-                            {view.beforePreview || "--"}
-                          </div>
-                          <div className={styles.triagePreviewArrow}>→</div>
-                          <div className={styles.triagePreviewBox}>
-                            <div className={styles.badcaseMeta}>改后</div>
-                            {view.afterPreview || "--"}
-                          </div>
-                        </div>
-                        {view.canApply ? (
-                          <div className={styles.inlineRow}>
-                            <button
-                              type="button"
-                              className={styles.btnPrimary}
-                              disabled={triageApplying}
-                              onClick={() => void adoptTriageSuggestion()}
-                            >
-                              {triageApplying ? "采纳中..." : "一键采纳并重跑回归"}
-                            </button>
+                        {badcaseRun.diffs.length > 0 ? (
+                          <div className={styles.diffList}>
+                            {badcaseRun.diffs.map((d, idx) => (
+                              <div key={`${d.field}-${idx}`} className={styles.diffRow}>
+                                <span className={styles.diffField}>{d.field}</span>
+                                <span>预期 {formatDiffValue(d.expected)}</span>
+                                <span>实际 {formatDiffValue(d.actual)}</span>
+                              </div>
+                            ))}
                           </div>
                         ) : (
-                          <div className={styles.inlineRow}>
-                            <button
-                              type="button"
-                              className={styles.btnSecondary}
-                              onClick={() => void copyTriageReport()}
-                            >
-                              复制缺陷诊断单
-                            </button>
-                            <span className={styles.badcaseMeta}>
-                              桶 {view.bucket} 禁止自动采纳，仅导出诊断报告
-                            </span>
-                          </div>
+                          <div className={styles.badcaseMeta}>全部预期通过，无差异。</div>
                         )}
-                        {applyResult ? (
-                          <div className={styles.badcaseResultBox}>
-                            {(() => {
-                              const outcome = describeRegressionOutcome(regression);
-                              return outcome.tone === "error" ? (
-                                <div className={styles.badcaseError}>{outcome.label}</div>
-                              ) : (
-                                <div className={styles.badcaseMeta}>
-                                  已采纳，版本号：{applyResult.version_id || "--"} · 回归：
-                                  {outcome.label}
+                        {badcaseRun.transcript.length > 0 ? (
+                          <div className={styles.badcaseTranscript}>
+                            {badcaseRun.transcript.map((t, idx) => {
+                              const isCustomer = t.speaker === "customer" || t.speaker === "user";
+                              return (
+                                <div
+                                  key={`t-${idx}`}
+                                  className={
+                                    isCustomer ? styles.badcaseTurnCustomer : styles.badcaseTurnAi
+                                  }
+                                >
+                                  {isCustomer ? "客户" : "AI"}：{t.text}
                                 </div>
                               );
-                            })()}
-                            {regressedIds.length > 0 ? (
-                              <>
-                                <div className={styles.rollbackWarning}>
-                                  回归发现 {regressedIds.length} 条历史脚本由 PASS 变 FAIL：
-                                  {regressedIds.join("、")}
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {triage
+                      ? (() => {
+                          const view = formatTriageCardView(triage);
+                          if (!view) return null;
+                          const regression = applyResult?.regression;
+                          const regressedIds = regression?.regressed_script_ids ?? [];
+                          return (
+                            <div className={styles.triageCard}>
+                              <div className={styles.inlineRow}>
+                                <span
+                                  className={`${styles.triageBadge} ${
+                                    view.bucket === "A"
+                                      ? styles.triageBadgeA
+                                      : view.bucket === "B"
+                                        ? styles.triageBadgeB
+                                        : view.bucket === "C"
+                                          ? styles.triageBadgeC
+                                          : styles.triageBadgeD
+                                  }`}
+                                >
+                                  {view.bucket}
+                                </span>
+                                <span className={styles.badcaseMeta}>{view.bucketLabel}</span>
+                              </div>
+                              <div className={styles.badcaseMeta}>根因：{view.rootCause || "--"}</div>
+                              <div className={styles.badcaseMeta}>定位轮次：{view.turnIndexLabel}</div>
+                              <div className={styles.triagePreviewRow}>
+                                <div className={styles.triagePreviewBox}>
+                                  <div className={styles.badcaseMeta}>改前</div>
+                                  {view.beforePreview || "--"}
                                 </div>
+                                <div className={styles.triagePreviewArrow}>→</div>
+                                <div className={styles.triagePreviewBox}>
+                                  <div className={styles.badcaseMeta}>改后</div>
+                                  {view.afterPreview || "--"}
+                                </div>
+                              </div>
+                              {view.canApply ? (
+                                <div className={styles.inlineRow}>
+                                  <button
+                                    type="button"
+                                    className={styles.btnPrimary}
+                                    disabled={triageApplying}
+                                    onClick={() => void adoptTriageSuggestion()}
+                                  >
+                                    {triageApplying ? "采纳中..." : "一键采纳并重跑回归"}
+                                  </button>
+                                </div>
+                              ) : (
                                 <div className={styles.inlineRow}>
                                   <button
                                     type="button"
                                     className={styles.btnSecondary}
-                                    disabled={rollingBack || !applyResult.version_id}
-                                    onClick={() => void rollbackAppliedVersion()}
+                                    onClick={() => void copyTriageReport()}
                                   >
-                                    {rollingBack ? "回滚中..." : "一键回滚"}
+                                    复制缺陷诊断单
                                   </button>
+                                  <span className={styles.badcaseMeta}>
+                                    桶 {view.bucket} 禁止自动采纳，仅导出诊断报告
+                                  </span>
                                 </div>
-                              </>
-                            ) : null}
-                          </div>
-                        ) : null}
-                        {triageHint ? <div className={styles.triageHint}>{triageHint}</div> : null}
-                      </div>
-                    );
-                  })()
-                : null}
-            </div>
-
-            <div className={styles.drawerBody}>
-              {drawerTurns.length === 0 ? (
-                <div className={styles.bubbleSystem}>
-                  点击右上角「跑一轮测试」，将使用当前未保存的开场白与提示词实时试跑；也可点击下方边界快捷芯片。
-                </div>
-              ) : (
-                drawerTurns.map((turn) => (
-                  <div
-                    key={turn.id}
-                    className={
-                      turn.role === "customer"
-                        ? styles.bubbleCustomer
-                        : turn.role === "system"
-                          ? styles.bubbleSystem
-                          : styles.bubbleAi
-                    }
-                  >
-                    {turn.text}
+                              )}
+                              {applyResult ? (
+                                <div className={styles.badcaseResultBox}>
+                                  {(() => {
+                                    const outcome = describeRegressionOutcome(regression);
+                                    return outcome.tone === "error" ? (
+                                      <div className={styles.badcaseError}>{outcome.label}</div>
+                                    ) : (
+                                      <div className={styles.badcaseMeta}>
+                                        已采纳，版本号：{applyResult.version_id || "--"} · 回归：
+                                        {outcome.label}
+                                      </div>
+                                    );
+                                  })()}
+                                  {regressedIds.length > 0 ? (
+                                    <>
+                                      <div className={styles.rollbackWarning}>
+                                        回归发现 {regressedIds.length} 条历史脚本由 PASS 变 FAIL：
+                                        {regressedIds.join("、")}
+                                      </div>
+                                      <div className={styles.inlineRow}>
+                                        <button
+                                          type="button"
+                                          className={styles.btnSecondary}
+                                          disabled={rollingBack || !applyResult.version_id}
+                                          onClick={() => void rollbackAppliedVersion()}
+                                        >
+                                          {rollingBack ? "回滚中..." : "一键回滚"}
+                                        </button>
+                                      </div>
+                                    </>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                              {triageHint ? <div className={styles.triageHint}>{triageHint}</div> : null}
+                            </div>
+                          );
+                        })()
+                      : null}
                   </div>
-                ))
-              )}
-            </div>
 
-            <div className={styles.drawerFooter}>
-              <div className={styles.chipBar}>
-                <button
-                  type="button"
-                  className={styles.boundaryChip}
-                  disabled={testRunning}
-                  onClick={() => void runBoundaryTest("no_response")}
-                >
-                  无回应[测试]
-                </button>
-                <button
-                  type="button"
-                  className={styles.boundaryChip}
-                  disabled={testRunning}
-                  onClick={() => void runBoundaryTest("noise")}
-                >
-                  杂音[测试]
-                </button>
-                <button
-                  type="button"
-                  className={styles.boundaryChip}
-                  disabled={testRunning}
-                  onClick={() => void runBoundaryTest("hangup")}
-                >
-                  挂断[测试]
-                </button>
-              </div>
-              <div className={styles.inlineRow}>
-                <input
-                  type="text"
-                  className={styles.input}
-                  placeholder="输入一句客户回复，测试当前草稿响应..."
-                  value={customTurnInput}
-                  onChange={(e) => setCustomTurnInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleSendCustomTurn();
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className={styles.btnPrimary}
-                  disabled={testRunning || !customTurnInput.trim()}
-                  onClick={handleSendCustomTurn}
-                >
-                  发送
-                </button>
-              </div>
-            </div>
+                  <div className={styles.inlineTestBody}>
+                    {drawerTurns.length === 0 ? (
+                      <div className={styles.bubbleSystem}>
+                        点击上方「跑一轮测试」，将使用当前未保存的开场白与提示词实时试跑；也可点击下方边界快捷芯片。
+                      </div>
+                    ) : (
+                      drawerTurns.map((turn) => (
+                        <div
+                          key={turn.id}
+                          className={
+                            turn.role === "customer"
+                              ? styles.bubbleCustomer
+                              : turn.role === "system"
+                                ? styles.bubbleSystem
+                                : styles.bubbleAi
+                          }
+                        >
+                          {turn.text}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className={styles.inlineTestFooter}>
+                    <div className={styles.chipBar}>
+                      <button
+                        type="button"
+                        className={styles.boundaryChip}
+                        disabled={testRunning}
+                        onClick={() => void runBoundaryTest("no_response")}
+                      >
+                        无回应[测试]
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.boundaryChip}
+                        disabled={testRunning}
+                        onClick={() => void runBoundaryTest("noise")}
+                      >
+                        杂音[测试]
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.boundaryChip}
+                        disabled={testRunning}
+                        onClick={() => void runBoundaryTest("hangup")}
+                      >
+                        挂断[测试]
+                      </button>
+                    </div>
+                    <div className={styles.inlineRow}>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        placeholder="输入一句客户回复，测试当前草稿响应..."
+                        value={customTurnInput}
+                        onChange={(e) => setCustomTurnInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleSendCustomTurn();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className={styles.btnPrimary}
+                        disabled={testRunning || !customTurnInput.trim()}
+                        onClick={handleSendCustomTurn}
+                      >
+                        发送
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className={styles.voiceLaunchCard}>
+                  <p className={styles.voiceLaunchDesc}>
+                    通过浏览器 WebRTC 直连真机 <code>persona-voice-agent</code>（<code>web-test-*</code>{" "}
+                    房间），使用与真机一致的声学与打断参数（<code>phone-balanced</code>），不拨号、不扣费。
+                    测试将读取服务器<strong>已保存</strong>的人设配置。
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    disabled={loading || !agent}
+                    onClick={() => setVoiceDrawerOpen(true)}
+                  >
+                    打开麦克风实时试麦
+                  </button>
+                </div>
+              )}
+            </section>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
       {/* 麦克风实时测试抽屉（W1 Day 3）：WebRTC 直连真机 Agent 的 web-test-* 房间；
-          传入编辑器当前草稿仅作展示对照，实际测试编译的是「已保存」配置 */}
-      {voiceDrawerOpen && (
-        <LiveVoiceTestDrawer
-          open
-          agentId={agentId}
-          agentName={agent?.name ?? ""}
-          openingTemplate={agent?.opening_template ?? ""}
-          systemPrompt={agent?.system_prompt ?? ""}
-          onClose={() => setVoiceDrawerOpen(false)}
-        />
-      )}
+          仅在 rightTab === "voice" 且 voiceDrawerOpen 为 true 时打开，切回文字测试自动触发 teardown */}
+      <LiveVoiceTestDrawer
+        open={rightTab === "voice" && voiceDrawerOpen}
+        agentId={agentId}
+        agentName={agent?.name ?? ""}
+        openingTemplate={agent?.opening_template ?? ""}
+        systemPrompt={agent?.system_prompt ?? ""}
+        onClose={() => {
+          setVoiceDrawerOpen(false);
+          setRightTab("text");
+        }}
+      />
     </ConsoleShell>
   );
 }
