@@ -669,7 +669,8 @@ function PhoneConsoleInner() {
     // （supplier_name 可选），新 request_id 由服务端生成。
     if (agentModeActive) {
       const payload = agentDialPayload;
-      if (!payload) return; // 缺人设/号码或未勾选知情确认
+      // 载荷为 null = 缺人设/号码；知情确认在此与按钮禁用态双重把守（与模板路径同款）。
+      if (!payload || !consent) return;
       setDialing(true);
       setDialError(null);
       setCallStatus(null);
@@ -1374,7 +1375,7 @@ function PhoneConsoleInner() {
                           !readiness?.dial_enabled ||
                           !readiness?.gateway_online ||
                           (agentModeActive
-                            ? !agentDialPayload
+                            ? !agentDialPayload || !consent
                             : !confirmed || !consent)
                         }
                         onClick={() => void handleDial()}
