@@ -414,6 +414,7 @@ export interface OpeningAuditionRequestInput {
   opening_template: string;
   variables: Record<string, string>;
   tts_voice?: string;
+  voice_id?: string;
   speed?: number;
 }
 
@@ -450,7 +451,8 @@ export function buildOpeningAuditionRequest(
   const speedRaw = Number(input?.speed);
   const speed = Number.isFinite(speedRaw) ? Math.min(2.0, Math.max(0.5, speedRaw)) : 1.0;
 
-  const voiceId = String(input?.tts_voice ?? "").trim();
+  const rawVoiceId = String(input?.voice_id ?? input?.tts_voice ?? "").trim();
+  const voiceId = rawVoiceId.toLowerCase() === "default" ? "" : rawVoiceId;
   const request: OpeningAuditionRequest = { opening_template: template, variables, speed };
   if (voiceId) {
     request.voice_id = voiceId;

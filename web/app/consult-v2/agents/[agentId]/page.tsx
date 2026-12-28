@@ -30,7 +30,7 @@ import { ConsoleShell } from "../../console-shell";
 import LiveVoiceTestDrawer from "@/components/consult-v2/LiveVoiceTestDrawer";
 import styles from "./editor.module.css";
 
-type RightTab = "text" | "voice";
+type RightTab = "text" | "voice" | "clone";
 
 const PRESET_OPTIONS = [
   { id: "noise_guard", label: "杂音/听不清安抚" },
@@ -71,7 +71,153 @@ export default function AgentEditorPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // 右栏测试区 Tab（文字 & 坏案例测试 | 麦克风实时试麦）
+  // 声音克隆状态（MiniMax 语音复刻 → 绑定 agent.advanced_voice.tts_voice → LiveKit 试麦/外呼共用）
+  const [cloneFile, setCloneFile] = useState<File | null>(null);
+  const [cloneRecording, setCloneRecording] = useState(false);
+  const [cloneLoading, setCloneLoading] = useState(false);
+  const [cloneError, setCloneError] = useState<string | null>(null);
+  const [cloneSuccess, setCloneSuccess] = useState<string | null>(null);
+  const cloneRecorderRef = useRef<MediaRecorder | null>(null);
+  const cloneStreamRef = useRef<MediaStream | null>(null);
+  const cloneChunksRef = useRef<BlobPart[]>([]);
+
+  const stopCloneRecording = useCallback(() => {
+    try {
+      if (cloneRecorderRef.current && cloneRecorderRef.current.state !== "inactive") {
+        cloneRecorderRef.current.stop();
+      }
+    } catch {
+      // ignore
+    }
+    if (cloneStreamRef.current) {
+      for (const t of cloneStreamRef.current.getTracks()) {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      }
+      cloneStreamRef.current = null;
+    }
+    setCloneRecording(false);
+  }, []);
+
+  useEffect(() => () => stopCloneRecording(), [stopCloneRecording]);
+
+  const handleToggleCloneRecording = useCallback(async () => {
+    if (cloneRecording) {
+      stopCloneRecording();
+      return;
+    }
+    setCloneError(null);
+    setCloneSuccess(null);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setCloneError("当前浏览器不支持直接录音，请上传音频文件（mp3/wav/m4a）。");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      cloneStreamRef.current = stream;
+      cloneChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      cloneRecorderRef.current = recorder;
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) cloneChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(cloneChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size > 0) {
+          setCloneFile(new File([blob], "voice_sample.webm", { type: blob.type }));
+        }
+        if (cloneStreamRef.current) {
+          for (const t of cloneStreamRef.current.getTracks()) t.stop();
+          cloneStreamRef.current = null;
+        }
+        setCloneRecording(false);
+      };
+      recorder.start();
+      setCloneRecording(true);
+    } catch (err) {
+      setCloneError(err instanceof Error ? err.message : "无法访问麦克风，请检查权限或改用上传音频。");
+      setCloneRecording(false);
+    }
+  }, [cloneRecording, stopCloneRecording]);
+
+  const persistClonedVoice = useCallback(
+    async (voiceId: string) => {
+      if (!agent) return;
+      const nextAgent: AgentRecordOut = {
+        ...agent,
+        advanced_voice: {
+          ...agent.advanced_voice,
+          tts_voice: voiceId,
+        },
+      };
+      setAgent(nextAgent);
+      const saveResp = await fetch(`/api/inquiry-v2/agents/${encodeURIComponent(agentId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: serializeAgentSavePayload(nextAgent),
+      });
+      const saveData = (await saveResp.json()) as { agent?: AgentRecordOut; error?: string };
+      if (!saveResp.ok || !saveData.agent) {
+        throw new Error(saveData.error || "绑定音色后保存人设失败");
+      }
+      setAgent(saveData.agent);
+    },
+    [agent, agentId],
+  );
+
+  const handleRunVoiceClone = useCallback(async () => {
+    if (!agent || !cloneFile) return;
+    setCloneLoading(true);
+    setCloneError(null);
+    setCloneSuccess(null);
+    try {
+      const form = new FormData();
+      form.append("agent_id", agentId);
+      form.append("file", cloneFile, cloneFile.name || "voice_sample.wav");
+      if (agent.opening_template?.trim()) {
+        form.append("preview_text", agent.opening_template.trim().slice(0, 120));
+      }
+      const resp = await fetch("/api/inquiry-v2/voice/clone", {
+        method: "POST",
+        body: form,
+      });
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        voice_id?: string;
+        error?: string;
+        detail?: string;
+      };
+      if (!resp.ok || !data.ok || !data.voice_id) {
+        throw new Error(data.detail || data.error || "声音克隆失败");
+      }
+      await persistClonedVoice(data.voice_id);
+      setCloneSuccess(`已克隆并绑定音色 ${data.voice_id}，LiveKit 试麦与真机外呼将自动使用该声音。`);
+    } catch (err) {
+      setCloneError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCloneLoading(false);
+    }
+  }, [agent, agentId, cloneFile, persistClonedVoice]);
+
+  const handleResetDefaultVoice = useCallback(async () => {
+    if (!agent) return;
+    setCloneLoading(true);
+    setCloneError(null);
+    setCloneSuccess(null);
+    try {
+      await persistClonedVoice("default");
+      setCloneSuccess("已恢复系统默认音色（default）。");
+    } catch (err) {
+      setCloneError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCloneLoading(false);
+    }
+  }, [agent, persistClonedVoice]);
+
+  // 右栏测试区 Tab（文字 & 坏案例测试 | 麦克风实时试麦 | 声音克隆）
   const [rightTab, setRightTab] = useState<RightTab>("text");
   // 麦克风实时测试抽屉（W1 Day 3：WebRTC 直连 web-test-* 房间，不拨号不扣费）
   const [voiceDrawerOpen, setVoiceDrawerOpen] = useState(false);
@@ -1100,6 +1246,7 @@ export default function AgentEditorPage() {
                   }`}
                   onClick={() => {
                     setVoiceDrawerOpen(false);
+                    stopCloneRecording();
                     setRightTab("text");
                   }}
                 >
@@ -1113,11 +1260,26 @@ export default function AgentEditorPage() {
                     rightTab === "voice" ? styles.rightTabBtnActive : ""
                   }`}
                   onClick={() => {
+                    stopCloneRecording();
                     setRightTab("voice");
                     setVoiceDrawerOpen(true);
                   }}
                 >
                   麦克风实时试麦
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === "clone"}
+                  className={`${styles.rightTabBtn} ${
+                    rightTab === "clone" ? styles.rightTabBtnActive : ""
+                  }`}
+                  onClick={() => {
+                    setVoiceDrawerOpen(false);
+                    setRightTab("clone");
+                  }}
+                >
+                  声音克隆
                 </button>
               </div>
 
@@ -1447,6 +1609,87 @@ export default function AgentEditorPage() {
                     </div>
                   </div>
                 </>
+              ) : rightTab === "clone" ? (
+                <div className={styles.voiceLaunchCard}>
+                  <p className={styles.voiceLaunchDesc}>
+                    上传 10–30 秒人声录音或直接用麦克风录制，经 MiniMax 声音克隆生成专属{" "}
+                    <code>voice_id</code> 并绑定到当前人设，保存后{" "}
+                    <strong>LiveKit 在线试麦与真机外呼</strong>均自动使用该声音。
+                  </p>
+                  <div className={styles.inlineRow} style={{ justifyContent: "space-between" }}>
+                    <span className={styles.hint}>
+                      当前绑定音色：<code>{agent?.advanced_voice?.tts_voice || "default"}</code>
+                    </span>
+                    {agent?.advanced_voice?.tts_voice &&
+                    agent.advanced_voice.tts_voice !== "default" ? (
+                      <button
+                        type="button"
+                        className={styles.btnGhost}
+                        disabled={cloneLoading}
+                        onClick={handleResetDefaultVoice}
+                      >
+                        恢复默认音色
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className={styles.inlineRow} style={{ flexWrap: "wrap", gap: 8 }}>
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      aria-label="上传人声样本"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] ?? null;
+                        setCloneFile(f);
+                        setCloneError(null);
+                        setCloneSuccess(null);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={styles.btnGhost}
+                      disabled={cloneLoading}
+                      onClick={handleToggleCloneRecording}
+                    >
+                      {cloneRecording ? "⏹ 停止录音" : "🎙️ 录制人声样本"}
+                    </button>
+                  </div>
+                  {cloneFile ? (
+                    <div className={styles.hint}>
+                      已就绪样本：{cloneFile.name}（{Math.max(1, Math.round(cloneFile.size / 1024))} KB）
+                    </div>
+                  ) : null}
+                  {cloneError ? (
+                    <div className={styles.errorBanner} style={{ margin: 0 }}>
+                      {cloneError}
+                    </div>
+                  ) : null}
+                  {cloneSuccess ? (
+                    <div className={styles.noticeBanner} style={{ margin: 0 }}>
+                      {cloneSuccess}
+                    </div>
+                  ) : null}
+                  <div className={styles.inlineRow} style={{ flexWrap: "wrap", gap: 8 }}>
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      disabled={cloneLoading || !cloneFile || !agent}
+                      onClick={handleRunVoiceClone}
+                    >
+                      {cloneLoading ? "克隆并绑定中..." : "开始克隆并绑定人设"}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnGhost}
+                      disabled={loading || !agent}
+                      onClick={() => {
+                        setRightTab("voice");
+                        setVoiceDrawerOpen(true);
+                      }}
+                    >
+                      立即用 LiveKit 试麦 →
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className={styles.voiceLaunchCard}>
                   <p className={styles.voiceLaunchDesc}>

@@ -44,7 +44,10 @@ from services.conversation.rules import (
     WAIT_FOR_HELLO_WINDOW_S,
 )
 # W1 Day 4：编译规格 → STT 领域热词的纯助手（提取逻辑只在 agent_store 一份）。
-from services.task.agent_store import extract_hotwords_from_call_task_spec
+from services.task.agent_store import (
+    extract_hotwords_from_call_task_spec,
+    extract_tts_voice_from_call_task_spec,
+)
 
 logger = logging.getLogger("persona-voice-agent")
 
@@ -346,7 +349,14 @@ async def persona_voice(ctx: JobContext) -> None:
         profile = turn_profile(
             prefer_phone=prefer_phone_for_room(ctx.room.name)
         )
-        synthesis = MinimaxTTS(audit=journal.emit if journal else None, key=speech.get('key'))
+        compiled_tts_voice = extract_tts_voice_from_call_task_spec(
+            configuration.get('call_task_spec') if isinstance(configuration, dict) else None
+        )
+        synthesis = MinimaxTTS(
+            audit=journal.emit if journal else None,
+            key=speech.get('key'),
+            tts_voice=compiled_tts_voice or speech.get('voice'),
+        )
         ctx.add_shutdown_callback(synthesis.aclose)
         if route == 'pipeline-minimax':
             # TTS key comes from open (MiniMax); ASR uses the saved Qwen key via stt_key.

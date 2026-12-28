@@ -104,6 +104,10 @@ class PromptConfig(BaseModel):
         default=False,
         description="声明了才给主脑挂知识库检索工具与使用说明；留空/False 即不带（N7）",
     )
+    tts_voice: str = Field(
+        default="",
+        description="可选 MiniMax 克隆/自定义音色 voice_id；留空走系统默认音色",
+    )
 
     @field_validator("guidelines")
     @classmethod

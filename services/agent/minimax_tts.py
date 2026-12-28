@@ -440,7 +440,7 @@ def _spoken(text: str) -> str:
 class MinimaxTTS(tts.TTS):
     """Streaming TTS via the MiniMax bidi WebSocket protocol (shared session)."""
 
-    def __init__(self, *, audit=None, key=None) -> None:
+    def __init__(self, *, audit=None, key=None, tts_voice: str | None = None) -> None:
         super().__init__(
             capabilities=tts.TTSCapabilities(streaming=True),
             sample_rate=16000,
@@ -450,8 +450,12 @@ class MinimaxTTS(tts.TTS):
         # Credentials stay server-side: env var or the dial-injected key only.
         self.api_key = key or os.getenv("MINIMAX_API_KEY", "")
         self.ws_url = os.getenv("MINIMAX_TTS_WS_URL", DEFAULT_BIDI_WS_URL)
+        explicit_voice = str(tts_voice or "").strip()
+        if explicit_voice.lower() == "default":
+            explicit_voice = ""
         self.tts_voice = (
-            os.getenv("MINIMAX_VOICE_ID")
+            explicit_voice
+            or os.getenv("MINIMAX_VOICE_ID")
             or os.getenv("MINIMAX_VOICE")
             or "Chinese (Mandarin)_Southern_Young_Man"
         )

@@ -358,6 +358,19 @@ def extract_hotwords_from_call_task_spec(raw_spec: dict | None) -> tuple[str, ..
     )
 
 
+def extract_tts_voice_from_call_task_spec(raw_spec: dict | None) -> str:
+    """Extract custom TTS voice_id from compiled call_task_spec (empty if unset or 'default')."""
+    if not isinstance(raw_spec, dict):
+        return ""
+    prompt_cfg = raw_spec.get("prompt_config")
+    if not isinstance(prompt_cfg, dict):
+        return ""
+    raw_voice = str(prompt_cfg.get("tts_voice") or "").strip()
+    if not raw_voice or raw_voice.lower() == "default":
+        return ""
+    return raw_voice
+
+
 class AgentStore:
     """SQLite-backed CRUD, template cloning, offline intake & publish validation for Agents."""
 
@@ -703,6 +716,8 @@ class AgentStore:
             p for p in _normalize_presets(agent.conversation_presets) if p in CONVERSATION_PRESET_IDS
         ]  # type: ignore[assignment]
         base_prompt_cfg.decision_mode = "llm_driven"
+        raw_tts_voice = str((agent.advanced_voice or {}).get("tts_voice") or "").strip()
+        base_prompt_cfg.tts_voice = "" if raw_tts_voice.lower() == "default" else raw_tts_voice
         inquiry = inquiry.model_copy(update={"prompt_config": base_prompt_cfg})
 
         target_supplier = supplier or SupplierRef(
