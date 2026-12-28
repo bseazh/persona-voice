@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -36,6 +37,7 @@ from services.task.agent_store import (  # noqa: E402
     extract_agent_hotwords,
     extract_hotwords_from_call_task_spec,
 )
+from services.task.schemas import CallTaskSpec  # noqa: E402
 from qwen_streaming_stt import QwenStreamingSTT  # noqa: E402
 
 
@@ -225,6 +227,37 @@ class SttAdapterHotwordsTests(unittest.TestCase):
             # 超长清单封顶 100，绝不抛。
             oversized = QwenStreamingSTT(hotwords=[f"词{i:03d}" for i in range(150)])
             self.assertEqual(len(oversized.hotwords), 100)
+
+
+class CompileFallbackTests(unittest.TestCase):
+    """空 task_spec 智能体走 compile 回退分支：必须产出合法 CallTaskSpec，不炸。
+
+    锁定一处 main 上既有的潜伏缺陷修复（热词透传测试期间发现）：回退分支原先用
+    不存在的 ``TransactionType.OTHER`` 与 ``FieldSpec(key=...)`` 旧字段名，任何空
+    task_spec 智能体编译即 AttributeError / ValidationError——Task 2 的 agent_id
+    直拨编译会把它放大成路由 500，这里钉住回退分支的最小合法形状与热词行为。
+    """
+
+    def test_compile_agent_with_empty_task_spec_returns_valid_call_spec(self) -> None:
+        """compile_agent_to_call_spec（经 get_agent 的 id 级入口）对空 task_spec 不炸。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = str(Path(tmpdir) / "compile-fallback.db")
+            with AgentStore(db_path=db_path) as store:
+                agent = store.create_agent(name="无规格智能体")  # task_spec 默认 {}
+                compiled = store.compile_agent_to_call_spec(agent.agent_id)
+        self.assertIsInstance(compiled, CallTaskSpec)
+        # 回退语义：单 subject、label 锚定智能体名，一个 quote_summary 目标字段。
+        self.assertEqual([s.label for s in compiled.subjects], ["无规格智能体"])
+        self.assertEqual([f.id for f in compiled.target_fields], ["quote_summary"])
+
+    def test_extract_agent_hotwords_on_empty_task_spec_agent(self) -> None:
+        """回退 spec 的 subject label（=智能体名）就是热词；显式词照常追加在后。"""
+        agent = _make_agent(advanced_voice={"hotwords": ["租赁专线"]})
+        call_spec = AgentStore.compile_agent_record_to_call_spec(agent)
+        self.assertEqual(
+            extract_agent_hotwords(agent, call_spec),
+            ["热词测试智能体", "租赁专线"],
+        )
 
 
 if __name__ == "__main__":

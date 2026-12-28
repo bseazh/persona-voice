@@ -20,6 +20,7 @@ from services.task.main_agent.intake import (
 from services.task.runtime.checkpointer import SQLiteCheckpointer
 from services.task.schemas import (
     CallTaskSpec,
+    FieldScope,
     FieldSpec,
     InquiryTaskSpec,
     SubjectSpec,
@@ -670,18 +671,24 @@ class AgentStore:
         if agent.task_spec:
             inquiry = InquiryTaskSpec.model_validate(agent.task_spec)
         else:
+            # 修复一处潜伏崩溃（W1 Day 4 热词透传测试期间发现，Task 2 直拨编译依赖
+            # 本分支）：原写法用了不存在的 TransactionType.OTHER 与 FieldSpec 的旧
+            # 字段名（key/data_type/required），任何空 task_spec 智能体一编译就
+            # AttributeError/ValidationError。按现 schema 补最小合法形状，语义不变：
+            # 单 subject 锚定智能体名 + 一个 quote_summary 目标字段；枚举无 OTHER，
+            # 取系统默认业务场景 rental（prompt_builder 不渲染该字段，不影响话术），
+            # 报价类字段按档案惯例用 offer scope。
             inquiry = InquiryTaskSpec(
                 task_id=f"task_{agent.agent_id}",
                 profile_id=agent.source_profile_id or "custom_agent",
                 objective=agent.name,
-                transaction_type=TransactionType.OTHER,
+                transaction_type=TransactionType.RENTAL,
                 subjects=[SubjectSpec(id="item_1", label=agent.name)],
                 target_fields=[
                     FieldSpec(
-                        key="quote_summary",
+                        id="quote_summary",
                         label="核心报价",
-                        data_type="string",
-                        required=True,
+                        scope=FieldScope.OFFER,
                     )
                 ],
             )
