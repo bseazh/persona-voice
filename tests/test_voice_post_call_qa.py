@@ -241,6 +241,32 @@ class PostCallQaTests(unittest.TestCase):
         self.assertEqual(payload["call_result"]["channel"], "l2_web_voice")
         self.assertIn(payload["qa_status"], ("completed", "skipped"))
 
+    def test_publish_web_test_transcript_emits_utf8_json_data_packet(self) -> None:
+        from services.agent.agent import publish_web_test_transcript
+
+        published: list[tuple[bytes, bool]] = []
+
+        class _LocalParticipant:
+            async def publish_data(self, payload: bytes, *, reliable: bool = True) -> None:
+                published.append((payload, reliable))
+
+        class _FakeRoom:
+            local_participant = _LocalParticipant()
+
+        async def _run() -> None:
+            task = publish_web_test_transcript(_FakeRoom(), "customer", "喂你好，工作站怎么租？")
+            self.assertIsNotNone(task)
+            await task
+
+        asyncio.run(_run())
+        self.assertEqual(len(published), 1)
+        raw_bytes, reliable = published[0]
+        self.assertTrue(reliable)
+        self.assertEqual(
+            json.loads(raw_bytes.decode("utf-8")),
+            {"role": "customer", "text": "喂你好，工作站怎么租？"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

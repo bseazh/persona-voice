@@ -6,7 +6,7 @@
  * 处理器 + 段配置（`buildRoomMetadata` is not a valid Route export field），
  * 单元测试要直测的纯助手/接缝必须住在 lib 模块里。行为与拆分前逐字一致。
  */
-import { RoomServiceClient } from "livekit-server-sdk";
+import { AgentDispatchClient, RoomServiceClient } from "livekit-server-sdk";
 
 // 20KB 护栏（与 services/agent/agent.py 的 WEB_TEST_METADATA_MAX_CHARS 同值）：
 // 房间 metadata 超限会被 worker 侧判 {}（宁可空配，不可坏配），所以签发前先挡。
@@ -16,6 +16,13 @@ const METADATA_MAX_CHARS = 20 * 1024;
 // TS 无法导入 Python 模块：全仓库仅此处保留这一个 TS 字面量作为常量，其余
 // 代码一律引用本常量，绝不另写字面量或前缀判断（AGENTS.md 铁律）。
 export const WEB_TEST_ROOM_PREFIX = "web-test-";
+
+export function resolveLivekitAgentName(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const raw = (env.LIVEKIT_AGENT_NAME || "").trim();
+  return raw || "persona-voice-agent";
+}
 
 /**
  * 模块级接缝：单元测试替换 ``roomCreationSeam.createWebTestRoom`` 属性即可短路
@@ -28,13 +35,20 @@ export const roomCreationSeam = {
     roomName: string;
     metadata: string;
   }): Promise<{ room_name: string }> {
-    const client = new RoomServiceClient(
-      process.env.LIVEKIT_API_URL || "http://127.0.0.1:7880",
-      process.env.LIVEKIT_API_KEY,
-      process.env.LIVEKIT_API_SECRET,
-      { requestTimeout: 5, failover: false },
-    );
+    const host = process.env.LIVEKIT_API_URL || "http://127.0.0.1:7880";
+    const apiKey = process.env.LIVEKIT_API_KEY;
+    const apiSecret = process.env.LIVEKIT_API_SECRET;
+    const client = new RoomServiceClient(host, apiKey, apiSecret, {
+      requestTimeout: 5,
+      failover: false,
+    });
     await client.createRoom({ name: args.roomName, metadata: args.metadata });
+    // services/agent/agent.py 使用 @server.rtc_session(agent_name=AGENT_NAME) 显式派发模式：
+    // 只 createRoom 不会自动把 persona-voice-agent 派进 web-test-* 房间，必须显式 createDispatch。
+    const dispatcher = new AgentDispatchClient(host, apiKey, apiSecret);
+    await dispatcher.createDispatch(args.roomName, resolveLivekitAgentName(), {
+      metadata: args.metadata,
+    });
     return { room_name: args.roomName };
   },
 };

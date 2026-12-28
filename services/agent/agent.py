@@ -306,6 +306,26 @@ server = AgentServer(
 )
 
 
+def publish_web_test_transcript(room, role: str, text: str):
+    """Best-effort DataChannel transcript push for web-test-* rooms (never blocks audio)."""
+    clean = (text or "").strip()
+    if not clean:
+        return None
+    local_participant = getattr(room, "local_participant", None)
+    publish_data = getattr(local_participant, "publish_data", None)
+    if not callable(publish_data):
+        return None
+    payload = json.dumps({"role": role, "text": clean}, ensure_ascii=False).encode("utf-8")
+
+    async def _send() -> None:
+        try:
+            await publish_data(payload, reliable=True)
+        except Exception:
+            logger.debug("web_test_transcript_publish_failed", exc_info=True)
+
+    return asyncio.create_task(_send())
+
+
 @server.rtc_session(agent_name=AGENT_NAME)
 async def persona_voice(ctx: JobContext) -> None:
     await ctx.connect()
@@ -336,6 +356,8 @@ async def persona_voice(ctx: JobContext) -> None:
         configuration = _configuration_for_web_test_room(
             ctx.room.name, getattr(ctx.room, "metadata", None)
         )
+        # 等待浏览器用户入房后再开播开场白，防止 createDispatch 先于浏览器 connect 导致开场白播空。
+        await ctx.wait_for_participant()
     # W1 Day 4：编译规格里的领域热词 → STT（显式 hotwords 键优先，缺了回落 subjects）。
     # 任何房间种类都安全：无规格/脏形状 → 空元组，适配器自然默认，行为不变。
     stt_hotwords = extract_hotwords_from_call_task_spec(
@@ -548,8 +570,12 @@ async def persona_voice(ctx: JobContext) -> None:
                 return
             if getattr(item, 'role', None) == 'user':
                 orchestrator.on_user_transcript(text)
+                if is_web_test_room(ctx.room.name):
+                    publish_web_test_transcript(ctx.room, 'customer', text)
             elif getattr(item, 'role', None) == 'assistant':
                 orchestrator.note_assistant(text)
+                if is_web_test_room(ctx.room.name):
+                    publish_web_test_transcript(ctx.room, 'ai', text)
         # R7 改动 5：话轮因果追踪（注册在 v2_outline_turn 之后——保证本 handler 读到的
         # core.turn_id 已含当前用户话轮，与 v2_extract_latency / consult_messages 对齐）。
         # assistant 在本块之后才创建，经 controller.assistant 回引（session.start 前必已就位）。

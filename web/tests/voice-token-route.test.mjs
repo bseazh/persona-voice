@@ -20,9 +20,8 @@ const HELPERS = path.dirname(fileURLToPath(import.meta.url)) + "/helpers";
 register("./alias-loader.mjs", pathToFileURL(HELPERS + "/"));
 
 const { POST } = await import("../app/api/inquiry-v2/voice/token/route.ts");
-const { roomCreationSeam, buildRoomMetadata, WEB_TEST_ROOM_PREFIX } = await import(
-  "../lib/inquiry-v2/voice-token-core.ts"
-);
+const { roomCreationSeam, buildRoomMetadata, WEB_TEST_ROOM_PREFIX, resolveLivekitAgentName } =
+  await import("../lib/inquiry-v2/voice-token-core.ts");
 const { runDriver } = await import("../lib/inquiry-v2/driver-client.ts");
 
 const URL_BASE = "http://localhost/api/inquiry-v2/voice/token";
@@ -272,4 +271,12 @@ test("Task3 nextVoiceSessionState：抽屉会话状态机全迁移表（非法�
   assert.equal(nextVoiceSessionState("connected", "start"), "connected");
   assert.equal(nextVoiceSessionState("error", "hangup"), "error");
   assert.equal(nextVoiceSessionState("idle", "reset"), "idle");
+});
+
+test("resolveLivekitAgentName defaults to persona-voice-agent and respects override", () => {
+  assert.equal(resolveLivekitAgentName({}), "persona-voice-agent");
+  assert.equal(
+    resolveLivekitAgentName({ LIVEKIT_AGENT_NAME: "custom-agent" }),
+    "custom-agent",
+  );
 });
