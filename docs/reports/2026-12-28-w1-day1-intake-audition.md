@@ -75,3 +75,47 @@
 
 - 暂缓 Minor 清单（终审逐条裁定 DEFER-OK）：试听按钮缺函数内重入守卫（UI disabled 已覆盖）、`handlePublish` 未走新序列化缝（输出字节相同）、`{{{` 畸形花括号外的空格变体、`preview_only`+`text` 同发时 text 优先（UI 结构上不会发）、`ensureProc` 缺 `on("error")`（既有形状）、错误码未转中文文案、`speed:null` 钳到 0.5（超出契约）等——完整清单与裁定在 `.superpowers/sdd/2026-12-28-w1-day1-intake-and-opening-audition/progress.md`（随 worktree 清理删除，本报告为唯一持久摘要）。
 - 建议下个模块顺手做：试听「供应商简称」输入映射到 `supplier_short`+`supplier_name` 双键、`used_llm` 可观测标志、电话页既有的前端占位符预览迁移到桥渲染器、AGENTS.md 历史计数刷新（668→实际）。
+
+---
+
+## 7. 收口优化（同日第二轮，`feat/w1-day1-intake-llm-tune`，已授权 push）
+
+针对 §3.2 遗留的「12s 推理超时拖死非档案需求」，本轮四项收口（提交 `35175ff` + 审查修复 `afd7e87`/`758fcc2`）：
+
+1. **intake 独立模型与可配超时**：`INTAKE_LLM_MODEL` 显式优先；未设置时沿用 `LLM_MODEL` 但在 dashscope 官方兼容端点自动 `enable_thinking: false`；`INTAKE_LLM_TIMEOUT_S` 默认 25s（非法值回落 25、上钳 120s）。
+2. **可观测性**：`AgentRecord.intake_source`（`profile`/`llm`/`offline_fallback`）+ `used_llm`，落现有 `config` JSON（零迁移），save→get 往返保留，driver/前端 `AgentRecordOut` 同步声明。
+3. **试听简称双键**：`buildOpeningAuditionRequest` 在 `supplier_name` 缺省/空串时自动补 `supplier_short` 同值（显式全称不被覆盖）。
+4. **离线兜底前缀清洗**：subject label 剥「帮我问/外呼联系/帮我找…」指令动词，负向前瞻保护「外呼系统/问诊系统/找平砂浆/问答机器人/联系人」等采购名词头。
+
+### 7.1 模型探测（真 Key × 正确 `build_dynamic_compile_prompt`，需求原文实测）
+
+| 模型 | 时延 | 编译结果 |
+|---|---|---|
+| deepseek-v4.1-flash-1017（LLM_MODEL，开 thinking） | 32.38s | ✅（但超 12s/25s 都危险） |
+| **deepseek-v4.1-flash-1017 + `enable_thinking:false`** | **2.01s / 3.46~4.51s（3 需求）** | ✅ **constraints 提取最丰富，方案采用** |
+| qwen-flash | 2.66s（小 prompt）/ 7.75~13.04s（真 prompt） | ✅ 递补 |
+| qwen-plus | 5.38~19.43s | ✅ 递补 / dashscope 无模型环境时默认 |
+| qwen-turbo / deepseek-v3 / qwen3-32b | 404 | 本账号不存在 |
+
+> 探测教训：首轮误用 profile 版 `build_intake_prompt` 探测，与 live 路径真实使用的 `build_dynamic_compile_prompt` schema 不一致，结论作废重测。
+
+### 7.2 优化前后对比（同 6 组需求，`mode="auto"`，真 Key）
+
+| 需求 | 优化前（§3） | 优化后 | 开场白对比 |
+|---|---|---|---|
+| 服务器机柜托管 | 12.18s 超时回退离线 | **5.07s 真 LLM（used_llm=True）** | 「想咨询一下~~外呼联系服务器机柜托管服务商，询价42U~~**42U机柜托管**的报价」 |
+| 工业视觉相机 | 12.16s 回退 | **4.36s 真 LLM** | 「想咨询一下~~找工业视觉相机供应商询价，确认500万像~~**500万像素工业视觉相机**的报价」 |
+| 注塑机配件(缺姓氏) | 12.18s 回退 | **3.46s 真 LLM** | 「想咨询一下~~帮我问注塑机配件厂家…问螺~~**注塑机螺杆**的报价」 |
+| 冷链物流 | 11.36s 回退 | **5.78s 真 LLM** | 「想咨询一下~~联系冷链物流供应商，询价华东到华南恒温运~~**华东到华南恒温运输**的报价」 |
+| 微信杂乱粘贴（174 字，新增） | — | **6.47s 真 LLM** | 「想咨询一下**五轴加工中心**的报价」（LLM 从口语长文正确提炼标的） |
+| 工作站租赁 | 0.00s 档案命中 | 0.00s 档案命中（不变） | — |
+
+达标线核验：**非档案 5/5 全部 `used_llm=True` 且 `intake_source="llm"`**；system_prompt 351~657 字全部 ≤1,200；空变量渲染零 `{`/`}` 泄露、零残句（含「请问是吗/我是，/想找咨询」等黑名单）；保存→刷新往返保留含新可观测字段。TTS 含 RTX 4090 试听（本轮 TTS 代码零改动）：连续实测 2943.6 → 1935.3 → 1249.2ms，稳态 <2s（首连受 DashScope 网络方差影响偶发 >2s，如实记录）。
+
+### 7.3 门禁（修复后终树）
+
+Python 全量 `Ran 862 / OK (skipped=5)`；桥 `Ran 61 / OK`；网页 `104/104`；lint 0 errors；build ✓ + 静态同步；map/test-hygiene/doc-paths [OK]。本轮净增 17 个 inquiry 用例 + 1 桥用例 + 3 网页用例，全部 RED→GREEN。
+
+### 7.4 审查与遗留
+
+独立审查判定 With fixes → 1 Important（名词头啃噬）+ 5 Minor 全部修复，scoped 复审 6/6 ADDRESSED、前瞻探针 9/9 符合预期、无新破坏。遗留备注（不阻塞）：`create_agent(intake_source)` 形参类型仍是 str（模型字段已 Literal，运行时无影响）；国际端点 `dashscope-intl.aliyuncs.com` 未纳入主机名判定；「帮我找平砂浆」复合歧义属 `帮我找` 前缀固有语义（与修复前行为一致）。
