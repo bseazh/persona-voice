@@ -96,11 +96,11 @@
 | `web/lib/inquiry-v2/crm-helpers.ts` | `ConsoleShell` / `/consult-v2/home` / `/consult-v2/crm` 共用纯函数（7 项侧栏导航、9 张 KPI 卡、CSV 解析与手机号规范化） |
 | `web/app/api/inquiry-v2/crm/route.ts` | CCGPT P4 CRM 公海/黑名单/重呼队列/触达日志/KB 审核/首页 KPI 接口（`GET/POST /api/inquiry-v2/crm`） |
 | `web/app/consult-v2/console-shell.tsx` | 共享 `80px` 折叠侧栏壳子 + 悬浮 Mega-Popover 二级菜单（严格遵循 `ccgpt-design-system.md` `--pv-*` Token，统一挂载全站工作台） |
-| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | CCGPT S1 纯函数（5 组 Mega-Popover 导航、呼出 6 卡/呼入 9 卡 KPI、1,200 字提示词预算、高级语音参数钳制、发布就绪检查与编译预览） |
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | CCGPT S1 纯函数（5 组 Mega-Popover 导航、呼出 6 卡/呼入 9 卡 KPI、1,200 字提示词预算、高级语音参数钳制、发布就绪检查与编译预览；W1 Day 2 坏案例复跑 payload、单元格判分折算、四桶分诊卡视图） |
 | `web/app/api/inquiry-v2/agents/route.ts` / `[agentId]/route.ts` | CCGPT S1 一等公民智能体与分组 REST 接口（列表/筛选/模板克隆/一句话生成/保存/发布/删除） |
 | `web/app/consult-v2/page.tsx` | CCGPT S1 新首页（呼出/呼入切换 + KPI 卡片 + 一句话需求生成智能体草稿） |
 | `web/app/consult-v2/agents/page.tsx` | CCGPT S1 智能体列表页（左侧分组树、筛选栏、列表操作、`+ 创建智能体` 四模式弹窗） |
-| `web/app/consult-v2/agents/[agentId]/page.tsx` | CCGPT S1 三栏 6-Tab 智能体编辑器（`459fr:439fr:256fr`、6 个配置 Tab、编译预览、发布检查与全高`文本测试`抽屉） |
+| `web/app/consult-v2/agents/[agentId]/page.tsx` | CCGPT S1 三栏 6-Tab 智能体编辑器（`459fr:439fr:256fr`、6 个配置 Tab、编译预览、发布检查与全高`文本测试`抽屉，抽屉含坏案例复跑 PASS/FAIL 判分与方案 B 四桶分诊卡） |
 | `web/lib/inquiry-v2/workbench-helpers.ts` | CCGPT S2 工作台纯函数（14 种呼叫状态矩阵构造、外呼任务草稿校验、呼叫时段格式化校验） |
 | `web/app/api/inquiry-v2/workbench/route.ts` | CCGPT S2 工作台 REST 接口（`GET/POST /api/inquiry-v2/workbench`：任务/14 状态统计/风控/呼叫时段/质检模板） |
 | `web/app/consult-v2/workbench/*` | CCGPT S2 工作台全套 8 个子页（`outbound`/`stat`/`settings`/`risk`/`redial`/`blacklist`/`push`/`records`），统一挂载 S1 `ConsoleShell` |

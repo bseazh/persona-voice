@@ -409,7 +409,7 @@
 | `web/app/api/consult-agent/route.ts` | `web/tests/consult-agent-route.test.mjs`（5） |
 | `web/app/api/inquiry-v2/calls/[callId]/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/app/api/inquiry-v2/compare/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
-| `web/app/api/inquiry-v2/eval-scripts/route.ts` | `web/tests/eval-scripts-route.test.mjs`（9） |
+| `web/app/api/inquiry-v2/eval-scripts/route.ts` | `web/tests/eval-scripts-route.test.mjs`（12） |
 | `web/app/api/inquiry-v2/intake/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/app/api/inquiry-v2/phone/dial/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/phone/hangup/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
@@ -417,11 +417,11 @@
 | `web/app/api/inquiry-v2/phone/status/route.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/app/api/inquiry-v2/prompt-preview/route.ts` | `web/tests/core-api-routes.test.mjs`（5） |
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | `web/tests/opening-audition-route.test.mjs`（10） |
-| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/opening-audition-route.test.mjs`（10） |
+| `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/eval-scripts-route.test.mjs`（12）、`web/tests/opening-audition-route.test.mjs`（10） |
 | `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（10）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `web/tests/ccgpt-crm-ui.test.mjs`（4） |
-| `web/lib/inquiry-v2/driver-client.ts` | `web/tests/eval-scripts-route.test.mjs`（9）、`web/tests/opening-audition-route.test.mjs`（10） |
+| `web/lib/inquiry-v2/driver-client.ts` | `web/tests/eval-scripts-route.test.mjs`（12）、`web/tests/opening-audition-route.test.mjs`（10） |
 | `web/lib/inquiry-v2/eval-helpers.ts` | `web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/phone-guardrails.ts` | `web/tests/m8-phone-guardrails.test.mjs`（9） |
 | `web/lib/inquiry-v2/phone-presets.ts` | `web/tests/phone-presets.test.mjs`（4） |
@@ -481,7 +481,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（116 个文件，共 1185 条用例）
+## 4. 测试文件清单（116 个文件，共 1188 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -592,7 +592,7 @@
 | `web/tests/ccgpt-skills-ui.test.mjs` | 4 | `web/lib/inquiry-v2/skill-helpers.ts` |
 | `web/tests/consult-agent-route.test.mjs` | 5 | `web/app/api/consult-agent/route.ts` |
 | `web/tests/core-api-routes.test.mjs` | 5 | `web/app/api/inquiry-v2/calls/[callId]/route.ts`、`web/app/api/inquiry-v2/compare/route.ts`、`web/app/api/inquiry-v2/intake/route.ts`、`web/app/api/inquiry-v2/prompt-preview/route.ts` |
-| `web/tests/eval-scripts-route.test.mjs` | 9 | `web/app/api/inquiry-v2/eval-scripts/route.ts`、`web/lib/inquiry-v2/driver-client.ts` |
+| `web/tests/eval-scripts-route.test.mjs` | 12 | `web/app/api/inquiry-v2/eval-scripts/route.ts`、`web/lib/inquiry-v2/agent-workbench-helpers.ts`、`web/lib/inquiry-v2/driver-client.ts` |
 | `web/tests/m10-prompt-config.test.mjs` | 4 | `web/lib/inquiry-v2/prompt-preview.ts` |
 | `web/tests/m8-phone-guardrails.test.mjs` | 9 | `web/app/api/inquiry-v2/phone/dial/route.ts`、`web/app/api/inquiry-v2/phone/hangup/route.ts`、`web/app/api/inquiry-v2/phone/readiness/route.ts`、`web/app/api/inquiry-v2/phone/status/route.ts`、`web/lib/inquiry-v2/phone-guardrails.ts` |
 | `web/tests/m85-export.test.mjs` | 6 | `web/lib/inquiry-v2/rehearsal.ts`、`web/lib/inquiry-v2/report-export.ts` |
