@@ -105,7 +105,15 @@ export type DriverCommand =
   | "intentions_delete"
   | "prompt_templates_list"
   | "prompt_templates_save"
-  | "prompt_templates_delete";
+  | "prompt_templates_delete"
+  // W1 Day 2：坏案例台词本 + 方案 B 分诊（连字符命名，与旧 eval_scripts_list 无关）。
+  | "eval-scripts-list"
+  | "eval-scripts-save"
+  | "eval-scripts-export"
+  | "eval-scripts-run"
+  | "eval-scripts-diagnose"
+  | "eval-scripts-apply"
+  | "eval-scripts-rollback";
 
 const DRIVER_REL = "web/lib/inquiry-v2/python_bridge/driver.py";
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -1149,3 +1157,167 @@ export const crmPushToCampaign = (body: { campaign_id: string; phones: string[] 
     "crm_push_to_campaign",
     body,
   );
+
+// W1 Day 2：坏案例台词本双模式存储 + 方案 B 四桶分诊闭环（eval-scripts-*）。
+export interface EvalExpectationsOut {
+  must_not_hangup_before_turn: number | null;
+  expected_grade: string | null;
+  must_extract_fields: string[];
+}
+
+export interface EvalScriptRecordOut {
+  script_id: string;
+  title: string;
+  agent_id: string;
+  source_session_id: string;
+  turns: Array<{ role: string; text: string; delay_ms: number }>;
+  expectations: EvalExpectationsOut;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EvalScriptSingleOut {
+  ok: boolean;
+  script: EvalScriptRecordOut;
+}
+
+export interface EvalScriptListOut {
+  ok: boolean;
+  scripts: EvalScriptRecordOut[];
+}
+
+export interface EvalScriptSaveOut {
+  ok: boolean;
+  script: EvalScriptRecordOut;
+}
+
+export interface EvalScriptExportJsonOut {
+  _comment: string;
+  lines: string[];
+  script_id: string;
+  source_session_id: string;
+  agent_id: string;
+  turns: EvalScriptRecordOut["turns"];
+  expectations: EvalExpectationsOut;
+}
+
+export interface EvalScriptExportOut {
+  ok: boolean;
+  script_json: EvalScriptExportJsonOut;
+}
+
+export interface EvalRunDiffOut {
+  field: string;
+  expected: unknown;
+  actual: unknown;
+}
+
+export interface EvalRunResultOut {
+  hung_up_at_turn: number | null;
+  qa_grade: string | null;
+  extracted_fields: Record<string, unknown>;
+}
+
+export interface EvalScriptRunOut {
+  ok: boolean;
+  script_id: string;
+  passed: boolean;
+  diffs: EvalRunDiffOut[];
+  run_result: EvalRunResultOut;
+}
+
+export interface TriageSuggestionOut {
+  bucket: "A" | "B" | "C" | "D";
+  root_cause: string;
+  turn_index: number | null;
+  can_auto_apply: boolean;
+  patch: Record<string, unknown>;
+  before_preview: string;
+  after_preview: string;
+}
+
+export interface EvalScriptDiagnoseOut {
+  ok: boolean;
+  suggestion: TriageSuggestionOut;
+}
+
+export interface EvalRegressionOut {
+  ran: boolean;
+  passed: number;
+  failed: number;
+  regressed_script_ids: string[];
+  results?: Array<{
+    script_id: string;
+    title?: string;
+    passed: boolean;
+    diffs: EvalRunDiffOut[];
+  }>;
+  error?: string;
+}
+
+export interface EvalScriptApplyOut {
+  ok: boolean;
+  version_id: string;
+  agent: AgentRecordOut;
+  regression: EvalRegressionOut;
+}
+
+export interface EvalScriptRollbackOut {
+  ok: boolean;
+  agent: AgentRecordOut;
+  version_id: string;
+  version: number;
+}
+
+export const badcaseScriptsList = (body?: {
+  db_path?: string;
+  agent_id?: string;
+  limit?: number;
+  script_id?: string;
+}) => runDriver<EvalScriptListOut>("eval-scripts-list", body ?? {});
+
+export const badcaseScriptsSingle = (body: { script_id: string; db_path?: string }) =>
+  runDriver<EvalScriptSingleOut>("eval-scripts-list", body);
+
+export const badcaseScriptsSave = (
+  body:
+    | { db_path?: string; script: Record<string, unknown> }
+    | {
+        db_path?: string;
+        session_id: string;
+        transcript: Array<Record<string, unknown>>;
+        title: string;
+        agent_id?: string;
+        expectations?: Record<string, unknown>;
+      },
+) => runDriver<EvalScriptSaveOut>("eval-scripts-save", body);
+
+export const badcaseScriptsExport = (body: { script_id: string; db_path?: string }) =>
+  runDriver<EvalScriptExportOut>("eval-scripts-export", body);
+
+export const badcaseScriptsRun = (body: {
+  script_id: string;
+  db_path?: string;
+  run_result?: EvalRunResultOut;
+  execute?: boolean;
+}) => runDriver<EvalScriptRunOut>("eval-scripts-run", body);
+
+export const badcaseScriptsDiagnose = (body: {
+  script_id: string;
+  trace_turns: Array<Record<string, unknown>>;
+  use_llm?: boolean;
+  db_path?: string;
+}) => runDriver<EvalScriptDiagnoseOut>("eval-scripts-diagnose", body);
+
+export const badcaseScriptsApply = (body: {
+  agent_id: string;
+  suggestion: Partial<TriageSuggestionOut> & { bucket: TriageSuggestionOut["bucket"] };
+  run_regression?: boolean;
+  db_path?: string;
+}) => runDriver<EvalScriptApplyOut>("eval-scripts-apply", body);
+
+export const badcaseScriptsRollback = (body: {
+  agent_id: string;
+  version_id: string;
+  db_path?: string;
+}) => runDriver<EvalScriptRollbackOut>("eval-scripts-rollback", body);

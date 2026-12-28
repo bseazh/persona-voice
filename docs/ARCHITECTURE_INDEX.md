@@ -52,7 +52,7 @@
 | `services/conversation/text_sim.py` / `call_loop.py` | 文字演练与整通循环入口（支持 `opening_asr_line` 开场并行小助理拦截 `END_OPENING_ASSISTANT`）；主脑出口（`OpenAICompatibleResponder.reply`）剥 `<r>` 隐藏判读、去机器腔、埋白盒快照 |
 | `services/conversation/simulated_call.py` | 离线模拟通话（AI 演供应商，命令 `scripts/sim_call.py`）；`ScriptedSupplier` / `load_script_config` 支持 `opening_asr` 与台词本，`check_whitebox_hard_rules` 对 `policy_action="hangup"` 静音挂断豁免，每通落 `trace-*.json`；支持 `run_comparison_matrix`（6×6 对比矩阵）与 `simulate_boundary_event`（边界事件模拟） |
 | `services/conversation/scoring.py` | 通话多维打分与防自嗨 A–F 质检（`CallScore` / `score_call` / `QaReport` / `evaluate_call_qa` / `format_tagged_transcript`：仅依据 `<CUSTOMER>` 原话分级、前置过滤与 ≤3 标签硬截断） |
-| `services/conversation/eval_script_store.py` | 坏案例台词本存储与判分（Core-4Loop 契约 #1，接入 SQLite `eval_scripts` 表）：`EvalScriptStore` CRUD、`extract_from_call` 只取 customer 轮次、`evaluate_script_expectations` 自动判分（PASS/FAIL + diff）与 `export_sim_call_json`（`sim_call.py --script-file` 100% 兼容）；方案 B AI 分诊与版本回滚后续接入 |
+| `services/conversation/eval_script_store.py` | 坏案例台词本存储与判分（Core-4Loop 契约 #1，接入 SQLite `eval_scripts` 表）：`EvalScriptStore` CRUD、`extract_from_call` 只取 customer 轮次、`evaluate_script_expectations` 自动判分（PASS/FAIL + diff）与 `export_sim_call_json`（`sim_call.py --script-file` 100% 兼容）；方案 B 四桶分诊（`diagnose_bad_case` / `apply_triage_suggestion` / `rollback_agent_version`）与 `agent_versions` 版本快照已接入 |
 
 ### 3. 记账脑、语音网关与交付（`services/ledger/`、`services/agent/`、`services/delivery/`）
 | 文件 | 一句话职责 |
@@ -85,7 +85,7 @@
 | `web/app/consult-v2/phone/page.tsx` | 真机测试专页（选模板/改人设/预览话术/白名单拨号/看逐字稿） |
 | `web/lib/inquiry-v2/phone-presets.ts` | 白名单标签与动态买方事实卡字段映射 |
 | `web/lib/inquiry-v2/types.ts` | 前后端共享契约类型镜像 |
-| `web/lib/inquiry-v2/python_bridge/driver.py` | Next.js 与 Python `intake` / `live_session` / P3 质检与对比测试（`qa_analyze` / `eval_compare` / `eval_boundary_step` / `eval_scripts_list` / `eval_runs_list`）的桥接入口 |
+| `web/lib/inquiry-v2/python_bridge/driver.py` | Next.js 与 Python `intake` / `live_session` / P3 质检与对比测试（`qa_analyze` / `eval_compare` / `eval_boundary_step` / `eval_scripts_list` / `eval_runs_list`）与坏案例台词本分诊闭环（`eval-scripts-list/save/export/run/diagnose/apply/rollback`，经 `_execute_script_simulation` 可替换钩子复跑）的桥接入口 |
 | `web/lib/inquiry-v2/call-archive.ts` | 通话档案拼装（六类记录 + 溢出读回 + 气泡 `asr_latency_ms` + `telemetry` 成本/质检摘要 `summarizeArchiveTelemetry`）与白盒回放 `buildTurnTrace`（规则与 `archive.py` 一致，共用夹具 `tests/inquiry/l1_scenarios/turn_trace_fixture.json`） |
 | `web/lib/inquiry-v2/eval-helpers.ts` | `/consult-v2/eval` 与 `/consult-v2/calls` 共用纯函数（6×6 截断、边界/对比 payload 构造、SVG 五维雷达坐标与渲染守卫 `shouldRenderRadarChart`、A–F 徽章映射、音频跳句时间戳与 TTS 成本格式化） |
 | `web/app/api/inquiry-v2/qa/route.ts` / `eval/route.ts` | P3 质检接口（`POST /api/inquiry-v2/qa`）与对比矩阵/边界测试/剧本列表接口（`GET/POST /api/inquiry-v2/eval`） |
