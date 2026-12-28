@@ -423,7 +423,7 @@
 | `web/app/api/inquiry-v2/voice/token/route.ts` | `web/tests/voice-token-route.test.mjs`（11） |
 | `web/app/api/inquiry-v2/voice/tts/route.ts` | `web/tests/opening-audition-route.test.mjs`（10） |
 | `web/lib/inquiry-v2/agent-workbench-helpers.ts` | `web/tests/ccgpt-s1-ui.test.mjs`（8）、`web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/opening-audition-route.test.mjs`（10） |
-| `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（10）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
+| `web/lib/inquiry-v2/call-archive.ts` | `web/tests/call-archive.test.mjs`（11）、`web/tests/ccgpt-eval-ui.test.mjs`（12） |
 | `web/lib/inquiry-v2/calls-export.ts` | `web/tests/calls-export.test.mjs`（4） |
 | `web/lib/inquiry-v2/crm-helpers.ts` | `web/tests/ccgpt-crm-ui.test.mjs`（4） |
 | `web/lib/inquiry-v2/driver-client.ts` | `web/tests/eval-scripts-route.test.mjs`（13）、`web/tests/opening-audition-route.test.mjs`（10）、`web/tests/phone-dial-agent-id.test.mjs`（19）、`web/tests/voice-token-route.test.mjs`（11） |
@@ -487,7 +487,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（121 个文件，共 1268 条用例）
+## 4. 测试文件清单（121 个文件，共 1269 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -590,7 +590,7 @@
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_workbench.py` | 2 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_eval_and_preview_bridge.py` | 20 | `services/conversation/brain.py`、`services/conversation/context.py`、`services/conversation/eval_script_store.py`、`services/conversation/rules.py`、`services/conversation/simulated_call.py`、`services/conversation/turn.py`、`services/task/agent_store.py`、`web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_opening_preview_bridge.py` | 3 | `web/lib/inquiry-v2/python_bridge/driver.py` |
-| `web/tests/call-archive.test.mjs` | 10 | `web/lib/inquiry-v2/call-archive.ts` |
+| `web/tests/call-archive.test.mjs` | 11 | `web/lib/inquiry-v2/call-archive.ts` |
 | `web/tests/calls-export.test.mjs` | 4 | `web/lib/inquiry-v2/calls-export.ts` |
 | `web/tests/ccgpt-crm-ui.test.mjs` | 4 | `web/lib/inquiry-v2/crm-helpers.ts` |
 | `web/tests/ccgpt-eval-ui.test.mjs` | 12 | `web/lib/inquiry-v2/call-archive.ts`、`web/lib/inquiry-v2/eval-helpers.ts` |

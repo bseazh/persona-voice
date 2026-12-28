@@ -188,3 +188,32 @@ test("白盒回放：上线前的电话 trace 为空数组，不编造", () => {
   });
   assert.deepEqual(archive.trace, []);
 });
+
+test("档案透出 telemetry.qa_status / qa_error / qa_report / score 与 header.agent_id", () => {
+  const archive = buildCallArchive({
+    session: {
+      ...session,
+      template: { id: "procurement-inquiry-v2", title: "工作站租赁询价", version: 3, agent_id: "agt-workstation-1" },
+    },
+    messages,
+    events,
+    result: {
+      call_result: { hangup_reason: "normal_completion", channel: "l3_sip_phone" },
+      qa_status: "pending_retry",
+      qa_error: "TimeoutError",
+      qa_report: null,
+      score: null,
+    },
+  });
+
+  assert.equal(archive.header.agent_id, "agt-workstation-1");
+  assert.equal(archive.telemetry.qa_status, "pending_retry");
+  assert.equal(archive.telemetry.qa_error, "TimeoutError");
+  assert.equal(archive.telemetry.qa_report, null);
+  assert.equal(archive.telemetry.score, null);
+
+  const legacyArchive = buildCallArchive({ session, messages: [], events: [], result: null });
+  assert.equal(legacyArchive.header.agent_id, null);
+  assert.equal(legacyArchive.telemetry.qa_status, null);
+  assert.equal(legacyArchive.telemetry.qa_error, null);
+});
