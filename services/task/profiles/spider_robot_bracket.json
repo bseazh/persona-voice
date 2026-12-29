@@ -1,0 +1,175 @@
+{
+  "schema_version": "2.0",
+  "task_id": "spider_robot_bracket_001",
+  "task_revision": 1,
+  "profile_id": "spider_robot_bracket",
+  "objective": "找勃肯特 D-1200 蜘蛛手支架来图定制厂家，确认能否做、价格区间与能否一周内供货，并约微信或邮箱发图纸",
+  "transaction_type": "custom_manufacturing",
+  "buyer_identity": "深圳觅拓",
+  "subjects": [
+    {
+      "id": "bkt_d1200_bracket",
+      "label": "勃肯特 D-1200 蜘蛛手支架（来图定制）",
+      "requirements": {
+        "robot_model": "BKT-D-1200[4-05]（三加一轴并联机器人）",
+        "arm_span": "臂展 1200mm",
+        "cycle_rate": "标准节拍 200 次/min",
+        "industry": "食品级，我方有图纸"
+      },
+      "reference_models": [
+        "勃肯特 D-1200",
+        "BKT-D-1200[4-05]",
+        "蜘蛛手支架",
+        "并联机器人"
+      ]
+    }
+  ],
+  "constraints": {
+    "lead_time_target": "一周内（7天内）",
+    "drawing_provided": true,
+    "hotwords": [
+      "勃肯特",
+      "D-1200",
+      "蜘蛛手支架",
+      "并联机器人",
+      "臂展",
+      "节拍",
+      "食品级",
+      "来图定制",
+      "一周内交期"
+    ],
+    "discovery": {
+      "brand_keywords": [
+        "勃肯特",
+        "D-1200",
+        "蜘蛛手支架",
+        "并联机器人",
+        "臂展",
+        "节拍",
+        "食品级",
+        "来图定制",
+        "一周内交期"
+      ],
+      "scene_word": "蜘蛛手支架"
+    }
+  },
+  "target_fields": [
+    {
+      "id": "can_make",
+      "label": "能否做",
+      "scope": "supplier",
+      "priority": "required",
+      "value_type": "boolean",
+      "depends_on": [],
+      "completion_hint": "确认对方能否做勃肯特 D-1200 蜘蛛手支架（来图定制或配套支架）",
+      "question_hint": "我们有图纸，想问下勃肯特 D-1200 蜘蛛手支架你们这边能做吗？",
+      "order": 10,
+      "topic_group": "qualify"
+    },
+    {
+      "id": "price_quote",
+      "label": "价格区间",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "currency",
+      "unit": "CNY",
+      "depends_on": [
+        "can_make"
+      ],
+      "completion_hint": "记录对方口头给出的大致价格或区间（如须看图报价则记录条件并约发图）",
+      "question_hint": "这种支架大概什么价位呀？",
+      "order": 20,
+      "topic_group": "price"
+    },
+    {
+      "id": "lead_time",
+      "label": "供货周期/能否一周内",
+      "scope": "offer",
+      "priority": "required",
+      "value_type": "duration",
+      "unit": "day",
+      "depends_on": [
+        "can_make"
+      ],
+      "completion_hint": "确认供货周期，重点明确能否在一周内（7天内）交货",
+      "question_hint": "交期大概多久，一周内能赶出来吗？",
+      "order": 30,
+      "topic_group": "delivery"
+    },
+    {
+      "id": "drawing_contact",
+      "label": "微信/邮箱发图纸方式",
+      "scope": "supplier",
+      "priority": "preferred",
+      "value_type": "string",
+      "depends_on": [
+        "can_make"
+      ],
+      "completion_hint": "记录对方收图纸的微信号、手机号或邮箱及备注要求",
+      "question_hint": "方便留个微信或邮箱吗？我让我同事把图纸发您核个价。",
+      "order": 40,
+      "topic_group": "contact"
+    }
+  ],
+  "alternative_policy": "record_separately",
+  "buyer_facts": {
+    "call_reason": "找勃肯特D-1200蜘蛛手支架来图定制厂家，问能否做、价格和一周内交期",
+    "need_by": "一周内（7天内）供货",
+    "usage": "食品级勃肯特D-1200三加一轴并联机器人，臂展1200mm、节拍200次/分",
+    "spec_floor": "我方有完整图纸，可微信或邮箱发图",
+    "wechat_mode": "ask_callee_for_colleague",
+    "wechat_remark": "觅拓蜘蛛手支架"
+  },
+  "prompt_config": {
+    "decision_mode": "llm_driven",
+    "inherit_base_guidelines": true,
+    "opening_template": "你好，请问是{supplier_short}吗？",
+    "guidelines": [
+      {
+        "id": "spoken_wording",
+        "on": "always",
+        "from": "spider_robot_bracket",
+        "when": "报型号和参数",
+        "do": "口语说勃肯特D-1200蜘蛛手支架，不念方括号[4-05]和冗长参数；问技术参数再简报臂展1200、节拍200次/分、食品级有图纸"
+      },
+      {
+        "id": "wechat_pitch",
+        "on": "always",
+        "from": "spider_robot_bracket",
+        "when": "对方同意或提出加微信、收图纸",
+        "do": "灵活接住：给微信号或手机号由同事加，同号轻确认，要我方微信号或邮箱收图也顺着应下；分段报号只轻应「嗯」短复述、满11位再确认，绝不死板"
+      }
+    ],
+    "preferences": {
+      "small_talk": "touch_only",
+      "follow_up_limit": 1,
+      "when_conflict": "natural_first",
+      "identity": "only_when_asked"
+    },
+    "conversation_presets": [
+      "colloquial_short",
+      "confirm_key_facts",
+      "role_boundary"
+    ],
+    "skill_overrides": {
+      "opening": {
+        "lead_silence_s": 0.8
+      },
+      "barge_in": {
+        "guard_s": 2.0
+      }
+    },
+    "knowledge_base": false
+  },
+  "execution_limits": {
+    "max_suppliers": 10,
+    "max_attempts_per_supplier": 1,
+    "max_call_seconds": 300,
+    "closing_buffer_seconds": 30,
+    "approval_required": true
+  },
+  "internal_scoring": {
+    "price_weight": 50.0,
+    "delivery_weight": 50.0
+  }
+}

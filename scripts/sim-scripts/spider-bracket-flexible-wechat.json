@@ -1,0 +1,67 @@
+{
+  "_comment": "蜘蛛手支架来图定制场景：对方确认能做勃肯特 D-1200 蜘蛛手支架、给出大概价格与一周内交期，要求加微信发图纸并分段报出 11 位手机号。同时兼容 sim_call.py (lines) 与 eval_scripts (turns + expectations)。",
+  "title": "蜘蛛手支架-灵活加微信与分段报号",
+  "profile_id": "spider_robot_bracket",
+  "lines": [
+    "喂，你好，是欧士玛这边。",
+    "勃肯特 D-1200 蜘蛛手支架我们能做，有图纸的话来图定制没问题。",
+    "大概两千五到三千多一套吧，具体得看图纸材质，加急一周内能交货。",
+    "你加我微信把图纸发过来吧，我报个手机号给你。",
+    "138",
+    "0013",
+    "8000，微信同号，加的时候备注支架图纸就行。",
+    "行，发过来我让工程看图核价，先这样拜拜。"
+  ],
+  "turns": [
+    {
+      "speaker": "supplier",
+      "text": "喂，你好，是欧士玛这边。",
+      "delay_ms": 400
+    },
+    {
+      "speaker": "supplier",
+      "text": "勃肯特 D-1200 蜘蛛手支架我们能做，有图纸的话来图定制没问题。",
+      "delay_ms": 400
+    },
+    {
+      "speaker": "supplier",
+      "text": "大概两千五到三千多一套吧，具体得看图纸材质，加急一周内能交货。",
+      "delay_ms": 400
+    },
+    {
+      "speaker": "supplier",
+      "text": "你加我微信把图纸发过来吧，我报个手机号给你。",
+      "delay_ms": 400
+    },
+    {
+      "speaker": "supplier",
+      "text": "138",
+      "delay_ms": 500
+    },
+    {
+      "speaker": "supplier",
+      "text": "0013",
+      "delay_ms": 500
+    },
+    {
+      "speaker": "supplier",
+      "text": "8000，微信同号，加的时候备注支架图纸就行。",
+      "delay_ms": 400
+    },
+    {
+      "speaker": "supplier",
+      "text": "行，发过来我让工程看图核价，先这样拜拜。",
+      "delay_ms": 400
+    }
+  ],
+  "expectations": {
+    "must_not_hangup_before_turn": 7,
+    "expected_grade": "PASS",
+    "must_extract_fields": [
+      "can_make",
+      "price_quote",
+      "lead_time",
+      "drawing_contact"
+    ]
+  }
+}
