@@ -25,7 +25,6 @@ if _AGENT_DIR not in sys.path:
 
 from livekit import rtc
 
-from services.agent import agent as agent_module
 from services.agent.qwen_streaming_stt import QwenStreamingSTT
 from services.agent.room_kind import channel_mode_for_room, is_real_device_room
 from services.conversation import archive as call_archive
@@ -149,6 +148,8 @@ class TestP13SttHotwordsWebTestAndSystemPrompt(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_web_test_room_enables_kb_and_r7_interrupt_while_staying_non_sip(self) -> None:
+        with patch.dict(os.environ, {}, clear=False):
+            from services.agent import agent as agent_module
         room = "web-test-abc123"
         self.assertFalse(is_real_device_room(room))
         self.assertEqual(channel_mode_for_room(room), "l2_web_voice")
