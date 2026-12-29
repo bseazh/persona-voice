@@ -20,6 +20,7 @@ const HELPERS = path.dirname(fileURLToPath(import.meta.url)) + "/helpers";
 register("./alias-loader.mjs", pathToFileURL(HELPERS + "/"));
 
 const { POST } = await import("../app/api/inquiry-v2/voice/token/route.ts");
+const { POST: evalScriptsPOST } = await import("../app/api/inquiry-v2/eval-scripts/route.ts");
 const { roomCreationSeam, buildRoomMetadata, WEB_TEST_ROOM_PREFIX, resolveLivekitAgentName } =
   await import("../lib/inquiry-v2/voice-token-core.ts");
 const { runDriver } = await import("../lib/inquiry-v2/driver-client.ts");
@@ -197,6 +198,7 @@ const {
   nextVoiceSessionState,
   upsertVoiceTurn,
   buildVoiceBadCaseSavePayload,
+  summarizeBatchReplayResults,
 } = await import("../components/consult-v2/voice-test-helpers.ts");
 
 const MIC_HINT = "无法访问麦克风：请在浏览器地址栏允许麦克风权限后重试";
@@ -310,7 +312,7 @@ test("upsertVoiceTurn merges streaming partial segments by segmentId and dedupli
   assert.equal(turns.length, 3);
 });
 
-test("buildVoiceBadCaseSavePayload builds eval_scripts save payload from voice turns and returns null on 0 customer turns", () => {
+test("buildVoiceBadCaseSavePayload wraps fields in script and POST /api/inquiry-v2/eval-scripts accepts it", async () => {
   assert.equal(
     buildVoiceBadCaseSavePayload("ag_1", "工作站人设", [
       { id: 1, role: "ai", text: "你好，请问是智回吗？" },
@@ -327,14 +329,76 @@ test("buildVoiceBadCaseSavePayload builds eval_scripts save payload from voice t
   ]);
   assert.ok(payload);
   assert.equal(payload.action, "save");
-  assert.equal(payload.agent_id, "ag_1");
-  assert.equal(payload.turns.length, 2);
+  assert.equal(typeof payload.script, "object");
+  assert.ok(payload.script !== null);
+  assert.equal(payload.script.agent_id, "ag_1");
+  assert.equal(payload.script.turns.length, 2);
   assert.deepEqual(
-    payload.turns.map((t) => ({ role: t.role, text: t.text })),
+    payload.script.turns.map((t) => ({ role: t.role, text: t.text })),
     [
       { role: "customer", text: "180" },
       { role: "customer", text: "773" },
     ],
   );
-  assert.equal(payload.expectations.must_not_hangup_before_turn, 2);
+  assert.equal(payload.script.expectations.must_not_hangup_before_turn, 2);
+
+  // End-to-end verification against POST /api/inquiry-v2/eval-scripts (no 400 script_required)
+  const dbPath = tmpdb();
+  const res = await evalScriptsPOST(
+    new Request("http://localhost/api/inquiry-v2/eval-scripts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...payload, db_path: dbPath }),
+    }),
+  );
+  assert.equal(res.status, 200);
+  const out = await res.json();
+  assert.equal(out.ok, true);
+  assert.ok(out.script?.script_id);
+  assert.equal(out.script.agent_id, "ag_1");
+  assert.equal(out.script.turns.length, 2);
+});
+
+test("summarizeBatchReplayResults computes totals, pass/fail counts, passRate, failedIds, and label", () => {
+  assert.equal(typeof summarizeBatchReplayResults, "function");
+
+  assert.deepEqual(summarizeBatchReplayResults([]), {
+    total: 0,
+    passed: 0,
+    failed: 0,
+    passRate: 0,
+    failedIds: [],
+    label: "通过 0 / 0",
+  });
+
+  assert.deepEqual(
+    summarizeBatchReplayResults([
+      { script_id: "s1", title: "案例1", passed: true },
+      { script_id: "s2", title: "案例2", passed: true },
+    ]),
+    {
+      total: 2,
+      passed: 2,
+      failed: 0,
+      passRate: 100,
+      failedIds: [],
+      label: "通过 2 / 2",
+    },
+  );
+
+  assert.deepEqual(
+    summarizeBatchReplayResults([
+      { script_id: "s1", title: "案例1", passed: true },
+      { script_id: "s2", title: "案例2", passed: false },
+      { script_id: "s3", title: "案例3", passed: true, error: "timeout" },
+    ]),
+    {
+      total: 3,
+      passed: 1,
+      failed: 2,
+      passRate: 33,
+      failedIds: ["s2", "s3"],
+      label: "通过 1 / 3",
+    },
+  );
 });

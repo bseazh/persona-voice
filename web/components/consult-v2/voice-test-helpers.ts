@@ -156,13 +156,15 @@ export function upsertVoiceTurn(
 
 export interface VoiceBadCaseSavePayload {
   action: "save";
-  agent_id: string;
-  title: string;
-  turns: Array<{ role: "customer"; text: string; delay_ms: number }>;
-  expectations: {
-    must_not_hangup_before_turn: number;
-    expected_grade: string | null;
-    must_extract_fields: string[];
+  script: {
+    agent_id: string;
+    title: string;
+    turns: Array<{ role: "customer"; text: string; delay_ms: number }>;
+    expectations: {
+      must_not_hangup_before_turn: number;
+      expected_grade: string | null;
+      must_extract_fields: string[];
+    };
   };
 }
 
@@ -186,13 +188,65 @@ export function buildVoiceBadCaseSavePayload(
   const preview = customerTurns[0].text.slice(0, 14);
   return {
     action: "save",
-    agent_id: cleanAgentId,
-    title: `语音复盘：${shortName}（${preview}）`,
-    turns: customerTurns,
-    expectations: {
-      must_not_hangup_before_turn: customerTurns.length,
-      expected_grade: null,
-      must_extract_fields: [],
+    script: {
+      agent_id: cleanAgentId,
+      title: `语音复盘：${shortName}（${preview}）`,
+      turns: customerTurns,
+      expectations: {
+        must_not_hangup_before_turn: customerTurns.length,
+        expected_grade: null,
+        must_extract_fields: [],
+      },
     },
+  };
+}
+
+export interface BatchReplayItemResult {
+  script_id: string;
+  title: string;
+  passed: boolean;
+  error?: string | null;
+  diffs?: Array<{ field: string; expected?: unknown; actual?: unknown }>;
+  traceTurns?: Array<Record<string, unknown>>;
+}
+
+export interface BatchReplaySummary {
+  total: number;
+  passed: number;
+  failed: number;
+  passRate: number;
+  failedIds: string[];
+  label: string;
+}
+
+/**
+ * 汇总「全库轮播复跑」结果：计算总数、通过数、失败数、通过率（整数百分比）及失败脚本 ID 列表。
+ * 任意带 error 的条目一律按失败计，绝不误标为通过。
+ */
+export function summarizeBatchReplayResults(
+  results: ReadonlyArray<BatchReplayItemResult>,
+): BatchReplaySummary {
+  const total = results.length;
+  let passed = 0;
+  const failedIds: string[] = [];
+
+  for (const item of results) {
+    const isPass = item.passed === true && !item.error;
+    if (isPass) {
+      passed += 1;
+    } else {
+      failedIds.push(item.script_id);
+    }
+  }
+
+  const failed = total - passed;
+  const passRate = total > 0 ? Math.round((passed / total) * 100) : 0;
+  return {
+    total,
+    passed,
+    failed,
+    passRate,
+    failedIds,
+    label: `通过 ${passed} / ${total}`,
   };
 }

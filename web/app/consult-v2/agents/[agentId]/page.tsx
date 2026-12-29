@@ -30,6 +30,8 @@ import { ConsoleShell } from "../../console-shell";
 import LiveVoiceTestDrawer from "@/components/consult-v2/LiveVoiceTestDrawer";
 import {
   buildVoiceBadCaseSavePayload,
+  summarizeBatchReplayResults,
+  type BatchReplayItemResult,
   type VoiceTranscriptTurn,
 } from "@/components/consult-v2/voice-test-helpers";
 import styles from "./editor.module.css";
@@ -130,6 +132,9 @@ export default function AgentEditorPage() {
   } | null>(null);
   const [rollingBack, setRollingBack] = useState(false);
   const [triageHint, setTriageHint] = useState<string | null>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const [batchResults, setBatchResults] = useState<BatchReplayItemResult[]>([]);
   // 坏案例请求纪元：换选台词本或发起新请求时自增；在途请求完成后对照纪元，
   // 过期的一律丢弃（绝不把上一轮的结果横幅/错误复活到新选区之下）。
   const badcaseEpochRef = useRef(0);
@@ -448,6 +453,73 @@ export default function AgentEditorPage() {
     [badcaseScripts, selectedBadcaseId],
   );
 
+  const batchSummary = useMemo(
+    () => summarizeBatchReplayResults(batchResults),
+    [batchResults],
+  );
+
+  const executeSingleBadCaseReplay = async (
+    draftAgent: AgentRecordOut,
+    script: EvalScriptRecordOut,
+    model: string,
+  ) => {
+    const customerTurns = script.turns
+      .map((t) => String(t.text ?? ""))
+      .filter((text) => text.trim());
+    // 复跑测的是当前未保存草稿（opening_template / system_prompt 来自内存 agent）。
+    const payload = buildBadCaseRunPayload(draftAgent, script.script_id, {
+      turns: customerTurns,
+      model,
+      script_title: script.title,
+    });
+    if (!payload) {
+      throw new Error("草稿未加载，无法构造复跑请求");
+    }
+    const resp = await fetch("/api/inquiry-v2/eval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.ok === false) {
+      throw new Error(data.detail || data.error || "坏案例复跑失败");
+    }
+    const cell = data.result?.cells?.[0];
+    if (!cell || cell.status !== "ok") {
+      throw new Error(String(cell?.error || "坏案例复跑执行失败"));
+    }
+    const run_result = assembleRunResultFromCell(cell, customerTurns.length);
+    const runResp = await fetch("/api/inquiry-v2/eval-scripts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "run",
+        script_id: script.script_id,
+        run_result,
+      }),
+    });
+    const runData = await runResp.json();
+    if (!runResp.ok || runData.ok === false) {
+      throw new Error(runData.detail || runData.error || "坏案例判分失败");
+    }
+    const transcript = Array.isArray(cell.transcript) ? cell.transcript : [];
+    const traceTurns = transcript.map((item: Record<string, unknown>, idx: number) => ({
+      turn_index: idx,
+      speaker: String(item.speaker ?? ""),
+      text: String(item.text ?? ""),
+    }));
+    return {
+      passed: Boolean(runData.passed),
+      diffs: Array.isArray(runData.diffs) ? (runData.diffs as EvalRunDiffOut[]) : [],
+      run_result,
+      transcript: transcript.map((item: Record<string, unknown>) => ({
+        speaker: String(item.speaker ?? ""),
+        text: String(item.text ?? ""),
+      })),
+      traceTurns,
+    };
+  };
+
   const runBadCaseReplay = async () => {
     if (!agent || !selectedBadcase) return;
     const epoch = ++badcaseEpochRef.current;
@@ -458,65 +530,17 @@ export default function AgentEditorPage() {
     setApplyResult(null);
     setTriageHint(null);
     try {
-      const customerTurns = selectedBadcase.turns
-        .map((t) => String(t.text ?? ""))
-        .filter((text) => text.trim());
-      // 复跑测的是当前未保存草稿（opening_template / system_prompt 来自内存 agent）。
-      const payload = buildBadCaseRunPayload(agent, selectedBadcase.script_id, {
-        turns: customerTurns,
-        model: selectedModel,
-        script_title: selectedBadcase.title,
-      });
-      if (!payload) {
-        throw new Error("草稿未加载，无法构造复跑请求");
-      }
-      const resp = await fetch("/api/inquiry-v2/eval", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await resp.json();
-      if (!resp.ok || data.ok === false) {
-        throw new Error(data.detail || data.error || "坏案例复跑失败");
-      }
-      const cell = data.result?.cells?.[0];
-      if (!cell || cell.status !== "ok") {
-        throw new Error(String(cell?.error || "坏案例复跑执行失败"));
-      }
-      const run_result = assembleRunResultFromCell(cell, customerTurns.length);
-      const runResp = await fetch("/api/inquiry-v2/eval-scripts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "run",
-          script_id: selectedBadcase.script_id,
-          run_result,
-        }),
-      });
-      const runData = await runResp.json();
-      if (!runResp.ok || runData.ok === false) {
-        throw new Error(runData.detail || runData.error || "坏案例判分失败");
-      }
+      const result = await executeSingleBadCaseReplay(agent, selectedBadcase, selectedModel);
       // 过期请求（期间换选了台词本或发起了新请求）：结果整包丢弃，不复活旧横幅。
       if (badcaseEpochRef.current !== epoch) return;
-      const transcript = Array.isArray(cell.transcript) ? cell.transcript : [];
-      setLastTraceTurns(
-        transcript.map((item: Record<string, unknown>, idx: number) => ({
-          turn_index: idx,
-          speaker: String(item.speaker ?? ""),
-          text: String(item.text ?? ""),
-        })),
-      );
+      setLastTraceTurns(result.traceTurns);
       setBadcaseRun({
         script_id: selectedBadcase.script_id,
         title: selectedBadcase.title,
-        passed: Boolean(runData.passed),
-        diffs: Array.isArray(runData.diffs) ? runData.diffs : [],
-        run_result,
-        transcript: transcript.map((item: Record<string, unknown>) => ({
-          speaker: String(item.speaker ?? ""),
-          text: String(item.text ?? ""),
-        })),
+        passed: result.passed,
+        diffs: result.diffs,
+        run_result: result.run_result,
+        transcript: result.transcript,
       });
     } catch (err) {
       if (badcaseEpochRef.current !== epoch) return;
@@ -526,9 +550,59 @@ export default function AgentEditorPage() {
     }
   };
 
+  const runBatchBadCaseReplay = async () => {
+    if (!agent || badcaseScripts.length === 0) return;
+    const epoch = ++badcaseEpochRef.current;
+    const scriptsToRun = badcaseScripts.slice();
+    setBatchRunning(true);
+    setBatchProgress({ current: 0, total: scriptsToRun.length });
+    setBatchResults([]);
+    setBadcaseError(null);
+    setBadcaseRun(null);
+    setTriage(null);
+    setApplyResult(null);
+    setTriageHint(null);
+    try {
+      for (let i = 0; i < scriptsToRun.length; i += 1) {
+        if (badcaseEpochRef.current !== epoch) break;
+        const script = scriptsToRun[i];
+        setBatchProgress({ current: i + 1, total: scriptsToRun.length });
+        try {
+          const out = await executeSingleBadCaseReplay(agent, script, selectedModel);
+          if (badcaseEpochRef.current !== epoch) break;
+          setBatchResults((prev) => [
+            ...prev,
+            {
+              script_id: script.script_id,
+              title: script.title || script.script_id,
+              passed: out.passed,
+              diffs: out.diffs,
+              traceTurns: out.traceTurns,
+            },
+          ]);
+        } catch (err) {
+          if (badcaseEpochRef.current !== epoch) break;
+          setBatchResults((prev) => [
+            ...prev,
+            {
+              script_id: script.script_id,
+              title: script.title || script.script_id,
+              passed: false,
+              error: err instanceof Error ? err.message : String(err),
+              diffs: [],
+              traceTurns: [],
+            },
+          ]);
+        }
+      }
+    } finally {
+      setBatchRunning(false);
+    }
+  };
+
   const runTriageDiagnose = async (
     scriptIdOverride?: string,
-    traceTurnsOverride?: Array<{ role: string; text: string }>,
+    traceTurnsOverride?: Array<Record<string, unknown>>,
   ) => {
     const targetScriptId = scriptIdOverride || selectedBadcaseId;
     if (!targetScriptId) return;
@@ -561,6 +635,18 @@ export default function AgentEditorPage() {
     } finally {
       setTriageLoading(false);
     }
+  };
+
+  const handleSelectBatchFailRow = async (item: BatchReplayItemResult) => {
+    if ((item.passed && !item.error) || batchRunning || triageApplying) return;
+    setSelectedBadcaseId(item.script_id);
+    const traceTurns = item.traceTurns ?? [];
+    setLastTraceTurns(traceTurns);
+    setBadcaseRun(null);
+    setTriage(null);
+    setApplyResult(null);
+    setTriageHint(`已定位失败案例「${item.title}」，正在执行 4 桶 AI 分诊...`);
+    await runTriageDiagnose(item.script_id, traceTurns);
   };
 
   const handleSaveVoiceAsBadCase = async (voiceTurns: VoiceTranscriptTurn[]) => {
@@ -1215,13 +1301,13 @@ export default function AgentEditorPage() {
 
                   {/* W1 Day 2：坏案例复跑 + 方案 B 四桶分诊卡（复跑测当前未保存草稿） */}
                   <div className={styles.badcaseSection}>
-                    <div className={styles.inlineRow}>
+                    <div className={styles.inlineRow} style={{ flexWrap: "wrap" }}>
                       <strong>坏案例复跑</strong>
                       <select
                         className={styles.select}
                         style={{ width: 190 }}
                         value={selectedBadcaseId}
-                        disabled={triageApplying}
+                        disabled={triageApplying || batchRunning}
                         onChange={(e) => {
                           badcaseEpochRef.current += 1;
                           setSelectedBadcaseId(e.target.value);
@@ -1247,16 +1333,42 @@ export default function AgentEditorPage() {
                       <button
                         type="button"
                         className={styles.btnPrimary}
-                        disabled={triageApplying || badcaseRunning || testRunning || !selectedBadcase}
+                        disabled={
+                          triageApplying ||
+                          badcaseRunning ||
+                          batchRunning ||
+                          testRunning ||
+                          !selectedBadcase
+                        }
                         onClick={() => void runBadCaseReplay()}
                       >
                         {badcaseRunning ? "复跑中..." : "一键复跑"}
                       </button>
                       <button
                         type="button"
+                        className={styles.btnSecondary}
+                        disabled={
+                          triageApplying ||
+                          badcaseRunning ||
+                          batchRunning ||
+                          testRunning ||
+                          badcaseScripts.length === 0
+                        }
+                        onClick={() => void runBatchBadCaseReplay()}
+                      >
+                        {batchRunning && batchProgress
+                          ? `轮播中 ${batchProgress.current} / ${batchProgress.total}`
+                          : "全库轮播复跑"}
+                      </button>
+                      <button
+                        type="button"
                         className={styles.btnAi}
                         disabled={
-                          triageApplying || triageLoading || badcaseRunning || !selectedBadcaseId
+                          triageApplying ||
+                          triageLoading ||
+                          badcaseRunning ||
+                          batchRunning ||
+                          !selectedBadcaseId
                         }
                         onClick={() => void runTriageDiagnose()}
                       >
@@ -1272,6 +1384,64 @@ export default function AgentEditorPage() {
                         </a>
                       ) : null}
                     </div>
+                    {batchRunning || batchResults.length > 0 ? (
+                      <div className={styles.badcaseResultBox}>
+                        <div className={styles.inlineRow} style={{ justifyContent: "space-between" }}>
+                          <strong>全库轮播复跑汇总</strong>
+                          <span className={styles.badcaseMeta}>
+                            {batchSummary.label}
+                            {batchRunning && batchProgress
+                              ? ` · 进度 ${batchProgress.current} / ${batchProgress.total}`
+                              : `（通过率 ${batchSummary.passRate}%）`}
+                          </span>
+                        </div>
+                        {batchResults.length > 0 ? (
+                          <div className={styles.diffList}>
+                            {batchResults.map((item) => {
+                              const isPass = item.passed && !item.error;
+                              const detailText = item.error
+                                ? item.error
+                                : isPass
+                                  ? "全部预期通过"
+                                  : `${item.diffs?.length ?? 0} 项差异 · 点击进入 AI 诊断 →`;
+                              return isPass ? (
+                                <div
+                                  key={item.script_id}
+                                  className={styles.diffRow}
+                                  style={{ alignItems: "center", padding: "4px 6px" }}
+                                >
+                                  <span className={styles.passBadge}>PASS</span>
+                                  <span className={styles.diffField}>{item.title}</span>
+                                  <span className={styles.badcaseMeta}>{detailText}</span>
+                                </div>
+                              ) : (
+                                <button
+                                  key={item.script_id}
+                                  type="button"
+                                  className={styles.diffRow}
+                                  disabled={batchRunning || triageApplying}
+                                  onClick={() => void handleSelectBatchFailRow(item)}
+                                  style={{
+                                    alignItems: "center",
+                                    padding: "4px 6px",
+                                    border: "1px solid var(--pv-danger-border)",
+                                    borderRadius: 6,
+                                    background: "var(--pv-bg-card)",
+                                    cursor: batchRunning ? "not-allowed" : "pointer",
+                                    textAlign: "left",
+                                    width: "100%",
+                                  }}
+                                >
+                                  <span className={styles.failBadge}>FAIL</span>
+                                  <span className={styles.diffField}>{item.title}</span>
+                                  <span className={styles.badcaseMeta}>{detailText}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {badcaseError ? <div className={styles.badcaseError}>{badcaseError}</div> : null}
                     {badcaseRun ? (
                       <div className={styles.badcaseResultBox}>
