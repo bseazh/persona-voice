@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -98,6 +99,87 @@ def _resolve_vad_timeout_s(
     if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
         return float(val)
     return float(VAD_TIMEOUT_S)
+
+
+def _extract_finite_number(raw) -> float | None:
+    if isinstance(raw, bool) or raw is None:
+        return None
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return val if math.isfinite(val) else None
+
+
+def _resolve_interruption_min_duration_s(
+    skill_overrides: dict | None = None,
+    *,
+    default_s: float = 0.45,
+) -> float:
+    """Resolve interruption.min_duration (seconds) from skill_overrides interruption_ms."""
+    if isinstance(skill_overrides, dict):
+        raw = None
+        intr_cfg = skill_overrides.get("interruption")
+        if isinstance(intr_cfg, dict):
+            raw = intr_cfg.get("interruption_ms")
+            if raw is None:
+                raw = intr_cfg.get("min_duration_ms")
+        if raw is None:
+            voice_cfg = skill_overrides.get("voice")
+            if isinstance(voice_cfg, dict):
+                raw = voice_cfg.get("interruption_ms")
+        if raw is None:
+            raw = skill_overrides.get("interruption_ms")
+        ms = _extract_finite_number(raw)
+        if ms is not None and ms > 0:
+            clamped_ms = max(100.0, min(5000.0, ms))
+            return round(clamped_ms / 1000.0, 4)
+    return float(os.getenv("VOICE_INTERRUPTION_MIN_S", str(default_s)))
+
+
+def _resolve_endpoint_max_delay_s(
+    skill_overrides: dict | None = None,
+    *,
+    default_s: float = 1.5,
+) -> float:
+    """Resolve endpointing.max_delay (seconds) from skill_overrides max_pause_ms."""
+    if isinstance(skill_overrides, dict):
+        raw = None
+        ep_cfg = skill_overrides.get("endpointing")
+        if isinstance(ep_cfg, dict):
+            raw = ep_cfg.get("max_pause_ms")
+        if raw is None:
+            voice_cfg = skill_overrides.get("voice")
+            if isinstance(voice_cfg, dict):
+                raw = voice_cfg.get("max_pause_ms")
+        if raw is None:
+            raw = skill_overrides.get("max_pause_ms")
+        ms = _extract_finite_number(raw)
+        if ms is not None and ms > 0:
+            clamped_ms = max(300.0, min(2000.0, ms))
+            return round(clamped_ms / 1000.0, 4)
+    return float(os.getenv("VOICE_ENDPOINT_MAX_S", str(default_s)))
+
+
+def _resolve_tts_speed(skill_overrides: dict | None = None) -> float | None:
+    """Resolve optional TTS speech_rate from skill_overrides (None -> MinimaxTTS env fallback)."""
+    if isinstance(skill_overrides, dict):
+        raw = None
+        tts_cfg = skill_overrides.get("tts")
+        if isinstance(tts_cfg, dict):
+            raw = tts_cfg.get("tts_speed")
+            if raw is None:
+                raw = tts_cfg.get("speed")
+        if raw is None:
+            voice_cfg = skill_overrides.get("voice")
+            if isinstance(voice_cfg, dict):
+                raw = voice_cfg.get("tts_speed")
+        if raw is None:
+            raw = skill_overrides.get("tts_speed")
+        val = _extract_finite_number(raw)
+        if val is not None and val > 0:
+            return max(0.5, min(2.0, val))
+    return None
 
 
 class TimeoutProtectedTurnDetector:
@@ -373,13 +455,19 @@ async def persona_voice(ctx: JobContext) -> None:
         profile = turn_profile(
             prefer_phone=prefer_phone_for_room(ctx.room.name)
         )
-        compiled_tts_voice = extract_tts_voice_from_call_task_spec(
-            configuration.get('call_task_spec') if isinstance(configuration, dict) else None
+        _raw_spec = configuration.get('call_task_spec') if isinstance(configuration, dict) else None
+        _raw_overrides = (
+            (_raw_spec.get('prompt_config') or {}).get('skill_overrides')
+            if isinstance(_raw_spec, dict) and isinstance(_raw_spec.get('prompt_config'), dict)
+            else None
         )
+        compiled_tts_voice = extract_tts_voice_from_call_task_spec(_raw_spec)
+        compiled_tts_speed = _resolve_tts_speed(_raw_overrides)
         synthesis = MinimaxTTS(
             audit=journal.emit if journal else None,
             key=speech.get('key'),
             tts_voice=compiled_tts_voice or speech.get('voice'),
+            speech_rate=compiled_tts_speed,
         )
         ctx.add_shutdown_callback(synthesis.aclose)
         if route == 'pipeline-minimax':
@@ -394,13 +482,17 @@ async def persona_voice(ctx: JobContext) -> None:
         vad_cache = ctx.proc.userdata.get("vad_cache") if hasattr(ctx, "proc") else None
         vad_silence = profile['vad_silence']
         vad = (vad_cache.get(vad_silence) if isinstance(vad_cache, dict) else None) or _load_silero_vad(vad_silence)
-        _raw_spec = configuration.get('call_task_spec') if isinstance(configuration, dict) else None
-        _raw_overrides = (
-            (_raw_spec.get('prompt_config') or {}).get('skill_overrides')
-            if isinstance(_raw_spec, dict) and isinstance(_raw_spec.get('prompt_config'), dict)
-            else None
-        )
         vad_timeout_s = _resolve_vad_timeout_s(_raw_overrides)
+        endpoint_max_s = _resolve_endpoint_max_delay_s(
+            _raw_overrides, default_s=profile['endpoint_max']
+        )
+        endpoint_min_s = min(
+            float(os.getenv("VOICE_ENDPOINT_MIN_S", str(profile['endpoint_min']))),
+            endpoint_max_s,
+        )
+        interruption_min_s = _resolve_interruption_min_duration_s(
+            _raw_overrides, default_s=profile.get('interruption_min', 0.45)
+        )
         session = AgentSession(
             stt=speech_to_text,
             # R4 改动 1：改用泛型 openai.LLM 构造（with_deepseek 不透传 max_tokens/extra_body）。
@@ -425,14 +517,14 @@ async def persona_voice(ctx: JobContext) -> None:
                 ),
                 endpointing={
                     "mode": "dynamic",
-                    "min_delay": float(os.getenv("VOICE_ENDPOINT_MIN_S", str(profile['endpoint_min']))),
-                    "max_delay": float(os.getenv("VOICE_ENDPOINT_MAX_S", str(profile['endpoint_max']))),
+                    "min_delay": endpoint_min_s,
+                    "max_delay": endpoint_max_s,
                     "alpha": 0.9,
                 },
                 interruption={
                     "enabled": True,
                     "mode": "vad",
-                    "min_duration": float(os.getenv("VOICE_INTERRUPTION_MIN_S", str(profile.get('interruption_min', 0.45)))),
+                    "min_duration": interruption_min_s,
                     # R8：LiveKit 1.8.10 中文按单汉字计词（split_character=True）——
                     # min_words=2 使单字口癖（「嗯/喂/啊」）不掐断 AI，静默后由
                     # resume_false_interruption 自动断点续播；≥2 字真实说话正常打断。

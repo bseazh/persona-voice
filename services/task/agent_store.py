@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import inspect
+import math
 import os
 from pathlib import Path
 from typing import Any, Callable, Literal
@@ -104,6 +105,53 @@ def _intake_llm_extra_body(base_url: str) -> dict[str, Any]:
 
 _PROMPT_CLAMP_SEPARATORS = ("\n", "。", "！", "？", "；", "! ", "? ", ". ")
 _PROMPT_CLAMP_MIN_KEEP_CHARS = 200
+
+
+_ADVANCED_VOICE_ACOUSTIC_SPECS: dict[str, tuple[str, str, float, float, bool]] = {
+    # param_key: (skill_overrides_section, inner_key, min_val, max_val, as_int)
+    # Bounds match services/conversation/eval_script_store.py & skill_registry.py.
+    "interruption_ms": ("interruption", "interruption_ms", 100.0, 5000.0, True),
+    "max_pause_ms": ("endpointing", "max_pause_ms", 300.0, 2000.0, True),
+    "barge_in_guard_s": ("barge_in", "guard_s", 0.0, 5.0, False),
+    "opening_lead_silence_s": ("opening", "lead_silence_s", 0.0, 3.0, False),
+    "tts_speed": ("tts", "tts_speed", 0.7, 1.4, False),
+}
+
+
+def _merge_advanced_voice_skill_overrides(
+    existing_overrides: dict[str, dict[str, Any]] | None,
+    advanced_voice: dict[str, Any] | None,
+) -> dict[str, dict[str, Any]]:
+    """Propagate Bucket A advanced_voice acoustic params into skill_overrides safely.
+
+    Clamps values to valid bounds and merges into nested section dicts without
+    clobbering existing top-level or sibling keys.
+    """
+    merged: dict[str, dict[str, Any]] = {
+        str(k): dict(v)
+        for k, v in (existing_overrides or {}).items()
+        if isinstance(v, dict)
+    }
+    if not isinstance(advanced_voice, dict):
+        return merged
+    for key, (section, inner_key, low, high, as_int) in _ADVANCED_VOICE_ACOUSTIC_SPECS.items():
+        if key not in advanced_voice:
+            continue
+        raw = advanced_voice.get(key)
+        if isinstance(raw, bool) or raw is None:
+            continue
+        try:
+            num = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(num):
+            continue
+        clamped = max(low, min(high, num))
+        value: int | float = int(round(clamped)) if as_int else round(clamped, 3)
+        sec_dict = dict(merged.get(section) or {})
+        sec_dict[inner_key] = value
+        merged[section] = sec_dict
+    return merged
 
 
 def default_advanced_voice() -> dict[str, Any]:
@@ -732,6 +780,10 @@ class AgentStore:
         base_prompt_cfg.inherit_base_guidelines = True
         raw_tts_voice = str((agent.advanced_voice or {}).get("tts_voice") or "").strip()
         base_prompt_cfg.tts_voice = "" if raw_tts_voice.lower() == "default" else raw_tts_voice
+        base_prompt_cfg.skill_overrides = _merge_advanced_voice_skill_overrides(
+            base_prompt_cfg.skill_overrides,
+            agent.advanced_voice,
+        )
         inquiry = _with_base_phone_guidelines(
             inquiry.model_copy(update={"prompt_config": base_prompt_cfg})
         )

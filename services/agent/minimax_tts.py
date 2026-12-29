@@ -440,7 +440,14 @@ def _spoken(text: str) -> str:
 class MinimaxTTS(tts.TTS):
     """Streaming TTS via the MiniMax bidi WebSocket protocol (shared session)."""
 
-    def __init__(self, *, audit=None, key=None, tts_voice: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        audit=None,
+        key=None,
+        tts_voice: str | None = None,
+        speech_rate: float | None = None,
+    ) -> None:
         super().__init__(
             capabilities=tts.TTSCapabilities(streaming=True),
             sample_rate=16000,
@@ -460,7 +467,15 @@ class MinimaxTTS(tts.TTS):
             or "Chinese (Mandarin)_Southern_Young_Man"
         )
         self.pcm_sample_rate = int(os.getenv("MINIMAX_TTS_SAMPLE_RATE", "16000"))
-        self.speech_rate = _rate_limit()
+        resolved_rate: float | None = None
+        if speech_rate is not None and not isinstance(speech_rate, bool):
+            try:
+                parsed_rate = float(speech_rate)
+            except (TypeError, ValueError):
+                parsed_rate = float("nan")
+            if math.isfinite(parsed_rate):
+                resolved_rate = max(0.5, min(2.0, parsed_rate))
+        self.speech_rate = resolved_rate if resolved_rate is not None else _rate_limit()
         self.volume = 1.0
         try:
             self.volume = max(0.5, min(2.0, float(os.getenv("MINIMAX_TTS_VOL", "1.0"))))
