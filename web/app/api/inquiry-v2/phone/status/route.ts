@@ -60,6 +60,27 @@ export async function GET(req: NextRequest) {
       interrupted: Boolean(m.interrupted),
     }));
 
+    const messages = transcript.map((t, idx) => ({
+      id: msgRows[idx]?.id != null ? String(msgRows[idx].id) : String(t.turn_id),
+      role: t.speaker === "supplier" ? "user" : "assistant",
+      text: t.text,
+      interrupted: t.interrupted,
+    }));
+
+    const events: Array<{ kind: string; payload: Record<string, unknown> }> = [];
+    if (goalEv?.payload && typeof goalEv.payload === "object") {
+      events.push({
+        kind: "goal_manager_updated",
+        payload: goalEv.payload as Record<string, unknown>,
+      });
+    }
+    if (resultEv?.payload && typeof resultEv.payload === "object") {
+      events.push({
+        kind: "v2_call_result",
+        payload: resultEv.payload as Record<string, unknown>,
+      });
+    }
+
     const callResultPayload = resultEv?.payload
       ? await resolveEventPayload<{ call_result?: Record<string, unknown> }>(resultEv.payload)
       : null;
@@ -77,6 +98,8 @@ export async function GET(req: NextRequest) {
         phone_number: row.phone_number,
         reason: row.reason,
         transcript,
+        messages,
+        events,
         goal_state: goalEv?.payload ?? null,
         call_result: callResult,
       },

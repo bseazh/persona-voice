@@ -29,10 +29,11 @@ const HELPERS = path.dirname(fileURLToPath(import.meta.url)) + "/helpers";
 register("./alias-loader.mjs", pathToFileURL(HELPERS + "/"));
 
 const { NextRequest } = await import("next/server");
-const { TEST_AUTH_TOKEN, queries, events } = await import("./helpers/consultation-stub.mjs");
+const { TEST_AUTH_TOKEN, db, queries, events } = await import("./helpers/consultation-stub.mjs");
 const { phoneCalls } = await import("./helpers/phone-stub.mjs");
 const { POST: dialPOST } = await import("../app/api/inquiry-v2/phone/dial/route.ts");
 const { POST: hangupPOST } = await import("../app/api/inquiry-v2/phone/hangup/route.ts");
+const { GET: statusGET } = await import("../app/api/inquiry-v2/phone/status/route.ts");
 const { runDriver } = await import("../lib/inquiry-v2/driver-client.ts");
 
 const BASE = "http://localhost/api/inquiry-v2/phone/dial";
@@ -537,4 +538,135 @@ test("(Task3-2) POST /api/inquiry-v2/phone/hangup 在挂断前落库 operator_ha
     .slice(before.qs)
     .filter((q) => q.sql.includes("UPDATE consult_sessions") && q.sql.includes("operator_hangup"));
   assert.equal(updates.length, 1, "必须将 consult_sessions.reason 记为 operator_hangup");
+});
+
+// ============================================================================
+// P0-1：GET /api/inquiry-v2/phone/status 必须返回 messages 与 events 数组，
+// 防止拨号后首次轮询 /consult-v2/phone 读取 callStatus.messages.length 抛 TypeError。
+// ============================================================================
+test("(P0-1a) GET /api/inquiry-v2/phone/status 空会话返回 messages:[] 与 events:[]", async () => {
+  const sessionId = "22222222-3333-4444-8555-666666666666";
+  const origQuery = db.query;
+  db.query = async (sql, params) => {
+    queries.push({ sql, params });
+    if (sql.includes("FROM consult_sessions WHERE id=$1 AND mode='phone'")) {
+      return {
+        rows: [
+          {
+            id: sessionId,
+            title: "测试拨号",
+            status: "active",
+            voice_state: "connecting",
+            phone_number: "19221659824",
+            phone_state: "dialing",
+            reason: null,
+            created_at: "2026-12-29T06:00:00Z",
+            ended_at: null,
+          },
+        ],
+        rowCount: 1,
+      };
+    }
+    return { rows: [], rowCount: 0 };
+  };
+  try {
+    const req = new NextRequest(
+      `http://localhost/api/inquiry-v2/phone/status?session_id=${sessionId}`,
+      {
+        method: "GET",
+        headers: { cookie: `consultation_session=${TEST_AUTH_TOKEN}` },
+      },
+    );
+    const res = await statusGET(req);
+    assert.equal(res.status, 200);
+    const out = await res.json();
+    assert.equal(out.ok, true);
+    assert.equal(out.session_id, sessionId);
+    assert.deepEqual(out.transcript, []);
+    assert.ok(Array.isArray(out.messages), "必须返回 messages 数组，防止前端 .length 崩溃");
+    assert.deepEqual(out.messages, []);
+    assert.ok(Array.isArray(out.events), "必须返回安全的 events 数组");
+    assert.deepEqual(out.events, []);
+    assert.equal(out.goal_state, null);
+    assert.equal(out.call_result, null);
+  } finally {
+    db.query = origQuery;
+  }
+});
+
+test("(P0-1b) GET /api/inquiry-v2/phone/status 将 transcript 规范化为 messages 并在 events 中透传 goal_manager_updated", async () => {
+  const sessionId = "33333333-4444-4555-8666-777777777777";
+  const goalPayload = {
+    done: 1,
+    total: 2,
+    goals: [
+      {
+        key: "workstation_a:price_monthly",
+        offer_id: "workstation_a",
+        label: "月租",
+        status: "answered",
+        value: "1200元/月",
+      },
+    ],
+  };
+  const origQuery = db.query;
+  db.query = async (sql, params) => {
+    queries.push({ sql, params });
+    if (sql.includes("FROM consult_sessions WHERE id=$1 AND mode='phone'")) {
+      return {
+        rows: [
+          {
+            id: sessionId,
+            title: "测试拨号",
+            status: "active",
+            voice_state: "connected",
+            phone_number: "19221659824",
+            phone_state: "answered",
+            reason: null,
+            created_at: "2026-12-29T06:00:00Z",
+            ended_at: null,
+          },
+        ],
+        rowCount: 1,
+      };
+    }
+    if (sql.includes("FROM consult_messages WHERE session_id=$1")) {
+      return {
+        rows: [
+          { id: "m-1", role: "assistant", text: "您好，请问工作站月租多少？", interrupted: false },
+          { id: "m-2", role: "user", text: "一千二一个月。", interrupted: true },
+        ],
+        rowCount: 2,
+      };
+    }
+    if (sql.includes("kind='voice.goal_manager_updated'")) {
+      return { rows: [{ payload: goalPayload }], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 0 };
+  };
+  try {
+    const req = new NextRequest(
+      `http://localhost/api/inquiry-v2/phone/status?session_id=${sessionId}`,
+      {
+        method: "GET",
+        headers: { cookie: `consultation_session=${TEST_AUTH_TOKEN}` },
+      },
+    );
+    const res = await statusGET(req);
+    assert.equal(res.status, 200);
+    const out = await res.json();
+    assert.equal(out.ok, true);
+    assert.equal(out.transcript.length, 2);
+    assert.deepEqual(out.messages, [
+      { id: "m-1", role: "assistant", text: "您好，请问工作站月租多少？", interrupted: false },
+      { id: "m-2", role: "user", text: "一千二一个月。", interrupted: true },
+    ]);
+    assert.deepEqual(out.goal_state, goalPayload);
+    assert.ok(Array.isArray(out.events), "必须返回 events 数组");
+    const goalEv = out.events.find((e) => e.kind === "goal_manager_updated");
+    assert.ok(goalEv, "events 必须包含 goal_manager_updated 供前端实时进度消费");
+    assert.deepEqual(goalEv.payload, goalPayload);
+  } finally {
+    db.query = origQuery;
+  }
 });

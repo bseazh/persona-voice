@@ -108,6 +108,7 @@ export default function AgentEditorPage() {
   // 坏案例复跑 + 方案 B 分诊状态（W1 Day 2）
   const [badcaseScripts, setBadcaseScripts] = useState<EvalScriptRecordOut[]>([]);
   const [selectedBadcaseId, setSelectedBadcaseId] = useState("");
+  const [pendingUrlScriptId, setPendingUrlScriptId] = useState("");
   const [badcaseRunning, setBadcaseRunning] = useState(false);
   const [badcaseRun, setBadcaseRun] = useState<{
     script_id: string;
@@ -207,6 +208,16 @@ export default function AgentEditorPage() {
     })();
   }, [scripts.length]);
 
+  // 从 URL 读取 ?script_id=（避免无 Suspense 的 useSearchParams 触发 Next 预渲染报错）。
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = new URLSearchParams(window.location.search).get("script_id");
+    const trimmed = (raw ?? "").trim();
+    if (trimmed) {
+      setPendingUrlScriptId(trimmed);
+    }
+  }, []);
+
   // 预载已保存的坏案例台词本（eval-scripts SQLite 清单）。
   useEffect(() => {
     if (badcaseScripts.length > 0) return;
@@ -215,9 +226,20 @@ export default function AgentEditorPage() {
         const resp = await fetch("/api/inquiry-v2/eval-scripts?limit=50", { cache: "no-store" });
         const data = await resp.json();
         if (resp.ok && data.ok !== false && Array.isArray(data.scripts)) {
-          setBadcaseScripts(data.scripts as EvalScriptRecordOut[]);
-          if (data.scripts.length > 0) {
-            setSelectedBadcaseId(String(data.scripts[0].script_id ?? ""));
+          const loaded = data.scripts as EvalScriptRecordOut[];
+          setBadcaseScripts(loaded);
+          if (loaded.length > 0) {
+            const urlScriptId =
+              typeof window !== "undefined"
+                ? (new URLSearchParams(window.location.search).get("script_id") ?? "").trim()
+                : "";
+            const matched = urlScriptId
+              ? loaded.find((s) => s.script_id === urlScriptId)
+              : undefined;
+            setSelectedBadcaseId(String((matched ?? loaded[0]).script_id ?? ""));
+            if (matched) {
+              setPendingUrlScriptId("");
+            }
           }
         }
       } catch {
@@ -225,6 +247,16 @@ export default function AgentEditorPage() {
       }
     })();
   }, [badcaseScripts.length]);
+
+  // URL ?script_id= 存在且坏案例列表就绪后自动选中对应台词本。
+  useEffect(() => {
+    if (!pendingUrlScriptId || badcaseScripts.length === 0) return;
+    const matched = badcaseScripts.find((s) => s.script_id === pendingUrlScriptId);
+    if (matched) {
+      setSelectedBadcaseId(matched.script_id);
+    }
+    setPendingUrlScriptId("");
+  }, [pendingUrlScriptId, badcaseScripts]);
 
   const promptBudget = useMemo(
     () => checkPromptBudget(agent?.system_prompt ?? ""),
@@ -612,7 +644,7 @@ export default function AgentEditorPage() {
     setApplyResult(null);
     setTriageHint(null);
     try {
-      // 离线分诊（use_llm=false，零 API 花费）：轨迹来自上一次复跑或语音对话，未复跑时为 []。
+      // 优先启用 LLM 分诊（use_llm=true）为 Bucket B 生成可执行 guideline 补丁；无可用 Key 时后端自动降级离线规则。
       const resp = await fetch("/api/inquiry-v2/eval-scripts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -620,7 +652,7 @@ export default function AgentEditorPage() {
           action: "diagnose",
           script_id: targetScriptId,
           trace_turns: traceTurnsOverride ?? lastTraceTurns,
-          use_llm: false,
+          use_llm: true,
         }),
       });
       const data = await resp.json();

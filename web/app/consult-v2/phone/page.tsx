@@ -69,9 +69,12 @@ interface PhoneReadinessState {
 interface LiveGoalItem {
   goal_id?: string;
   field_id?: string;
+  key?: string;
+  offer_id?: string;
   label?: string;
   status?: string;
   value?: unknown;
+  evidence?: string | null;
   evidence_quote?: string | null;
 }
 
@@ -82,8 +85,15 @@ interface PhoneStatusPayload {
   voice_state: string | null;
   phone_state: string | null;
   reason?: string | null;
-  messages: Array<{ id?: string; role: string; text: string; interrupted?: boolean }>;
+  transcript?: Array<{ turn_id?: number; speaker: string; text: string; interrupted?: boolean }>;
+  messages?: Array<{ id?: string; role: string; text: string; interrupted?: boolean }>;
   events?: Array<{ seq?: number; kind: string; payload?: Record<string, unknown> }>;
+  goal_state?: {
+    done?: number;
+    total?: number;
+    goals?: LiveGoalItem[];
+    goals_compact?: LiveGoalItem[];
+  } | null;
   call_result?: Record<string, unknown> | null;
 }
 
@@ -559,16 +569,64 @@ function PhoneConsoleInner() {
     return classifyHangupReason(callStatus ?? consultEvents);
   }, [callEnded, callStatus, consultEvents]);
 
+  const statusMessages = useMemo(() => {
+    if (Array.isArray(callStatus?.messages)) return callStatus.messages;
+    if (Array.isArray(callStatus?.transcript)) {
+      return callStatus.transcript.map((t, idx) => ({
+        id: t.turn_id != null ? String(t.turn_id) : String(idx + 1),
+        role: t.speaker === "supplier" ? "user" : "assistant",
+        text: t.text,
+        interrupted: Boolean(t.interrupted),
+      }));
+    }
+    return [];
+  }, [callStatus]);
+
   const liveGoalsMap = useMemo(() => {
     const map = new Map<string, LiveGoalItem>();
-    const events = callStatus?.events || [];
-    for (const ev of events) {
-      if (ev.kind === "goal_manager_updated" && Array.isArray(ev.payload?.goals)) {
-        for (const g of ev.payload.goals as LiveGoalItem[]) {
-          if (g.field_id) map.set(g.field_id, g);
+    const put = (k: string | undefined, item: LiveGoalItem) => {
+      if (!k) return;
+      const existing = map.get(k);
+      if (!existing || existing.status !== "answered" || item.status === "answered") {
+        map.set(k, item);
+      }
+    };
+    const ingestGoals = (list: unknown) => {
+      if (!Array.isArray(list)) return;
+      for (const raw of list) {
+        if (!raw || typeof raw !== "object") continue;
+        const g = raw as LiveGoalItem;
+        if (typeof g.field_id === "string" && g.field_id) {
+          put(g.field_id, g);
+        }
+        if (typeof g.key === "string" && g.key) {
+          put(g.key, g);
+          if (typeof g.offer_id === "string" && g.offer_id && g.key.startsWith(`${g.offer_id}:`)) {
+            const rest = g.key.slice(g.offer_id.length + 1);
+            const fieldPart = rest.split(":")[0];
+            if (fieldPart) put(fieldPart, g);
+          } else if (g.key.includes(":")) {
+            const parts = g.key.split(":");
+            if (parts[1]) put(parts[1], g);
+          }
+        }
+        if (typeof g.goal_id === "string" && g.goal_id) {
+          put(g.goal_id, g);
+        }
+        if (typeof g.offer_id === "string" && g.offer_id) {
+          put(g.offer_id, g);
         }
       }
+    };
+    const events = Array.isArray(callStatus?.events) ? callStatus.events : [];
+    for (const ev of events) {
+      if (ev.kind === "goal_manager_updated" || ev.kind === "voice.goal_manager_updated") {
+        ingestGoals(ev.payload?.goals_compact);
+        ingestGoals(ev.payload?.goals);
+      }
     }
+    ingestGoals(callStatus?.goal_state?.goals_compact);
+    ingestGoals(callStatus?.goal_state?.goals);
     return map;
   }, [callStatus]);
 
@@ -1504,11 +1562,11 @@ function PhoneConsoleInner() {
                 <section className={styles.grid2}>
                   <div data-testid="phone-page-transcript" className={styles.card}>
                     <h2 className={styles.cardTitle}>实时通话逐字稿</h2>
-                    {!callStatus || callStatus.messages.length === 0 ? (
+                    {statusMessages.length === 0 ? (
                       <p className={styles.emptyCell}>拨号接通后，这里将每 2 秒同步一次双边对话。</p>
                     ) : (
                       <div className={styles.bubbles}>
-                        {callStatus.messages.map((m, idx) => {
+                        {statusMessages.map((m, idx) => {
                           const isAgent = m.role !== "user";
                           return (
                             <div
@@ -1617,11 +1675,11 @@ function PhoneConsoleInner() {
                     </div>
                   )}
 
-                  {callStatus && callStatus.messages.length > 0 && (
+                  {statusMessages.length > 0 && (
                     <div style={{ marginTop: 20 }}>
                       <h3 className={styles.cardTitle}>对话逐字稿</h3>
                       <div className={styles.bubbles}>
-                        {callStatus.messages.map((m, idx) => {
+                        {statusMessages.map((m, idx) => {
                           const isAgent = m.role !== "user";
                           return (
                             <div
