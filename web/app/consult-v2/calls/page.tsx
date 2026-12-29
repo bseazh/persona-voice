@@ -15,7 +15,11 @@ import {
   statusLabel,
   type CallSummaryRow,
 } from "@/lib/inquiry-v2/calls-export";
-import { classifyHangupReason, type HangupTone } from "@/lib/inquiry-v2/phone-presets";
+import {
+  buildBadCaseAgentHref,
+  classifyHangupReason,
+  type HangupTone,
+} from "@/lib/inquiry-v2/phone-presets";
 import type { TurnTraceCard } from "@/lib/inquiry-v2/call-archive";
 import {
   computeRadarPolygonPoints,
@@ -523,6 +527,7 @@ export default function CallsSummaryPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           call_id: selectedId,
+          session_id: selectedId,
           turns,
           duration_s: durationS,
           save: true,
@@ -1002,11 +1007,10 @@ export default function CallsSummaryPage() {
                     已生成坏案例台词本「{badCaseToast.title}」
                     {badCaseToast.scriptId ? `（${badCaseToast.scriptId}）` : ""}。{" "}
                     <Link
-                      href={
-                        badCaseToast.agentId
-                          ? `/consult-v2/agents/${encodeURIComponent(badCaseToast.agentId)}`
-                          : "/consult-v2/eval"
-                      }
+                      href={buildBadCaseAgentHref({
+                        agentId: badCaseToast.agentId,
+                        scriptId: badCaseToast.scriptId,
+                      })}
                       style={{ color: "inherit", textDecoration: "underline", fontWeight: 600 }}
                     >
                       前往人设工作台复跑与 Plan B 诊断 →

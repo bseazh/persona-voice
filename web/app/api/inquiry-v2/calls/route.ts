@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 
 import { authenticate, db, DURATION_SQL, initDB, UserError } from "@/lib/consultation";
+import { extractCallSummary, resolveEventPayload } from "@/lib/inquiry-v2/call-archive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,86 +31,17 @@ async function recordingInfo(callId: string): Promise<{ available: boolean; size
   return { available: false, size: null, url: null };
 }
 
-function extractSummary(template: unknown, resultPayload: unknown): {
-  profile_id: string | null;
-  supplier_name: string | null;
-  recommended_model: string | null;
-  price: string | null;
-  stock: string | null;
-  invoice: string | null;
-  contact: string | null;
-  outcome: string | null;
-  hangup_reason: string | null;
-} {
-  const tpl = (template || {}) as {
-    call_task_spec?: {
-      profile_id?: unknown;
-      supplier?: { name?: unknown };
-    };
-  };
-  const profileId =
-    typeof tpl.call_task_spec?.profile_id === "string" ? tpl.call_task_spec.profile_id : null;
-  const supplierName =
-    typeof tpl.call_task_spec?.supplier?.name === "string"
-      ? tpl.call_task_spec.supplier.name
-      : null;
-
-  const cr = ((resultPayload as { call_result?: Record<string, unknown> } | null)?.call_result ||
-    null) as {
-    call_outcome?: unknown;
-    hangup_reason?: unknown;
-    offers?: Array<Record<string, unknown>>;
-    unresolved_goals?: Array<Record<string, unknown>>;
-    raw_fields?: Record<string, unknown>;
-    notes?: unknown;
-  } | null;
-
-  const firstOffer = Array.isArray(cr?.offers) && cr.offers.length > 0 ? cr.offers[0] : null;
-  const offerNotes = firstOffer?.notes && typeof firstOffer.notes === "object"
-    ? (firstOffer.notes as Record<string, unknown>)
-    : null;
-
-  const pickStr = (...candidates: unknown[]): string | null => {
-    for (const c of candidates) {
-      if (typeof c === "string" && c.trim()) return c.trim();
-      if (typeof c === "number" && Number.isFinite(c)) return String(c);
-      if (typeof c === "boolean") return c ? "是" : "否";
-    }
-    return null;
-  };
-
-  return {
-    profile_id: profileId,
-    supplier_name: supplierName,
-    recommended_model: pickStr(
-      firstOffer?.recommended_model,
-      firstOffer?.model,
-      offerNotes?.recommended_model,
-      firstOffer?.label,
-    ),
-    price: pickStr(
-      firstOffer?.unit_price,
-      firstOffer?.price,
-      firstOffer?.monthly_rent,
-      offerNotes?.unit_price,
-    ),
-    stock: pickStr(
-      firstOffer?.stock_status,
-      firstOffer?.stock,
-      offerNotes?.stock_status,
-    ),
-    invoice: pickStr(
-      firstOffer?.invoice_support,
-      offerNotes?.invoice_support,
-      firstOffer?.invoice,
-    ),
-    contact: pickStr(
-      offerNotes?.written_quote_contact,
-      firstOffer?.contact,
-    ),
-    outcome: pickStr(cr?.call_outcome),
-    hangup_reason: pickStr(cr?.hangup_reason),
-  };
+function extractSummary(
+  template: unknown,
+  resultPayload: unknown,
+  opts?: {
+    sessionReason?: string | null;
+    callResultSeq?: number | string | null;
+    qaRetryEvent?: unknown;
+    qaRetrySeq?: number | string | null;
+  },
+) {
+  return extractCallSummary(template, resultPayload, opts);
 }
 
 /**
@@ -132,7 +64,16 @@ export async function GET(req: NextRequest) {
                 (SELECT count(*)::int FROM consult_messages m WHERE m.session_id = s.id) AS message_count,
                 (SELECT e.payload FROM consult_events e
                   WHERE e.session_id = s.id AND e.kind = 'voice.v2_call_result'
-                  ORDER BY e.seq DESC LIMIT 1) AS call_result_event
+                  ORDER BY e.seq DESC LIMIT 1) AS call_result_event,
+                (SELECT e.seq FROM consult_events e
+                  WHERE e.session_id = s.id AND e.kind = 'voice.v2_call_result'
+                  ORDER BY e.seq DESC LIMIT 1) AS call_result_seq,
+                (SELECT e.payload FROM consult_events e
+                  WHERE e.session_id = s.id AND e.kind = 'voice.qa_retry_completed'
+                  ORDER BY e.seq DESC LIMIT 1) AS qa_retry_event,
+                (SELECT e.seq FROM consult_events e
+                  WHERE e.session_id = s.id AND e.kind = 'voice.qa_retry_completed'
+                  ORDER BY e.seq DESC LIMIT 1) AS qa_retry_seq
          FROM consult_sessions s
          WHERE s.mode = 'phone'
          ORDER BY s.created_at DESC
@@ -144,7 +85,14 @@ export async function GET(req: NextRequest) {
     const calls = await Promise.all(
       rows.map(async (row) => {
         const recording = await recordingInfo(row.id);
-        const summary = extractSummary(row.template, row.call_result_event);
+        const resolvedResultEvent = await resolveEventPayload(row.call_result_event);
+        const resolvedQaRetryEvent = await resolveEventPayload(row.qa_retry_event);
+        const summary = extractSummary(row.template, resolvedResultEvent, {
+          sessionReason: (row.reason ?? null) as string | null,
+          callResultSeq: row.call_result_seq,
+          qaRetryEvent: resolvedQaRetryEvent,
+          qaRetrySeq: row.qa_retry_seq,
+        });
         return {
           id: row.id as string,
           title: String(row.title || ""),
@@ -164,6 +112,8 @@ export async function GET(req: NextRequest) {
               ? null
               : Number(row.duration_ms),
           message_count: Number(row.message_count || 0),
+          agent_id: summary.agent_id,
+          qa_grade: summary.qa_grade,
           recording,
           summary,
         };

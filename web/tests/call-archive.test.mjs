@@ -10,10 +10,12 @@ import path from "node:path";
 import {
   buildCallArchive,
   buildTurnTrace,
+  extractCallSummary,
   readMessageText,
   readSpilledPayload,
   resolveEventPayload,
 } from "../lib/inquiry-v2/call-archive.ts";
+import { classifyHangupReason } from "../lib/inquiry-v2/phone-presets.ts";
 
 const CALL_ID = "11111111-1111-1111-1111-111111111111";
 
@@ -216,4 +218,220 @@ test("档案透出 telemetry.qa_status / qa_error / qa_report / score 与 header
   assert.equal(legacyArchive.header.agent_id, null);
   assert.equal(legacyArchive.telemetry.qa_status, null);
   assert.equal(legacyArchive.telemetry.qa_error, null);
+});
+
+// ── P0-2：calls 列表溢出回读 + agent_id + qa_grade ─────────────────────────────
+test("P0-2：溢出 >18KB 的 call_result_event 经 resolveEventPayload 后能完整提取 summary / agent_id / qa_grade", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "call-summary-spill-"));
+  const bigPadding = "补充说明".repeat(6000); // > 18KB
+  const spilledPayload = {
+    call_result: {
+      call_outcome: "completed",
+      hangup_reason: "normal_completion",
+      offers: [
+        {
+          recommended_model: "双路4090工作站 128G",
+          unit_price: "3200元/月",
+          stock_status: "现货2台",
+          invoice_support: "含税13%专票",
+          notes: { written_quote_contact: "李总 13900001111", detail: bigPadding },
+        },
+      ],
+    },
+    qa_report: { grade: "B", tags: ["已报价"] },
+  };
+  await writeFile(path.join(root, CALL_ID + ".json"), JSON.stringify(spilledPayload), "utf8");
+
+  const resolvedResult = await resolveEventPayload({ spilled: true, ref: CALL_ID + ".json" }, root);
+  const summary = extractCallSummary(
+    {
+      agent_id: "agt-ws-001",
+      call_task_spec: {
+        profile_id: "workstation_rental",
+        supplier: { name: "星云算力（深圳）" },
+      },
+    },
+    resolvedResult,
+  );
+
+  assert.equal(summary.agent_id, "agt-ws-001");
+  assert.equal(summary.qa_grade, "B");
+  assert.equal(summary.supplier_name, "星云算力（深圳）");
+  assert.equal(summary.recommended_model, "双路4090工作站 128G");
+  assert.equal(summary.price, "3200元/月");
+  assert.equal(summary.stock, "现货2台");
+  assert.equal(summary.invoice, "含税13%专票");
+  assert.equal(summary.contact, "李总 13900001111");
+  assert.equal(summary.outcome, "completed");
+
+  // 较新的 voice.qa_retry_completed 覆盖 qa_grade
+  const summaryWithRetry = extractCallSummary(
+    { agent_id: "agt-ws-001" },
+    resolvedResult,
+    {
+      callResultSeq: 10,
+      qaRetryEvent: { qa_status: "completed", qa_report: { grade: "A" } },
+      qaRetrySeq: 12,
+    },
+  );
+  assert.equal(summaryWithRetry.qa_grade, "A");
+
+  // 旧于 v2_call_result 的 qa_retry_completed 不覆盖
+  const summaryWithStaleRetry = extractCallSummary(
+    { agent_id: "agt-ws-001" },
+    resolvedResult,
+    {
+      callResultSeq: 10,
+      qaRetryEvent: { qa_status: "completed", qa_report: { grade: "D" } },
+      qaRetrySeq: 8,
+    },
+  );
+  assert.equal(summaryWithStaleRetry.qa_grade, "B");
+});
+
+// ── P0-3：重试质检事件 voice.qa_retry_completed 刷新持久化 ─────────────────────
+test("P0-3：buildCallArchive 优先采用较新的 voice.qa_retry_completed 更新 telemetry", () => {
+  const retryScore = {
+    status: "ok",
+    total_score: 86,
+    dimensions: { opening: 85, discovery: 88, objection: 84, closing: 87, compliance: 86 },
+  };
+  const archive = buildCallArchive({
+    session,
+    messages,
+    events: [
+      ...events,
+      {
+        seq: 10,
+        kind: "voice.v2_call_result",
+        payload: {
+          call_result: { hangup_reason: "normal_completion" },
+          qa_status: "pending_retry",
+          qa_error: "TimeoutError",
+          qa_report: null,
+          score: null,
+        },
+      },
+      {
+        seq: 11,
+        kind: "voice.qa_retry_completed",
+        payload: {
+          qa_status: "completed",
+          qa_report: { grade: "A", tags: ["明确报价"], reason_summary: "信息齐全" },
+          score: retryScore,
+        },
+      },
+    ],
+    result: {
+      call_result: { hangup_reason: "normal_completion" },
+      qa_status: "pending_retry",
+      qa_error: "TimeoutError",
+      qa_report: null,
+      score: null,
+    },
+  });
+
+  assert.equal(archive.telemetry.qa_status, "completed");
+  assert.equal(archive.telemetry.qa_error, null);
+  assert.equal(archive.telemetry.qa_report?.grade, "A");
+  assert.deepEqual(archive.telemetry.score, retryScore);
+
+  // 如果 qa_retry_completed 比 v2_call_result 旧，不覆盖
+  const olderRetryArchive = buildCallArchive({
+    session,
+    messages,
+    events: [
+      {
+        seq: 5,
+        kind: "voice.qa_retry_completed",
+        payload: {
+          qa_status: "completed",
+          qa_report: { grade: "D" },
+          score: { status: "ok", total_score: 40 },
+        },
+      },
+      {
+        seq: 10,
+        kind: "voice.v2_call_result",
+        payload: {
+          call_result: { hangup_reason: "normal_completion" },
+          qa_status: "completed",
+          qa_report: { grade: "B" },
+          score: { status: "ok", total_score: 78 },
+        },
+      },
+    ],
+    result: {
+      call_result: { hangup_reason: "normal_completion" },
+      qa_status: "completed",
+      qa_report: { grade: "B" },
+      score: { status: "ok", total_score: 78 },
+    },
+  });
+  assert.equal(olderRetryArchive.telemetry.qa_report?.grade, "B");
+  assert.equal(olderRetryArchive.telemetry.score?.total_score, 78);
+});
+
+// ── P0-4：显式非默认挂断原因不被 normal_completion 覆盖 ───────────────────────
+test("P0-4：buildCallArchive 中显式 session.reason 或 operator_hangup 事件不被 normal_completion 覆盖", () => {
+  for (const explicitReason of [
+    "operator_hangup",
+    "agent_shutdown",
+    "technical_error",
+    "phone_rejected",
+    "dial_rejected",
+  ]) {
+    const archive = buildCallArchive({
+      session: { ...session, reason: explicitReason },
+      messages,
+      events,
+      result: { call_result: { hangup_reason: "normal_completion" } },
+    });
+    assert.equal(
+      archive.result.hangup_reason,
+      explicitReason,
+      `session.reason=${explicitReason} 不应被 normal_completion 覆盖`,
+    );
+  }
+
+  const opEventArchive = buildCallArchive({
+    session: { ...session, reason: "participant_disconnected" },
+    messages,
+    events: [...events, { seq: 9, kind: "operator_hangup", payload: { engine: "v2" } }],
+    result: { call_result: { hangup_reason: "normal_completion" } },
+  });
+  assert.equal(opEventArchive.result.hangup_reason, "operator_hangup");
+});
+
+test("P0-4：classifyHangupReason 中显式非默认 reason 或事件不被 normal_completion 覆盖", () => {
+  assert.equal(
+    classifyHangupReason({
+      reason: "operator_hangup",
+      call_result: { hangup_reason: "normal_completion" },
+    }).code,
+    "operator_hangup",
+  );
+  for (const lineErrReason of ["agent_shutdown", "technical_error", "phone_rejected", "dial_rejected"]) {
+    const view = classifyHangupReason({
+      reason: lineErrReason,
+      call_result: { hangup_reason: "normal_completion" },
+    });
+    assert.equal(view.code, "line_error", `status.reason=${lineErrReason} 不应被 normal_completion 覆盖`);
+  }
+
+  // 事件数组：voice.closed(agent_shutdown) + voice.v2_call_result(normal_completion)
+  assert.equal(
+    classifyHangupReason([
+      { seq: 1, kind: "voice.closed", payload: { reason: "agent_shutdown" } },
+      { seq: 2, kind: "voice.v2_call_result", payload: { call_result: { hangup_reason: "normal_completion" } } },
+    ]).code,
+    "line_error",
+  );
+  assert.equal(
+    classifyHangupReason([
+      { seq: 1, kind: "voice.dial_rejected", payload: {} },
+      { seq: 2, kind: "voice.v2_call_result", payload: { call_result: { hangup_reason: "normal_completion" } } },
+    ]).code,
+    "line_error",
+  );
 });

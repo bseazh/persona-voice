@@ -480,6 +480,172 @@ function nonEmptyString(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
+const EXPLICIT_NON_DEFAULT_HANGUP_REASONS = new Set([
+  "operator_hangup",
+  "agent_shutdown",
+  "technical_error",
+  "phone_rejected",
+  "dial_rejected",
+]);
+
+function isExplicitNonDefaultHangupReason(reason: string | null): boolean {
+  return reason !== null && EXPLICIT_NON_DEFAULT_HANGUP_REASONS.has(reason.toLowerCase());
+}
+
+function isDefaultedNormalCompletion(reason: string | null): boolean {
+  return reason === null || reason.toLowerCase() === "normal_completion";
+}
+
+function resolveHangupReason(
+  events: ArchiveEvent[],
+  callResult: Record<string, unknown> | null,
+  archive: Record<string, unknown> | null | undefined,
+  sessionReason: string | null | undefined,
+): string | null {
+  const callResultReason = nonEmptyString(callResult?.hangup_reason);
+  const archiveReason = nonEmptyString(archive?.reason);
+  const explicitSessionReason = nonEmptyString(sessionReason);
+
+  const hasOperatorHangupEvent = events.some(
+    (ev) => ev.kind === "operator_hangup" || ev.kind === "voice.operator_hangup",
+  );
+
+  if (isDefaultedNormalCompletion(callResultReason)) {
+    if (hasOperatorHangupEvent) return "operator_hangup";
+    if (isExplicitNonDefaultHangupReason(explicitSessionReason)) return explicitSessionReason;
+    if (isExplicitNonDefaultHangupReason(archiveReason)) return archiveReason;
+  }
+
+  return callResultReason ?? archiveReason ?? explicitSessionReason ?? null;
+}
+
+function extractGradeFromPayload(payload: unknown): string | null {
+  const rec = asRecord(payload);
+  if (!rec) return null;
+  const directReport = asRecord(rec.qa_report);
+  const nestedResult = asRecord(rec.call_result);
+  const nestedReport = asRecord(nestedResult?.qa_report);
+  const raw = nonEmptyString(directReport?.grade) ?? nonEmptyString(nestedReport?.grade);
+  return raw ? raw.toUpperCase() : null;
+}
+
+export type ExtractedCallSummary = {
+  profile_id: string | null;
+  supplier_name: string | null;
+  recommended_model: string | null;
+  price: string | null;
+  stock: string | null;
+  invoice: string | null;
+  contact: string | null;
+  outcome: string | null;
+  hangup_reason: string | null;
+  agent_id: string | null;
+  qa_grade: string | null;
+};
+
+/**
+ * 纯函数：从已解析溢出的 call_result_event 与模板中提取通话列表摘要（含 agent_id 与 qa_grade）。
+ */
+export function extractCallSummary(
+  template: unknown,
+  resultPayload: unknown,
+  opts?: {
+    sessionReason?: string | null;
+    callResultSeq?: number | string | null;
+    qaRetryEvent?: unknown;
+    qaRetrySeq?: number | string | null;
+  },
+): ExtractedCallSummary {
+  const tpl = (template || {}) as {
+    agent_id?: unknown;
+    call_task_spec?: {
+      profile_id?: unknown;
+      supplier?: { name?: unknown };
+    };
+  };
+  const profileId = nonEmptyString(tpl.call_task_spec?.profile_id);
+  const supplierName = nonEmptyString(tpl.call_task_spec?.supplier?.name);
+
+  const resolvedRec = asRecord(resultPayload);
+  const cr = (asRecord(resolvedRec?.call_result) || null) as {
+    call_outcome?: unknown;
+    hangup_reason?: unknown;
+    agent_id?: unknown;
+    offers?: Array<Record<string, unknown>>;
+    unresolved_goals?: Array<Record<string, unknown>>;
+    raw_fields?: Record<string, unknown>;
+    notes?: unknown;
+  } | null;
+
+  const firstOffer = Array.isArray(cr?.offers) && cr.offers.length > 0 ? cr.offers[0] : null;
+  const offerNotes =
+    firstOffer?.notes && typeof firstOffer.notes === "object"
+      ? (firstOffer.notes as Record<string, unknown>)
+      : null;
+
+  const pickStr = (...candidates: unknown[]): string | null => {
+    for (const c of candidates) {
+      if (typeof c === "string" && c.trim()) return c.trim();
+      if (typeof c === "number" && Number.isFinite(c)) return String(c);
+      if (typeof c === "boolean") return c ? "是" : "否";
+    }
+    return null;
+  };
+
+  const agentId =
+    nonEmptyString(tpl.agent_id) ??
+    nonEmptyString(cr?.agent_id) ??
+    nonEmptyString(resolvedRec?.agent_id);
+
+  const resultGrade = extractGradeFromPayload(resolvedRec);
+  const retryGrade = extractGradeFromPayload(opts?.qaRetryEvent);
+  const resultSeq = opts?.callResultSeq != null ? Number(opts.callResultSeq) : null;
+  const retrySeq = opts?.qaRetrySeq != null ? Number(opts.qaRetrySeq) : null;
+  const retryIsNewer =
+    retryGrade !== null &&
+    (resultSeq === null ||
+      Number.isNaN(resultSeq) ||
+      (retrySeq !== null && !Number.isNaN(retrySeq) && retrySeq > resultSeq));
+  const qaGrade = retryIsNewer ? retryGrade : (resultGrade ?? retryGrade);
+
+  const hangupReason = resolveHangupReason([], cr as Record<string, unknown> | null, null, opts?.sessionReason);
+
+  return {
+    profile_id: profileId,
+    supplier_name: supplierName,
+    recommended_model: pickStr(
+      firstOffer?.recommended_model,
+      firstOffer?.model,
+      offerNotes?.recommended_model,
+      firstOffer?.label,
+    ),
+    price: pickStr(
+      firstOffer?.unit_price,
+      firstOffer?.price,
+      firstOffer?.monthly_rent,
+      offerNotes?.unit_price,
+    ),
+    stock: pickStr(
+      firstOffer?.stock_status,
+      firstOffer?.stock,
+      offerNotes?.stock_status,
+    ),
+    invoice: pickStr(
+      firstOffer?.invoice_support,
+      offerNotes?.invoice_support,
+      firstOffer?.invoice,
+    ),
+    contact: pickStr(
+      offerNotes?.written_quote_contact,
+      firstOffer?.contact,
+    ),
+    outcome: pickStr(cr?.call_outcome),
+    hangup_reason: hangupReason,
+    agent_id: agentId,
+    qa_grade: qaGrade,
+  };
+}
+
 /**
  * 拼装六类记录。顺序与条数都不裁剪：档案要能完整复盘一通电话。
  */
@@ -558,26 +724,63 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
   const callResult = asRecord(input.result?.call_result);
   const sessionReport = asRecord(session.report);
   const ttsCostCnyEst = extractTtsCostCny(events, callResult, input.archive, input.result);
-  const qaStatus =
+
+  let latestCallResultIdx = -1;
+  let latestCallResultSeq: number | null = null;
+  let latestQaRetryIdx = -1;
+  let latestQaRetrySeq: number | null = null;
+  let latestQaRetryPayload: Record<string, unknown> | null = null;
+  for (let i = 0; i < events.length; i += 1) {
+    const ev = events[i];
+    if (ev.kind === "voice.v2_call_result") {
+      latestCallResultIdx = i;
+      const s = Number(ev.seq);
+      latestCallResultSeq = Number.isNaN(s) ? null : s;
+    } else if (ev.kind === "voice.qa_retry_completed") {
+      const rec = asRecord(ev.payload);
+      if (rec) {
+        latestQaRetryIdx = i;
+        const s = Number(ev.seq);
+        latestQaRetrySeq = Number.isNaN(s) ? null : s;
+        latestQaRetryPayload = rec;
+      }
+    }
+  }
+  const qaRetryIsNewer =
+    latestQaRetryPayload !== null &&
+    (latestCallResultIdx === -1 ||
+      (latestQaRetrySeq !== null && latestCallResultSeq !== null
+        ? latestQaRetrySeq > latestCallResultSeq
+        : latestQaRetryIdx > latestCallResultIdx));
+
+  let qaStatus =
     nonEmptyString(input.result?.qa_status) ??
     nonEmptyString(callResult?.qa_status) ??
     nonEmptyString(input.archive?.qa_status) ??
     nonEmptyString(sessionReport?.qa_status);
-  const qaError =
+  let qaError =
     nonEmptyString(input.result?.qa_error) ??
     nonEmptyString(callResult?.qa_error) ??
     nonEmptyString(input.archive?.qa_error) ??
     nonEmptyString(sessionReport?.qa_error);
-  const qaReport =
+  let qaReport =
     asRecord(callResult?.qa_report) ??
     asRecord(input.result?.qa_report) ??
     asRecord(input.archive?.qa_report) ??
     asRecord(sessionReport?.qa_report);
-  const score =
+  let score =
     asRecord(callResult?.score) ??
     asRecord(input.result?.score) ??
     asRecord(input.archive?.score) ??
     asRecord(sessionReport?.score);
+
+  if (qaRetryIsNewer && latestQaRetryPayload) {
+    qaStatus = nonEmptyString(latestQaRetryPayload.qa_status) ?? "completed";
+    qaError = nonEmptyString(latestQaRetryPayload.qa_error) ?? null;
+    qaReport = asRecord(latestQaRetryPayload.qa_report) ?? qaReport;
+    score = asRecord(latestQaRetryPayload.score) ?? score;
+  }
+
   const agentId =
     nonEmptyString(tpl.agent_id) ??
     nonEmptyString(input.config?.agent_id) ??
@@ -616,11 +819,7 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
     result: {
       call_result: callResult,
       report: session.report ?? null,
-      hangup_reason:
-        (callResult?.hangup_reason as string | undefined) ??
-        (input.archive?.reason as string | undefined) ??
-        session.reason ??
-        null,
+      hangup_reason: resolveHangupReason(events, callResult, input.archive, session.reason),
     },
     telemetry: {
       tts_cost_cny_est: ttsCostCnyEst,

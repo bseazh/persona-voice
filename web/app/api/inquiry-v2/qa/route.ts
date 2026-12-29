@@ -1,9 +1,11 @@
+import { event, initDB } from "@/lib/consultation";
 import { qaAnalyze, type IntentGrade } from "@/lib/inquiry-v2/driver-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const VALID_GRADES = new Set(["A", "B", "C", "D", "E", "F"]);
+const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 /** POST /api/inquiry-v2/qa — Customer-only A-F QA report + 5-dimension radar CallScore. */
 export async function POST(req: Request) {
@@ -15,6 +17,7 @@ export async function POST(req: Request) {
   }
   const {
     call_id,
+    session_id,
     turns,
     duration_s,
     pre_disposition,
@@ -24,6 +27,7 @@ export async function POST(req: Request) {
     save,
   } = (body ?? {}) as {
     call_id?: unknown;
+    session_id?: unknown;
     turns?: unknown;
     duration_s?: unknown;
     pre_disposition?: unknown;
@@ -84,6 +88,26 @@ export async function POST(req: Request) {
       result: (result as Record<string, unknown> | undefined) ?? undefined,
       save: Boolean(save),
     });
+
+    const targetSessionId =
+      typeof session_id === "string" && session_id.trim()
+        ? session_id.trim()
+        : Boolean(save) && UUID_RE.test(call_id.trim())
+          ? call_id.trim()
+          : null;
+    if (out?.ok && targetSessionId) {
+      try {
+        await initDB();
+        await event(targetSessionId, "voice.qa_retry_completed", {
+          qa_status: "completed",
+          qa_report: out.qa_report ?? null,
+          score: out.score ?? null,
+        });
+      } catch {
+        // Missing/unreachable PG in offline tests must never break QA responses.
+      }
+    }
+
     return Response.json(out);
   } catch (err) {
     return Response.json(

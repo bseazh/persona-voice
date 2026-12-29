@@ -200,7 +200,27 @@ const REASON_TAG_MAP: Record<string, HangupReasonView> = {
   voice_provider_error: HANGUP_LINE_ERROR,
   agent_shutdown: HANGUP_LINE_ERROR,
   phone_rejected: HANGUP_LINE_ERROR,
+  dial_rejected: HANGUP_LINE_ERROR,
 };
+
+const EXPLICIT_NON_DEFAULT_REASONS = new Set([
+  "operator_hangup",
+  "agent_shutdown",
+  "technical_error",
+  "phone_rejected",
+  "dial_rejected",
+]);
+
+function isExplicitNonDefaultReason(raw: unknown): boolean {
+  return typeof raw === "string" && EXPLICIT_NON_DEFAULT_REASONS.has(raw.trim().toLowerCase());
+}
+
+function isDefaultedNormalCallResult(callResult: unknown): boolean {
+  if (!callResult || typeof callResult !== "object") return true;
+  const raw = (callResult as { hangup_reason?: unknown }).hangup_reason;
+  if (typeof raw !== "string" || !raw.trim()) return true;
+  return raw.trim().toLowerCase() === "normal_completion";
+}
 
 function classifyRawReason(raw: unknown): HangupReasonView | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
@@ -245,14 +265,33 @@ function classifyEventRows(rows: ConsultEventRow[]): HangupReasonView {
       return null;
     },
     () => {
+      let defaultedNormalView: HangupReasonView | null = null;
       for (const row of rows) {
         const evKind = row.kind || row.type;
         if (evKind !== "voice.v2_call_result") continue;
         const payload = row.payload;
         if (!payload || typeof payload !== "object") continue;
         if ((payload as { spilled?: unknown }).spilled) continue; // 溢出引用，行内没有 call_result
-        const view = classifyCallResult((payload as { call_result?: unknown }).call_result);
-        if (view) return view;
+        const cr = (payload as { call_result?: unknown }).call_result;
+        const view = classifyCallResult(cr);
+        if (!view) continue;
+        if (!isDefaultedNormalCallResult(cr)) return view;
+        defaultedNormalView = view;
+      }
+      if (defaultedNormalView) {
+        // 显式非默认挂断原因（closed 里的异常原因或 dial_rejected）优先于默认的 normal_completion。
+        for (const row of rows) {
+          const evKind = row.kind || row.type;
+          if (evKind === "voice.closed") {
+            const rawReason = (row.payload as { reason?: unknown } | null)?.reason;
+            if (isExplicitNonDefaultReason(rawReason)) {
+              const explicitView = classifyRawReason(rawReason);
+              if (explicitView) return explicitView;
+            }
+          }
+          if (evKind === "voice.dial_rejected") return HANGUP_LINE_ERROR;
+        }
+        return defaultedNormalView;
       }
       return null;
     },
@@ -290,6 +329,10 @@ function classifyEventRows(rows: ConsultEventRow[]): HangupReasonView {
 }
 
 function classifyStatusPayload(status: Record<string, unknown>): HangupReasonView {
+  if (isExplicitNonDefaultReason(status.reason) && isDefaultedNormalCallResult(status.call_result)) {
+    const explicitReason = classifyRawReason(status.reason);
+    if (explicitReason) return explicitReason;
+  }
   const byCallResult = classifyCallResult(status.call_result);
   if (byCallResult) return byCallResult;
   const byReason = classifyRawReason(status.reason);
@@ -390,4 +433,18 @@ export function buildRedialDraft(
         ? lastCall.supplier_name.trim()
         : "";
   return { agentId, number, supplierName };
+}
+
+/**
+ * 构造导出坏案例后的跳转链接：有人设时附带 `?script_id=`，无人设时回退对比测试台。
+ */
+export function buildBadCaseAgentHref(input: {
+  agentId?: string | null;
+  scriptId?: string | null;
+}): string {
+  const agentId = typeof input?.agentId === "string" ? input.agentId.trim() : "";
+  if (!agentId) return "/consult-v2/eval";
+  const scriptId = typeof input?.scriptId === "string" ? input.scriptId.trim() : "";
+  const base = `/consult-v2/agents/${encodeURIComponent(agentId)}`;
+  return scriptId ? `${base}?script_id=${encodeURIComponent(scriptId)}` : base;
 }
