@@ -1071,7 +1071,7 @@ def _call_draft_chat_completion(
         "temperature": 0.2,
     }
     if "dashscope" in base_url.lower() or resolved_model.lower().startswith("qwen"):
-        body["extra_body"] = {"enable_thinking": False}
+        body["enable_thinking"] = False
 
     async def _call() -> str:
         timeout = aiohttp.ClientTimeout(total=25)
@@ -1115,7 +1115,7 @@ def _make_qa_llm_fn():
             "temperature": 0.1,
         }
         if "dashscope" in base_url.lower() or qa_model.lower().startswith("qwen"):
-            body["extra_body"] = {"enable_thinking": False}
+            body["enable_thinking"] = False
 
         async def _call() -> str:
             timeout = aiohttp.ClientTimeout(total=8)

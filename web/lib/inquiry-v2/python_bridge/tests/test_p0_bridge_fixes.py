@@ -253,6 +253,59 @@ class TestP0QaAnalyzeLlmWiring(unittest.TestCase):
         self.assertIn(out["qa_report"]["grade"], {"A", "B", "C", "D", "E", "F"})
         self.assertNotEqual(out["qa_report"]["raw_source"], "llm")
 
+    def test_dashscope_http_body_sets_top_level_enable_thinking_false(self) -> None:
+        sent_bodies: list[dict[str, object]] = []
+
+        class _FakeResp:
+            status = 200
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                return False
+
+            async def json(self):
+                return {"choices": [{"message": {"content": '{"grade":"A"}'}}]}
+
+        class _FakeSession:
+            def __init__(self, **_kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_args):
+                return False
+
+            def post(self, _url, *, json=None, headers=None):
+                sent_bodies.append(dict(json or {}))
+                return _FakeResp()
+
+        endpoint = ("https://dashscope.aliyuncs.com/compatible-mode/v1", "sk-test", "qwen3-max")
+        with (
+            mock.patch(
+                "services.ledger.phone_agent.event_extractor.resolve_llm_endpoint",
+                return_value=endpoint,
+            ),
+            mock.patch("aiohttp.ClientSession", _FakeSession),
+        ):
+            driver._call_draft_chat_completion(
+                "你是测试采购", [], "你好", "qwen3-max"
+            )
+            qa_fn = driver._make_qa_llm_fn()
+            self.assertIsNotNone(qa_fn)
+            qa_fn("请质检")
+
+        self.assertEqual(len(sent_bodies), 2)
+        for idx, body in enumerate(sent_bodies):
+            self.assertIs(
+                body.get("enable_thinking"),
+                False,
+                f"body[{idx}] must set top-level enable_thinking=False, got {body!r}",
+            )
+            self.assertNotIn("extra_body", body)
+
 
 if __name__ == "__main__":
     unittest.main()
