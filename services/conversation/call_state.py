@@ -87,6 +87,68 @@ _SELF_INTRO_RE = re.compile(
     r"(?:叫我|我是|我叫)\s*([\u4e00-\u9fff]{1,2}(?:女士|小姐|太太|阿姨|先生|大哥))"
 )
 
+_CN_DIGIT_MAP: dict[str, str] = {
+    "零": "0",
+    "〇": "0",
+    "一": "1",
+    "幺": "1",
+    "二": "2",
+    "三": "3",
+    "四": "4",
+    "五": "5",
+    "六": "6",
+    "七": "7",
+    "八": "8",
+    "九": "9",
+}
+_CN_DIGIT_RUN_RE = re.compile(r"[零〇一幺二三四五六七八九]{2,}")
+_NON_PHONE_UNIT_RE = re.compile(r"^\s*(?:块|元|万|千|百|台|个|月|年|天|周|小时|核|G|g|T|t|W|w|寸|米|%|折)")
+_PHONE_CONTEXT_CUES: tuple[str, ...] = (
+    "手机",
+    "电话",
+    "微信",
+    "号码",
+    "尾号",
+    "加我",
+    "记一下",
+    "记下",
+    "联系",
+    "同号",
+)
+_DIGIT_GROUP_RE = re.compile(r"\d+(?:[\s\-—–,，、]+\d+)*")
+
+
+def _normalize_spoken_phone_digits(text: str) -> str:
+    return _CN_DIGIT_RUN_RE.sub(
+        lambda m: "".join(_CN_DIGIT_MAP[ch] for ch in m.group(0)),
+        text or "",
+    )
+
+
+def _extract_phone_digit_segments(text: str, *, continuing: bool) -> list[str]:
+    """提取可能属于手机号报号的连续数字段，排除金额/数量/显卡型号等非号码数字。"""
+    normalized = _normalize_spoken_phone_digits(text)
+    has_phone_cue = any(cue in normalized for cue in _PHONE_CONTEXT_CUES)
+    segments: list[str] = []
+    for match in _DIGIT_GROUP_RE.finditer(normalized):
+        raw_group = match.group(0)
+        digits = re.sub(r"\D+", "", raw_group)
+        if not digits:
+            continue
+        trailing = normalized[match.end() : match.end() + 4]
+        if _NON_PHONE_UNIT_RE.match(trailing):
+            continue
+        if continuing:
+            segments.append(digits)
+        else:
+            # 起始段必须以 1 开头且至少 3 位（如 180 / 13800 / 18077356789）；
+            # 若整句较短纯报号或带有手机/微信语境则接纳。
+            if digits.startswith("1") and len(digits) >= 3:
+                non_digit_chars = re.sub(r"[\d\s\-—–,，、。！!？?]+", "", normalized)
+                if has_phone_cue or len(non_digit_chars) <= 6 or len(digits) >= 7:
+                    segments.append(digits)
+    return segments
+
 
 @dataclass(frozen=True)
 class CallerProfile:
@@ -153,6 +215,38 @@ class CallState:
     backchannel_count: int = 0
     tts_chars_total: int = 0
     tts_cost_cny_est: float = 0.0
+    phone_digit_buffer: str = ""
+    incomplete_phone: bool = False
+    phone_digits_missing: int = 0
+    phone_digits_completed: str = ""
+
+    def update_phone_digits(self, user_text: str) -> bool:
+        """跨轮累计对方分段报出的 11 位手机号，返回当前是否处于未报完状态。"""
+        continuing = bool(self.phone_digit_buffer)
+        segments = _extract_phone_digit_segments(user_text, continuing=continuing)
+        if not segments:
+            return self.incomplete_phone
+
+        joined = "".join(segments)
+        if continuing:
+            if len(joined) >= 11 and joined.startswith("1"):
+                buf = joined
+            else:
+                buf = self.phone_digit_buffer + joined
+        else:
+            buf = joined
+
+        if buf.startswith("1"):
+            if len(buf) < 11:
+                self.phone_digit_buffer = buf
+                self.incomplete_phone = True
+                self.phone_digits_missing = 11 - len(buf)
+            else:
+                self.phone_digits_completed = buf[:11]
+                self.phone_digit_buffer = ""
+                self.incomplete_phone = False
+                self.phone_digits_missing = 0
+        return self.incomplete_phone
 
     def take_pending_trigger(self) -> str | None:
         trigger = self.pending_trigger

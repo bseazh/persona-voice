@@ -203,6 +203,8 @@ class SituationCard:
     budget: DialogueBudget = field(default_factory=DialogueBudget)
     caller_title_hint: str | None = None
     supplier_memory_summary: str | None = None
+    incomplete_phone_buffer: str | None = None
+    incomplete_phone_missing: int = 0
 
     def render(self, *, enable_turn_read_tag: bool = False) -> str:
         lines: list[str] = []
@@ -210,6 +212,12 @@ class SituationCard:
             lines.append(f"对方称呼：{self.caller_title_hint}")
         if self.supplier_memory_summary:
             lines.append(f"历史记忆：{self.supplier_memory_summary}")
+        if self.incomplete_phone_buffer and self.incomplete_phone_missing > 0:
+            lines.append(
+                f"【号码未报完】目前只收到 {len(self.incomplete_phone_buffer)} 位"
+                f"（{self.incomplete_phone_buffer}），还差 {self.incomplete_phone_missing} 位才满 11 位手机号；"
+                f"严禁提前收尾或挂断，请简短自然提示对方继续报后面 {self.incomplete_phone_missing} 位。"
+            )
         if self.confirmed:
             lines.append("已记下：" + "；".join(self.confirmed[:8]))
         if self.last_event_turn:
@@ -252,6 +260,11 @@ class SituationCard:
             trace["caller_title_hint"] = self.caller_title_hint
         if self.supplier_memory_summary:
             trace["supplier_memory_summary"] = self.supplier_memory_summary
+        if self.incomplete_phone_buffer and self.incomplete_phone_missing > 0:
+            trace["incomplete_phone"] = {
+                "buffer": self.incomplete_phone_buffer,
+                "missing": self.incomplete_phone_missing,
+            }
         return trace
 
 
@@ -296,6 +309,17 @@ def build_situation_card(
                 supplier_memory_summary = "、".join(
                     f"{k}={v}" for k, v in list(mem_facts.items())[:4]
                 )
+    call_state = getattr(core, "call_state", None)
+    incomplete_phone_buffer = (
+        call_state.phone_digit_buffer
+        if call_state is not None and getattr(call_state, "incomplete_phone", False)
+        else None
+    )
+    incomplete_phone_missing = (
+        int(getattr(call_state, "phone_digits_missing", 0) or 0)
+        if incomplete_phone_buffer
+        else 0
+    )
     return SituationCard(
         confirmed=confirmed,
         last_event_turn=last_turn,
@@ -307,6 +331,8 @@ def build_situation_card(
         budget=budget,
         caller_title_hint=caller_title_hint,
         supplier_memory_summary=supplier_memory_summary,
+        incomplete_phone_buffer=incomplete_phone_buffer,
+        incomplete_phone_missing=incomplete_phone_missing,
     )
 
 

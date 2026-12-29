@@ -315,11 +315,33 @@ def mark_interrupted_history(core, interruption_streak: int) -> bool:
     return False
 
 
-def _de_robotize(reply: str) -> tuple[str, list[str]]:
-    """FR-011 处理二：0ms 确定性去掉机器腔表达（不二次调用模型）。"""
+def _contact_guard_args(core) -> tuple[str | None, list[str]]:
+    """提取 colleague_wechat_id 与对方已报过的手机号白名单，供 0ms 防编造护栏使用。"""
+    if core is None:
+        return None, []
+    facts = getattr(getattr(core, "call_task", None), "buyer_facts", None)
+    colleague_wx = (getattr(facts, "colleague_wechat_id", "") or "").strip() if facts is not None else ""
+    allowed: list[str] = []
+    state = getattr(core, "call_state", None)
+    if state is not None and getattr(state, "phone_digits_completed", ""):
+        allowed.append(state.phone_digits_completed)
+    for role, text in getattr(core, "turns", None) or []:
+        if role != "agent":
+            for m in re.finditer(r"1[3-9]\d{9}", re.sub(r"[\s\-]+", "", text or "")):
+                allowed.append(m.group(0))
+    return colleague_wx, allowed
+
+
+def _de_robotize(reply: str, core=None) -> tuple[str, list[str]]:
+    """FR-011 处理二：0ms 确定性去掉机器腔表达 + 防编造微信号/手机号（不二次调用模型）。"""
     from services.conversation.de_robotize import de_robotize_text
 
-    return de_robotize_text(reply)
+    colleague_wx, allowed_numbers = _contact_guard_args(core)
+    return de_robotize_text(
+        reply,
+        colleague_wechat_id=colleague_wx,
+        allowed_numbers=allowed_numbers,
+    )
 
 
 def postprocess_reply(
@@ -345,7 +367,7 @@ def postprocess_reply(
         # 兜底：模型偶尔只吐 <r>...</r> 未吐正文，避免 AI 整轮哑巴。
         reply = "嗯，您继续说。"
         record["empty_after_read_tag"] = True
-    cleaned, hits = _de_robotize(reply)
+    cleaned, hits = _de_robotize(reply, core=core)
     record["robotic_hits"] = hits
     return cleaned, record
 

@@ -216,8 +216,19 @@ class QwenStream(stt.RecognizeStream):
         async for item in self._input_ch:
             if not isinstance(item, rtc.AudioFrame):
                 continue
-            session = client.audio.asr.recognize(model=model, format='pcm',
-                                                 sample_rate=16000, timeout=120)
+            recognize_kwargs = {
+                'model': model,
+                'format': 'pcm',
+                'sample_rate': 16000,
+                'timeout': 120,
+            }
+            if self._stt.hotwords:
+                recognize_kwargs['hotwords'] = list(self._stt.hotwords)
+            try:
+                session = client.audio.asr.recognize(**recognize_kwargs)
+            except TypeError:
+                recognize_kwargs.pop('hotwords', None)
+                session = client.audio.asr.recognize(**recognize_kwargs)
             await asyncio.to_thread(session.start)
             preflight = StablePreflight(emit_preflight)
             self._stt._preflights.add(preflight)

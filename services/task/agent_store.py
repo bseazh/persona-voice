@@ -787,6 +787,14 @@ class AgentStore:
         inquiry = _with_base_phone_guidelines(
             inquiry.model_copy(update={"prompt_config": base_prompt_cfg})
         )
+        edited_prompt = _clamp_system_prompt((agent.system_prompt or "").strip())
+        if edited_prompt and edited_prompt != _render_system_prompt_from_spec(inquiry):
+            updated_cfg = (
+                inquiry.prompt_config.model_copy(update={"custom_system_prompt": edited_prompt})
+                if inquiry.prompt_config is not None
+                else base_prompt_cfg.model_copy(update={"custom_system_prompt": edited_prompt})
+            )
+            inquiry = inquiry.model_copy(update={"prompt_config": updated_cfg})
 
         target_supplier = supplier or SupplierRef(
             supplier_id="sup_preview",

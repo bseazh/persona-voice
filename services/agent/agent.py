@@ -337,6 +337,31 @@ def required(name: str) -> str:
     return value
 
 
+def should_attach_r7_turn_trace(journal, controller, room_name: str | None) -> bool:
+    """真机房间与 web-test-* 试麦房间均挂 r7_turn_trace（保证 _wd.note_interrupted 生效）。"""
+    return isinstance(controller, VoiceController) and (
+        journal is not None or is_web_test_room(room_name)
+    )
+
+
+def should_mount_knowledge_base(
+    route: str,
+    room_name: str | None,
+    business_instructions: str | None,
+    v2_task,
+) -> bool:
+    """档案显式声明 knowledge_base 时，真机 pipeline-minimax 与 web-test-* 试麦房间均挂载知识库。"""
+    if not business_instructions:
+        return False
+    if route != 'pipeline-minimax' and not is_web_test_room(room_name):
+        return False
+    return bool(
+        v2_task is not None
+        and v2_task.prompt_config is not None
+        and v2_task.prompt_config.knowledge_base
+    )
+
+
 def resolve_orchestrator_route(
     route: str,
     journal,
@@ -677,7 +702,7 @@ async def persona_voice(ctx: JobContext) -> None:
         # R7 改动 5：话轮因果追踪（注册在 v2_outline_turn 之后——保证本 handler 读到的
         # core.turn_id 已含当前用户话轮，与 v2_extract_latency / consult_messages 对齐）。
         # assistant 在本块之后才创建，经 controller.assistant 回引（session.start 前必已就位）。
-        if journal and isinstance(controller, VoiceController):
+        if should_attach_r7_turn_trace(journal, controller, ctx.room.name):
             @session.on('conversation_item_added')
             def r7_turn_trace(event):
                 item = getattr(event, 'item', None)
@@ -693,15 +718,16 @@ async def persona_voice(ctx: JobContext) -> None:
                 if role == 'assistant':
                     interrupted = bool(getattr(item, 'interrupted', False))
                     trace_assistant.note_ai_played(text)
-                    from consultation_voice import emit_turn_played_summary
-                    emit_turn_played_summary(
-                        journal, turn_id=turn_id_now,
-                        filler_text=trace_assistant._last_filler_text,
-                        body_text=trace_assistant._last_generated_text or text,
-                        interrupted=interrupted,
-                        actual_played_text=text,
-                        message_id=getattr(item, 'id', None),
-                    )
+                    if journal is not None:
+                        from consultation_voice import emit_turn_played_summary
+                        emit_turn_played_summary(
+                            journal, turn_id=turn_id_now,
+                            filler_text=trace_assistant._last_filler_text,
+                            body_text=trace_assistant._last_generated_text or text,
+                            interrupted=interrupted,
+                            actual_played_text=text,
+                            message_id=getattr(item, 'id', None),
+                        )
                     if interrupted:
                         controller._r7_pending_interrupt = {
                             'turn_id': turn_id_now,
@@ -720,31 +746,25 @@ async def persona_voice(ctx: JobContext) -> None:
                         overlap_ms = None
                         if isinstance(user_started, (int, float)) and isinstance(ai_stopped, (int, float)):
                             overlap_ms = round(max(0.0, (ai_stopped - user_started)) * 1000, 1)
-                        from consultation_voice import emit_turn_interrupted
-                        emit_turn_interrupted(
-                            journal, turn_id=pending.get('turn_id'),
-                            played_text=pending.get('played_text'),
-                            discarded_ms=getattr(controller, '_r7_last_tts_discard_ms', None),
-                            trigger_asr_text=text,
-                            trigger_turn_id=turn_id_now,
-                            overlap_with_ai_ms=overlap_ms,
-                        )
+                        if journal is not None:
+                            from consultation_voice import emit_turn_interrupted
+                            emit_turn_interrupted(
+                                journal, turn_id=pending.get('turn_id'),
+                                played_text=pending.get('played_text'),
+                                discarded_ms=getattr(controller, '_r7_last_tts_discard_ms', None),
+                                trigger_asr_text=text,
+                                trigger_turn_id=turn_id_now,
+                                overlap_with_ai_ms=overlap_ms,
+                            )
                         _wd = getattr(controller, 'silence_watchdog', None)
                         if _wd is not None:
                             # brain-led（2.4）：被打断 → 下一段静默按「刚被打断」处理（1.5s 接话）。
                             _wd.note_interrupted()
     knowledge=None
-    if business_instructions and route == 'pipeline-minimax':
-        # 知识库仅在档案显式声明了 knowledge_base 时挂载。
-        kb_declared = (
-            v2_task is not None
-            and v2_task.prompt_config is not None
-            and v2_task.prompt_config.knowledge_base
-        )
-        if kb_declared:
-            from procurement_knowledge import ProcurementKnowledge
-            knowledge=ProcurementKnowledge(audit=journal.emit if journal else None)  # 试麦房间无账簿
-            ctx.add_shutdown_callback(knowledge.aclose)
+    if should_mount_knowledge_base(route, ctx.room.name, business_instructions, v2_task):
+        from procurement_knowledge import ProcurementKnowledge
+        knowledge=ProcurementKnowledge(audit=journal.emit if journal else None)  # 试麦房间无账簿
+        ctx.add_shutdown_callback(knowledge.aclose)
     assistant=ConsultationAssistant(controller,business_instructions,knowledge)
     if orchestrator and isinstance(assistant,ConsultationAssistant):assistant.orchestrator=orchestrator
     if controller and isinstance(assistant,ConsultationAssistant):controller.assistant=assistant  # R7：r7_turn_trace 回引。

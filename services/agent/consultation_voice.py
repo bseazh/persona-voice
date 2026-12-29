@@ -279,7 +279,7 @@ END_CALL_FORCE_CLOSE_S = 1.0
 # session.generate_reply(instructions=...) 请主脑说一句。每项是（原因，指令开头，指令后半）。
 PROACTIVE_REPLY_INSTRUCTIONS = (
     ('watchdog_resume', '对方停顿未接话', '，极短问一句「喂，能听到吗？」或1句简短接话，不提信号问题。'),
-    ('watchdog_check', '对方很久没出声', '，问一句「还在吗」。'),
+    ('watchdog_check', '对方很久没出声', '，用自然简短口语轻声确认对方是否方便继续听，别机械重复问在不在。'),
     ('watchdog_giveup', '对方可能已经不在了', '：道谢告别并结束通话。'),
     ('time_limit', '电话即将到达时长上限', '。现在收尾。'),
     ('operator_end', '业务方请求结束', '。现在收尾。'),
@@ -1006,6 +1006,8 @@ class ConsultationAssistant(Agent):
             holdback_length,
             strip_turn_read_tag,
         )
+        from services.conversation.turn import _contact_guard_args
+        _guard_wx, _guard_allowed = _contact_guard_args(_core_u)
         read_filter = TurnReadStreamFilter()
         pending_text = ""
         _wd_thinking = getattr(self.controller, 'silence_watchdog', None) if self.controller else None
@@ -1080,7 +1082,11 @@ class ConsultationAssistant(Agent):
                 if len(pending_text) > hold:
                     flush_text = pending_text[: len(pending_text) - hold]
                     pending_text = pending_text[len(pending_text) - hold:]
-                    cleaned, hits = de_robotize_text(flush_text)
+                    cleaned, hits = de_robotize_text(
+                        flush_text,
+                        colleague_wechat_id=_guard_wx,
+                        allowed_numbers=_guard_allowed,
+                    )
                     if hits:
                         self._robotic_hits.extend(hits)
                     if cleaned:
@@ -1091,7 +1097,11 @@ class ConsultationAssistant(Agent):
             if tail_after_filter:
                 pending_text += tail_after_filter
             if pending_text:
-                cleaned, hits = de_robotize_text(pending_text)
+                cleaned, hits = de_robotize_text(
+                    pending_text,
+                    colleague_wechat_id=_guard_wx,
+                    allowed_numbers=_guard_allowed,
+                )
                 if hits:
                     self._robotic_hits.extend(hits)
                 if cleaned:
@@ -1303,9 +1313,10 @@ class VoiceController:
         # brain-led（2.4/2.6）：静音看门狗——总开关 + 音频层子开关（VOICE_BRAIN_LED_AUDIO）
         # + 看门狗子开关（VOICE_AUDIO_WATCHDOG）都开才启用；看门狗默认再单独开。
         from services.agent.silence_watchdog import SilenceWatchdog
+        from services.conversation.call_state import CallSettings
         from services.conversation.rules import brain_led_enabled
-        _audio_on = brain_led_enabled() and os.getenv('VOICE_BRAIN_LED_AUDIO', '0').strip().lower() in ('1', 'true', 'yes')
-        _wd_on = _audio_on and os.getenv('VOICE_AUDIO_WATCHDOG', '0').strip().lower() in ('1', 'true', 'yes')
+        _wd_settings = CallSettings.from_env()
+        _wd_on = brain_led_enabled() and _wd_settings.brain_led_audio and _wd_settings.audio_watchdog
         self.silence_watchdog = SilenceWatchdog() if _wd_on else None
         self.silent_due = False   # 看门狗判定「刚被打断双方静默」→ 下一轮带 on=silent 准则
         self.thinking_due = False  # 看门狗判定「对方久不出声」→ 下一轮带 on=thinking 准则
@@ -1450,12 +1461,35 @@ class VoiceController:
         except Exception:
             return None
 
+    def _memory_finalize_kwargs(self) -> dict:
+        """提取供应商号码与已确认事实，供 call_archive.finalize 安全落盘跨通记忆。"""
+        core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+        if core is None:
+            return {}
+        phone = getattr(getattr(getattr(core, 'call_task', None), 'supplier', None), 'phone', '') or ''
+        if not phone.strip():
+            return {}
+        facts = {}
+        ledger = getattr(core, 'ledger', None)
+        if ledger is not None:
+            for g in getattr(ledger, 'goals', {}).values():
+                if getattr(getattr(g, 'status', None), 'value', None) == 'answered' and getattr(g, 'value', None):
+                    facts[str(g.key)] = str(g.value)
+        state = getattr(core, 'call_state', None)
+        disposition = str(getattr(state, 'last_disposition', '') or '') if state is not None else ''
+        return {
+            'supplier_phone': phone,
+            'supplier_facts': facts or None,
+            'supplier_disposition': disposition,
+        }
+
     async def _finalize_participant_disconnect(self):
         """对端先挂的收尾：先 flush v2_call_result（before_close），再写归档事件。"""
         await self.run_before_close()
         call_archive.finalize(
             self.journal, reason='participant_disconnected',
-            duration_seconds=time.monotonic()-self.started)
+            duration_seconds=time.monotonic()-self.started,
+            **self._memory_finalize_kwargs())
         self.journal.emit('closed',{'reason':'participant_disconnected'})
 
     async def force_close_after_farewell(self, delay_seconds: float = FAREWELL_FORCE_CLOSE_S, reason: str = 'farewell_detected'):
@@ -1709,6 +1743,10 @@ class VoiceController:
             ivr = getattr(getattr(self, 'assistant', None), 'ivr', None)
             if getattr(ivr, 'active', False):
                 continue
+            core = getattr(getattr(self, 'orchestrator', None), 'core', None)
+            call_state = getattr(core, 'call_state', None)
+            if hasattr(wd, 'set_dictation_hold'):
+                wd.set_dictation_hold(bool(getattr(call_state, 'incomplete_phone', False)))
             action = None
             try:
                 action = wd.poll()
@@ -1793,7 +1831,8 @@ class VoiceController:
         await self.run_before_close()
         # FR-009：挂断时写一条归档事件（带录音位置），与 closed 一并回传。
         call_archive.finalize(
-            self.journal, reason=reason, duration_seconds=time.monotonic() - self.started
+            self.journal, reason=reason, duration_seconds=time.monotonic() - self.started,
+            **self._memory_finalize_kwargs(),
         )
         self.journal.emit('closed',{'reason':reason})
         try:await self.journal.flush()

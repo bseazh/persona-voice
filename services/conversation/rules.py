@@ -108,7 +108,7 @@ RULES: list[dict] = [
      "test": "tests/inquiry/test_conversation_rules.py::R01"},
     {"id": "R-02", "name": "线路保护（三级连喂阶梯、小助理拦截与分级熔断）", "merged_from": ["R-02", "R-03", "R-04", "R-18"],
      "desc": "【N1 改名 + CCGPT P0】第 1 次纯「喂」固定轻应；第 2 次轻应并提音量 ×1.25（上限 2.0）；第 3 次播微信安全话术后 4.5s 内挂断；"
-             "开场期间并行识别小助理/语音信箱/空号即秒挂（F_assistant）；强暴躁/投诉威胁 0ms 直挂（E_hostile）；明确打错号致歉即挂（F_wrong_number）；"
+             "开场及通话中并行识别小助理/语音信箱/空号即秒挂（F_assistant）；强暴躁/投诉威胁 0ms 直挂（E_hostile）；明确打错号致歉即挂（F_wrong_number）；"
              "普通无意向软拒绝注入单轮 Slot 4 注意力而不误杀部分拒绝",
      "threshold": "hello_streak 1 / 2 / ≥3；HELLO_HANGUP_FORCE_CLOSE_S = 4.5s；"
                   "disposition = F_assistant / E_hostile / F_wrong_number",
@@ -641,6 +641,16 @@ def _default_skill_rules() -> list[SkillRule]:
             },
         ),
         SkillRule(
+            id="assistant_intercept_turn",
+            name="挂断-通话中小助理与语音信箱拦截",
+            hook="on_user_asr",
+            enabled=True,
+            priority=15,
+            match_count=-1,
+            triggers=(SkillTrigger("keyword_group", {"group": "assistant"}),),
+            steps={1: (SkillAction("hangup", {"disposition": "F_assistant"}),)},
+        ),
+        SkillRule(
             id="hostile_hangup",
             name="挂断-客户强暴躁或投诉威胁熔断",
             hook="on_user_asr",
@@ -791,6 +801,8 @@ class SkillEngine:
         for base in self._base_rules:
             rule = _clone_rule(base)
             cfg = self.overrides.get(rule.id)
+            if cfg is None and rule.id == "assistant_intercept_turn":
+                cfg = self.overrides.get("assistant_intercept")
             if cfg:
                 if "enabled" in cfg:
                     rule.enabled = bool(cfg["enabled"])

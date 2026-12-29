@@ -4,9 +4,12 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import os
 import time
 from dataclasses import asdict, is_dataclass
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Mapping
+
+import requests
 
 from services.conversation.scoring import evaluate_call_qa, score_call
 from services.ledger.phone_agent import (
@@ -18,6 +21,73 @@ from services.task.schemas import CallResult, CallTaskSpec
 from services.delivery.verifier import verify_and_build_call_result
 
 logger = logging.getLogger("inquiry-livekit-adapter")
+
+_QA_LLM_PROVIDERS: tuple[tuple[str, str, str, str, bool], ...] = (
+    (
+        "DASHSCOPE_API_KEY",
+        "DASHSCOPE_BASE_URL",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "qwen-flash",
+        True,
+    ),
+    (
+        "DEEPSEEK_API_KEY",
+        "DEEPSEEK_BASE_URL",
+        "https://api.deepseek.com/v1",
+        "deepseek-chat",
+        False,
+    ),
+    (
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "https://api.openai.com/v1",
+        "gpt-4o-mini",
+        False,
+    ),
+)
+
+
+def resolve_post_call_qa_llm_fn(
+    env: Mapping[str, str] | None = None,
+) -> Callable[[str], str] | None:
+    """按环境变量解析通后质检用的快速非思考 LLM 调用器；未配置密钥返回 None（平滑回退规则质检）。"""
+    source = os.environ if env is None else env
+    for key_env, url_env, default_url, default_model, disable_thinking in _QA_LLM_PROVIDERS:
+        api_key = str(source.get(key_env, "") or "").strip()
+        if not api_key:
+            continue
+        base_url = str(source.get(url_env, "") or "").strip() or default_url
+        model = str(source.get("POST_CALL_QA_MODEL", "") or "").strip() or default_model
+        timeout_s = float(source.get("POST_CALL_QA_HTTP_TIMEOUT_S", "6.0") or "6.0")
+
+        def _call(
+            prompt: str,
+            _api_key: str = api_key,
+            _base_url: str = base_url,
+            _model: str = model,
+            _disable_thinking: bool = disable_thinking,
+            _timeout_s: float = timeout_s,
+        ) -> str:
+            body: dict[str, Any] = {
+                "model": _model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.1,
+                "max_tokens": 300,
+            }
+            if _disable_thinking or "dashscope" in _base_url.lower():
+                body["enable_thinking"] = False
+            resp = requests.post(
+                f"{_base_url.rstrip('/')}/chat/completions",
+                headers={"Authorization": f"Bearer {_api_key}"},
+                json=body,
+                timeout=_timeout_s,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            return str(data["choices"][0]["message"]["content"] or "")
+
+        return _call
+    return None
 
 
 class LiveKitGoalAdapter:
@@ -37,6 +107,7 @@ class LiveKitGoalAdapter:
         debounce_seconds: float = 1.8,
         max_debounce_restarts: int = 3,
         post_call_qa_fn: Callable[..., Any] | None = None,
+        post_call_qa_llm_fn: Callable[[str], str] | None = None,
         post_call_qa_timeout_s: float = 8.0,
     ) -> None:
         self.core = PhoneSessionCore(call_task, extractor=extractor or OpenAICompatibleExtractor())
@@ -45,6 +116,7 @@ class LiveKitGoalAdapter:
         self.debounce_seconds = debounce_seconds
         self.max_debounce_restarts = max_debounce_restarts
         self.post_call_qa_fn = post_call_qa_fn
+        self.post_call_qa_llm_fn = post_call_qa_llm_fn
         self.post_call_qa_timeout_s = float(post_call_qa_timeout_s)
         self.started_at = time.monotonic()
         self.pending: asyncio.Task[None] | None = None
@@ -201,15 +273,19 @@ class LiveKitGoalAdapter:
         call_id: str,
         transcript: list[dict[str, Any]],
         res_dict: dict[str, Any],
+        *,
+        llm_fn: Callable[[str], str] | None = None,
     ) -> dict[str, Any]:
         duration_s = float(res_dict.get("duration_seconds", 0.0) or 0.0)
         hangup_reason = str(res_dict.get("hangup_reason") or "")
         pre_disp = hangup_reason if hangup_reason.upper().startswith(("F_", "E_")) else None
+        resolved_llm = llm_fn if llm_fn is not None else resolve_post_call_qa_llm_fn()
         qa_report = evaluate_call_qa(
             call_id,
             transcript,
             duration_s=duration_s,
             pre_disposition=pre_disp,
+            llm_fn=resolved_llm,
         )
         score_obj = score_call(
             call_id,
@@ -240,9 +316,17 @@ class LiveKitGoalAdapter:
         if self.post_call_qa_fn is None and not transcript:
             return ("skipped", None, None, None)
 
-        fn = self.post_call_qa_fn or self._default_post_call_qa
+        fn = self.post_call_qa_fn
 
         async def _invoke() -> Any:
+            if fn is None:
+                return await asyncio.to_thread(
+                    self._default_post_call_qa,
+                    call_id,
+                    transcript,
+                    res_dict,
+                    llm_fn=self.post_call_qa_llm_fn,
+                )
             if inspect.iscoroutinefunction(fn):
                 return await fn(call_id, transcript, res_dict)
             out = await asyncio.to_thread(fn, call_id, transcript, res_dict)

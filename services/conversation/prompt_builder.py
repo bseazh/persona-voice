@@ -35,7 +35,7 @@ SPOKEN_STYLE = (
     '\n  问价 ✅「哎对，那 4070 和 4090 的，月租大概多少钱呀？」 ❌「针对两档配置，烦请告知相应月租报价及其含税情况。」'
     '\n  被打断 ✅「哦对对，我深圳觅拓这边的，就想问下工作站租不租。」 ❌「好的，请问你们这边工作站出租吗？我们想租几台带 4070 和 4090 的。」'
     '\n  思考过渡 ✅「嗯，我想想啊，我们大概先租半年，两周内要到位。」 ❌「根据我方采购计划，预计租期为半年，需在两周内交付。」'
-    '\n  导流微信 ✅「行，那您加我微信发我就行，就这个手机号。」 ❌「烦请您通过微信将配置单发送至本人，以便进行后续确认。」'
+    '\n  导流微信 ✅「行，那您留个微信号，我让我同事加您发配置单。」 ❌「烦请您通过微信将配置单发送至本人，以便进行后续确认。」'
 )
 
 CONVERSATION_PRESETS: dict[str, str] = {
@@ -261,6 +261,10 @@ def render_always_guidelines_text(config) -> str:
 
 def build_chat_brain_prompt(call_task: CallTaskSpec) -> str:
     """通用电话询价主脑模板（零死台词样本、零行业硬编码，全字段由 CallTaskSpec 驱动）。"""
+    config = call_task.prompt_config
+    custom_prompt = (getattr(config, "custom_system_prompt", "") or "").strip() if config is not None else ""
+    if custom_prompt:
+        return custom_prompt[:1200]
     biz = _opening_business(call_task.objective)
     subj_brief = _brief_subjects(call_task)
     supplier_short = _brief_supplier(call_task.supplier.name)

@@ -33,6 +33,15 @@ class PhoneSessionCore:
         from services.conversation.call_state import CallState
 
         self.call_state = CallState()
+        self.supplier_memory: Any = None
+        try:
+            from services.conversation import supplier_memory as _supplier_memory
+
+            supplier_phone = getattr(getattr(call_task, "supplier", None), "phone", "") or ""
+            if supplier_phone.strip():
+                self.supplier_memory = _supplier_memory.get(supplier_phone)
+        except Exception:
+            self.supplier_memory = None
         self.ledger = GoalLedger.from_call_task(call_task)
         self.extractor: EventExtractor = extractor or HeuristicRuleExtractor()
         self.system_prompt = build_chat_brain_prompt(call_task)
@@ -73,6 +82,15 @@ class PhoneSessionCore:
         clean = normalize_asr_text((user_text or "").strip())
         self.turns.append(("supplier", clean))
         self.transcript.append({"turn_id": self.turn_id, "speaker": "supplier", "text": clean})
+        self.call_state.update_phone_digits(clean)
+        try:
+            from services.conversation.call_state import infer_caller_profile
+
+            inferred = infer_caller_profile([clean])
+            if inferred.confidence > self.call_state.caller_profile.confidence:
+                self.call_state.caller_profile = inferred
+        except Exception:
+            pass
 
         signal = check_instant_guardrails(clean, self.turn_id, self.call_task.guardrails)
         if signal.budget_probed:
@@ -116,6 +134,8 @@ class PhoneSessionCore:
     def request_end_call(
         self, reason: HangupReason, remaining_seconds: float | None = None
     ) -> tuple[bool, str]:
+        if self.call_state.incomplete_phone and reason == HangupReason.NORMAL_COMPLETION:
+            return False, f"incomplete_phone:missing_{self.call_state.phone_digits_missing}"
         allowed, detail = can_end_call(self.ledger, reason, remaining_seconds=remaining_seconds)
         if allowed:
             self.ledger.hangup_reason = reason

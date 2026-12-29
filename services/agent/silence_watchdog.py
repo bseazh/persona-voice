@@ -26,13 +26,14 @@ class WatchdogConfig:
     check_s: float = 8.0
     recheck_every_s: float = 8.0
     max_checks: int = 2
+    dictation_hold_s: float = 14.0
 
 
 class SilenceWatchdog:
     """poll() 返回本轮该做的动作；None = 不出声。
 
     动作：``resume``（刚被打断后接话）/ ``filler``（垫一声）/
-    ``check``（问还在吗）/ ``giveup``（按对方不在收尾）。
+    ``check``（轻声确认）/ ``giveup``（按对方不在收尾）。
     """
 
     def __init__(self, config: WatchdogConfig | None = None) -> None:
@@ -46,8 +47,13 @@ class SilenceWatchdog:
         self._cycle_step = 0  # 0 待垫音/待接话 → 1 已垫音/已接话 → 2 已问第1次 → 3 已问第2次
         self._last_check_at: float | None = None
         self.checks_total = 0
+        self.dictation_hold = False
         self.wrapup_started = False
         self.closed = False
+
+    def set_dictation_hold(self, active: bool) -> None:
+        """报号听写保护模式：拉长静默等待至 dictation_hold_s（12–15s）并抑制中途垫音/抢话。"""
+        self.dictation_hold = bool(active)
 
     # ── 事件输入 ─────────────────────────────────────────────────────────
 
@@ -111,6 +117,19 @@ class SilenceWatchdog:
             return None
         elapsed = now - self.silence_since
         cfg = self.config
+        # 报号听写保护模式：收齐 11 位号前抑制早期 resume/filler/check，等满 dictation_hold_s 再轻声确认。
+        if self.dictation_hold:
+            if self._cycle_step < 2:
+                if elapsed < cfg.dictation_hold_s:
+                    return None
+                if self.checks_total >= cfg.max_checks:
+                    self._cycle_step = 3
+                    self._last_check_at = now
+                    return None
+                self._cycle_step = 2
+                self._last_check_at = now
+                self.checks_total += 1
+                return "check"
         # 刚被打断：先给 1.5s 接话（只发一次；主脑开口后整体清零）。
         if self._since_interrupted and self._cycle_step == 0 and elapsed >= cfg.resume_s:
             self._cycle_step = 1

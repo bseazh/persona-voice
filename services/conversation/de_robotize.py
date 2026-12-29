@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 import json
 from pathlib import Path
 import re
@@ -50,7 +51,65 @@ DETECT_ONLY_WORDS: tuple[str, ...] = (
 )
 
 
-def de_robotize_text(text: str) -> tuple[str, list[str]]:
+_WECHAT_ID_IN_CONTEXT_RE = re.compile(
+    r"((?:微信号?|wx|WX|WeChat)\s*(?:是|为|叫|:|：)?\s*)([A-Za-z][A-Za-z0-9_\-]{4,24})"
+)
+_FABRICATED_PHONE_RE = re.compile(r"(?<!\d)(1[3-9]\d[\s\-]?\d{4}[\s\-]?\d{4})(?!\d)")
+_HARDWARE_MODEL_RE = re.compile(
+    r"^(?:RTX|GTX|A100|H100|H800|L40S?|FX\d|S7-\d|PLC|CPU|GPU|RAM|SSD|DDR\d|PCIe)",
+    re.IGNORECASE,
+)
+
+
+def guard_fabricated_contact(
+    text: str,
+    *,
+    colleague_wechat_id: str = "",
+    allowed_numbers: Sequence[str] | None = None,
+) -> tuple[str, list[str]]:
+    """当未配置 colleague_wechat_id 时，0ms 拦截并剥离主脑编造的微信号与 11 位手机号。"""
+    if not text or (colleague_wechat_id or "").strip():
+        return text, []
+
+    out = text
+    hits: list[str] = []
+    allowed = {
+        re.sub(r"\D+", "", str(num))
+        for num in (allowed_numbers or ())
+        if num and re.sub(r"\D+", "", str(num))
+    }
+
+    def _replace_wechat_id(match: re.Match[str]) -> str:
+        token = match.group(2)
+        if _HARDWARE_MODEL_RE.match(token):
+            return match.group(0)
+        if "fabricated_wechat_id" not in hits:
+            hits.append("fabricated_wechat_id")
+        return "微信"
+
+    out = _WECHAT_ID_IN_CONTEXT_RE.sub(_replace_wechat_id, out)
+
+    def _replace_phone(match: re.Match[str]) -> str:
+        digits = re.sub(r"\D+", "", match.group(1))
+        if digits in allowed:
+            return match.group(0)
+        if "fabricated_phone_number" not in hits:
+            hits.append("fabricated_phone_number")
+        return ""
+
+    out = _FABRICATED_PHONE_RE.sub(_replace_phone, out)
+    if hits:
+        out = re.sub(r"\s{2,}", " ", out)
+        out = re.sub(r"[，,]{2,}", "，", out).strip()
+    return out, hits
+
+
+def de_robotize_text(
+    text: str,
+    *,
+    colleague_wechat_id: str | None = None,
+    allowed_numbers: Sequence[str] | None = None,
+) -> tuple[str, list[str]]:
     """0ms 替换机器人腔短语，返回 (口语化后文本, 命中的标签列表)。"""
     if not text:
         return text, []
@@ -65,6 +124,15 @@ def de_robotize_text(text: str) -> tuple[str, list[str]]:
     for word in DETECT_ONLY_WORDS:
         if word in out:
             hits.append(word)
+    if colleague_wechat_id is not None:
+        out, contact_hits = guard_fabricated_contact(
+            out,
+            colleague_wechat_id=colleague_wechat_id,
+            allowed_numbers=allowed_numbers,
+        )
+        if contact_hits:
+            hits.extend(contact_hits)
+            replaced = True
     # 仅在发生机器腔替换时清理可能留下的多余/句首标点，避免流式单 chunk 里的自然逗号停顿被误剥离
     if replaced:
         out = re.sub(r"[，,]{2,}", "，", out)

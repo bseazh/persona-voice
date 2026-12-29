@@ -89,8 +89,13 @@ def finalize(
     duration_seconds: float | None = None,
     tts_chars_total: int | None = None,
     tts_cost_cny_est: float | None = None,
+    supplier_phone: str | None = None,
+    supplier_facts: dict[str, Any] | None = None,
+    supplier_summary: str = "",
+    supplier_disposition: str = "",
+    memory_db_path: str | Path | None = None,
 ) -> dict[str, Any] | None:
-    """挂断时写一条归档事件（带录音位置）。journal 为空时什么都不做。"""
+    """挂断时写一条归档事件（带录音位置）并按需落盘供应商跨通记忆。journal 为空时什么都不做。"""
     if journal is None:
         return None
     # 挂断可能经多条路径触发（正常结束 / 对端断开 / 进程退出）：归档只写一次。
@@ -111,6 +116,21 @@ def finalize(
     if tts_cost_cny_est is not None:
         payload["tts_cost_cny_est"] = tts_cost_cny_est
     journal.emit("call_archive", payload)
+    phone = (supplier_phone or "").strip()
+    if phone:
+        try:
+            from services.conversation import supplier_memory
+
+            supplier_memory.record(
+                phone,
+                call_id=str(consultation_id or reason),
+                facts=supplier_facts,
+                summary=supplier_summary,
+                disposition=supplier_disposition,
+                db_path=memory_db_path,
+            )
+        except Exception:
+            pass
     return payload
 
 

@@ -108,6 +108,10 @@ class PromptConfig(BaseModel):
         default="",
         description="可选 MiniMax 克隆/自定义音色 voice_id；留空走系统默认音色",
     )
+    custom_system_prompt: str = Field(
+        default="",
+        description="用户编辑的静态系统提示词覆盖（<=1200字）；留空按 CallTaskSpec 自动渲染",
+    )
 
     @field_validator("guidelines")
     @classmethod
