@@ -10,6 +10,8 @@ import {
   buildCallRedialHref,
   buildCallsCsv,
   buildCallsMarkdown,
+  extractAvailableAgentIds,
+  filterCallRows,
   formatBytes,
   formatDuration,
   statusLabel,
@@ -53,6 +55,7 @@ type ArchiveDetail = {
     voice_state: string | null;
     reason: string | null;
     created_at: string | null;
+    connected_at?: string | null;
     ended_at: string | null;
     duration_ms: number | null;
     agent_id?: string | null;
@@ -96,7 +99,7 @@ function renderRadarRings(cx: number, cy: number, radius: number, count: number)
   });
 }
 
-type FilterMode = "all" | "plc_replacement" | "other";
+type QaGradeFilter = "all" | "A" | "B" | "C" | "D" | "E" | "F" | "ungraded";
 
 function formatTime(iso: string | null): string {
   if (!iso) return "—";
@@ -354,7 +357,8 @@ export default function CallsSummaryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
-  const [filter, setFilter] = useState<FilterMode>("all");
+  const [agentFilter, setAgentFilter] = useState<string>("all");
+  const [qaGradeFilter, setQaGradeFilter] = useState<QaGradeFilter>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ArchiveDetail | null>(null);
@@ -442,25 +446,17 @@ export default function CallsSummaryPage() {
     }
   }, []);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rows.filter((row) => {
-      if (filter === "plc_replacement" && row.summary.profile_id !== "plc_replacement") return false;
-      if (filter === "other" && row.summary.profile_id === "plc_replacement") return false;
-      if (!q) return true;
-      const haystack = [
-        row.title,
-        row.summary.supplier_name || "",
-        row.phone_number || "",
-        row.summary.recommended_model || "",
-        row.summary.price || "",
-        row.summary.stock || "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [rows, filter, query]);
+  const availableAgentIds = useMemo(() => extractAvailableAgentIds(rows), [rows]);
+
+  const filtered = useMemo(
+    () =>
+      filterCallRows(rows, {
+        agentId: agentFilter,
+        qaGrade: qaGradeFilter,
+        query,
+      }),
+    [rows, agentFilter, qaGradeFilter, query],
+  );
 
   const selectedRow = useMemo(
     () => rows.find((r) => r.id === selectedId) || null,
@@ -496,6 +492,7 @@ export default function CallsSummaryPage() {
       const targetSec = resolveJumpTimestamp(
         item,
         detail?.header.created_at ?? selectedRow?.created_at ?? null,
+        detail?.header.connected_at ?? null,
       );
       try {
         audioRef.current.currentTime = targetSec;
@@ -505,7 +502,7 @@ export default function CallsSummaryPage() {
         // Ignore seek errors on unloaded media elements.
       }
     },
-    [detail?.header.created_at, hasRecordingAudio, selectedRow?.created_at],
+    [detail?.header.connected_at, detail?.header.created_at, hasRecordingAudio, selectedRow?.created_at],
   );
 
   const handleRunLiveQa = useCallback(async () => {
@@ -653,29 +650,11 @@ export default function CallsSummaryPage() {
               集中查看每通电话的价格、现货与专票结论，点击任意行在右侧查看录音与完整逐字稿。
             </p>
           </div>
-          <nav className={styles.nav} aria-label="页面导航">
-            <Link href="/consult-v2/home" className={styles.btn}>
-              首页
-            </Link>
-            <Link href="/consult-v2" className={styles.btn}>
-              任务工作台
-            </Link>
-            <Link href="/consult-v2/eval" className={styles.btn}>
-              对比测试台
-            </Link>
-            <Link href="/consult-v2/skills" className={styles.btn}>
-              技能市场
-            </Link>
-            <Link href="/consult-v2/crm" className={styles.btn}>
-              公海触达
-            </Link>
-            <Link href="/consult-v2/phone" className={styles.btn}>
-              拨号控制台
-            </Link>
+          <div className={styles.row}>
             <button type="button" onClick={() => void loadCalls()} className={styles.btn}>
               刷新
             </button>
-          </nav>
+          </div>
         </header>
 
         {needsLogin && (
@@ -713,18 +692,37 @@ export default function CallsSummaryPage() {
 
             <section className={styles.toolbar}>
               <div className={styles.pills}>
+                <select
+                  aria-label="按人设筛选"
+                  value={agentFilter}
+                  onChange={(e) => setAgentFilter(e.target.value)}
+                  className={styles.select}
+                  style={{ maxWidth: 190 }}
+                >
+                  <option value="all">全部人设</option>
+                  {availableAgentIds.map((id) => (
+                    <option key={id} value={id}>
+                      人设：{id}
+                    </option>
+                  ))}
+                </select>
                 {(
                   [
-                    ["all", "全部通话"],
-                    ["plc_replacement", "PLC 替代询价"],
-                    ["other", "其他通话"],
+                    ["all", "全部评级"],
+                    ["A", "A 级"],
+                    ["B", "B 级"],
+                    ["C", "C 级"],
+                    ["D", "D 级待重呼"],
+                    ["E", "E 级"],
+                    ["F", "F 级"],
+                    ["ungraded", "未质检"],
                   ] as const
                 ).map(([value, label]) => (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setFilter(value)}
-                    className={`${styles.pill} ${filter === value ? styles.pillActive : ""}`}
+                    onClick={() => setQaGradeFilter(value)}
+                    className={`${styles.pill} ${qaGradeFilter === value ? styles.pillActive : ""}`}
                   >
                     {label}
                   </button>
@@ -733,7 +731,7 @@ export default function CallsSummaryPage() {
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索厂家、电话、型号…"
+                  placeholder="搜索厂家、电话、人设、配置/报价…"
                   className={styles.searchInput}
                 />
               </div>
@@ -777,9 +775,11 @@ export default function CallsSummaryPage() {
                   <thead>
                     <tr>
                       <th>厂家 / 通话标题</th>
+                      <th>人设</th>
+                      <th>质检评级</th>
                       <th>联系电话</th>
-                      <th>推荐型号</th>
-                      <th>价格</th>
+                      <th>配置 / 型号</th>
+                      <th>价格 / 月租</th>
                       <th>现货 / 交期</th>
                       <th>专票</th>
                       <th>状态</th>
@@ -791,14 +791,14 @@ export default function CallsSummaryPage() {
                   <tbody>
                     {loading && (
                       <tr>
-                        <td colSpan={10} className={styles.emptyCell}>
+                        <td colSpan={12} className={styles.emptyCell}>
                           正在加载通话记录…
                         </td>
                       </tr>
                     )}
                     {!loading && filtered.length === 0 && (
                       <tr>
-                        <td colSpan={10} className={styles.emptyCell}>
+                        <td colSpan={12} className={styles.emptyCell}>
                           暂无符合条件的通话记录
                         </td>
                       </tr>
@@ -806,8 +806,11 @@ export default function CallsSummaryPage() {
                     {!loading &&
                       filtered.map((row) => {
                         const hangup = rowHangupView(row);
+                        const rowAgentId = row.agent_id ?? row.summary.agent_id ?? null;
+                        const rowGrade = row.qa_grade ?? row.summary.qa_grade ?? null;
+                        const rowQaBadge = formatQaBadge(rowGrade);
                         const redialHref = buildCallRedialHref({
-                          agentId: row.agent_id ?? row.summary.agent_id ?? null,
+                          agentId: rowAgentId,
                           phoneNumber: row.phone_number,
                         });
                         return (
@@ -826,20 +829,42 @@ export default function CallsSummaryPage() {
                                 {formatTime(row.created_at)} · {row.message_count} 条对话
                               </div>
                             </td>
+                            <td className={styles.mono}>
+                              {rowAgentId || <span className={styles.cellEmpty}>—</span>}
+                            </td>
+                            <td>
+                              {rowGrade ? (
+                                <span
+                                  className={styles.badge}
+                                  style={{
+                                    color: rowQaBadge.fg,
+                                    background: rowQaBadge.bg,
+                                  }}
+                                >
+                                  {rowQaBadge.grade} · {rowQaBadge.label}
+                                </span>
+                              ) : (
+                                <span className={styles.cellEmpty}>未质检</span>
+                              )}
+                            </td>
                             <td className={`${styles.mono} ${styles.tabular}`}>
                               {row.phone_number || "—"}
                             </td>
                             <td>
-                              {row.summary.recommended_model || <span className={styles.cellEmpty}>—</span>}
+                              {row.summary.recommended_model ||
+                                row.summary.config || <span className={styles.cellEmpty}>—</span>}
                             </td>
                             <td className={styles.tabular}>
-                              {row.summary.price || <span className={styles.cellEmpty}>—</span>}
+                              {row.summary.price ||
+                                row.summary.rental || <span className={styles.cellEmpty}>—</span>}
                             </td>
                             <td>
-                              {row.summary.stock || <span className={styles.cellEmpty}>—</span>}
+                              {row.summary.stock ||
+                                row.summary.delivery || <span className={styles.cellEmpty}>—</span>}
                             </td>
                             <td>
-                              {row.summary.invoice || <span className={styles.cellEmpty}>—</span>}
+                              {row.summary.invoice ||
+                                row.summary.tax || <span className={styles.cellEmpty}>—</span>}
                             </td>
                             <td>
                               <div className={styles.row} style={{ gap: 6, flexWrap: "wrap" }}>

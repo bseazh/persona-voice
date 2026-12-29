@@ -1029,6 +1029,138 @@ def _load_sim_script_turns(script_name: str) -> list[str]:
     return turns
 
 
+def _has_live_llm_credentials() -> bool:
+    """Return True when an OpenAI-compatible LLM API key is configured in env."""
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
+
+    _base_url, api_key, _model = resolve_llm_endpoint()
+    return bool(api_key)
+
+
+def _call_draft_chat_completion(
+    system_prompt: str,
+    history: list[dict[str, str]],
+    supplier_text: str,
+    model: str,
+) -> str:
+    """Run one real OpenAI-compatible turn using the exact draft system_prompt."""
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
+
+    base_url, api_key, default_model = resolve_llm_endpoint()
+    if not api_key:
+        raise RuntimeError("missing_llm_api_key")
+    import aiohttp
+
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": system_prompt or "礼貌简洁完成询价。"}
+    ]
+    for item in history:
+        speaker = str(item.get("speaker") or "").strip().lower()
+        text = str(item.get("text") or "").strip()
+        if not text:
+            continue
+        role = "user" if speaker in ("customer", "user", "supplier") else "assistant"
+        messages.append({"role": role, "content": text})
+    if not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != supplier_text:
+        messages.append({"role": "user", "content": supplier_text})
+
+    resolved_model = (model or "").strip() or default_model
+    body: dict[str, Any] = {
+        "model": resolved_model,
+        "messages": messages,
+        "temperature": 0.2,
+    }
+    if "dashscope" in base_url.lower() or resolved_model.lower().startswith("qwen"):
+        body["extra_body"] = {"enable_thinking": False}
+
+    async def _call() -> str:
+        timeout = aiohttp.ClientTimeout(total=25)
+        async with aiohttp.ClientSession(timeout=timeout) as http:
+            async with http.post(
+                f"{base_url}/chat/completions",
+                json=body,
+                headers={"Authorization": f"Bearer {api_key}"},
+            ) as resp:
+                data = await resp.json()
+                if resp.status != 200:
+                    raise RuntimeError(f"llm_status_{resp.status}: {str(data)[:200]}")
+                return str(data["choices"][0]["message"]["content"] or "").strip()
+
+    return asyncio.run(_call())
+
+
+def _make_qa_llm_fn():
+    """Build a fast non-reasoning LLM callable for post-call QA, or None when offline."""
+    from services.ledger.phone_agent.event_extractor import resolve_llm_endpoint
+
+    base_url, api_key, default_model = resolve_llm_endpoint()
+    if not api_key:
+        return None
+    try:
+        import aiohttp  # noqa: F401
+    except ImportError:
+        return None
+
+    import aiohttp
+
+    qa_model = (
+        os.environ.get("INQUIRY_QA_MODEL")
+        or ("qwen-flash" if "dashscope" in base_url.lower() else default_model)
+    )
+
+    def _qa_complete(prompt: str) -> str:
+        body: dict[str, Any] = {
+            "model": qa_model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.1,
+        }
+        if "dashscope" in base_url.lower() or qa_model.lower().startswith("qwen"):
+            body["extra_body"] = {"enable_thinking": False}
+
+        async def _call() -> str:
+            timeout = aiohttp.ClientTimeout(total=8)
+            async with aiohttp.ClientSession(timeout=timeout) as http:
+                async with http.post(
+                    f"{base_url}/chat/completions",
+                    json=body,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                ) as resp:
+                    data = await resp.json()
+                    if resp.status != 200:
+                        raise RuntimeError(f"qa_llm_status_{resp.status}: {str(data)[:200]}")
+                    return str(data["choices"][0]["message"]["content"] or "")
+
+        return asyncio.run(_call())
+
+    return _qa_complete
+
+
+_PASS_COMPATIBLE_GRADES = frozenset({"A", "B", "C", "PASS"})
+_FAIL_COMPATIBLE_GRADES = frozenset({"D", "E", "F", "FAIL"})
+
+
+def _align_grade_for_expectation(
+    actual_grade: str | None,
+    expected_grade: str | None,
+) -> str | None:
+    """Converge A-F and PASS/FAIL vocabularies cleanly without causing false FAILs."""
+    if not actual_grade or not expected_grade:
+        return actual_grade
+    act = str(actual_grade).strip().upper()
+    exp = str(expected_grade).strip().upper()
+    if act == exp:
+        return actual_grade
+    if exp == "PASS" and act in _PASS_COMPATIBLE_GRADES:
+        return expected_grade
+    if exp == "FAIL" and act in _FAIL_COMPATIBLE_GRADES:
+        return expected_grade
+    if act == "PASS" and exp in ("A", "B", "C"):
+        return expected_grade
+    if act == "FAIL" and exp in ("D", "E", "F"):
+        return expected_grade
+    return actual_grade
+
+
 def _cmd_qa_analyze(payload: dict[str, Any]) -> dict[str, Any]:
     """CCGPT P3: customer-only anti-self-bias A-F QA + 5-dimension radar CallScore."""
     from services.conversation.scoring import evaluate_call_qa, score_call
@@ -1053,6 +1185,8 @@ def _cmd_qa_analyze(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("`extraction_schema` must be an object")
 
     default_grade = str(payload.get("default_grade") or "C")
+    use_offline = bool(payload.get("offline")) or os.environ.get("INQUIRY_QA_OFFLINE") == "1"
+    llm_fn = None if use_offline else _make_qa_llm_fn()
     qa_report = evaluate_call_qa(
         call_id,
         turns,
@@ -1060,6 +1194,7 @@ def _cmd_qa_analyze(payload: dict[str, Any]) -> dict[str, Any]:
         pre_disposition=pre_disposition,
         extraction_schema=extraction_schema,
         default_grade=default_grade,  # type: ignore[arg-type]
+        llm_fn=llm_fn,
     )
 
     raw_result = payload.get("result")
@@ -1083,7 +1218,7 @@ def _cmd_qa_analyze(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _cmd_eval_compare(payload: dict[str, Any]) -> dict[str, Any]:
-    """CCGPT P3: run <= 6x6 prompt x model comparison matrix (offline deterministic safe)."""
+    """CCGPT P3: run <= 6x6 prompt x model comparison matrix (draft-aware live or offline)."""
     from services.conversation.simulated_call import run_comparison_matrix
 
     prompts = payload.get("prompts")
@@ -1100,7 +1235,32 @@ def _cmd_eval_compare(payload: dict[str, Any]) -> dict[str, Any]:
     elif not isinstance(script_turns, list):
         raise ValueError("`script_turns` must be an array")
 
-    comparison_result = run_comparison_matrix(prompts, models, script_turns)
+    force_offline = bool(payload.get("offline")) or os.environ.get("EVAL_COMPARE_OFFLINE") == "1"
+    responder_factory = None
+    if not force_offline and _has_live_llm_credentials():
+
+        def _draft_responder_factory(prompt_variant: Any, model: str):
+            system_prompt = str(getattr(prompt_variant, "system_prompt", "") or "")
+
+            def _reply(history: list[dict[str, Any]], supplier_text: str) -> str:
+                return _call_draft_chat_completion(
+                    system_prompt,
+                    history,
+                    supplier_text,
+                    model,
+                )
+
+            _reply.__name__ = f"live_draft_{getattr(prompt_variant, 'id', 'draft')}_{model}"
+            return _reply
+
+        responder_factory = _draft_responder_factory
+
+    comparison_result = run_comparison_matrix(
+        prompts,
+        models,
+        script_turns,
+        responder_factory=responder_factory,
+    )
     result_dict = asdict(comparison_result)
 
     if payload.get("save"):
@@ -2174,7 +2334,13 @@ def _cmd_eval_script_run(payload: dict[str, Any]) -> dict[str, Any]:
         else:
             raise ValueError("run_result_or_execute_required")
 
-    grade = evaluate_script_expectations(run_result, record.expectations)
+    eval_input = dict(run_result)
+    if record.expectations.expected_grade is not None and eval_input.get("qa_grade") is not None:
+        eval_input["qa_grade"] = _align_grade_for_expectation(
+            eval_input.get("qa_grade"),
+            record.expectations.expected_grade,
+        )
+    grade = evaluate_script_expectations(eval_input, record.expectations)
     return {
         "ok": True,
         "script_id": script_id,

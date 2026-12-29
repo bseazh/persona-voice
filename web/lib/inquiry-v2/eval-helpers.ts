@@ -283,11 +283,50 @@ export function formatQaBadge(grade: string | null | undefined): QaBadgeInfo {
 }
 
 /**
+ * Extract the earliest `phone.state=connected` timestamp from call events so
+ * recording jump offsets anchor to call answer time instead of dial creation time.
+ */
+export function extractConnectedAt(
+  events:
+    | ReadonlyArray<{
+        kind?: unknown;
+        created_at?: unknown;
+        payload?: unknown;
+      }>
+    | null
+    | undefined,
+): string | null {
+  if (!Array.isArray(events)) return null;
+  for (const ev of events) {
+    if (!ev || typeof ev !== "object") continue;
+    const kind = typeof ev.kind === "string" ? ev.kind.trim().toLowerCase() : "";
+    if (kind !== "phone.state" && kind !== "voice.phone_state") continue;
+    const payload =
+      ev.payload && typeof ev.payload === "object" && !Array.isArray(ev.payload)
+        ? (ev.payload as Record<string, unknown>)
+        : null;
+    const state = String(payload?.state ?? payload?.phone_state ?? "").trim().toLowerCase();
+    if (state === "connected") {
+      if (typeof ev.created_at === "string" && ev.created_at.trim()) {
+        return ev.created_at.trim();
+      }
+      if (ev.created_at instanceof Date && !Number.isNaN(ev.created_at.getTime())) {
+        return ev.created_at.toISOString();
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Resolve a non-negative audio jump timestamp (in seconds) for a transcript turn.
+ * Prefers `connectedAt` (from `phone.state=connected`) over `callCreatedAt` so
+ * 10–25s ringing duration does not skew playback seek position.
  */
 export function resolveJumpTimestamp(
   item: JumpTimestampItem | null | undefined,
   callCreatedAt?: string | null,
+  connectedAt?: string | null,
 ): number {
   if (!item || typeof item !== "object") {
     return 0;
@@ -298,11 +337,15 @@ export function resolveJumpTimestamp(
       return candidate > 0 ? candidate : 0;
     }
   }
-  if (typeof item.created_at === "string" && typeof callCreatedAt === "string") {
+  const anchorIso =
+    typeof connectedAt === "string" && connectedAt.trim() && Number.isFinite(Date.parse(connectedAt))
+      ? connectedAt
+      : callCreatedAt;
+  if (typeof item.created_at === "string" && typeof anchorIso === "string") {
     const itemMs = Date.parse(item.created_at);
-    const callMs = Date.parse(callCreatedAt);
-    if (Number.isFinite(itemMs) && Number.isFinite(callMs)) {
-      const diffSec = (itemMs - callMs) / 1000;
+    const anchorMs = Date.parse(anchorIso);
+    if (Number.isFinite(itemMs) && Number.isFinite(anchorMs)) {
+      const diffSec = (itemMs - anchorMs) / 1000;
       return diffSec > 0 ? roundCoord(diffSec) : 0;
     }
   }

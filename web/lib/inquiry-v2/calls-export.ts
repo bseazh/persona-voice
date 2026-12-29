@@ -27,8 +27,78 @@ export type CallSummaryRow = {
     quote_summary?: string | null;
     delivery?: string | null;
     config?: string | null;
+    deposit?: string | null;
+    rental?: string | null;
+    tax?: string | null;
+    wechat?: string | null;
   };
 };
+
+export interface CallFilterCriteria {
+  agentId?: string;
+  qaGrade?: string;
+  query?: string;
+}
+
+/**
+ * 从通话列表动态提取所有非空 agent_id（去重排序），供 /consult-v2/calls 筛选器使用。
+ */
+export function extractAvailableAgentIds(rows: readonly CallSummaryRow[]): string[] {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const id = String(row.agent_id ?? row.summary?.agent_id ?? "").trim();
+    if (id) ids.add(id);
+  }
+  return [...ids].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * 按动态 agent_id + qa_grade（含 D 级待重呼 / ungraded）+ 关键词过滤通话行。
+ */
+export function filterCallRows(
+  rows: readonly CallSummaryRow[],
+  criteria: CallFilterCriteria,
+): CallSummaryRow[] {
+  const targetAgent = String(criteria.agentId ?? "all").trim();
+  const targetGrade = String(criteria.qaGrade ?? "all").trim();
+  const q = String(criteria.query ?? "").trim().toLowerCase();
+
+  return rows.filter((row) => {
+    const rowAgentId = String(row.agent_id ?? row.summary?.agent_id ?? "").trim();
+    if (targetAgent && targetAgent !== "all" && rowAgentId !== targetAgent) {
+      return false;
+    }
+
+    const rowGrade = String(row.qa_grade ?? row.summary?.qa_grade ?? "").trim().toUpperCase();
+    if (targetGrade && targetGrade !== "all") {
+      if (targetGrade === "ungraded") {
+        if (rowGrade) return false;
+      } else if (rowGrade !== targetGrade.toUpperCase()) {
+        return false;
+      }
+    }
+
+    if (!q) return true;
+    const haystack = [
+      row.title,
+      row.summary.supplier_name || "",
+      row.phone_number || "",
+      rowAgentId,
+      rowGrade,
+      row.summary.recommended_model || "",
+      row.summary.config || "",
+      row.summary.price || "",
+      row.summary.rental || "",
+      row.summary.stock || "",
+      row.summary.delivery || "",
+      row.summary.quote_summary || "",
+      row.summary.wechat || "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
 
 export interface BadCaseExtractPayload {
   action: "extract";
@@ -170,11 +240,30 @@ function csvCell(value: string): string {
 
 function comparisonFields(row: CallSummaryRow) {
   const model = row.summary.recommended_model || row.summary.config || "";
+  const priceOrRental = row.summary.price || row.summary.rental || "";
   const stockOrDelivery = row.summary.stock || row.summary.delivery || "";
+  const invoiceOrTax = row.summary.invoice || row.summary.tax || "";
+  const contactOrWechat = row.summary.contact || row.summary.wechat || "";
   const hangup = formatHangupReasonLabel(row.summary.hangup_reason, row.reason);
   const qaGrade = (row.summary.qa_grade || row.qa_grade || "").trim();
-  const quoteSummary = row.summary.quote_summary || row.summary.delivery || row.summary.outcome || "";
-  return { model, stockOrDelivery, hangup, qaGrade, quoteSummary };
+  const detailParts = [
+    row.summary.quote_summary,
+    row.summary.deposit && !(row.summary.quote_summary || "").includes(row.summary.deposit)
+      ? `押金 ${row.summary.deposit}`
+      : null,
+  ].filter(Boolean);
+  const quoteSummary =
+    detailParts.join("；") || row.summary.delivery || row.summary.outcome || "";
+  return {
+    model,
+    priceOrRental,
+    stockOrDelivery,
+    invoiceOrTax,
+    contactOrWechat,
+    hangup,
+    qaGrade,
+    quoteSummary,
+  };
 }
 
 export function buildCallsCsv(rows: CallSummaryRow[]): string {
@@ -203,10 +292,10 @@ export function buildCallsCsv(rows: CallSummaryRow[]): string {
       row.phone_number || "",
       row.summary.profile_id || "",
       f.model,
-      row.summary.price || "",
+      f.priceOrRental,
       f.stockOrDelivery,
-      row.summary.invoice || "",
-      row.summary.contact || "",
+      f.invoiceOrTax,
+      f.contactOrWechat,
       statusLabel(row),
       formatDuration(row.duration_ms),
       String(row.message_count),
@@ -236,9 +325,9 @@ export function buildCallsMarkdown(rows: CallSummaryRow[]): string {
         row.summary.supplier_name || row.title || "未命名通话",
         row.phone_number || "—",
         f.model || "—",
-        row.summary.price || "—",
+        f.priceOrRental || "—",
         f.stockOrDelivery || "—",
-        row.summary.invoice || "—",
+        f.invoiceOrTax || "—",
         statusLabel(row),
         formatDuration(row.duration_ms),
         row.recording.available ? "有录音" : "无",

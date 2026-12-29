@@ -8,12 +8,14 @@ import { ConsoleShell } from "../console-shell";
 import styles from "../console.module.css";
 import type { PromptPreviewOut } from "@/lib/inquiry-v2/driver-client";
 import {
+  buildDialSnapshotInfo,
   buildDirectAgentDialPayload,
   buildRedialDraft,
   buyerFactEntriesForTemplate,
   classifyHangupReason,
   describeWhitelistNumber,
   lineTypeBadge,
+  resolveInitialPhoneStep,
   type HangupReasonView,
   type HangupTone,
 } from "@/lib/inquiry-v2/phone-presets";
@@ -361,7 +363,7 @@ function PhoneConsoleInner() {
     };
   }, [loadProfiles, checkReadiness, loadAgents]);
 
-  // ?agent_id= 与 ?number= 直选预选：URL 带了参数就自动预填（一键重拨落地，知情确认需重新勾选）。
+  // ?agent_id= 与 ?number= 直选预选：URL 带了参数就自动预填并直达步骤 2（dial），知情确认需重新勾选。
   useEffect(() => {
     const wanted = (searchParams.get("agent_id") || "").trim();
     if (wanted) setPendingUrlAgentId(wanted);
@@ -370,6 +372,9 @@ function PhoneConsoleInner() {
       hasUrlNumberRef.current = true;
       setTargetNumber(wantedNumber);
       setConsent(false);
+    }
+    if (resolveInitialPhoneStep({ agentId: wanted, number: wantedNumber }) === "dial") {
+      setStep("dial");
     }
   }, [searchParams]);
 
@@ -880,6 +885,14 @@ function PhoneConsoleInner() {
   };
 
   const selectedEntry = describeWhitelistNumber(targetNumber);
+  const dialSnapshot = buildDialSnapshotInfo({
+    agentModeActive,
+    selectedAgent: selectedAgent ?? (agentModeId ? { agent_id: agentModeId, name: agentModeId } : null),
+    agentHotwords,
+    legacyProfileId: activeSpec?.profile_id ?? null,
+    legacyFieldCount: selectedFieldIds.size,
+    legacyOpening: openingTemplate,
+  });
 
   return (
     <ConsoleShell title="真机测试与线路">
@@ -890,29 +903,9 @@ function PhoneConsoleInner() {
             <p className={styles.eyebrow}>Persona Voice · 模板驱动外呼</p>
             <h1 className={styles.title}>外呼准备与拨号控制台</h1>
             <p className={styles.subtitle}>
-              先确认模板与 Goal 目标字段，再拨号并跟踪实时进度；前端预览与真机执行共用同一份数据。
+              先确认人设或模板字段，再拨号并跟踪实时进度；前端预览与真机执行共用同一份数据。
             </p>
           </div>
-          <nav className={styles.nav} aria-label="页面导航">
-            <Link href="/consult-v2/home" className={styles.btn}>
-              首页
-            </Link>
-            <Link href="/consult-v2" className={styles.btn}>
-              任务工作台
-            </Link>
-            <Link href="/consult-v2/calls" className={styles.btn}>
-              通话记录与汇总
-            </Link>
-            <Link href="/consult-v2/eval" className={styles.btn}>
-              对比质检
-            </Link>
-            <Link href="/consult-v2/skills" className={styles.btn}>
-              技能市场
-            </Link>
-            <Link href="/consult-v2/crm" className={styles.btn}>
-              公海触达
-            </Link>
-          </nav>
         </header>
 
         {needsLogin && (
@@ -1399,10 +1392,10 @@ function PhoneConsoleInner() {
                     </div>
 
                     <div className={styles.infoBox}>
-                      <div className={styles.infoBoxTitle}>本次将下发的任务快照</div>
-                      <div>模板：{activeSpec?.profile_id || "—"}</div>
-                      <div>已锁定目标：{selectedFieldIds.size} 项（与步骤 1 预览一致）</div>
-                      <div className={styles.lineClamp1}>开场白：{openingTemplate || "未填写"}</div>
+                      <div className={styles.infoBoxTitle}>{dialSnapshot.title}</div>
+                      <div>{dialSnapshot.sourceLine}</div>
+                      <div>{dialSnapshot.secondaryLine}</div>
+                      <div className={styles.lineClamp1}>开场白：{dialSnapshot.openingLine}</div>
                     </div>
                   </div>
 

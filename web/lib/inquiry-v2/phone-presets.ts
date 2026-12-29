@@ -123,6 +123,73 @@ export function buyerFactEntriesForTemplate(
   return entries;
 }
 
+/**
+ * URL 携带 ?agent_id= 或 ?number= 时直接落在步骤 2（dial），避免用户被拦在旧步骤 1 模板页。
+ */
+export function resolveInitialPhoneStep(params: {
+  agentId?: string | null;
+  number?: string | null;
+}): "setup" | "dial" {
+  const agentId = String(params?.agentId ?? "").trim();
+  const number = String(params?.number ?? "").trim();
+  return agentId || number ? "dial" : "setup";
+}
+
+export interface DialSnapshotInfo {
+  mode: "agent" | "template";
+  title: string;
+  sourceLine: string;
+  secondaryLine: string;
+  openingLine: string;
+  hotwords: string[];
+}
+
+/**
+ * 构造步骤 2 右侧任务快照信息卡：人设直拨模式展示人设名/开场白/热词，不再泄露旧 PLC 模板。
+ */
+export function buildDialSnapshotInfo(params: {
+  agentModeActive: boolean;
+  selectedAgent?: {
+    agent_id?: string | null;
+    name?: string | null;
+    opening_template?: string | null;
+  } | null;
+  agentHotwords?: readonly string[];
+  legacyProfileId?: string | null;
+  legacyFieldCount?: number;
+  legacyOpening?: string | null;
+}): DialSnapshotInfo {
+  if (params.agentModeActive) {
+    const agentName =
+      String(params.selectedAgent?.name ?? "").trim() ||
+      String(params.selectedAgent?.agent_id ?? "").trim() ||
+      "已选人设";
+    const hotwords = (params.agentHotwords ?? [])
+      .map((w) => String(w ?? "").trim())
+      .filter(Boolean);
+    const opening = String(params.selectedAgent?.opening_template ?? "").trim();
+    return {
+      mode: "agent",
+      title: "本次将下发的人设快照",
+      sourceLine: `人设：${agentName}`,
+      secondaryLine:
+        hotwords.length > 0
+          ? `领域热词（${hotwords.length}）：${hotwords.slice(0, 8).join("、")}`
+          : "领域热词：未单独配置",
+      openingLine: opening || "未填写",
+      hotwords,
+    };
+  }
+  return {
+    mode: "template",
+    title: "本次将下发的任务快照",
+    sourceLine: `模板：${String(params.legacyProfileId ?? "").trim() || "—"}`,
+    secondaryLine: `已锁定目标：${Math.max(0, Math.trunc(Number(params.legacyFieldCount) || 0))} 项（与步骤 1 预览一致）`,
+    openingLine: String(params.legacyOpening ?? "").trim() || "未填写",
+    hotwords: [],
+  };
+}
+
 // ============================================================================
 // W1 Day 4 Task 3：直选人设拨号 / 挂断原因归类 / 一键重拨草稿（纯函数，零 IO）。
 //

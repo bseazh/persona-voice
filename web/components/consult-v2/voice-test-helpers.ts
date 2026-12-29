@@ -201,6 +201,14 @@ export function buildVoiceBadCaseSavePayload(
   };
 }
 
+/**
+ * 格式化语音对话测试面板展示的实际 TTS 音色，避免写死某个具体音色名。
+ */
+export function formatVoiceDisplayLabel(ttsVoice: string | null | undefined): string {
+  const clean = String(ttsVoice ?? "").trim();
+  return clean || "默认语音音色";
+}
+
 export interface BatchReplayItemResult {
   script_id: string;
   title: string;

@@ -129,6 +129,7 @@ export type CallArchive = {
     phone_number: string | null;
     reason: string | null;
     created_at: string | null;
+    connected_at: string | null;
     ended_at: string | null;
     duration_ms: number | null;
     template_id: string | null;
@@ -541,6 +542,13 @@ export type ExtractedCallSummary = {
   hangup_reason: string | null;
   agent_id: string | null;
   qa_grade: string | null;
+  quote_summary: string | null;
+  delivery: string | null;
+  config: string | null;
+  deposit: string | null;
+  rental: string | null;
+  tax: string | null;
+  wechat: string | null;
 };
 
 /**
@@ -610,6 +618,76 @@ export function extractCallSummary(
 
   const hangupReason = resolveHangupReason([], cr as Record<string, unknown> | null, null, opts?.sessionReason);
 
+  const rawFields = asRecord(cr?.raw_fields);
+  const qaReport = asRecord(resolvedRec?.qa_report) ?? asRecord((cr as Record<string, unknown> | null)?.qa_report);
+  const qaExtracted = asRecord(qaReport?.extracted_fields);
+
+  const config = pickStr(
+    offerNotes?.config,
+    firstOffer?.config,
+    rawFields?.config,
+    qaExtracted?.config,
+    firstOffer?.recommended_model,
+    firstOffer?.model,
+    firstOffer?.label,
+  );
+  const rental = pickStr(
+    firstOffer?.monthly_rent,
+    offerNotes?.monthly_rent,
+    firstOffer?.rental,
+    rawFields?.monthly_rent,
+    rawFields?.rental,
+    qaExtracted?.monthly_rent,
+    qaExtracted?.rental,
+    firstOffer?.unit_price,
+    firstOffer?.price,
+  );
+  const deposit = pickStr(
+    firstOffer?.deposit,
+    offerNotes?.deposit,
+    rawFields?.deposit,
+    qaExtracted?.deposit,
+  );
+  const tax = pickStr(
+    firstOffer?.invoice_support,
+    offerNotes?.invoice_support,
+    firstOffer?.tax,
+    offerNotes?.tax,
+    rawFields?.tax,
+    rawFields?.invoice,
+    qaExtracted?.tax,
+    firstOffer?.invoice,
+  );
+  const delivery = pickStr(
+    firstOffer?.delivery,
+    offerNotes?.delivery,
+    firstOffer?.lead_time,
+    offerNotes?.lead_time,
+    rawFields?.delivery,
+    qaExtracted?.delivery,
+    firstOffer?.stock_status,
+    firstOffer?.stock,
+  );
+  const wechat = pickStr(
+    offerNotes?.written_quote_contact,
+    firstOffer?.wechat,
+    offerNotes?.wechat,
+    rawFields?.wechat,
+    qaExtracted?.wechat,
+    firstOffer?.contact,
+  );
+
+  const quoteParts = [
+    rental ? `月租 ${rental}` : null,
+    deposit ? `押金 ${deposit}` : null,
+    tax ? `税票 ${tax}` : null,
+    delivery ? `交付 ${delivery}` : null,
+    wechat ? `微信 ${wechat}` : null,
+  ].filter(Boolean);
+  const quoteSummary =
+    pickStr(firstOffer?.quote_summary, offerNotes?.quote_summary, rawFields?.quote_summary) ??
+    (quoteParts.length > 0 ? quoteParts.join("；") : null);
+
   return {
     profile_id: profileId,
     supplier_name: supplierName,
@@ -638,11 +716,19 @@ export function extractCallSummary(
     contact: pickStr(
       offerNotes?.written_quote_contact,
       firstOffer?.contact,
+      wechat,
     ),
     outcome: pickStr(cr?.call_outcome),
     hangup_reason: hangupReason,
     agent_id: agentId,
     qa_grade: qaGrade,
+    quote_summary: quoteSummary,
+    delivery,
+    config,
+    deposit,
+    rental,
+    tax,
+    wechat,
   };
 }
 
@@ -789,6 +875,19 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
     nonEmptyString(sessionReport?.agent_id) ??
     nonEmptyString(input.archive?.agent_id);
 
+  let connectedAt: string | null = null;
+  for (const ev of events) {
+    const kind = String(ev.kind || "").trim().toLowerCase();
+    if (kind === "phone.state" || kind === "voice.phone_state") {
+      const payload = asRecord(ev.payload);
+      const st = String(payload?.state ?? payload?.phone_state ?? "").trim().toLowerCase();
+      if (st === "connected") {
+        connectedAt = iso(ev.created_at);
+        if (connectedAt) break;
+      }
+    }
+  }
+
   return {
     ok: true,
     call_id: session.id,
@@ -801,6 +900,7 @@ export function buildCallArchive(input: CallArchiveInput): CallArchive {
       phone_number: session.phone_number ?? null,
       reason: session.reason ?? null,
       created_at: iso(session.created_at),
+      connected_at: connectedAt,
       ended_at: iso(session.ended_at),
       duration_ms:
         session.duration_ms == null || Number.isNaN(Number(session.duration_ms))

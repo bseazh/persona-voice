@@ -22,6 +22,7 @@ import type { LocalAudioTrack, RemoteAudioTrack, Room } from "livekit-client";
 import styles from "./LiveVoiceTestDrawer.module.css";
 
 import {
+  formatVoiceDisplayLabel,
   mapVoiceConnectError,
   nextVoiceSessionState,
   upsertVoiceTurn,
@@ -44,6 +45,8 @@ export interface LiveVoiceTestDrawerProps {
   openingTemplate: string;
   /** 编辑器当前提示词草稿（仅展示对照；测试用的是服务器已保存版本）。 */
   systemPrompt: string;
+  /** 智能体实际配置的 TTS 音色（如未配置则回落默认提示）。 */
+  ttsVoice?: string | null;
   onClose: () => void;
   /** 为 true 时直接内嵌在右栏中渲染，不弹遮罩抽屉。 */
   inline?: boolean;
@@ -75,6 +78,7 @@ export default function LiveVoiceTestDrawer({
   agentName,
   openingTemplate,
   systemPrompt,
+  ttsVoice,
   onClose,
   inline = false,
   onBeforeConnect,
@@ -505,6 +509,7 @@ export default function LiveVoiceTestDrawer({
   const canStart = Boolean(agentId) && (phase === "idle" || phase === "error" || phase === "closed");
   const openingPreview = openingTemplate.trim().slice(0, 60);
   const openingSuffix = openingTemplate.trim().length > 60 ? "…" : "";
+  const voiceDisplayLabel = formatVoiceDisplayLabel(ttsVoice);
 
   const panelContent = (
     <div className={inline ? styles.inlinePanel : styles.drawerPanel}>
@@ -515,29 +520,11 @@ export default function LiveVoiceTestDrawer({
           </strong>
           <span className={styles.acousticBadge}>
             {inline
-              ? "LiveKit 全双工 · Qwen ASR 实时字幕 · MiniMax speech-2.8-hd（南方小哥）"
+              ? `LiveKit 全双工 · Qwen ASR 实时字幕 · ${voiceDisplayLabel}`
               : "真机同款声学参数 (phone-balanced) · 不拨号不扣费"}
           </span>
         </div>
-        {inline && onSaveAsBadCase && (
-        <div className={styles.drawerFooter}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12, color: "var(--pv-ink-muted)" }}>
-              发现答得机械或抢话？一键存为坏案例进入 4 桶 AI 分诊
-            </span>
-            <button
-              type="button"
-              className={styles.startBtn}
-              disabled={!hasCustomerTurns || savingBadCase}
-              onClick={() => void handleSaveBadCaseClick()}
-            >
-              {savingBadCase ? "保存并诊断中..." : "存为坏案例并 AI 诊断 →"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!inline && (
+        {!inline && (
           <button type="button" className={styles.closeBtn} onClick={handleClose}>
             关闭
           </button>
@@ -600,7 +587,7 @@ export default function LiveVoiceTestDrawer({
             {phase === "connected"
               ? "通话中，请直接开口说话…（实时 ASR 识别文字，支持随时打断）"
               : inline
-                ? "点击「开始语音通话」后直接开口说话，AI 将以 speech-2.8-hd（南方小哥）实时语音回复"
+                ? `点击「开始语音通话」后直接开口说话，AI 将以 ${voiceDisplayLabel} 实时语音回复`
                 : "点「开始语音测试」后将连接真机同款 LiveKit 语音 Agent"}
           </div>
         ) : (

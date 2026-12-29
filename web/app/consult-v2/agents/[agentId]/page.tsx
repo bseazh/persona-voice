@@ -12,6 +12,7 @@ import {
   clampAdvancedVoiceConfig,
   describeRegressionOutcome,
   formatTriageCardView,
+  normalizeExpectationsInput,
   serializeAgentSavePayload,
   togglePresetSelection,
 } from "@/lib/inquiry-v2/agent-workbench-helpers";
@@ -108,6 +109,10 @@ export default function AgentEditorPage() {
   // 坏案例复跑 + 方案 B 分诊状态（W1 Day 2）
   const [badcaseScripts, setBadcaseScripts] = useState<EvalScriptRecordOut[]>([]);
   const [selectedBadcaseId, setSelectedBadcaseId] = useState("");
+  const [expGradeInput, setExpGradeInput] = useState("");
+  const [expMinTurnInput, setExpMinTurnInput] = useState("");
+  const [expFieldsInput, setExpFieldsInput] = useState("");
+  const [savingExpectations, setSavingExpectations] = useState(false);
   const [pendingUrlScriptId, setPendingUrlScriptId] = useState("");
   const [badcaseRunning, setBadcaseRunning] = useState(false);
   const [badcaseRun, setBadcaseRun] = useState<{
@@ -485,6 +490,58 @@ export default function AgentEditorPage() {
     [badcaseScripts, selectedBadcaseId],
   );
 
+  useEffect(() => {
+    const exp = selectedBadcase?.expectations;
+    setExpGradeInput(String(exp?.expected_grade ?? ""));
+    setExpMinTurnInput(
+      exp?.must_not_hangup_before_turn != null ? String(exp.must_not_hangup_before_turn) : "",
+    );
+    setExpFieldsInput(
+      Array.isArray(exp?.must_extract_fields) ? exp.must_extract_fields.join(", ") : "",
+    );
+  }, [selectedBadcase]);
+
+  const handleSaveBadcaseExpectations = async () => {
+    if (!selectedBadcase) return;
+    setSavingExpectations(true);
+    setBadcaseError(null);
+    try {
+      const expectations = normalizeExpectationsInput({
+        expected_grade: expGradeInput,
+        must_not_hangup_before_turn: expMinTurnInput,
+        must_extract_fields_text: expFieldsInput,
+      });
+      const resp = await fetch("/api/inquiry-v2/eval-scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save",
+          script: {
+            ...selectedBadcase,
+            expectations,
+          },
+        }),
+      });
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        script?: EvalScriptRecordOut;
+        error?: string;
+        detail?: string;
+      };
+      if (!resp.ok || data.ok === false || !data.script) {
+        throw new Error(data.detail || data.error || "保存预期失败");
+      }
+      setBadcaseScripts((prev) =>
+        prev.map((s) => (s.script_id === data.script!.script_id ? data.script! : s)),
+      );
+      setTriageHint("已更新该坏案例的判定预期，下次复跑将按新预期判分。");
+    } catch (err) {
+      setBadcaseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingExpectations(false);
+    }
+  };
+
   const batchSummary = useMemo(
     () => summarizeBatchReplayResults(batchResults),
     [batchResults],
@@ -520,7 +577,11 @@ export default function AgentEditorPage() {
     if (!cell || cell.status !== "ok") {
       throw new Error(String(cell?.error || "坏案例复跑执行失败"));
     }
-    const run_result = assembleRunResultFromCell(cell, customerTurns.length);
+    const run_result = assembleRunResultFromCell(
+      cell,
+      customerTurns.length,
+      script.expectations?.expected_grade ?? null,
+    );
     const runResp = await fetch("/api/inquiry-v2/eval-scripts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -742,6 +803,9 @@ export default function AgentEditorPage() {
       // 分钟级采纳在途期间的换选/新请求都会推进纪元；过期采纳的结果
       // （含红色回滚警告横幅）绝不复活到新选区之下。
       if (badcaseEpochRef.current !== epoch) return;
+      if (data.agent && typeof data.agent === "object") {
+        setAgent(data.agent as AgentRecordOut);
+      }
       setApplyResult({
         version_id: String(data.version_id ?? ""),
         regression: (data.regression ?? {
@@ -751,7 +815,7 @@ export default function AgentEditorPage() {
           regressed_script_ids: [],
         }) as EvalRegressionOut,
       });
-      setTriageHint("已写入服务器已保存配置；编辑器草稿未变，保存草稿会覆盖该改动。");
+      setTriageHint("已采纳补丁并同步刷新编辑器草稿；切到「语音对话测试」不会覆盖本次改动。");
     } catch (err) {
       if (badcaseEpochRef.current !== epoch) return;
       setBadcaseError(err instanceof Error ? err.message : String(err));
@@ -780,6 +844,9 @@ export default function AgentEditorPage() {
         throw new Error(data.detail || data.error || "回滚失败");
       }
       if (badcaseEpochRef.current !== epoch) return;
+      if (data.agent && typeof data.agent === "object") {
+        setAgent(data.agent as AgentRecordOut);
+      }
       setTriageHint(`已回滚：智能体已还原到采纳前版本（${applyResult.version_id} 已撤销）。`);
       setApplyResult(null);
     } catch (err) {
@@ -1416,6 +1483,54 @@ export default function AgentEditorPage() {
                         </a>
                       ) : null}
                     </div>
+                    {selectedBadcase ? (
+                      <div className={styles.inlineRow} style={{ flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                        <select
+                          className={styles.select}
+                          aria-label="预期评级"
+                          value={expGradeInput}
+                          onChange={(e) => setExpGradeInput(e.target.value)}
+                          style={{ maxWidth: 120 }}
+                        >
+                          <option value="">预期评级：不限</option>
+                          <option value="PASS">PASS（A/B/C）</option>
+                          <option value="FAIL">FAIL（D/E/F）</option>
+                          <option value="A">A 级</option>
+                          <option value="B">B 级</option>
+                          <option value="C">C 级</option>
+                          <option value="D">D 级</option>
+                          <option value="E">E 级</option>
+                          <option value="F">F 级</option>
+                        </select>
+                        <input
+                          type="number"
+                          min={0}
+                          className={styles.input}
+                          aria-label="最小未挂断轮次"
+                          placeholder="最少坚持轮次"
+                          value={expMinTurnInput}
+                          onChange={(e) => setExpMinTurnInput(e.target.value)}
+                          style={{ maxWidth: 125 }}
+                        />
+                        <input
+                          type="text"
+                          className={styles.input}
+                          aria-label="必提字段"
+                          placeholder="必提字段（逗号分隔，如 price,stock）"
+                          value={expFieldsInput}
+                          onChange={(e) => setExpFieldsInput(e.target.value)}
+                          style={{ minWidth: 180, flex: 1 }}
+                        />
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          disabled={savingExpectations}
+                          onClick={() => void handleSaveBadcaseExpectations()}
+                        >
+                          {savingExpectations ? "保存中..." : "保存预期"}
+                        </button>
+                      </div>
+                    ) : null}
                     {batchRunning || batchResults.length > 0 ? (
                       <div className={styles.badcaseResultBox}>
                         <div className={styles.inlineRow} style={{ justifyContent: "space-between" }}>
@@ -1707,6 +1822,7 @@ export default function AgentEditorPage() {
                   agentName={agent?.name ?? ""}
                   openingTemplate={agent?.opening_template ?? ""}
                   systemPrompt={agent?.system_prompt ?? ""}
+                  ttsVoice={agent?.advanced_voice?.tts_voice ?? null}
                   onBeforeConnect={handleAutoSaveBeforeVoiceCall}
                   onSaveAsBadCase={handleSaveVoiceAsBadCase}
                   onClose={() => setRightTab("text")}

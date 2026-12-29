@@ -710,15 +710,79 @@ const isCustomerSpeaker = (speaker: unknown): boolean => {
   return s === "customer" || s === "user";
 };
 
+const PASS_COMPATIBLE_GRADES = new Set(["A", "B", "C", "PASS"]);
+const FAIL_COMPATIBLE_GRADES = new Set(["D", "E", "F", "FAIL"]);
+
+/**
+ * 统一 A-F 与 PASS/FAIL 两种评级词表的兼容判断，避免复跑（返回 A-F）
+ * 与预期（可能写 PASS/FAIL 或 A-F）互相误判为假 FAIL。
+ */
+export function areGradesCompatible(
+  actualGrade: string | null | undefined,
+  expectedGrade: string | null | undefined,
+): boolean {
+  const act = String(actualGrade ?? "").trim().toUpperCase();
+  const exp = String(expectedGrade ?? "").trim().toUpperCase();
+  if (!exp) return true;
+  if (!act) return false;
+  if (act === exp) return true;
+  if (exp === "PASS") return PASS_COMPATIBLE_GRADES.has(act);
+  if (exp === "FAIL") return FAIL_COMPATIBLE_GRADES.has(act);
+  if (act === "PASS") return exp === "A" || exp === "B" || exp === "C";
+  if (act === "FAIL") return exp === "D" || exp === "E" || exp === "F";
+  return false;
+}
+
+export interface ExpectationsEditorInput {
+  expected_grade?: string | null;
+  must_not_hangup_before_turn?: string | number | null;
+  must_extract_fields_text?: string | null;
+}
+
+export interface NormalizedExpectations {
+  expected_grade: string | null;
+  must_not_hangup_before_turn: number | null;
+  must_extract_fields: string[];
+}
+
+/**
+ * 把右栏坏案例紧凑预期表单的输入规整为 eval-scripts save 接受的 expectations 对象。
+ */
+export function normalizeExpectationsInput(
+  input: ExpectationsEditorInput,
+): NormalizedExpectations {
+  const rawGrade = String(input.expected_grade ?? "").trim().toUpperCase();
+  const expectedGrade = rawGrade ? rawGrade : null;
+
+  const rawTurn = String(input.must_not_hangup_before_turn ?? "").trim();
+  const parsedTurn = rawTurn ? Number(rawTurn) : Number.NaN;
+  const mustNotHangup =
+    Number.isFinite(parsedTurn) && parsedTurn > 0 ? Math.trunc(parsedTurn) : null;
+
+  const fields = String(input.must_extract_fields_text ?? "")
+    .split(/[,，\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  return {
+    expected_grade: expectedGrade,
+    must_not_hangup_before_turn: mustNotHangup,
+    must_extract_fields: [...new Set(fields)],
+  };
+}
+
 /**
  * 把 compare 单元格折算成 eval-scripts run 需要的 run_result：
  * - ``hung_up_at_turn``：客户台词未念完就结束 = 已送达客户轮数；全部送达 = null；
  * - ``qa_grade``：qa_report.grade 优先，缺失时回退 score.qa_grade，否则 null；
+ *   若提供 ``expectedGrade`` 且二者语义兼容（如 A/B/C ↔ PASS、D/E/F ↔ FAIL），
+ *   则对齐到 ``expectedGrade`` 词表，避免跨词表误判；
  * - ``extracted_fields``：qa_report.extracted_fields（仅收对象），否则 {}。
  */
 export function assembleRunResultFromCell(
   cell: ComparisonCellLike | null | undefined,
   expectedTurnCount: number,
+  expectedGrade?: string | null,
 ): RunResultLike {
   const transcript = Array.isArray(cell?.transcript) ? cell?.transcript ?? [] : [];
   const delivered = transcript.filter((item) => isCustomerSpeaker(item?.speaker)).length;
@@ -729,7 +793,11 @@ export function assembleRunResultFromCell(
   const score = (cell?.score ?? null) as { qa_grade?: unknown } | null;
   const gradeFromReport = String(qaReport?.grade ?? "").trim();
   const gradeFromScore = String(score?.qa_grade ?? "").trim();
-  const qaGrade = gradeFromReport || gradeFromScore || null;
+  let qaGrade: string | null = gradeFromReport || gradeFromScore || null;
+  const exp = String(expectedGrade ?? "").trim().toUpperCase();
+  if (qaGrade && exp && areGradesCompatible(qaGrade, exp)) {
+    qaGrade = exp;
+  }
 
   let extracted: Record<string, unknown> = {};
   if (
