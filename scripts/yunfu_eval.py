@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -38,6 +39,31 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+# ── 开关先定：在 import services 之前设好线上回合开关（P4 惯例，与 sim_call.py 同款，
+#    不读本机 .env 的这两个开关），否则轨道 A 双脑链路的记账抽取器拿不到 Key（RED：
+#    首跑全案例 extractor_api_key_missing）。Key 照常从本地 .env setdefault 加载，绝不打印。
+_PROTECTED_SWITCHES = {"INQUIRY_DECOUPLED_CHAT", "VOICE_BRAIN_LED"}
+os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
+os.environ["VOICE_BRAIN_LED"] = "1"
+
+
+def _load_env_skip_protected(env_path: Path) -> None:
+    """加载本地 .env 的 Key 等配置；两个回合开关跳过（上面已显式设）。"""
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip().strip("'\"")
+        if key in _PROTECTED_SWITCHES:
+            continue
+        os.environ.setdefault(key, value.strip().strip("'\""))
+
+
+_load_env_skip_protected(REPO_ROOT / ".env")
 
 from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
 from services.conversation.simulated_call import (  # noqa: E402
