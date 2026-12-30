@@ -5,14 +5,14 @@
    ``SPOKEN_STYLE_PROCUREMENT_EXAMPLES``，拼接结果与原常量逐字一致，且核心层
    不含 4070/4090/觅拓/工作站/配置单等采购词；
 2. ``de_robotize``：``ROBOTIC_RULES`` 拆为 ``GENERIC_ROBOTIC_RULES`` +
-   ``PROCUREMENT_ROBOTIC_RULES``（保持原顺序与全集），
+   ``PROCUREMENT_ROBOTIC_RULES``（保持原顺序与全集；Task 3 Wave 1 起通用层尾部
+   追加舞台说明剥离/换行规整两条 generic 专属规则，procurement 默认路径不变），
    ``de_robotize_text(domain="generic")`` 不注入采购专属替换词；
 3. ``rules.TurnPolicyEngine(domain=...)``：procurement 默认行为不变，
    generic 模式第 3 次连喂改为通用礼貌收尾并跳过采购/租赁软拒绝词表。
 """
 from __future__ import annotations
 
-from collections import Counter
 import unittest
 
 from services.conversation import de_robotize as dz
@@ -54,22 +54,39 @@ class TestGenericDialogueLayer(unittest.TestCase):
         self.assertIn("麻烦说下", gen_out)
 
     def test_robotic_rules_split_preserves_full_set_and_relative_order(self):
-        """ROBOTIC_RULES 全集与原相对顺序都不变：通用/采购各自保持原子序列。"""
+        """ROBOTIC_RULES 全集与原相对顺序都不变：通用/采购各自保持原子序列。
+
+        Task 3（Wave 1）规格变更：GENERIC_ROBOTIC_RULES = 原 ROBOTIC_RULES 通用子序列
+        + 尾部追加的通用专属规则（舞台说明剥离/换行规整）；procurement 侧仍与
+        ROBOTIC_RULES 的采购子序列逐条一致，默认清洗路径不变。
+        """
         merged_tags = [r[2] for r in dz.ROBOTIC_RULES]
         generic_tags = [r[2] for r in dz.GENERIC_ROBOTIC_RULES]
         proc_tags = [r[2] for r in dz.PROCUREMENT_ROBOTIC_RULES]
-        # 全集不丢不重（按 (pattern, repl, tag) 归一比较，编译后的正则对象不相等）。
+        # 按 (pattern, repl, tag) 归一比较，编译后的正则对象不相等。
         norm = lambda rules_seq: tuple((r[0].pattern, r[1], r[2]) for r in rules_seq)
+        wave1_tags = ("舞台说明括号", "换行规整")
+        # 采购侧不变：仍恰好是 ROBOTIC_RULES 的采购子序列，且不含 Wave 1 新标签。
         self.assertEqual(
-            Counter(norm(dz.ROBOTIC_RULES)),
-            Counter(norm(dz.GENERIC_ROBOTIC_RULES) + norm(dz.PROCUREMENT_ROBOTIC_RULES)),
+            norm(dz.PROCUREMENT_ROBOTIC_RULES),
+            norm([r for r in dz.ROBOTIC_RULES if r[2] in dz.PROCUREMENT_RULE_TAGS]),
         )
-        # 各自保持原相对顺序。
+        self.assertFalse(set(wave1_tags) & set(merged_tags))
+        # GENERIC = ROBOTIC_RULES 通用子序列（原样保序）+ 尾部 Wave 1 通用专属规则。
+        derived_generic = [r for r in dz.ROBOTIC_RULES if r[2] not in dz.PROCUREMENT_RULE_TAGS]
+        self.assertEqual(
+            norm(dz.GENERIC_ROBOTIC_RULES[: len(derived_generic)]), norm(derived_generic)
+        )
+        self.assertEqual(generic_tags[len(derived_generic):], list(wave1_tags))
+        # 各自保持原相对顺序（GENERIC 的 ROBOTIC_RULES 派生部分保持原子序列）。
         generic_tag_set = set(generic_tags)
         proc_tag_set = set(proc_tags)
-        self.assertEqual([t for t in merged_tags if t in generic_tag_set], generic_tags)
+        derived_generic_tags = [r[2] for r in derived_generic]
+        self.assertEqual(
+            [t for t in merged_tags if t in generic_tag_set], derived_generic_tags
+        )
         self.assertEqual([t for t in merged_tags if t in proc_tag_set], proc_tags)
-        self.assertFalse(generic_tag_set & proc_tag_set)
+        self.assertFalse(set(dz.PROCUREMENT_RULE_TAGS) & set(wave1_tags))
 
     def test_procurement_robotic_rules_are_the_domain_specific_four(self):
         self.assertEqual(len(dz.PROCUREMENT_ROBOTIC_RULES), 4)
@@ -107,6 +124,115 @@ class TestGenericDialogueLayer(unittest.TestCase):
         gen_decision = TurnPolicyEngine(domain="generic").evaluate_user_turn(text)
         self.assertIsNone(gen_decision.attention_note)
         self.assertIsNone(gen_decision.matched_skill_id)
+
+
+class TestWave1GenericFluencyTuning(unittest.TestCase):
+    """云蝠基准 Task 3（Wave 1 通用层调优）的行为契约，全部走公开接口验证。
+
+    目标坏案例（云蝠干净基线 dev 集）：
+    1. 舞台说明括号（（停顿）/（电话挂断）等）混进口语回复；
+    2. 多行回复带 \\n 换行，TTS 机械断句；
+    3. SPOKEN_STYLE_CORE 缺四条约束：禁括号动作与斜杠枚举、一轮 1~2 问、
+       轻确认不逐字复读、AI 质疑先口语缓冲。
+    """
+
+    # ── de_robotize（domain="generic"）：舞台说明剥离 ──
+
+    def test_de_robotize_strips_stage_directions_without_harming_factual_parens(self):
+        out, hits = de_robotize_text(
+            "嗯，已记下，稍后加您。（停顿）\n我们4070（含税）先看下。", domain="generic"
+        )
+        self.assertNotIn("（停顿）", out)
+        self.assertNotIn("\n", out)
+        self.assertIn("（含税）", out)
+        self.assertIn("4070", out)
+        self.assertIn("舞台说明括号", hits)
+
+    def test_de_robotize_generic_strips_chinese_and_english_stage_tags(self):
+        cases = (
+            ("（电话挂断）", ""),
+            ("（挂断）", ""),
+            ("（通话结束）", ""),
+            ("（笑）好嘞，那先这样。", "好嘞，那先这样。"),
+            ("（轻笑）行。", "行。"),
+            ("（思考）嗯，我看看。", "嗯，我看看。"),
+            ("（沉默）您说。", "您说。"),
+            ("(pause) 行，我记下了。", "行，我记下了。"),
+            ("(laughs) 好嘞。", "好嘞。"),
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                out, hits = de_robotize_text(raw, domain="generic")
+                self.assertEqual(out, expected)
+                self.assertIn("舞台说明括号", hits)
+
+    def test_de_robotize_generic_preserves_business_parens_untouched(self):
+        raw = "月租一千二（含税），发货到（深圳），库存(4070)有六台。"
+        out, hits = de_robotize_text(raw, domain="generic")
+        self.assertEqual(out, raw)
+        self.assertEqual(hits, [])
+
+    # ── de_robotize（domain="generic"）：换行规整 ──
+
+    def test_de_robotize_generic_normalizes_newlines_to_natural_spoken_flow(self):
+        for raw in (
+            "您好，我是前台。\n您找哪位？有什么事？",
+            "行，那您先问\n我等您回话。",
+            "好的\r\n收到。",
+            "嗯，您说。\n\n我听着呢。",
+        ):
+            with self.subTest(raw=raw):
+                out, hits = de_robotize_text(raw, domain="generic")
+                self.assertNotIn("\n", out)
+                self.assertNotIn("\r", out)
+                self.assertIn("换行规整", hits)
+        out, _ = de_robotize_text("您好，我是前台。\n您找哪位？", domain="generic")
+        self.assertIn("您好，我是前台。", out)
+        self.assertIn("您找哪位？", out)
+        out, _ = de_robotize_text("行，那您先问\n我等您回话。", domain="generic")
+        self.assertIn("行，那您先问，我等您回话。", out)
+
+    def test_de_robotize_procurement_default_untouched_by_wave1_rules(self):
+        raw = "嗯（停顿）好的\n稍后联系，请问贵司（含税）怎么算？"
+        proc_out, proc_hits = de_robotize_text(raw)
+        self.assertIn("（停顿）", proc_out)
+        self.assertIn("\n", proc_out)
+        self.assertNotIn("舞台说明括号", proc_hits)
+        self.assertNotIn("换行规整", proc_hits)
+        gen_out, _ = de_robotize_text(raw, domain="generic")
+        self.assertNotIn("（停顿）", gen_out)
+        self.assertNotIn("\n", gen_out)
+        self.assertIn("（含税）", gen_out)
+
+    # ── prompt_builder：SPOKEN_STYLE_CORE 四条 Wave 1 约束 ──
+
+    def test_spoken_style_core_adds_wave1_constraints(self):
+        core = pb.SPOKEN_STYLE_CORE
+        self.assertIn("括号舞台说明", core)
+        self.assertIn("斜杠", core)
+        self.assertIn("1 到 2 个核心点", core)
+        self.assertIn("绝不逐字复读", core)
+        self.assertIn("口语缓冲", core)
+
+    def test_spoken_style_core_keeps_existing_constraints(self):
+        core = pb.SPOKEN_STYLE_CORE
+        self.assertIn("像普通人打电话", core)
+        self.assertIn("不用书面腔和客服腔", core)
+        self.assertIn("每句尽量 10 到 20 个字", core)
+
+    def test_wave1_rules_reach_track_b_system_prompt(self):
+        from services.conversation.simulated_call import build_generic_role_system
+
+        role = {
+            "identity": "社区诊所前台",
+            "objective": "接电话并判断是否转接",
+            "facts": [],
+            "boundaries": [],
+        }
+        system = build_generic_role_system(role)
+        self.assertIn("括号舞台说明", system)
+        self.assertIn("1 到 2 个核心点", system)
+        self.assertIn("绝不逐字复读", system)
 
 
 if __name__ == "__main__":

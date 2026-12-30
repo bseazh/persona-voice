@@ -49,9 +49,40 @@ PROCUREMENT_RULE_TAGS: frozenset[str] = frozenset(
 PROCUREMENT_ROBOTIC_RULES: tuple[tuple[re.Pattern[str], str, str], ...] = tuple(
     rule for rule in ROBOTIC_RULES if rule[2] in PROCUREMENT_RULE_TAGS
 )
-GENERIC_ROBOTIC_RULES: tuple[tuple[re.Pattern[str], str, str], ...] = tuple(
-    rule for rule in ROBOTIC_RULES if rule[2] not in PROCUREMENT_RULE_TAGS
+
+# 云蝠 Wave 1（Task 3）通用层专属清洗规则：只追加进 GENERIC_ROBOTIC_RULES，
+# ROBOTIC_RULES 本体与 procurement 默认清洗路径一个字都不动。
+# 1) 舞台说明括号剥离：中英文括号内是纯舞台动作词（停顿/笑/思考/沉默/挂断标记、
+#    pause/laughs 等）时整段剥除；（含税）/（深圳）/(4070) 等业务括号不受影响。
+_STAGE_DIRECTION_RE = re.compile(
+    r"[（(]\s*(?:"
+    r"停顿(?:片刻|一下|几秒|两秒|三秒)?|顿了顿|停一下"
+    r"|沉默(?:片刻|一下|几秒|两秒|三秒)?|沉思|思考(?:片刻|一下|中)?|想了想|想一想|思索"
+    r"|轻笑|微笑|苦笑|笑了笑|叹气|叹了口气|笑"
+    r"|电话挂断|电话已挂断|电话已挂|通话已结束|通话结束|挂断电话|挂了电话|挂电话|挂断|电话挂了"
+    r"|pauses?|pausing|laughs?|laughing|chuckles?|smiles?|sighs?|thinks?|thinking"
+    r"|silence|clears? throat"
+    r")\s*[）)]",
+    re.IGNORECASE,
 )
+# 2) 换行规整：句末标点后的换行并入为空格，其余换行规整为自然逗号（TTS 不吃 \n）。
+_NEWLINE_RE = re.compile(r"[ \t]*\r?\n+[ \t]*")
+_SENTENCE_END_CHARS = "。！？；!?;."
+
+
+def _normalize_newline(match: re.Match[str]) -> str:
+    prev = match.string[match.start() - 1] if match.start() > 0 else ""
+    return " " if prev in _SENTENCE_END_CHARS else "，"
+
+
+# Wave 1 通用专属规则（替换值允许是函数，故元素类型放宽为 Any）。
+WAVE1_GENERIC_ONLY_RULES: tuple[tuple[re.Pattern[str], Any, str], ...] = (
+    (_STAGE_DIRECTION_RE, "", "舞台说明括号"),
+    (_NEWLINE_RE, _normalize_newline, "换行规整"),
+)
+GENERIC_ROBOTIC_RULES: tuple[tuple[re.Pattern[str], Any, str], ...] = tuple(
+    rule for rule in ROBOTIC_RULES if rule[2] not in PROCUREMENT_RULE_TAGS
+) + WAVE1_GENERIC_ONLY_RULES
 
 # 仅检测不盲目硬替的书面腔词（用于回归打分与跨通频次告警）
 DETECT_ONLY_WORDS: tuple[str, ...] = (
