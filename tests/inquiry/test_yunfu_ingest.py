@@ -668,5 +668,133 @@ class IngestPipelineTests(unittest.TestCase):
         self.assertIn("供应商", track_a[0]["opponent_persona"])
 
 
+class _CollisionExtractionBrain:
+    """mock LLM：每条素材产出「完整 A/锚点/快照 + 1 条撞车 B + 1 条正常 B」。"""
+
+    def __init__(self, payload: dict) -> None:
+        self.payload = payload
+        self.calls = 0
+
+    async def generate(self, request) -> str:  # noqa: ANN001
+        self.calls += 1
+        return json.dumps(self.payload, ensure_ascii=False)
+
+
+class TrackBOpeningCollisionFilterTests(unittest.TestCase):
+    """轨道 B 开场撞车过滤：opening_line 与 generic_role.opening_template 同句 → 拦截并计数。
+
+    双方开场同一句必然鸡同鸭讲（云蝠基线实测此类案例全程互念开场白）。
+    过滤口径精准：只比较去除首尾空白后的完全相等；计数随抽取产物与
+    run_ingest 统计上报，绝不静默丢弃。只影响新抽取产物——旧产物按缓存
+    续跑逻辑原样复用，不经过本过滤。
+    """
+
+    def _collision_payload(self) -> dict:
+        events = [
+            {"tag": "multi_question", "trigger_hint": "开场后追问", "example_tone": "你们要几台、租多久？"},
+            {"tag": "rushed_wechat", "trigger_hint": "忙着催加微信", "example_tone": "你加我微信发配置单吧"},
+        ]
+        generic_role = {
+            "identity": "快消品经销商老板",
+            "objective": "筛选值不值得聊的供应商",
+            "facts": ["每周三下午盘点", "只收货到付款", "仓库在城郊"],
+            "boundaries": ["不透露具体进货价", "不承诺任何合作"],
+            "opening_template": "喂，哪位？什么事？",
+        }
+
+        def b_case(opening_line: str) -> dict:
+            return {
+                "track": "B",
+                "phenomenon_tags": ["multi_question"],
+                "opening_line": opening_line,
+                "opponent_persona": "快消品经销商老板，正在仓库理货，没耐心。",
+                "events": [dict(e) for e in events],
+                "generic_role": dict(generic_role),
+            }
+
+        return {
+            "phenomena": [{"tag": "multi_question", "quote": "你们要几台？"}],
+            "turns": [{"speaker": "S1", "role": "agent", "text": "喂你好"}],
+            "judge_anchors": {
+                "natural": [
+                    {"turns": ["喂你好", "你哪位？"], "note": "一来一回节奏自然"}
+                ],
+                "robotic": [],
+            },
+            "multiturn_cases": [
+                {
+                    "track": "A",
+                    "phenomenon_tags": ["multi_question"],
+                    "opening_line": "喂，你好，优易电脑租赁，请问什么事？",
+                    "opponent_persona": "工作站租赁档口老板，语气急躁，边干活边接电话。",
+                    "events": [dict(e) for e in events],
+                },
+                b_case(" 喂，哪位？什么事？ "),  # 撞车（仅首尾空白差异，strip 后同句）→ 过滤
+                b_case("喂，哪位？什么事啊。"),  # 近似句（多一个字）→ 保留
+                b_case("王老板吧？我这进了批货，跟您说一声。"),  # 正常案例 → 保留
+            ],
+            "snapshots": [],
+        }
+
+    def test_normalize_filters_track_b_opening_collision_and_counts_it(self) -> None:
+        from scripts.yunfu_ingest import _normalize_extraction
+
+        normalized = _normalize_extraction(
+            self._collision_payload(), "asset_collision", "workstation_rental_dual"
+        )
+
+        track_b = [c for c in normalized["multiturn_cases"] if c["track"] == "B"]
+        self.assertEqual(
+            [c["opening_line"] for c in track_b],
+            ["喂，哪位？什么事啊。", "王老板吧？我这进了批货，跟您说一声。"],
+            "只过滤 strip 后与 opening_template 完全相等的撞车案例，近似句保留",
+        )
+        self.assertEqual(
+            normalized["filtered_track_b_opening_collisions"], 1, "被过滤案例必须计数"
+        )
+        # 轨道 A 与 case_id 分配不受过滤影响（撞车案例不占轨道 B 配额）
+        track_a = [c for c in normalized["multiturn_cases"] if c["track"] == "A"]
+        self.assertEqual(len(track_a), 1)
+        self.assertEqual([c["case_id"] for c in track_b], ["asset_collision-MTB1", "asset_collision-MTB2"])
+
+    def test_run_ingest_counts_and_logs_filtered_opening_collisions(self) -> None:
+        src = _make_pipeline_source("yunfu-collision-")
+        out = Path(tempfile.mkdtemp(prefix="yunfu-out-collision-"))
+        cache = Path(tempfile.mkdtemp(prefix="yunfu-cache-collision-"))
+        logs: list[str] = []
+
+        summary = run_ingest(
+            src,
+            count=3,
+            out_dir=out,
+            cache_dir=cache,
+            recognizer=_pipeline_recognizer_factory([]),
+            transcoder=_identity_transcoder,
+            brain=_CollisionExtractionBrain(self._collision_payload()),
+            seed=42,
+            log=logs.append,
+        )
+
+        # 2 条好素材各滤 1 条撞车案例；计数进 run_ingest 统计并有日志可见
+        self.assertEqual(summary["counts"]["extracted_ok"], 2)
+        self.assertEqual(
+            summary["counts"]["filtered_track_b_opening_collisions"], 2,
+            "过滤计数必须在 run_ingest 统计中体现",
+        )
+        self.assertTrue(
+            any("开场撞车" in line for line in logs), "过滤必须有日志可见，不静默丢弃"
+        )
+        cases = json.loads((out / "cases_multiturn.json").read_text(encoding="utf-8"))["cases"]
+        # 每条好素材保留 2 条轨道 B（3 条中滤 1 条撞车），2 条好素材共 4 条
+        self.assertEqual(sum(1 for c in cases if c["track"] == "B"), 4)
+        for case in cases:
+            if case["track"] == "B":
+                self.assertNotEqual(
+                    case["opening_line"].strip(),
+                    case["generic_role"]["opening_template"].strip(),
+                    "撞车案例不得落盘",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

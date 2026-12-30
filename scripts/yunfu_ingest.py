@@ -661,6 +661,7 @@ def _normalize_extraction(payload: dict[str, Any], asset_id: str, profile_id: st
                 )
 
     multiturn: list[dict[str, Any]] = []
+    collision_count = 0
     for entry in payload.get("multiturn_cases") or []:
         if not isinstance(entry, dict):
             continue
@@ -714,6 +715,11 @@ def _normalize_extraction(payload: dict[str, Any], asset_id: str, profile_id: st
         opening_template = str(role_raw.get("opening_template") or "").strip()
         if not (identity and objective and facts and boundaries and opening_template):
             continue  # 轨道 B 五字段必须齐全
+        if opening == opening_template:
+            # 开场撞车：对手开场模板与开场白 strip 后完全同句 → 双方必然鸡同鸭讲
+            # （双方连念同一句开场白），整条过滤并计数（随抽取产物上报，不静默丢弃）。
+            collision_count += 1
+            continue
         multiturn.append(
             {
                 **base,
@@ -787,6 +793,7 @@ def _normalize_extraction(payload: dict[str, Any], asset_id: str, profile_id: st
         "judge_anchors": anchors,
         "multiturn_cases": track_a + track_b,
         "snapshots": picked_snapshots,
+        "filtered_track_b_opening_collisions": collision_count,
     }
 
 
@@ -855,6 +862,12 @@ def extract_phenomena_and_cases(
                 log(f"[{asset_id}] 第 {attempt} 次抽取失败: {reason}")
             continue
         normalized = _normalize_extraction(payload, str(asset_id), profile_id)
+        filtered_collisions = int(normalized.get("filtered_track_b_opening_collisions") or 0)
+        if filtered_collisions and log:
+            log(
+                f"[{asset_id}] 第 {attempt} 次抽取过滤轨道 B 开场撞车案例 {filtered_collisions} 条"
+                "（opening_line 与 opening_template 同句）"
+            )
         if not normalized["multiturn_cases"]:
             reason = "无有效双轨案例"
             if log:
@@ -990,6 +1003,11 @@ def run_ingest(
 
     multiturn_cases = [c for payload in extractions.values() for c in payload["multiturn_cases"]]
     snapshot_cases = [s for payload in extractions.values() for s in payload["snapshots"]]
+    # 轨道 B 开场撞车过滤的总计数（只来自新抽取；旧产物缓存续跑不带该键按 0 计）
+    collision_filtered = sum(
+        int(payload.get("filtered_track_b_opening_collisions") or 0)
+        for payload in extractions.values()
+    )
     old_splits = {
         str(case.get("asset_id")): str(case["split"])
         for case in [*old_multiturn, *old_snapshots]
@@ -1132,6 +1150,7 @@ def run_ingest(
             "transcribed_ok": transcribed_ok,
             "extracted_ok": extracted_ok,
             "failed": len(failed_assets),
+            "filtered_track_b_opening_collisions": collision_filtered,
         },
         "failed_assets": failed_assets,
         "group_stats": group_stats,
@@ -1184,7 +1203,8 @@ def main(argv: list[str] | None = None) -> int:
     counts = summary["counts"]
     print(
         f"[yunfu-ingest] 选样 {counts['selected']} 条；转写成功 {counts['transcribed_ok']}；"
-        f"抽取成功 {counts['extracted_ok']}；失败 {counts['failed']}"
+        f"抽取成功 {counts['extracted_ok']}；失败 {counts['failed']}；"
+        f"过滤轨道 B 开场撞车 {counts['filtered_track_b_opening_collisions']} 条"
     )
     for group, stats in sorted(summary["group_stats"].items()):
         print(f"  分组 {group}: assets={stats['assets']} ok={stats['ok']} failed={stats['failed']}")

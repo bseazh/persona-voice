@@ -63,9 +63,16 @@ JUDGE_TEMPERATURE = 0.0
 SUPPLIER_MAX_TOKENS = 120
 JUDGE_MAX_TOKENS = 400
 
-# 供应商挂断标记（性格库 output_rules 约定）与兜底短语。
+# 供应商挂断标记（性格库 output_rules 约定）与兜底短语。挂断短语判定只此一份：
+# 轨道 A 经 run_simulated_call 注入 run_text_call 的 supplier_hangup 回调使用，
+# 轨道 B 在 run_generic_track_call 里直接调用。兜底短语含云蝠轨道 B 转写里的
+# 明确挂断标记（挂了挂了/（挂断）/（电话已挂断）/通话结束）；「别挂」「挂念」
+# 等单挂字不在表内，绝不误触发。
 SUPPLIER_HANGUP_MARKER = "【挂了】"
-_SUPPLIER_HANGUP_RE = re.compile(r"先挂了|挂了吧|挂断了|挂电话了|不聊了|别打了|不租了")
+_SUPPLIER_HANGUP_RE = re.compile(
+    r"先挂了|挂了吧|挂断了|挂电话了|不聊了|别打了|不租了"
+    r"|挂了挂了|电话已挂|通话结束|[（(]挂断"
+)
 
 # ── 检查项词表（plan「检查项怎么判」）─────────────────────────────────────────
 
@@ -488,7 +495,10 @@ async def run_generic_track_call(
     回合逻辑只写一份的落法：本函数只做排序（同 call_loop 自己的职责），策略决策、
     打断截断、告别收尾分别复用 ``turn.plan_turn``、
     ``call_loop._truncate_interrupted_reply``、规则引擎 ``ai_farewell_close`` 这三份
-    单一实现，不另写第二套判定。不直接复用 ``run_text_call`` 的原因：其统一回合
+    单一实现，不另写第二套判定。挂断短语收尾复用本模块 ``is_supplier_hangup``
+    （轨道 A 经 ``run_text_call`` 的 supplier_hangup 回调使用的同一份实现）：
+    对手说出明确挂断语句 → supplier_hangup 口径收尾；主脑说出 → agent_farewell
+    口径收尾。不直接复用 ``run_text_call`` 的原因：其统一回合
     函数 ``advance_turn`` 绑定采购域默认（GoalLedger 记账脑、procurement 规则表、
     goal_manager 可结束判定），轨道 B 无账本且明确要求 generic 域。
     """
@@ -542,6 +552,23 @@ async def run_generic_track_call(
                 last_agent_text = truncated
                 interruption_streak += 1
                 interrupt_steps.append(step)
+
+        # 对手说出明确挂断语句 → 立即按 supplier_hangup 口径收尾：台词照常入
+        # 逐字稿、不再叫主脑与对手（判定复用本模块 is_supplier_hangup 这一份
+        # 现网实现，轨道 A 的 run_text_call 用的也是它，不另写短语表）。
+        # 云蝠干净基线 MTB2 曾双方互念挂断语句空转到 max_turns。
+        if is_supplier_hangup(opponent_text):
+            records.append(
+                {
+                    "step": step,
+                    "supplier_text": opponent_text,
+                    "agent_reply": "",
+                    "skipped": False,
+                    "hangup_reason": None,
+                }
+            )
+            end_reason = END_SUPPLIER_HANGUP
+            break
 
         # 回合决策（统一决策函数 plan_turn 一份）；连击口径与 advance_turn 同款推导：
         # 上一轮 agent 话带「（被打断」标记才续打断连击。
@@ -633,6 +660,14 @@ async def run_generic_track_call(
             farewell = policy.evaluate_ai_output(record["agent_reply"], turn_count=step)
             if farewell.should_hangup:
                 hangup_reason = farewell.disposition or "ai_farewell"
+                record["hangup_reason"] = hangup_reason
+                end_reason = END_AGENT_FAREWELL
+                break
+            if is_supplier_hangup(record["agent_reply"]):
+                # 主脑自己说出明确挂断语句（「先挂了/挂了挂了/通话结束/（挂断）」等）：
+                # 现有告别词表（FAREWELL_PHRASES）不含这类硬挂断标记，复用同一份
+                # 挂断短语判定收尾，口径沿用 agent_farewell，不再等对手回应空转。
+                hangup_reason = "ai_farewell"
                 record["hangup_reason"] = hangup_reason
                 end_reason = END_AGENT_FAREWELL
                 break

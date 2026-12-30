@@ -459,6 +459,25 @@ class ScriptedTrackBOpponent:
         return None
 
 
+class ScriptedLinesOpponent:
+    """替身对手（next_line 协议）：按台本逐轮回话，台本走完即挂断（返回 None）。
+
+    记录被调用次数与剩余台本，供断言「收尾后绝不再问对手下一轮」。
+    """
+
+    model = "stub-trackb-opponent"
+
+    def __init__(self, lines) -> None:
+        self.lines = list(lines)
+        self.calls = 0
+
+    async def next_line(self, agent_text: str, step: int):
+        self.calls += 1
+        if self.lines:
+            return self.lines.pop(0)
+        return None
+
+
 class GenericTrackCallTests(unittest.TestCase):
     """轨道 B 整通执行器：generic 规则 + 去采购词 + 合成打断 + 三级连喂通用收尾。"""
 
@@ -545,6 +564,74 @@ class GenericTrackCallTests(unittest.TestCase):
         self.assertEqual(result["hangup_reason"], "hello_ladder")
         self.assertEqual(len(result["turns"]), 5)
         self.assertEqual(len(brain.requests), 2, "连喂轮走固定句，不调主脑")
+
+    def test_generic_track_call_ends_cleanly_on_hangup_phrase(self) -> None:
+        """对手/主脑说出明确挂断语句 → 整通立即收尾，不空转到 max_turns。
+
+        云蝠干净基线 asset_a63a13d5aaf6-MTB2 实测双方连说 6 轮「通话已结束」
+        空转到 max_turns——本测试锁死：对手说「行了挂了挂了，微信聊」或
+        「（电话已挂断）」时以 supplier_hangup 口径立即收尾（触发台词如实留在
+        逐字稿末尾，不再调主脑与对手）；对手说「您别挂，我还没说完」这类挽留话
+        绝不误触发；主脑自己说出明确挂断语句以 agent_farewell 口径收尾。
+        """
+        from services.conversation.call_loop import END_AGENT_FAREWELL
+        from services.conversation.simulated_call import run_generic_track_call
+
+        first_line = "哎你好，我想问下你们店长在不在，前两天联系过的事。"
+        step1_reply = "在的，您稍等，我问一下。"
+
+        # 两分支：对手说出明确挂断语句 → 立即收尾。
+        for hangup_line in ("行了挂了挂了，微信聊", "（电话已挂断）"):
+            with self.subTest(hangup_line=hangup_line):
+                brain = FakeGenerateBrain([step1_reply])
+                opponent = ScriptedLinesOpponent(
+                    [first_line, hangup_line, "喂？怎么没声了？"]
+                )
+                result = asyncio.run(
+                    run_generic_track_call(
+                        TRACK_B_CASE, brain=brain, opponent=opponent, max_turns=8
+                    )
+                )
+                self.assertEqual(result["end_reason"], END_SUPPLIER_HANGUP)
+                self.assertEqual(result["turn_count"], 2, "收尾轮数必须远小于 max_turns=8")
+                self.assertEqual(opponent.calls, 2, "收尾后绝不再问对手下一轮")
+                self.assertEqual(opponent.lines, ["喂？怎么没声了？"], "挂断语句后的台本未被消费")
+                self.assertEqual(len(brain.requests), 1, "挂断语句不得再送主脑")
+                last = result["turns"][-1]
+                self.assertEqual(last["step"], 2)
+                self.assertEqual(last["supplier_text"], hangup_line, "触发收尾的台词如实入逐字稿末尾")
+                self.assertEqual(last["agent_reply"], "")
+                self.assertIsNone(
+                    last["hangup_reason"], "supplier_hangup 口径不写 hangup_reason（同轨道 A）"
+                )
+                self.assertIsNone(result["hangup_reason"])
+
+        # 防误伤：对手挽留话（「别挂」）不是挂断语句，循环照常推进到对手自然挂断。
+        brain = FakeGenerateBrain([step1_reply, "哎好，您说，我听着呢。"])
+        opponent = ScriptedLinesOpponent([first_line, "您别挂，我还没说完。"])
+        result = asyncio.run(
+            run_generic_track_call(TRACK_B_CASE, brain=brain, opponent=opponent, max_turns=8)
+        )
+        self.assertEqual(opponent.calls, 3, "挽留话不触发收尾，推进到对手台本走完")
+        self.assertEqual(result["end_reason"], END_SUPPLIER_HANGUP)
+        self.assertEqual(result["turn_count"], 2)
+        second = result["turns"][1]
+        self.assertEqual(second["supplier_text"], "您别挂，我还没说完。")
+        self.assertTrue(second["agent_reply"], "挽留话当轮主脑正常接话，不被提前收尾")
+        self.assertEqual(len(brain.requests), 2)
+
+        # 主脑自己说出明确挂断语句 → agent_farewell 口径收尾，不再等对手回应。
+        brain = FakeGenerateBrain(["行，那先这样，通话结束了啊。"])
+        opponent = ScriptedLinesOpponent([first_line])
+        result = asyncio.run(
+            run_generic_track_call(TRACK_B_CASE, brain=brain, opponent=opponent, max_turns=8)
+        )
+        self.assertEqual(result["end_reason"], END_AGENT_FAREWELL)
+        self.assertEqual(result["turn_count"], 1, "主脑说出挂断语句当轮立即收尾")
+        self.assertEqual(opponent.calls, 1, "收尾后绝不再问对手下一轮")
+        self.assertEqual(result["turns"][-1]["hangup_reason"], "ai_farewell")
+        self.assertEqual(result["hangup_reason"], "ai_farewell")
+        self.assertIn("通话结束", result["turns"][-1]["agent_reply"])
 
 
 class CalibratedFluencyJudgeTests(unittest.TestCase):
