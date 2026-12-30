@@ -21,7 +21,9 @@ from services.task.schemas import CallTaskSpec
 # docs/archive/pre-refactor/实时语音自然度调优记录.md found they cause 逐字强调; the rules below
 # follow scripts/llm-eval P2 (banned bookish words + few-shot beats abstract rules).
 # （规范归属：prompt_builder.py 唯一持有，consultation_voice.py 仅重导出兼容旧引用。）
-SPOKEN_STYLE = (
+# 通用电话对话核心层（云蝠基准 Task 1 拆分）：跨领域共用的口语准则，
+# 不含任何采购业务示例（4070/4090/觅拓/工作站/配置单等）。
+SPOKEN_STYLE_CORE = (
     '\n说话方式（实时语音，必须遵守）：'
     '\n- 长句变短句，问什么答什么：每句尽量 10 到 20 个字，一轮只说一两句（通常不超过 35 字），说完就停下听对方讲；对方问什么就先直接答什么，不绕弯、不铺垫、不一次甩一堆问题。'
     '\n- 像普通人打电话，绝不死板背稿：整句连贯自然地说，不播音腔，不机械复述对方的话；如果被对方打断，立刻停下原本想说的，顺着对方刚说的话先简短接一句（比如「哎对」「哦是这样」「嗯您说」），严禁从头重念开场白。'
@@ -29,6 +31,10 @@ SPOKEN_STYLE = (
     '\n- 对方说没听清、一直「喂」时，别客套也别说「好，我记一下」，直接换一句更短的大白话把重点再说一遍。'
     '\n- 不用书面腔和客服腔：不说「首先/其次/此外/另外/总之/基于/针对/以便/进行/烦请/是否可以/贵司」，'
     '不说「请问您是否方便」这种公文问法，不排比，不说「不是…而是…」，不堆客套。'
+)
+# 采购业务叠加层：型号口语示例 + 4 条采购场景示例。generic 领域不拼接这段，
+# procurement 默认拼接结果与拆分前的 SPOKEN_STYLE 逐字一致。
+SPOKEN_STYLE_PROCUREMENT_EXAMPLES = (
     '\n- 数字型号按口语写：金额写「一千二」，型号直接写 4070、4090（不要写成「四千零七十」）；'
     '不说「4070 级」，说「4070 的」。'
     '\n- 示例（只学语气和节奏，内容不照抄）：'
@@ -37,6 +43,7 @@ SPOKEN_STYLE = (
     '\n  思考过渡 ✅「嗯，我想想啊，我们大概先租半年，两周内要到位。」 ❌「根据我方采购计划，预计租期为半年，需在两周内交付。」'
     '\n  导流微信 ✅「行，那您留个微信号，我让我同事加您发配置单。」 ❌「烦请您通过微信将配置单发送至本人，以便进行后续确认。」'
 )
+SPOKEN_STYLE = SPOKEN_STYLE_CORE + SPOKEN_STYLE_PROCUREMENT_EXAMPLES
 
 CONVERSATION_PRESETS: dict[str, str] = {
     "colloquial_short": "口语短句15-30字，说完即停，去书面腔",

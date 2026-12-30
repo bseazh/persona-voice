@@ -191,6 +191,9 @@ HELLO_ECHO_REPLY = "哎，在的，您说。"
 HELLO_STEP1_REPLY = "哎，在的。"
 HELLO_STEP2_REPLY = "哎，听得到，您说。"
 HELLO_STEP3_WECHAT_HANGUP = "可能信号不太好，稍后让我同事微信联系您，先挂啦。"
+# 云蝠基准 Task 1：generic 领域（非采购业务通用对话）第 3 次连喂的通用礼貌收尾——
+# 不提同事/微信等采购转接话术，避免通用对话穿帮业务词；procurement 默认路径不用这句。
+HELLO_STEP3_GENERIC_HANGUP = "哎您好，信号实在听不太清，我稍后再联系您，先挂了啊。"
 WRONG_NUMBER_APOLOGY_REPLY = "不好意思打错了，打扰了。"
 BIZ_REJECT_ATTENTION_TEXT = (
     "【本轮注意】对方表达无意向或不做此类业务，先用一句简短大白话确认是否完全不涉及，"
@@ -592,9 +595,16 @@ class SkillOutcome:
     boost_volume: bool = False
 
 
-def _default_skill_rules() -> list[SkillRule]:
-    """内置默认外呼技能表（全部默认启用；支持通过 skill_overrides 按场景开关或调参）。"""
-    return [
+def _default_skill_rules(domain: str = "procurement") -> list[SkillRule]:
+    """内置默认外呼技能表（全部默认启用；支持通过 skill_overrides 按场景开关或调参）。
+
+    domain="generic"（云蝠轨道 B 等非采购通用对话）时做两处领域适配：
+    - hello_ladder 第 3 次连喂的话术换成通用礼貌收尾（``HELLO_STEP3_GENERIC_HANGUP``），
+      不提「同事微信」等采购转接词；
+    - 移除 ``biz_reject_soft_guide``（其触发词表是租赁业务专属软拒绝词）。
+    默认 domain="procurement" 时返回的规则与拆分前逐条一致，线上行为零变化。
+    """
+    rules = [
         SkillRule(
             id="assistant_intercept",
             name="挂断-开场白小助理与空号拦截",
@@ -700,7 +710,16 @@ def _default_skill_rules() -> list[SkillRule]:
                     SkillAction("boost_volume"),
                 ),
                 3: (
-                    SkillAction("canned_reply", {"text": HELLO_STEP3_WECHAT_HANGUP}),
+                    SkillAction(
+                        "canned_reply",
+                        {
+                            "text": (
+                                HELLO_STEP3_GENERIC_HANGUP
+                                if domain == "generic"
+                                else HELLO_STEP3_WECHAT_HANGUP
+                            )
+                        },
+                    ),
                     SkillAction("hangup"),
                 ),
             },
@@ -761,6 +780,10 @@ def _default_skill_rules() -> list[SkillRule]:
             steps={1: (SkillAction("hangup", {"disposition": "ai_farewell"}),)},
         ),
     ]
+    if domain == "generic":
+        # generic 领域跳过采购/租赁专属软拒绝词表（biz_reject 触发词全是租赁业务词）。
+        rules = [rule for rule in rules if rule.id != "biz_reject_soft_guide"]
+    return rules
 
 
 def _clone_rule(rule: SkillRule) -> SkillRule:
@@ -1058,10 +1081,12 @@ class TurnPolicyEngine:
         call_state=None,
         skill_overrides: dict[str, dict[str, Any]] | None = None,
         enable_graded_breakers: bool = True,
+        domain: str = "procurement",
     ) -> None:
         self.buyer_short = buyer_short
         self.biz_short = biz_short
         self.supplier_short = supplier_short
+        self.domain = domain
         self.opening_line = opening_line or self._default_opening_line()
         self._local_opening_delivered: bool = False
         self._local_hello_streak: int = 0
@@ -1071,7 +1096,10 @@ class TurnPolicyEngine:
             str(k): dict(v) for k, v in (skill_overrides or {}).items() if isinstance(v, dict)
         }
         self._enable_graded_breakers: bool = bool(enable_graded_breakers)
-        self.skill_engine = SkillEngine(overrides=self._effective_skill_overrides())
+        self.skill_engine = SkillEngine(
+            rules=_default_skill_rules(self.domain),
+            overrides=self._effective_skill_overrides(),
+        )
 
     def _effective_skill_overrides(self) -> dict[str, dict[str, Any]]:
         effective: dict[str, dict[str, Any]] = {

@@ -38,6 +38,21 @@ ROBOTIC_RULES: tuple[tuple[re.Pattern[str], str, str], ...] = (
     (re.compile(r"智能询价助手"), "采购小陈", "自爆机器头衔"),
 )
 
+# 云蝠基准 Task 1 领域拆分：上表里的采购业务专属规则（替换文案会注入
+# 「替换型号 / 语音选型助手 / 工作微信 / 采购小陈」等采购业务词）。
+# 判定键是规则标签；GENERIC / PROCUREMENT 从 ROBOTIC_RULES 按标签派生，
+# 各自保持原相对顺序，ROBOTIC_RULES 本体的顺序与内容一个字都不动
+# （默认 procurement 路径的替换次序与 hits 顺序因此与拆分前完全一致）。
+PROCUREMENT_RULE_TAGS: frozenset[str] = frozenset(
+    {"对应款", "真人跟您沟通", "用这个号加您", "自爆机器头衔"}
+)
+PROCUREMENT_ROBOTIC_RULES: tuple[tuple[re.Pattern[str], str, str], ...] = tuple(
+    rule for rule in ROBOTIC_RULES if rule[2] in PROCUREMENT_RULE_TAGS
+)
+GENERIC_ROBOTIC_RULES: tuple[tuple[re.Pattern[str], str, str], ...] = tuple(
+    rule for rule in ROBOTIC_RULES if rule[2] not in PROCUREMENT_RULE_TAGS
+)
+
 # 仅检测不盲目硬替的书面腔词（用于回归打分与跨通频次告警）
 DETECT_ONLY_WORDS: tuple[str, ...] = (
     "首先",
@@ -109,14 +124,21 @@ def de_robotize_text(
     *,
     colleague_wechat_id: str | None = None,
     allowed_numbers: Sequence[str] | None = None,
+    domain: str = "procurement",
 ) -> tuple[str, list[str]]:
-    """0ms 替换机器人腔短语，返回 (口语化后文本, 命中的标签列表)。"""
+    """0ms 替换机器人腔短语，返回 (口语化后文本, 命中的标签列表)。
+
+    domain="generic"（云蝠轨道 B 等通用对话）时只遍历通用规则
+    ``GENERIC_ROBOTIC_RULES``，不注入采购业务专属替换词；
+    默认 ``"procurement"`` 与拆分前行为逐字一致。
+    """
     if not text:
         return text, []
     out = text
     hits: list[str] = []
     replaced = False
-    for pattern, repl, tag in ROBOTIC_RULES:
+    active_rules = GENERIC_ROBOTIC_RULES if domain == "generic" else ROBOTIC_RULES
+    for pattern, repl, tag in active_rules:
         if pattern.search(out):
             out = pattern.sub(repl, out)
             hits.append(tag)
