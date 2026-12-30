@@ -7,8 +7,10 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -794,6 +796,370 @@ class TrackBOpeningCollisionFilterTests(unittest.TestCase):
                     case["generic_role"]["opening_template"].strip(),
                     "撞车案例不得落盘",
                 )
+
+
+# =========================================================================
+# 长音频分片转写（流式 ASR 约 60 秒单连接上限修复）与 on_error 安全取错。
+# 背景（主会话实测）：paraformer-realtime-v2 流式任务单连接约 60 秒上限，
+# 116s 音频在 ~60s 处被服务端掐断（send_audio_frame 抛 InvalidParameter
+# "Speech recognition has stopped."）；SDK 的 RecognitionResult.__str__ 也会
+# 自崩（from_api_response 读 headers 抛 AttributeError）。以下测试全部 mock
+# （segmenter / recognizer 注入 + 假 dashscope 模块），绝不打真实 ASR/LLM API，
+# 也不在测试里运行 ffmpeg；时长探测用 stdlib wave 写真实 RIFF 头。
+# =========================================================================
+
+
+def _write_pcm_wav(path: Path, duration_s: float, rate: int = 16000) -> Path:
+    """写一个真实 RIFF 头的 16kHz 单声道静音 wav（供时长探测按头读取）。"""
+    import wave
+
+    frames = int(duration_s * rate)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(b"\x00\x00" * frames)
+    return path
+
+
+class PlanChunksTests(unittest.TestCase):
+    """plan_chunks：纯函数切片规划（短音频单片 / 117s 三片 / 0 负数容错）。"""
+
+    def test_plan_chunks_short_audio_is_single_chunk(self) -> None:
+        from scripts.yunfu_ingest import plan_chunks
+
+        self.assertEqual(plan_chunks(30.0), [(0.0, 30.0)])
+        # 边界：恰好等于上限仍是单片
+        self.assertEqual(plan_chunks(50.0), [(0.0, 50.0)])
+        # 自定义上限：10s 按 4s 切 → 3 片，最后一片可短
+        self.assertEqual(
+            plan_chunks(10.0, max_chunk_s=4.0),
+            [(0.0, 4.0), (4.0, 8.0), (8.0, 10.0)],
+        )
+
+    def test_plan_chunks_117s_yields_three_contiguous_chunks_within_limit(self) -> None:
+        from scripts.yunfu_ingest import plan_chunks
+
+        chunks = plan_chunks(117.0)
+        self.assertEqual(chunks, [(0.0, 50.0), (50.0, 100.0), (100.0, 117.0)])
+        for start, end in chunks:
+            self.assertLessEqual(end - start, 50.0)
+        # 连续无缝：每片起点等于上一片终点，整体覆盖 [0, duration]
+        self.assertEqual([c[0] for c in chunks[1:]], [c[1] for c in chunks[:-1]])
+        self.assertEqual(chunks[0][0], 0.0)
+        self.assertEqual(chunks[-1][1], 117.0)
+
+    def test_plan_chunks_tolerates_zero_negative_and_invalid_input(self) -> None:
+        from scripts.yunfu_ingest import plan_chunks
+
+        self.assertEqual(plan_chunks(0.0), [])
+        self.assertEqual(plan_chunks(-3.0), [])
+        self.assertEqual(plan_chunks(None), [])
+        self.assertEqual(plan_chunks(float("nan")), [])
+        self.assertEqual(plan_chunks(float("inf")), [])
+        self.assertEqual(plan_chunks("not-a-number"), [])
+
+
+class WavDurationProbeTests(unittest.TestCase):
+    """时长探测：wave 头解析优先；垃圾/缺失文件回落探测失败返回 None 不崩溃。"""
+
+    def test_reads_duration_from_real_wav_header(self) -> None:
+        from scripts.yunfu_ingest import _wav_duration_seconds
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-probe-"))
+        wav = _write_pcm_wav(tmp / "probe_117s.wav", 117.0)
+        self.assertAlmostEqual(_wav_duration_seconds(wav), 117.0, delta=0.01)
+
+    def test_garbage_or_missing_file_yields_none_instead_of_crashing(self) -> None:
+        from scripts.yunfu_ingest import _wav_duration_seconds
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-probe-garbage-"))
+        garbage = tmp / "garbage.wav"
+        garbage.write_bytes(b"P" * 100_000)  # 同旧测试的非 RIFF 假音频
+        self.assertIsNone(_wav_duration_seconds(garbage))
+        self.assertIsNone(_wav_duration_seconds(tmp / "missing.wav"))
+
+
+class _ChunkingRecognizer:
+    """mock recognizer：按调用次序给每片返回带 raw 时间戳的句子，可指定第 N 片抛错。"""
+
+    def __init__(self, fail_on_call: int | None = None) -> None:
+        self.calls: list[str] = []
+        self.fail_on_call = fail_on_call
+
+    def __call__(self, path) -> list[dict]:  # noqa: ANN001
+        self.calls.append(Path(path).name)
+        if self.fail_on_call is not None and len(self.calls) >= self.fail_on_call:
+            raise RuntimeError("mock: Speech recognition has stopped.")
+        index = len(self.calls) - 1
+        return [{"text": f"第{index + 1}片的一句话", "begin_ms": 500, "end_ms": 3000}]
+
+
+def _fake_segmenter(wav_path, work_dir) -> list[Path]:  # noqa: ANN001
+    """mock ffmpeg 分段：写 3 个空 chunk 文件（命名同 ffmpeg segment 产物）。"""
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    for i in range(3):
+        (work_dir / f"chunk_{i:03d}.wav").write_bytes(b"")
+    return sorted(work_dir.glob("chunk_*.wav"))
+
+
+class ChunkedTranscribeTests(unittest.TestCase):
+    """>50s 长音频：分片识别、偏移拼接、任一片失败整条失败（全 mock，不跑 ffmpeg/网络）。"""
+
+    def _long_wav(self, tmp: Path) -> Path:
+        return _write_pcm_wav(tmp / "long_117s.wav", 117.0)
+
+    def test_long_audio_recognizes_three_chunks_with_offset_joined_sentences(self) -> None:
+        from scripts.yunfu_ingest import transcribe_audio_cached
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-chunk-long-"))
+        cache = Path(tempfile.mkdtemp(prefix="yunfu-chunk-cache-long-"))
+        wav = self._long_wav(tmp)
+        recognizer = _ChunkingRecognizer()
+
+        payload = transcribe_audio_cached(
+            wav, cache, "asset_long_ok",
+            recognizer=recognizer, transcoder=_identity_transcoder, segmenter=_fake_segmenter,
+        )
+
+        self.assertIsNotNone(payload)
+        self.assertEqual(len(recognizer.calls), 3, "117s 应切成 3 片、各起一个独立识别任务")
+        self.assertEqual(
+            recognizer.calls, ["chunk_000.wav", "chunk_001.wav", "chunk_002.wav"]
+        )
+        # 偏移拼接：每片 raw begin/end (500/3000ms) + 片起始偏移 0/50000/100000ms
+        self.assertEqual(
+            [s["begin_ms"] for s in payload["sentences"]], [500, 50500, 100500]
+        )
+        self.assertEqual(
+            [s["end_ms"] for s in payload["sentences"]], [3000, 53000, 103000]
+        )
+        self.assertEqual(
+            [s["text"] for s in payload["sentences"]],
+            ["第1片的一句话", "第2片的一句话", "第3片的一句话"],
+        )
+        # 缓存结构兼容：仍是四字段，model 带 chunked 标记
+        self.assertTrue((cache / "asset_long_ok.json").is_file())
+        cached = json.loads((cache / "asset_long_ok.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(cached), ["asset_id", "model", "sentences", "transcribed_at"])
+        self.assertEqual(cached["asset_id"], "asset_long_ok")
+        self.assertIn("chunked", cached["model"])
+        # 缓存命中复用：不再调 ASR
+        again = transcribe_audio_cached(
+            wav, cache, "asset_long_ok",
+            recognizer=recognizer, transcoder=_identity_transcoder, segmenter=_fake_segmenter,
+        )
+        self.assertEqual(len(recognizer.calls), 3, "缓存命中不应重复调 ASR")
+        self.assertEqual(again, cached)
+
+    def test_second_chunk_failure_fails_whole_asset_without_cache(self) -> None:
+        from scripts.yunfu_ingest import transcribe_audio_cached
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-chunk-fail-"))
+        cache = Path(tempfile.mkdtemp(prefix="yunfu-chunk-cache-fail-"))
+        wav = self._long_wav(tmp)
+        recognizer = _ChunkingRecognizer(fail_on_call=2)
+
+        payload = transcribe_audio_cached(
+            wav, cache, "asset_long_bad",
+            recognizer=recognizer, transcoder=_identity_transcoder, segmenter=_fake_segmenter,
+        )
+
+        self.assertIsNone(payload)
+        self.assertEqual(
+            len(recognizer.calls), 2, "任一片失败即整条失败（失败即停，不再付第 3 片调用费）"
+        )
+        self.assertFalse((cache / "asset_long_bad.json").exists(), "失败不写缓存")
+
+    def test_chunk_count_mismatch_fails_whole_asset(self) -> None:
+        from scripts.yunfu_ingest import transcribe_audio_cached
+
+        def two_chunk_segmenter(wav_path, work_dir) -> list[Path]:  # noqa: ANN001
+            work_dir = Path(work_dir)
+            work_dir.mkdir(parents=True, exist_ok=True)
+            for i in range(2):
+                (work_dir / f"chunk_{i:03d}.wav").write_bytes(b"")
+            return sorted(work_dir.glob("chunk_*.wav"))
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-chunk-mismatch-"))
+        cache = Path(tempfile.mkdtemp(prefix="yunfu-chunk-cache-mismatch-"))
+        wav = self._long_wav(tmp)
+
+        payload = transcribe_audio_cached(
+            wav, cache, "asset_long_mismatch",
+            recognizer=_ChunkingRecognizer(), transcoder=_identity_transcoder,
+            segmenter=two_chunk_segmenter,
+        )
+
+        self.assertIsNone(payload, "切片数与规划不一致时按失败处理，不写半截缓存")
+        self.assertFalse((cache / "asset_long_mismatch.json").exists())
+
+    def test_short_audio_still_single_recognition_on_original_wav(self) -> None:
+        from scripts.yunfu_ingest import ASR_MODEL, transcribe_audio_cached
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-chunk-short-"))
+        cache = Path(tempfile.mkdtemp(prefix="yunfu-chunk-cache-short-"))
+        wav = _write_pcm_wav(tmp / "short_8s.wav", 8.0)
+        calls: list[str] = []
+
+        def recognizer(path) -> list[dict]:  # noqa: ANN001
+            calls.append(Path(path).name)
+            return [dict(s) for s in _CANNED_SENTENCES]
+
+        payload = transcribe_audio_cached(
+            wav, cache, "asset_short_ok",
+            recognizer=recognizer, transcoder=_identity_transcoder, segmenter=_fake_segmenter,
+        )
+
+        self.assertIsNotNone(payload)
+        self.assertEqual(
+            calls, ["short_8s.wav"], "短音频必须仍是单个识别任务、直接识别转码产物"
+        )
+        self.assertEqual(payload["model"], ASR_MODEL, "短音频不带 chunked 标记")
+        self.assertEqual(len(payload["sentences"]), len(_CANNED_SENTENCES))
+
+
+class _SdkCrashErrorResult:
+    """复刻主会话实测的 SDK 崩溃对象：无 message 属性，__str__ 直接抛 AttributeError。"""
+
+    def __str__(self) -> str:
+        raise AttributeError("'RecognitionResult' object has no attribute 'headers'")
+
+
+class _SentenceOnlyErrorResult:
+    """错误对象只有 get_sentence() 可用（message 缺失）。"""
+
+    def get_sentence(self) -> dict:
+        return {"code": "INVALID_PARAMETER", "message": None}
+
+
+class RecognitionErrorSafetyTests(unittest.TestCase):
+    """on_error 安全取错：SDK RecognitionResult.__str__ 会自崩，绝不能 str(result)。"""
+
+    def test_error_text_helper_never_crashes_on_weird_objects(self) -> None:
+        from scripts.yunfu_ingest import _recognition_error_text
+
+        text = _recognition_error_text(_SdkCrashErrorResult())
+        self.assertTrue(text)
+        self.assertIn("SdkCrashErrorResult", text, "兜底文本要带类型名，便于定位真实错误")
+
+    def test_error_text_helper_prefers_message_then_get_sentence(self) -> None:
+        from scripts.yunfu_ingest import _recognition_error_text
+
+        class _WithMessage:
+            message = "InvalidParameter: Speech recognition has stopped."
+
+        self.assertEqual(
+            _recognition_error_text(_WithMessage()),
+            "InvalidParameter: Speech recognition has stopped.",
+        )
+        self.assertEqual(_recognition_error_text(_SentenceOnlyErrorResult()), "INVALID_PARAMETER")
+
+
+class RecognitionCallbackFlowTests(unittest.TestCase):
+    """注入假 dashscope 模块驱动真实 _recognize_wav_sentences（不走网络）。"""
+
+    def _install_fake_dashscope(self, recognition_cls) -> None:  # noqa: ANN001
+        fake_root = types.ModuleType("dashscope")
+        fake_audio = types.ModuleType("dashscope.audio")
+        fake_asr = types.ModuleType("dashscope.audio.asr")
+
+        class _FakeRecognitionCallback:
+            pass
+
+        fake_asr.Recognition = recognition_cls
+        fake_asr.RecognitionCallback = _FakeRecognitionCallback
+        fake_audio.asr = fake_asr
+        fake_root.audio = fake_audio
+        self._saved_modules = {
+            name: sys.modules.get(name)
+            for name in ("dashscope", "dashscope.audio", "dashscope.audio.asr")
+        }
+        sys.modules["dashscope"] = fake_root
+        sys.modules["dashscope.audio"] = fake_audio
+        sys.modules["dashscope.audio.asr"] = fake_asr
+        self.addCleanup(self._restore_fake_dashscope)
+
+    def _restore_fake_dashscope(self) -> None:
+        for name, module in self._saved_modules.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+    def _set_mock_api_key(self) -> None:
+        os.environ["DASHSCOPE_API_KEY"] = "mock-key-for-unit-test"
+        self.addCleanup(os.environ.pop, "DASHSCOPE_API_KEY", None)
+
+    def _fake_recognition_cls(self, on_stop):  # noqa: ANN001
+        class _FakeRecognition:
+            def __init__(self, *, model, format, sample_rate, callback,
+                         semantic_punctuation_enabled):  # noqa: ANN001
+                self.callback = callback
+
+            def start(self) -> None:
+                return None
+
+            def send_audio_frame(self, chunk) -> None:  # noqa: ARG002
+                return None
+
+            def stop(self) -> None:
+                on_stop(self.callback)
+
+        return _FakeRecognition
+
+    def test_on_event_collects_sentence_end_sentences_only(self) -> None:
+        """锁定现状（特征测试）：on_event 只收 sentence_end 成句并规范化时间戳。
+        给改 on_error 前的旧 on_event 配方补的守卫；补完后已故意破坏验证会红再恢复。"""
+        from scripts.yunfu_ingest import _recognize_wav_sentences
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-onevent-"))
+        wav = _write_pcm_wav(tmp / "tiny.wav", 0.5)
+
+        class _FakeResult:
+            def __init__(self, sentence: dict) -> None:
+                self._sentence = sentence
+
+            def get_sentence(self) -> dict:
+                return self._sentence
+
+        def on_stop(callback) -> None:  # noqa: ANN001
+            callback.on_event(_FakeResult({
+                "sentence_end": True, "text": "  喂，你好。 ", "begin_time": 120, "end_time": 2100,
+            }))
+            callback.on_event(_FakeResult({
+                "sentence_end": False, "text": "半句不算", "begin_time": 2200, "end_time": 2600,
+            }))
+            callback.on_complete()
+
+        self._install_fake_dashscope(self._fake_recognition_cls(on_stop))
+        self._set_mock_api_key()
+
+        sentences = _recognize_wav_sentences(wav)
+        self.assertEqual(sentences, [{"text": "喂，你好。", "begin_ms": 120, "end_ms": 2100}])
+
+    def test_on_error_with_sdk_crash_object_records_text_and_raises_runtime_error(self) -> None:
+        from scripts.yunfu_ingest import _recognize_wav_sentences
+
+        tmp = Path(tempfile.mkdtemp(prefix="yunfu-onerror-"))
+        wav = _write_pcm_wav(tmp / "tiny.wav", 0.5)
+
+        def on_stop(callback) -> None:  # noqa: ANN001
+            # 服务端 ~60s 掐断时走的回调：怪对象无 message、__str__ 自崩
+            callback.on_error(_SdkCrashErrorResult())
+
+        self._install_fake_dashscope(self._fake_recognition_cls(on_stop))
+        self._set_mock_api_key()
+
+        with self.assertRaises(RuntimeError) as ctx:
+            _recognize_wav_sentences(wav)
+
+        message = str(ctx.exception)
+        self.assertIn("dashscope_asr_error", message)
+        self.assertIn(
+            "SdkCrashErrorResult", message, "真实错误文本（兜底类型名）必须进失败原因，不能被吞"
+        )
 
 
 if __name__ == "__main__":

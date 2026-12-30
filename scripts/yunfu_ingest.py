@@ -18,12 +18,15 @@ import asyncio
 import csv
 import hashlib
 import json
+import math
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -276,15 +279,22 @@ def assign_splits_by_asset(
 #
 # 技术结论（主会话实测）：此账号无 workspace，DashScope 文件转写 Transcription
 # API + OSS 上传路全被堵死，diarization 拿不到。唯一可行配方 = ffmpeg 转码 +
-# 流式 Recognition（paraformer-realtime-v2）。因此转写缓存保持纯 ASR 输出
-# （带时间戳的成句列表）；说话人轮次切分（S1/S2）与角色归属（agent/callee）
-# 交给 LLM 抽取器在抽取阶段一并完成。
+# 流式 Recognition（paraformer-realtime-v2），但流式任务单连接约 60 秒上限，
+# 长音频必须按 ≤ 50 秒分片逐片识别再按片起始偏移拼接（见 ASR_MAX_CHUNK_SECONDS）。
+# 因此转写缓存保持纯 ASR 输出（带时间戳的成句列表）；说话人轮次切分（S1/S2）
+# 与角色归属（agent/callee）交给 LLM 抽取器在抽取阶段一并完成。
 # =========================================================================
 
 #: ASR 模型与流式识别参数（主会话已用真实音频验证通过）
 ASR_MODEL = "paraformer-realtime-v2"
 ASR_SAMPLE_RATE = 16000
 ASR_FRAME_BYTES = 12800
+
+#: 流式 Recognition 单连接时长上限（主会话实测：约 60 秒——116 秒音频在 ~60s 处
+#: 被服务端掐断，send_audio_frame 抛 InvalidParameter "Speech recognition has
+#: stopped."）。超过该时长的音频切成 ≤ 50 秒的分片逐片识别（留安全余量）；
+#: 整段 ≤ 50 秒时保持单任务旧路径，行为不变。
+ASR_MAX_CHUNK_SECONDS = 50.0
 
 DEFAULT_SAMPLE_COUNT = 28
 DEFAULT_OUT_DIR = ROOT / "scripts" / "yunfu-benchmark"
@@ -351,6 +361,84 @@ def _dedupe_keep_order(values: list[str]) -> list[str]:
     return out
 
 
+def plan_chunks(
+    duration_s: float, max_chunk_s: float = ASR_MAX_CHUNK_SECONDS
+) -> list[tuple[float, float]]:
+    """把音频时长切成每片 ≤ max_chunk_s 的连续转写区间（纯函数，不做静音检测）。
+
+    ≤ max_chunk_s 直接 [(0, duration)] 单片；> max_chunk_s 简单均匀切，最后一片
+    可短（每片 ≤ max_chunk_s，区间连续无缝）。0、负数、NaN/inf、无法转数字的
+    输入一律容错返回 []（调用方按未知/无效时长处理）。
+    """
+    try:
+        duration = float(duration_s)
+        limit = float(max_chunk_s)
+    except (TypeError, ValueError):
+        return []
+    if not (math.isfinite(duration) and math.isfinite(limit)) or duration <= 0 or limit <= 0:
+        return []
+    if duration <= limit:
+        return [(0.0, duration)]
+    chunks: list[tuple[float, float]] = []
+    start = 0.0
+    while start < duration - 1e-9:  # 1e-9 容差吃掉浮点尾数，避免切出空尾片
+        end = min(start + limit, duration)
+        chunks.append((start, end))
+        start = end
+    return chunks
+
+
+def _wav_duration_seconds(path: Path) -> float | None:
+    """探测 wav 时长（秒）：先 wave 头解析（快、无子进程），失败回落 ffprobe。
+
+    自己的转码产物是标准 PCM wav，wave 头必能读；ffprobe 兜底覆盖非 PCM /
+    非标准头。两者都失败返回 None——调用方按未知时长处理（走单任务旧路径）。
+    """
+    try:
+        with wave.open(str(path), "rb") as wf:
+            frames = wf.getnframes()
+            frame_rate = wf.getframerate()
+        if frames > 0 and frame_rate > 0:
+            return frames / float(frame_rate)
+    except Exception:  # noqa: BLE001 — 非 RIFF / 非 PCM / 损坏头 → 回落 ffprobe
+        pass
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            check=True, capture_output=True, text=True, timeout=30,
+        )
+        return float(proc.stdout.strip())
+    except Exception:  # noqa: BLE001 — ffprobe 缺失/失败 → 未知时长
+        return None
+
+
+def _recognition_error_text(result: Any) -> str:
+    """安全取错文本：SDK 的 RecognitionResult.__str__ 会自崩（from_api_response
+    读 headers 抛 AttributeError），绝不能对 result 调 str()/f-string。
+
+    取错顺序：message 属性 → get_sentence() 返回 dict 里的 message/text/code
+    → 兜底带类型名的占位文本，保证 on_error 永不抛异常、错误可见。
+    """
+    message = getattr(result, "message", None)
+    if isinstance(message, str) and message.strip():
+        return message.strip()
+    try:
+        sentence = result.get_sentence()
+    except Exception:  # noqa: BLE001 — 怪对象 get_sentence 也可能崩
+        sentence = None
+    if isinstance(sentence, dict):
+        for key in ("message", "text", "code"):
+            value = sentence.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return f"<recognition error: {type(result).__name__}>"
+
+
 def _ffmpeg_transcode_16k_mono(source: Path) -> Path:
     """ffmpeg 统一转 16kHz 单声道 WAV；临时文件放系统 tempfile 目录。
 
@@ -401,7 +489,9 @@ def _recognize_wav_sentences(wav_path: Path) -> list[dict[str, Any]]:
                 )
 
         def on_error(self, result) -> None:  # noqa: ANN001
-            errors.append(str(result))
+            # 绝不能 str(result)：SDK RecognitionResult.__str__ 会自崩（读 headers
+            # 抛 AttributeError），错误会被吞并可能干扰主线程。走安全取错。
+            errors.append(_recognition_error_text(result))
 
         def on_complete(self) -> None:
             return None
@@ -423,6 +513,61 @@ def _recognize_wav_sentences(wav_path: Path) -> list[dict[str, Any]]:
     return sentences
 
 
+def _shift_sentence_ms(sentence: dict[str, Any], offset_ms: int) -> dict[str, Any]:
+    """把一片的句子时间戳加上该片的全局起始偏移（兼容 begin_ms/begin_time 两种键）。"""
+    shifted = dict(sentence)
+    for key_ms, key_time in (("begin_ms", "begin_time"), ("end_ms", "end_time")):
+        raw = shifted.get(key_ms, shifted.get(key_time))
+        if raw is not None:
+            shifted[key_ms] = (_int_or(raw, 0) or 0) + offset_ms
+    return shifted
+
+
+def _segment_wav_with_ffmpeg(wav_path: Path, work_dir: Path) -> list[Path]:
+    """ffmpeg segment 切片：每片 ≤ ASR_MAX_CHUNK_SECONDS，片内时间戳归零。
+
+    产物 chunk_000.wav 起按序号递增，与 plan_chunks 的片序一一对应。
+    """
+    work_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-i", str(wav_path),
+        "-f", "segment", "-segment_time", str(int(ASR_MAX_CHUNK_SECONDS)),
+        "-reset_timestamps", "1",
+        str(work_dir / "chunk_%03d.wav"),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return sorted(work_dir.glob("chunk_*.wav"))
+
+
+def _recognize_wav_in_chunks(
+    wav_path: Path,
+    chunks_plan: list[tuple[float, float]],
+    recognizer: Callable[[Path], list[dict[str, Any]]],
+    segmenter: Callable[[Path, Path], list[Path]],
+) -> list[dict[str, Any]]:
+    """长音频分片识别：切片后逐片起独立 Recognition，句子时间戳加回全局偏移。
+
+    任一片失败（切片数与规划不符、单片识别抛错）直接向上抛异常，由调用方按
+    整条失败处理（不写缓存）；失败即停，不再为剩余分片白付 ASR 调用费。
+    """
+    work_dir = Path(tempfile.mkdtemp(prefix="yunfu-chunks-"))
+    try:
+        chunk_files = segmenter(wav_path, work_dir)
+        if len(chunk_files) != len(chunks_plan):
+            raise RuntimeError(
+                f"chunk_count_mismatch: got {len(chunk_files)}, planned {len(chunks_plan)}"
+            )
+        sentences: list[dict[str, Any]] = []
+        for (start_s, _end_s), chunk_file in zip(chunks_plan, chunk_files):
+            offset_ms = int(round(start_s * 1000))
+            for sentence in recognizer(chunk_file):
+                sentences.append(_shift_sentence_ms(sentence, offset_ms))
+        return sentences
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
 def transcribe_audio_cached(
     wav_path: Path,
     cache_dir: Path,
@@ -430,15 +575,21 @@ def transcribe_audio_cached(
     *,
     recognizer: Callable[[Path], list[dict[str, Any]]] | None = None,
     transcoder: Callable[[Path], Path] | None = None,
+    segmenter: Callable[[Path, Path], list[Path]] | None = None,
     model: str = ASR_MODEL,
 ) -> dict[str, Any] | None:
     """带缓存的单条音频转写：缓存命中直接复用（不重复花钱调 ASR）。
 
     流程：查 `cache_dir/<asset_id>.json` → ffmpeg 转临时 16kHz 单声道 wav →
-    流式识别收集成句 → 规范化为 [{text, begin_ms, end_ms}] → 写缓存。
+    探测时长 → 流式识别收集成句 → 规范化为 [{text, begin_ms, end_ms}] → 写缓存。
+    长音频（> ASR_MAX_CHUNK_SECONDS，流式单连接实测约 60 秒被服务端掐断）按
+    ffmpeg 分片逐片起独立 Recognition 任务，各片句子时间戳加上片起始偏移后拼接；
+    任一片失败整条按失败处理（不写缓存）。时长探测失败时按未知时长走单任务
+    旧路径（行为与分片改造前完全一致）。
     返回 None（且不写缓存）的情形：ASR 返回空文本、ffmpeg/ASR 抛异常、缓存损坏
     以外的任何失败——调用方记入 failed_assets 继续处理其余素材，不崩溃。
-    缓存 JSON 结构：{asset_id, model, sentences, transcribed_at}。
+    缓存 JSON 结构：{asset_id, model, sentences, transcribed_at}（分片转写的
+    model 带 `+chunked` 标记，字段保持兼容）。
     """
     wav_path = Path(wav_path)
     cache_dir = Path(cache_dir)
@@ -453,11 +604,21 @@ def transcribe_audio_cached(
 
     recognizer = recognizer or _recognize_wav_sentences
     transcoder = transcoder or _ffmpeg_transcode_16k_mono
+    segmenter = segmenter or _segment_wav_with_ffmpeg
     tmp_path: Path | None = None
+    used_chunking = False
     try:
         tmp_path = transcoder(wav_path)
-        sentences = recognizer(tmp_path)
-    except Exception:  # noqa: BLE001 — 转码/ASR 失败按损坏素材处理，不崩溃
+        duration_s = _wav_duration_seconds(tmp_path)
+        chunks_plan = (
+            plan_chunks(duration_s, ASR_MAX_CHUNK_SECONDS) if duration_s is not None else []
+        )
+        if len(chunks_plan) <= 1:
+            sentences = recognizer(tmp_path)
+        else:
+            sentences = _recognize_wav_in_chunks(tmp_path, chunks_plan, recognizer, segmenter)
+            used_chunking = True
+    except Exception:  # noqa: BLE001 — 转码/切片/ASR 失败按损坏素材处理，不崩溃
         return None
     finally:
         if tmp_path is not None and tmp_path != wav_path:
@@ -482,7 +643,7 @@ def transcribe_audio_cached(
 
     payload = {
         "asset_id": str(asset_id),
-        "model": model,
+        "model": f"{model}+chunked" if used_chunking else model,
         "sentences": normalized,
         "transcribed_at": _utc_now_iso(),
     }
