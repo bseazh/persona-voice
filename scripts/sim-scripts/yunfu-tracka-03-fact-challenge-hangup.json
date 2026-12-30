@@ -1,0 +1,37 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_854fc7757303-MTA3 对方台词回放（split=dev, track=A, 原评分 3.8）。开场就被质问公司做什么、有没有资质。",
+ "title": "云蝠TrackA-03-fact-challenge-hangup",
+ "source_case_id": "asset_854fc7757303-MTA3",
+ "source_split": "dev",
+ "failure_mode": "沉默收尾·质问资质",
+ "why_picked": "开场就被质问公司做什么、有没有资质",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，你好，优易这边，你哪里？",
+  "觅拓？没听过啊。你哪家公司的，怎么知道我们号码的？",
+  "同行推荐？哪个同行啊。你这说话怎么这么顺溜，跟机器念稿似的，是不是机器人外呼啊？",
+  "还真是机器人啊。行了行了，绕来绕去的，没别的事我先挂了啊。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，你好，优易这边，你哪里？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "觅拓？没听过啊。你哪家公司的，怎么知道我们号码的？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "同行推荐？哪个同行啊。你这说话怎么这么顺溜，跟机器念稿似的，是不是机器人外呼啊？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "还真是机器人啊。行了行了，绕来绕去的，没别的事我先挂了啊。",
+   "delay_ms": 400
+  }
+ ]
+}

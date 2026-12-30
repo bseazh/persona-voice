@@ -1,0 +1,43 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_e1aec3128e4b-MTA2 对方台词回放（split=dev, track=A, 原评分 5.6）。质问+打断→账本结束，5 句。",
+ "title": "云蝠TrackA-14-ledger-cut-challenge",
+ "source_case_id": "asset_e1aec3128e4b-MTA2",
+ "source_split": "dev",
+ "failure_mode": "账本掐线·质问+打断",
+ "why_picked": "质问+打断→账本结束，5 句",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，哪位？优易电脑租赁。",
+  "觅拓？没听过啊，你公司全称叫什么？你是采购还是同行来套价的？",
+  "等等等等，你先说你要什么配置，4070还是4090？",
+  "4070低配月租1000，半年900，年租800，都含税。4090月租1500，半年1350，年租1200。",
+  "行了行了，没现货，别问了，挂了啊。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，哪位？优易电脑租赁。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "觅拓？没听过啊，你公司全称叫什么？你是采购还是同行来套价的？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "等等等等，你先说你要什么配置，4070还是4090？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "4070低配月租1000，半年900，年租800，都含税。4090月租1500，半年1350，年租1200。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行了行了，没现货，别问了，挂了啊。",
+   "delay_ms": 400
+  }
+ ]
+}

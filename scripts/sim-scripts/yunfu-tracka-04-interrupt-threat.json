@@ -1,0 +1,37 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_5b5b4f63930f-MTA2 对方台词回放（split=dev, track=A, 原评分 7.8）。对方抢话打断+催微信，4 句极短。",
+ "title": "云蝠TrackA-04-interrupt-threat",
+ "source_case_id": "asset_5b5b4f63930f-MTA2",
+ "source_split": "dev",
+ "failure_mode": "沉默收尾·打断",
+ "why_picked": "对方抢话打断+催微信，4 句极短",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，哪位？优易电脑租赁。",
+  "等等等等，你直接说几台、租多久，我这边正忙着装机呢。",
+  "行，这个量有货。具体报价细的咱不在这唠了，你加我微信吧，微信就是这个手机号，把配置单发过来，我晚点回你。",
+  "行行，微信上说，我先挂了，这边还有客户等着呢。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，哪位？优易电脑租赁。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "等等等等，你直接说几台、租多久，我这边正忙着装机呢。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行，这个量有货。具体报价细的咱不在这唠了，你加我微信吧，微信就是这个手机号，把配置单发过来，我晚点回你。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行行，微信上说，我先挂了，这边还有客户等着呢。",
+   "delay_ms": 400
+  }
+ ]
+}

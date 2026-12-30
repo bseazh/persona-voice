@@ -1,0 +1,37 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_6d1b30b7a1da-MTA2 对方台词回放（split=dev, track=A, 原评分 6.6）。低配不单租、推高配。",
+ "title": "云蝠TrackA-06-partial-reject",
+ "source_case_id": "asset_6d1b30b7a1da-MTA2",
+ "source_split": "dev",
+ "failure_mode": "沉默收尾·部分拒绝",
+ "why_picked": "低配不单租、推高配",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，哪位啊？",
+  "4070和4090是吧，都有现货。不过我先说一句，4070那档真没必要租，租金算下来还不如你直接买一台划算，我劝你别打听了。4090要几台？",
+  "这样吧，你加我微信，把配置单发过来，我这边正忙着呢，微信就是我这个手机号。",
+  "对，就这个号。加上了把配置单发过来就行，我这边还有别的事，先挂了啊。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，哪位啊？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "4070和4090是吧，都有现货。不过我先说一句，4070那档真没必要租，租金算下来还不如你直接买一台划算，我劝你别打听了。4090要几台？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "这样吧，你加我微信，把配置单发过来，我这边正忙着呢，微信就是我这个手机号。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "对，就这个号。加上了把配置单发过来就行，我这边还有别的事，先挂了啊。",
+   "delay_ms": 400
+  }
+ ]
+}

@@ -1,0 +1,97 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_122247456d23-MTA3 对方台词回放（split=dev, track=A, 原评分 6.0）。不耐烦+打断+识破三重，14 句。",
+ "title": "云蝠TrackA-15-ledger-cut-hangup",
+ "source_case_id": "asset_122247456d23-MTA3",
+ "source_split": "dev",
+ "failure_mode": "账本掐线·不耐烦",
+ "why_picked": "不耐烦+打断+识破三重，14 句",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，你好，找谁？",
+  "4070 和 4090 都有现货，你要租多久？",
+  "你这边是真人还是机器人啊？说话怎么这么一套一套的，配置租期都报得整整齐齐的。",
+  "哦，AI 啊。行吧，4070 半年 900 一台，4090 半年 1350 一台，都是含税价。",
+  "对，含税，能开 13% 专票。押金押一付一。",
+  "付款后 3 天到深圳。你还有别的问题吗？",
+  "行了行了，你就说你要几台吧。",
+  "我这会儿有客户，先这样吧，回头再说。",
+  "加吧，就这个手机号，微信同号。方案我回头有空发你。",
+  "行，知道了。就这样吧。",
+  "嗯，挂了。",
+  "嗯，再见。",
+  "嗯。",
+  "喂？还在吗？不说话我挂了啊。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，你好，找谁？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "4070 和 4090 都有现货，你要租多久？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "你这边是真人还是机器人啊？说话怎么这么一套一套的，配置租期都报得整整齐齐的。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "哦，AI 啊。行吧，4070 半年 900 一台，4090 半年 1350 一台，都是含税价。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "对，含税，能开 13% 专票。押金押一付一。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "付款后 3 天到深圳。你还有别的问题吗？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行了行了，你就说你要几台吧。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "我这会儿有客户，先这样吧，回头再说。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "加吧，就这个手机号，微信同号。方案我回头有空发你。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行，知道了。就这样吧。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "嗯，挂了。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "嗯，再见。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "嗯。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "喂？还在吗？不说话我挂了啊。",
+   "delay_ms": 400
+  }
+ ]
+}

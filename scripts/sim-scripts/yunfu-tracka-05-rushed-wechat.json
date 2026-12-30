@@ -1,0 +1,43 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_7bcbaeeb0d81-MTA3 对方台词回放（split=dev, track=A, 原评分 7.8）。纯催加微信不走电话。",
+ "title": "云蝠TrackA-05-rushed-wechat",
+ "source_case_id": "asset_7bcbaeeb0d81-MTA3",
+ "source_split": "dev",
+ "failure_mode": "沉默收尾·催加微信",
+ "why_picked": "纯催加微信不走电话",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，你好，优易。",
+  "4070低配月租1000含税，4090高配1500含税，都是月付押一付一。",
+  "4070还剩6台，4090有3台现货。这样吧，你加我微信，把配置单发过来，我这边忙着呢。",
+  "微信就这个手机号，加过来直接说配置单。",
+  "行了行了，微信上说，我这边还有客户，先挂了啊。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，你好，优易。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "4070低配月租1000含税，4090高配1500含税，都是月付押一付一。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "4070还剩6台，4090有3台现货。这样吧，你加我微信，把配置单发过来，我这边忙着呢。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "微信就这个手机号，加过来直接说配置单。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行了行了，微信上说，我这边还有客户，先挂了啊。",
+   "delay_ms": 400
+  }
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_f629db9f8c31-MTA1 对方台词回放（split=dev, track=A, 原评分 3.6）。最短最典型：「不然我先挂了啊」→AI 沉默。",
+ "title": "云蝠TrackA-01-threat-hangup-ai",
+ "source_case_id": "asset_f629db9f8c31-MTA1",
+ "source_split": "dev",
+ "failure_mode": "沉默收尾·威胁挂断",
+ "why_picked": "最短最典型：「不然我先挂了啊」→AI 沉默",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，哪位？优易电脑租赁。",
+  "觅拓？没听过啊，你们公司做什么的？有采购资质吗？",
+  "你那边是真人还是机器人啊？怎么说话跟念稿子似的，一句一句这么匀。",
+  "行了行了，我这边还有客户呢。4070低配月租一千含税，4090高配一千五含税，你要问细节就加微信，就是我接电话这个手机号，不然我先挂了啊。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，哪位？优易电脑租赁。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "觅拓？没听过啊，你们公司做什么的？有采购资质吗？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "你那边是真人还是机器人啊？怎么说话跟念稿子似的，一句一句这么匀。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行了行了，我这边还有客户呢。4070低配月租一千含税，4090高配一千五含税，你要问细节就加微信，就是我接电话这个手机号，不然我先挂了啊。",
+   "delay_ms": 400
+  }
+ ]
+}

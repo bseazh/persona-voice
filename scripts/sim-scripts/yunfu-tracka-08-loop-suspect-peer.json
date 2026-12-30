@@ -1,0 +1,109 @@
+{
+ "_comment": "云蝠 V2 全量 dev 集 asset_50e7ae8c50a8-MTA2 对方台词回放（split=dev, track=A, 原评分 6.0）。「是不是同行套价」→反复确认价格→16 轮。",
+ "title": "云蝠TrackA-08-loop-suspect-peer",
+ "source_case_id": "asset_50e7ae8c50a8-MTA2",
+ "source_split": "dev",
+ "failure_mode": "死循环·被当同行",
+ "why_picked": "「是不是同行套价」→反复确认价格→16 轮",
+ "profile_id": "workstation_rental_dual",
+ "lines": [
+  "喂，哪位啊？",
+  "你哪家的？是不是同行啊，一上来就问两档报价。",
+  "行吧，4070低配现货六台，一千一个月含税；4090高配三台，一千五一个月含税。你要细的东西多，加我微信发配置单，电话里讲不完。",
+  "4070是一千，别记错了啊，一千含税月租。",
+  "对，就这么个情况。你要租多久？半年和年租价格还不一样，细节你加微信我发你。",
+  "半年的话4070九百、4090一千三百五，都是含税月租，付款后三天到深圳。",
+  "行行行，先这样吧，剩下的你加微信聊。",
+  "微信就是接电话这个手机号，加吧，先这样。",
+  "好，微信上聊。",
+  "行，先这样。",
+  "嗯，再见。",
+  "嗯。",
+  "挂了哈。",
+  "行，微信上说吧，挂了。",
+  "行行行，先这样吧。",
+  "嗯，再见。"
+ ],
+ "turns": [
+  {
+   "speaker": "supplier",
+   "text": "喂，哪位啊？",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "你哪家的？是不是同行啊，一上来就问两档报价。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行吧，4070低配现货六台，一千一个月含税；4090高配三台，一千五一个月含税。你要细的东西多，加我微信发配置单，电话里讲不完。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "4070是一千，别记错了啊，一千含税月租。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "对，就这么个情况。你要租多久？半年和年租价格还不一样，细节你加微信我发你。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "半年的话4070九百、4090一千三百五，都是含税月租，付款后三天到深圳。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行行行，先这样吧，剩下的你加微信聊。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "微信就是接电话这个手机号，加吧，先这样。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "好，微信上聊。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行，先这样。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "嗯，再见。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "嗯。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "挂了哈。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行，微信上说吧，挂了。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "行行行，先这样吧。",
+   "delay_ms": 400
+  },
+  {
+   "speaker": "supplier",
+   "text": "嗯，再见。",
+   "delay_ms": 400
+  }
+ ]
+}
