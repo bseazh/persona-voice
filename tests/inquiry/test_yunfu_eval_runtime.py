@@ -714,6 +714,143 @@ class EvalReportTests(unittest.TestCase):
                          "split 缺失的案例按非 dev 处理，只进聚合视图")
 
 
+# ── 云蝠基准 Task 1：diff_showcase 前后对比档（防 holdout 泄漏 + 打分规则说明）──
+
+_DIFF_JUDGE_DIMS = (
+    "like_human",
+    "natural_transition",
+    "not_formlike",
+    "recovery_under_friction",
+    "spoken_rhythm",
+)
+
+
+def _diff_judge(score, reason):
+    """与 CalibratedFluencyJudge 输出同构的最小评委分（5 维等分 + reasons）。"""
+    judge = {dim: score for dim in _DIFF_JUDGE_DIMS}
+    judge["reasons"] = {"like_human": reason}
+    return judge
+
+
+def _diff_item(case_id, split, score, *, transcript="", track="A",
+               tags=("multi_question",), judge=None):
+    """results.json 单案例最小同构样本（render_diff_showcase 的输入契约）。"""
+    return {
+        "case_id": case_id,
+        "kind": "multiturn",
+        "track": track,
+        "split": split,
+        "phenomenon_tags": list(tags),
+        "score": score,
+        "judge": judge,
+        "hard_failures": [],
+        "assertion_failures": [],
+        "transcript": transcript,
+    }
+
+
+class DiffShowcaseTests(unittest.TestCase):
+    """diff_showcase：打分规则说明 + dev 前后逐字稿对比 + 防 holdout 泄漏铁律。"""
+
+    def test_diff_showcase_only_includes_dev_transcripts_and_scoring_rubric(self) -> None:
+        from scripts.yunfu_eval import render_diff_showcase
+
+        before_line = "直接报月租/半年租/年租价，有无现货、多久能送到深圳南山？"
+        after_line = "行，数我记下了。您先看哪一档？我按档给您报个实在价。"
+        before_reason = "一句连抛五个问题，像念清单不像对话。"
+        after_reason = "轻确认不逐字复读，顺着对方话头推进。"
+        holdout_line = "这批精密设备的检修窗口只定在周三下午三点。"
+
+        baseline = {"items": [
+            _diff_item("dev_gain", "dev", 3.0, transcript=f"AI：{before_line}",
+                       judge=_diff_judge(3.0, before_reason)),
+            _diff_item("dev_drop", "dev", 8.0, transcript="AI：退步案例修改前的完整台词呀。",
+                       judge=_diff_judge(8.0, "修改前接话自然。")),
+            _diff_item("dev_tb", "dev", 6.0, track="B", transcript="AI：轨道 B 修改前台词。",
+                       judge=_diff_judge(6.0, "修改前节奏尚可。")),
+            _diff_item("holdout_jump", "holdout", 2.0, transcript=f"AI：{holdout_line}",
+                       judge=_diff_judge(2.0, "holdout 修改前理由。")),
+        ]}
+        current = {"items": [
+            _diff_item("dev_gain", "dev", 7.5, transcript=f"AI：{after_line}",
+                       judge=_diff_judge(7.5, after_reason)),
+            _diff_item("dev_drop", "dev", 5.5, transcript="AI：退步案例修改后的台词呢。",
+                       judge=_diff_judge(5.5, "修改后开始复读对方报价。")),
+            _diff_item("dev_tb", "dev", 6.5, track="B", transcript="AI：轨道 B 修改后台词。",
+                       judge=_diff_judge(6.5, "修改后节奏更顺。")),
+            _diff_item("holdout_jump", "holdout", 9.0, transcript=f"AI：{holdout_line}",
+                       judge=_diff_judge(9.0, "holdout 修改后理由。")),
+        ]}
+
+        doc = render_diff_showcase(current, baseline)
+
+        # 1) 打分规则说明放开头：5 维名 + 0–10 口径 + 阈值 + 硬指标 + 预警 + 锚点。
+        rubric = doc.split("## 前后整体分数对比")[0]
+        for dim in _DIFF_JUDGE_DIMS:
+            self.assertIn(dim, rubric, f"维度名 {dim} 必须写进打分规则说明")
+        self.assertIn("0–10", rubric, "5 维 0–10 分口径说明")
+        self.assertIn("< 5.0", rubric, "低分坏案例阈值 < 5.0")
+        self.assertIn("> 80 字", rubric, "超长轮字数阈值口径")
+        self.assertIn("0.3", rubric, "超长轮占比阈值")
+        self.assertIn("0.8", rubric, "相邻轮重复度 jaccard 阈值")
+        self.assertIn("≥ 5", rubric, "机器人腔命中阈值")
+        self.assertIn("+0.5", rubric, "过拟合预警 dev 涨幅阈值")
+        self.assertIn("-0.3", rubric, "过拟合预警 holdout 跌幅阈值")
+        self.assertIn("过拟合", rubric)
+        self.assertIn("锚点", rubric, "评委校准锚点机制说明")
+
+        # 2) 前后整体分数对比：总分 / 分轨 / 分切分都在聚合表（holdout 只进聚合）。
+        self.assertIn("| 总分 |", doc)
+        self.assertIn("| Track A |", doc)
+        self.assertIn("| Track B |", doc)
+        self.assertIn("| dev |", doc)
+        self.assertIn("| holdout |", doc)
+        self.assertIn("+4.500", doc, "dev 进步案例的涨跌 Δ")
+
+        # 3) dev 案例前后完整逐字稿与评委理由展开（进步按幅度降序，退步也有）。
+        self.assertIn("dev_gain", doc)
+        self.assertIn(before_line, doc, "dev 进步案例的修改前逐字稿")
+        self.assertIn(after_line, doc, "dev 进步案例的修改后逐字稿")
+        self.assertIn(before_reason, doc)
+        self.assertIn(after_reason, doc)
+        self.assertIn("dev_drop", doc, "退步案例也要展示（最多 2 例）")
+        self.assertIn("退步案例修改前的完整台词呀。", doc)
+        self.assertIn("退步案例修改后的台词呢。", doc)
+        self.assertLess(doc.index("dev_gain"), doc.index("dev_drop"),
+                        "进步案例按提升幅度降序排在退步案例之前")
+
+        # 4) 防泄漏铁律：holdout 台词与其评委理由绝不出现（涨得再猛也不展开）。
+        self.assertNotIn(holdout_line, doc, "holdout 台词不得出现")
+        self.assertNotIn("检修窗口", doc, "holdout 台词子串不得出现")
+        self.assertNotIn("holdout 修改前理由", doc)
+        self.assertNotIn("holdout 修改后理由", doc)
+
+    def test_diff_showcase_tolerates_missing_pairs_and_none_scores(self) -> None:
+        from scripts.yunfu_eval import render_diff_showcase
+
+        baseline = {"items": [
+            _diff_item("only_base", "dev", 4.0, transcript="AI：只在基线出现的 dev 台词。"),
+            _diff_item("none_score", "dev", 6.0, transcript="AI：任一侧 None 分的台词一。"),
+        ]}
+        current = {"items": [
+            _diff_item("only_cur", "dev", 9.0, transcript="AI：只在当前出现的 dev 台词。"),
+            _diff_item("none_score", "dev", None, transcript="AI：任一侧 None 分的台词二。"),
+            {"case_id": None, "kind": "multiturn", "track": "A", "split": "dev",
+             "phenomenon_tags": [], "score": 8.0, "judge": None,
+             "hard_failures": [], "assertion_failures": [],
+             "transcript": "AI：case_id 缺失的台词。"},
+        ]}
+
+        doc = render_diff_showcase(current, baseline, max_cases=3)
+
+        self.assertIn("打分规则", doc, "缺配对时文档结构仍然完整")
+        self.assertIn("| dev |", doc, "聚合分数表仍在")
+        self.assertNotIn("只在基线出现的 dev 台词。", doc, "无配对对象的基线案例不展开")
+        self.assertNotIn("只在当前出现的 dev 台词。", doc, "无配对对象的当前案例不展开")
+        self.assertNotIn("任一侧 None 分的台词", doc, "None 分配对不展开逐字稿")
+        self.assertNotIn("case_id 缺失的台词。", doc, "case_id 缺失的案例不展开")
+
+
 class SnapshotAssertionTests(unittest.TestCase):
     """单轮快照确定性断言：长度 / 禁语 / 不得挂断 / expected_action。"""
 

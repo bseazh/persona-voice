@@ -20,6 +20,10 @@
 时 summary 顶部标「疑似过拟合预警」**；评委 null / 缺 split 一律优雅降级不除零。
 bad_cases.md **强制只展开 split=="dev" 的逐字稿与归因**，holdout（及切分缺失）案例
 只报 case_id/分数/现象标签与聚合涨跌，绝不出现其任何具体台词——防人工看盲测题过拟合。
+``--compare`` 另落 ``diff_showcase.md``（``render_diff_showcase`` 纯函数）：打分规则
+说明（5 维 0–10 口径 / 硬指标 / 过拟合预警 / 评委锚点）+ 前后聚合分数对比 + 精选
+dev 案例修改前后完整逐字稿与评委理由（进步 Top ``max_cases - 2`` + 退步最多 2 例），
+与 bad_cases.md 同一条防泄漏铁律：holdout/切分缺失案例绝不出现台词。
 
 红线：不导入 livekit/拨号模块；不打印 .env 值。默认目录只是常量（真实基准文件由
 Task 7 入库流水线生成），本模块只在运行时按 ``--cases-dir`` 读取。
@@ -515,6 +519,254 @@ def render_reports(
     summary_md = _render_summary(results or {}, items, base_items)
     bad_cases_md = _render_bad_cases(items, base_items)
     return summary_md, bad_cases_md
+
+
+# ── diff_showcase（纯函数）：--compare 的 Leader 汇报级前后对比档 ─────────────
+
+# 5 维流畅自然度的人类可读定义（维度名以 FLUENCY_JUDGE_DIMENSIONS 为准）。
+_FLUENCY_DIM_DESCRIPTIONS: dict[str, str] = {
+    "like_human": "像真人：语气与措辞贴近真人对接，没有客服腔、翻译腔与背稿感",
+    "natural_transition": "过渡自然：顺着对方上一轮的话头推进，不硬转话题、不无视对方发言",
+    "not_formlike": "不像表单：不逐项念清单式内容，没有书面公文腔与括号舞台说明",
+    "recovery_under_friction": "受挫恢复：被质疑、打断或推脱（如催加微信）时不硬顶复读，能自然缓冲接住",
+    "spoken_rhythm": "口语节奏：短句为主、长短有变化、断句自然，不连珠炮也不机械停顿",
+}
+
+
+def _score_value(item: dict[str, Any]) -> float | None:
+    """单案例综合分；评委 null / 非法类型一律按缺失（None）降级。"""
+    score = (item or {}).get("score")
+    if isinstance(score, (int, float)) and not isinstance(score, bool):
+        return float(score)
+    return None
+
+
+def _judge_notes(judge: Any) -> str:
+    """评委 5 维分与理由一行化；评委缺失 / 维度缺失优雅降级，不崩溃。"""
+    from services.conversation.simulated_call import FLUENCY_JUDGE_DIMENSIONS
+
+    if not isinstance(judge, dict):
+        return "评委分缺失（评审失败）"
+    reasons = judge.get("reasons") if isinstance(judge.get("reasons"), dict) else {}
+    parts: list[str] = []
+    for dim in FLUENCY_JUDGE_DIMENSIONS:
+        value = judge.get(dim)
+        value_text = (
+            _fmt(float(value))
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            else MISSING
+        )
+        reason = str((reasons or {}).get(dim) or "").strip()
+        parts.append(
+            f"{dim} {value_text}/10：{reason}" if reason else f"{dim} {value_text}/10"
+        )
+    return "；".join(parts)
+
+
+def _rubric_lines() -> list[str]:
+    """5 维打分口径逐条说明（维度名以评委同一份常量为准）。"""
+    from services.conversation.simulated_call import FLUENCY_JUDGE_DIMENSIONS
+
+    return [
+        f"- `{dim}`（0–10 分）：{_FLUENCY_DIM_DESCRIPTIONS.get(dim, '定义见评委提示词')}"
+        for dim in FLUENCY_JUDGE_DIMENSIONS
+    ]
+
+
+def _select_showcase_pairs(
+    items: list[dict[str, Any]],
+    base_items: list[dict[str, Any]],
+    max_cases: int,
+) -> tuple[list[tuple[float, dict[str, Any], dict[str, Any]]],
+           list[tuple[float, dict[str, Any], dict[str, Any]]], int]:
+    """按 case_id 精确配对，挑选 dev 前后对比案例。
+
+    **防盲测泄漏铁律**：只有当前与基线两侧 split 都是 dev 的配对才允许展开逐字稿
+    （``_item_split`` 把缺失/非法 split 归为「未标注」，天然挡住）；holdout 案例只进
+    聚合分数表，绝不展开台词或评委理由。任一侧评委分缺失（None）的配对跳过并计数，
+    如实披露。返回（进步对 Δ 降序、退步对 Δ 升序、因缺分跳过的 dev 配对数）；
+    进步取 Top ``max_cases - 2``、退步最多 2 例。
+    """
+    base_index: dict[Any, dict[str, Any]] = {}
+    for item in base_items:
+        cid = item.get("case_id")
+        if cid is not None and cid not in base_index:
+            base_index[cid] = item
+    improved: list[tuple[float, dict[str, Any], dict[str, Any]]] = []
+    regressed: list[tuple[float, dict[str, Any], dict[str, Any]]] = []
+    skipped_missing_score = 0
+    seen: set[Any] = set()
+    for cur in items:
+        cid = cur.get("case_id")
+        if cid is None or cid in seen:
+            continue
+        seen.add(cid)
+        base = base_index.get(cid)
+        if base is None:
+            continue
+        if _item_split(cur) != "dev" or _item_split(base) != "dev":
+            continue
+        cur_score = _score_value(cur)
+        base_score = _score_value(base)
+        if cur_score is None or base_score is None:
+            skipped_missing_score += 1
+            continue
+        delta = round(cur_score - base_score, 3)
+        if delta > 0:
+            improved.append((delta, cur, base))
+        elif delta < 0:
+            regressed.append((delta, cur, base))
+    improved.sort(key=lambda p: (-p[0], str(p[1].get("case_id"))))
+    regressed.sort(key=lambda p: (p[0], str(p[1].get("case_id"))))
+    return improved[: max(0, max_cases - 2)], regressed[:2], skipped_missing_score
+
+
+def _render_showcase_case(
+    delta: float, cur: dict[str, Any], base: dict[str, Any], *, improved: bool
+) -> list[str]:
+    """单个 dev 配对案例的修改前后完整逐字稿与评委理由。"""
+    label = "进步" if improved else "退步"
+    track = str(cur.get("track") or "?")
+    tags = "、".join(str(t) for t in (cur.get("phenomenon_tags") or [])) or "无"
+    cur_score = _score_value(cur)
+    base_score = _score_value(base)
+    return [
+        f"### 【{label}】{cur.get('case_id')}"
+        f"（Track {track} · dev：{_fmt(base_score)} → {_fmt(cur_score)}，"
+        f"Δ {_fmt(delta, signed=True)}）",
+        f"- 现象标签：{tags}",
+        f"- 修改前得分 {_fmt(base_score)}，评委理由：{_judge_notes(base.get('judge'))}",
+        "```text",
+        str(base.get("transcript") or "（逐字稿缺失）"),
+        "```",
+        f"- 修改后得分 {_fmt(cur_score)}，评委理由：{_judge_notes(cur.get('judge'))}",
+        "```text",
+        str(cur.get("transcript") or "（逐字稿缺失）"),
+        "```",
+        "",
+    ]
+
+
+def render_diff_showcase(
+    results: dict[str, Any], baseline: dict[str, Any], *, max_cases: int = 8
+) -> str:
+    """从当前与基线 results.json 渲染 diff_showcase.md（Leader 汇报级，纯函数）。
+
+    结构：打分规则说明（5 维 0–10 口径 / 低分坏案例阈值 / 硬指标 / 过拟合预警 /
+    评委锚点机制）→ 前后整体分数对比（总分 / 分轨 / 分切分）→ 现象标签涨跌 →
+    精选 dev 案例修改前后完整逐字稿对比（进步 Top ``max_cases - 2`` + 退步最多 2 例，
+    按分数提升幅度降序）。case_id 精确配对；任一侧缺失 / 评委 None 分优雅降级
+    （跳过并如实披露数量），不崩溃。
+
+    **防盲测泄漏铁律**：逐字稿与评委理由只展开当前与基线两侧 split 都是 dev 的配对；
+    holdout 与切分缺失案例只进聚合分数表，绝不出现任何台词。
+    """
+    items = list((results or {}).get("items") or [])
+    base_items = list((baseline or {}).get("items") or [])
+    lines: list[str] = [
+        "# 云蝠基准调优前后对比（diff_showcase）",
+        "",
+        "> 防盲测泄漏：本档逐字稿与评委理由只来自 split=dev 配对案例；",
+        "> holdout 与切分缺失案例只进下面的聚合分数表，绝不出现任何台词。",
+        "",
+        "## 打分规则说明",
+        "",
+        "### 5 维流畅自然度（每维 0–10 分，综合分 = 5 维均值）",
+        *_rubric_lines(),
+        "",
+        "### 阈值与硬指标口径（整通 AI 侧，确定性可复现）",
+        f"- 低分坏案例阈值：综合分 < {BAD_CASE_SCORE_THRESHOLD}，或有任一硬指标/快照断言失败。",
+        f"- 超长轮：单轮 AI 发言 > {LONG_TURN_CHARS} 字记为超长轮，超长轮占比 > "
+        f"{HARD_LONG_TURN_RATIO} 判失败（同时关注平均每轮字数）。",
+        f"- 相邻轮重复度：相邻 AI 轮字级 bigram jaccard 峰值 ≥ {HARD_NEIGHBOR_JACCARD} 判自我复读。",
+        f"- 机器人腔命中：全通机器人腔标签命中 ≥ {HARD_ROBOTIC_HITS} 处判失败。",
+        "",
+        "### 过拟合预警规则",
+        f"- dev 均分较基线涨幅 ≥ +{OVERFIT_DEV_RISE:.1f} 且 holdout 均分 Δ ≤ "
+        f"{OVERFIT_HOLDOUT_DROP:.1f} 时，summary.md 顶部标红「疑似过拟合预警」——"
+        "改动疑似只在开发集起效，先别上线。",
+        "",
+        "### 评委校准锚点",
+        "- 评委打分前用真实云蝠好/坏片段人工冻结为校准锚点（judge_anchors.json，"
+        "--anchors 注入）统一 0–10 打分口径；锚点缺失时退化为无锚点校准并在 summary 注明。",
+        "",
+    ]
+
+    # 前后整体分数对比（总分 / 分轨 / 分切分；holdout 只在此聚合出现）。
+    lines.append("## 前后整体分数对比")
+    lines.append("")
+    lines.append("| 组 | 基线均分 | 当前均分 | Δ |")
+    lines.append("|---|---|---|---|")
+
+    def _row(label: str, group: list[dict[str, Any]], base_group: list[dict[str, Any]]) -> None:
+        cur_mean = _mean_score(group)
+        base_mean = _mean_score(base_group)
+        delta = (
+            round(cur_mean - base_mean, 3)
+            if cur_mean is not None and base_mean is not None else None
+        )
+        lines.append(
+            f"| {label} | {_fmt(base_mean)} | {_fmt(cur_mean)} | {_fmt(delta, signed=True)} |"
+        )
+
+    by_track = _group_by(items, lambda i: str(i.get("track") or "?"))
+    base_by_track = _group_by(base_items, lambda i: str(i.get("track") or "?"))
+    by_split = _group_by(items, _item_split)
+    base_by_split = _group_by(base_items, _item_split)
+    _row("总分", items, base_items)
+    for track, group in sorted(by_track.items()):
+        _row(f"Track {track}", group, base_by_track.get(track, []))
+    for split in ("dev", "holdout", "未标注"):
+        if split in by_split:
+            _row(split, by_split[split], base_by_split.get(split, []))
+    lines.append("")
+
+    # 现象标签涨跌表。
+    lines.append("### 现象标签涨跌")
+    lines.append("")
+    lines.append("| 现象标签 | 基线均分 | 当前均分 | Δ |")
+    lines.append("|---|---|---|---|")
+    tag_counter = Counter(
+        tag for item in items for tag in (item.get("phenomenon_tags") or [])
+    )
+    base_tag_counter = Counter(
+        tag for item in base_items for tag in (item.get("phenomenon_tags") or [])
+    )
+    all_tags = sorted(
+        set(tag_counter) | set(base_tag_counter),
+        key=lambda t: (-tag_counter.get(t, 0), -base_tag_counter.get(t, 0), str(t)),
+    )
+    for tag in all_tags:
+        group = [i for i in items if tag in (i.get("phenomenon_tags") or [])]
+        base_group = [i for i in base_items if tag in (i.get("phenomenon_tags") or [])]
+        cur_mean = _mean_score(group)
+        base_mean = _mean_score(base_group)
+        delta = (
+            round(cur_mean - base_mean, 3)
+            if cur_mean is not None and base_mean is not None else None
+        )
+        lines.append(
+            f"| {tag} | {_fmt(base_mean)} | {_fmt(cur_mean)} | {_fmt(delta, signed=True)} |"
+        )
+    if not all_tags:
+        lines.append("|（无现象标签）| — | — | — |")
+    lines.append("")
+
+    # 精选 dev 案例前后完整逐字稿对比（进步降序 + 退步，绝不展开 holdout）。
+    lines.append("## 精选 dev 案例前后逐字稿对比")
+    lines.append("")
+    improved, regressed, skipped = _select_showcase_pairs(items, base_items, max_cases)
+    if not improved and not regressed:
+        lines.append("（当前与基线没有可配对且分数有变化的 dev 案例，跳过逐字稿对比。）")
+        lines.append("")
+    for delta, cur, base in improved:
+        lines.extend(_render_showcase_case(delta, cur, base, improved=True))
+    for delta, cur, base in regressed:
+        lines.extend(_render_showcase_case(delta, cur, base, improved=False))
+    if skipped:
+        lines.append(f"（另有 {skipped} 个 dev 配对案例因评委分缺失未入选逐字稿对比。）")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
 
 
 # ── 运行时编排 ────────────────────────────────────────────────────────────────
@@ -1020,6 +1272,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.compare:
         baseline_results = _load_json(Path(args.compare) / "results.json")
     summary_md, bad_cases_md = render_reports(results, baseline=baseline_results)
+    diff_md = (
+        render_diff_showcase(results, baseline_results)
+        if baseline_results is not None else None
+    )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "results.json").write_text(
@@ -1027,11 +1283,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     (out_dir / "summary.md").write_text(summary_md, encoding="utf-8")
     (out_dir / "bad_cases.md").write_text(bad_cases_md, encoding="utf-8")
+    if diff_md is not None:
+        (out_dir / "diff_showcase.md").write_text(diff_md, encoding="utf-8")
 
     print(_console_summary(results))
-    print(f"报告目录: {out_dir}（results.json / summary.md / bad_cases.md）")
+    report_files = "results.json / summary.md / bad_cases.md"
+    if diff_md is not None:
+        report_files += " / diff_showcase.md"
+    print(f"报告目录: {out_dir}（{report_files}）")
     if baseline_results is not None:
-        print(f"对比基线: {args.compare}（对比表已并入 summary.md）")
+        print(
+            f"对比基线: {args.compare}"
+            "（对比表已并入 summary.md，dev 前后逐字稿精选见 diff_showcase.md）"
+        )
     return 0
 
 
