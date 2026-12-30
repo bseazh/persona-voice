@@ -687,8 +687,8 @@ class TrackBOpeningCollisionFilterTests(unittest.TestCase):
 
     双方开场同一句必然鸡同鸭讲（云蝠基线实测此类案例全程互念开场白）。
     过滤口径精准：只比较去除首尾空白后的完全相等；计数随抽取产物与
-    run_ingest 统计上报，绝不静默丢弃。只影响新抽取产物——旧产物按缓存
-    续跑逻辑原样复用，不经过本过滤。
+    run_ingest 统计上报，绝不静默丢弃。Wave 2 起旧产物复用（buckets 重组）
+    路径也过同一条闸，见 ReusedProductOpeningCollisionFilterTests。
     """
 
     def _collision_payload(self) -> dict:
@@ -795,6 +795,138 @@ class TrackBOpeningCollisionFilterTests(unittest.TestCase):
                     case["opening_line"].strip(),
                     case["generic_role"]["opening_template"].strip(),
                     "撞车案例不得落盘",
+                )
+
+
+class ReusedProductOpeningCollisionFilterTests(unittest.TestCase):
+    """旧产物复用（buckets 重组）同样要过轨道 B 开场撞车闸（Wave 2）。
+
+    Task 2 的撞车过滤只写在新抽取归一化里，缓存续跑复用的旧产物原样流通——
+    旧 28 条里的 asset_05f38ce90541-MTB1 实测对手第 1 轮逐字复读 AI 开场白、
+    双方死锁拖满 max_turns（wave1 评测 8.0 → 1.6）。本测试锁死：旧产物里的
+    撞车案例在复用路径同样被整条剔除并计数（沿用 filtered_track_b_opening_collisions
+    汇总键），正常案例保留，且复用全程不再调 LLM。
+    """
+
+    def _write_old_products(self, out: Path) -> None:
+        """手写一份旧抽取产物：good1 名下 1 条撞车 B + 1 条正常 B + 1 条 A。"""
+        generic_role = {
+            "identity": "社区家政服务站前台",
+            "objective": "登记上门服务需求",
+            "facts": ["只做保洁、家电清洗、钟点工"],
+            "boundaries": ["不报具体师傅个人信息"],
+            "opening_template": "您好，这里是社区家政服务站，请问有什么可以帮您？",
+        }
+        collision_b = {
+            "case_id": "asset_pipe_good1-MTB1",
+            "asset_id": "asset_pipe_good1",
+            "track": "B",
+            "split": "dev",
+            "phenomenon_tags": ["multi_question"],
+            "opening_line": "  您好，这里是社区家政服务站，请问有什么可以帮您？ ",
+            "opponent_persona": "来电居民，记性不好，说话绕。",
+            "events": [
+                {"tag": "multi_question", "trigger_hint": "开场后连问", "example_tone": "哪天几点几口人"},
+                {"tag": "mishear_noise", "trigger_hint": "信号不好", "example_tone": "你说啥"},
+            ],
+            "generic_role": dict(generic_role),
+        }
+        normal_b = {
+            "case_id": "asset_pipe_good1-MTB2",
+            "asset_id": "asset_pipe_good1",
+            "track": "B",
+            "split": "dev",
+            "phenomenon_tags": ["multi_question"],
+            "opening_line": "喂，哪位？什么事？",
+            "opponent_persona": "快消品经销商老板，正在仓库理货，没耐心。",
+            "events": [dict(e) for e in collision_b["events"]],
+            "generic_role": {**generic_role, "opening_template": "喂？说话。"},
+        }
+        track_a = {
+            "case_id": "asset_pipe_good1-MTA1",
+            "asset_id": "asset_pipe_good1",
+            "track": "A",
+            "split": "dev",
+            "phenomenon_tags": ["interruption"],
+            "opening_line": "喂，你好，优易电脑租赁，请问什么事？",
+            "opponent_persona": "工作站租赁档口老板，语气急躁。",
+            "profile_id": DEFAULT_TRACK_A_PROFILE_ID,
+            "events": [dict(e) for e in collision_b["events"]],
+        }
+        (out / "cases_multiturn.json").write_text(
+            json.dumps({"generated_at": "old", "cases": [collision_b, normal_b, track_a]},
+                       ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (out / "cases_snapshots.json").write_text(
+            json.dumps({"generated_at": "old", "snapshots": []}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (out / "judge_anchors_candidate.json").write_text(
+            json.dumps({"generated_at": "old", "anchors": []}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (out / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "generated_at": "old",
+                    "assets": [
+                        {
+                            "asset_id": "asset_pipe_good1",
+                            "group": "营销获客",
+                            "status": "ok",
+                            "split": "dev",
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+    def test_reused_track_b_opening_collision_is_dropped_and_counted(self) -> None:
+        src = _make_pipeline_source("yunfu-reuse-collision-")
+        out = Path(tempfile.mkdtemp(prefix="yunfu-out-reuse-collision-"))
+        cache = Path(tempfile.mkdtemp(prefix="yunfu-cache-reuse-collision-"))
+        self._write_old_products(out)
+        logs: list[str] = []
+        brain = _FakeExtractionBrain()  # 只该为未抽取过的 asset_pipe_good2 调用
+
+        summary = run_ingest(
+            src,
+            count=3,
+            out_dir=out,
+            cache_dir=cache,
+            recognizer=_pipeline_recognizer_factory([]),
+            transcoder=_identity_transcoder,
+            brain=brain,
+            seed=42,
+            log=logs.append,
+        )
+
+        # 复用路径成立：good1 不再调 LLM，只有 good2 走新抽取。
+        self.assertEqual(brain.calls, 1, "旧产物 asset 应复用，不再调 LLM")
+        # 撞车案例剔除且计数可见（沿用同一汇总键）。
+        self.assertEqual(
+            summary["counts"]["filtered_track_b_opening_collisions"], 1,
+            "复用路径剔除的撞车案例必须进同一计数键",
+        )
+        self.assertTrue(
+            any("开场撞车" in line for line in logs), "复用路径的剔除必须日志可见"
+        )
+        cases = json.loads((out / "cases_multiturn.json").read_text(encoding="utf-8"))["cases"]
+        good1_cases = [c for c in cases if c["asset_id"] == "asset_pipe_good1"]
+        self.assertEqual(
+            [c["case_id"] for c in good1_cases],
+            ["asset_pipe_good1-MTB2", "asset_pipe_good1-MTA1"],
+            "撞车 B 案例剔除，正常 B 案例与轨道 A 案例保留",
+        )
+        for case in good1_cases:
+            if case["track"] == "B":
+                self.assertNotEqual(
+                    case["opening_line"].strip(),
+                    case["generic_role"]["opening_template"].strip(),
+                    "复用落盘的轨道 B 案例不得再含撞车",
                 )
 
 

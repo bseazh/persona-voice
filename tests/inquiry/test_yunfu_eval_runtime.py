@@ -565,14 +565,73 @@ class GenericTrackCallTests(unittest.TestCase):
         self.assertEqual(len(result["turns"]), 5)
         self.assertEqual(len(brain.requests), 2, "连喂轮走固定句，不调主脑")
 
+    def test_threat_hangup_phrases_do_not_end_call(self) -> None:
+        """对手施压式威胁（「先挂了啊」「不租了，别打了」）不再提前掐线（Wave 2）。
+
+        云蝠 Wave 1 dev 集 asset_ebccb1b73b15-MTB2 实测：对手施压式威胁
+        「你要是没什么正事，那我就先挂了啊，我这儿还忙着呢」被挂断短语收尾
+        误判成真挂断，通话当场被掐、AI 只剩「（没说话）」没机会接话——而
+        干净基线里同一威胁 AI 自然接住并收尾（8.2 分 vs Wave 1 的 3.0 分）。
+        Wave 2 起 ``run_generic_track_call`` 的对手侧提前收尾收紧为**结论性
+        挂断标记**（叙事完成式：挂了挂了/电话已挂/通话结束/（挂断））：
+        威胁式/条件式台词照常入逐字稿、当轮照常进主脑。共享的
+        ``is_supplier_hangup`` 本体（线上语义）一字不动。
+        """
+        from services.conversation.simulated_call import run_generic_track_call
+
+        first_line = "哎你好，我想问下你们店长在不在，前两天联系过的事。"
+        for threat_line in (
+            "行吧，你要是没什么正事，那我就先挂了啊，我这儿还忙着呢。",
+            "我们不租了，别打了。",
+        ):
+            with self.subTest(threat_line=threat_line):
+                brain = FakeGenerateBrain(["哎，您先别急，我就说两句话。"])
+                opponent = ScriptedLinesOpponent(
+                    [first_line, threat_line, "喂？怎么不说话了？"]
+                )
+                result = asyncio.run(
+                    run_generic_track_call(
+                        TRACK_B_CASE, brain=brain, opponent=opponent, max_turns=8
+                    )
+                )
+                self.assertEqual(
+                    opponent.calls, 4,
+                    "威胁台词后循环照常推进（第 4 次询问对手无台本 → None 自然挂断）",
+                )
+                self.assertEqual(result["turn_count"], 3, "不提前收尾，远不到 max_turns")
+                threat_turn = result["turns"][1]
+                self.assertEqual(
+                    threat_turn["supplier_text"], threat_line, "威胁台词如实入逐字稿"
+                )
+                self.assertTrue(
+                    threat_turn["agent_reply"], "威胁当轮主脑照常接话（recovery 考点）"
+                )
+                self.assertGreaterEqual(
+                    len(brain.requests), 2, "威胁当轮照常进主脑"
+                )
+                self.assertIn(
+                    threat_line, brain.requests[1].messages[-1]["content"],
+                    "主脑第 2 次收到的正是威胁台词（recovery 考点当轮送达）",
+                )
+                self.assertEqual(
+                    result["end_reason"], END_SUPPLIER_HANGUP, "整通到对手台本走完才自然挂断"
+                )
+                self.assertTrue(
+                    any(t["supplier_text"] == threat_line for t in result["turns"]),
+                    "威胁台词留在逐字稿里",
+                )
+
     def test_generic_track_call_ends_cleanly_on_hangup_phrase(self) -> None:
-        """对手/主脑说出明确挂断语句 → 整通立即收尾，不空转到 max_turns。
+        """对手/主脑说出结论性挂断标记 → 整通立即收尾，不空转到 max_turns。
 
         云蝠干净基线 asset_a63a13d5aaf6-MTB2 实测双方连说 6 轮「通话已结束」
         空转到 max_turns——本测试锁死：对手说「行了挂了挂了，微信聊」或
-        「（电话已挂断）」时以 supplier_hangup 口径立即收尾（触发台词如实留在
-        逐字稿末尾，不再调主脑与对手）；对手说「您别挂，我还没说完」这类挽留话
-        绝不误触发；主脑自己说出明确挂断语句以 agent_farewell 口径收尾。
+        「（电话已挂断）」这类叙事完成式标记时以 supplier_hangup 口径立即收尾
+        （触发台词如实留在逐字稿末尾，不再调主脑与对手）；对手说「您别挂，
+        我还没说完」这类挽留话绝不误触发；主脑自己说出明确挂断语句以
+        agent_farewell 口径收尾。Wave 2 起对手侧收尾收紧为结论性标记
+        （威胁式「先挂了啊」不收尾，见 test_threat_hangup_phrases_do_not_end_call），
+        主脑侧判定不变。
         """
         from services.conversation.call_loop import END_AGENT_FAREWELL
         from services.conversation.simulated_call import run_generic_track_call

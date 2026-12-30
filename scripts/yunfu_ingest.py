@@ -1049,6 +1049,35 @@ def extract_phenomena_and_cases(
     return None
 
 
+def _drop_reused_track_b_opening_collisions(
+    cases: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], int]:
+    """旧产物复用前的轨道 B 开场撞车过滤（与新抽取 ``_normalize_extraction`` 同一条闸）。
+
+    Task 2 的撞车过滤只写在新抽取归一化里；缓存续跑复用的旧产物（buckets 重组
+    路径）没过这道闸，旧 28 条里的撞车案例继续流通——dev 集 asset_05f38ce90541-MTB1
+    实测对手第 1 轮逐字复读 AI 开场白、双方死锁拖满 max_turns（wave1 评测
+    8.0 → 1.6）。口径与新抽取一致：strip 后 ``opening_line == opening_template``
+    的轨道 B 案例整条剔除；返回（保留案例, 剔除数），剔除数由调用方写进 payload
+    的 ``filtered_track_b_opening_collisions`` 键随既有汇总打印上报，不静默丢弃。
+    """
+    kept: list[dict[str, Any]] = []
+    dropped = 0
+    for case in cases:
+        role = case.get("generic_role")
+        if (
+            str(case.get("track") or "").strip().upper() == "B"
+            and isinstance(role, dict)
+        ):
+            opening = str(case.get("opening_line") or "").strip()
+            template = str(role.get("opening_template") or "").strip()
+            if opening and template and opening == template:
+                dropped += 1
+                continue
+        kept.append(case)
+    return kept, dropped
+
+
 def _read_json_object(path: Path) -> dict[str, Any]:
     try:
         parsed = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -1135,9 +1164,28 @@ def run_ingest(
 
         brain = OpenAICompatibleChatBrain(timeout_seconds=EXTRACTION_TIMEOUT_SECONDS)
 
-    extractions: dict[str, dict[str, Any]] = {
-        aid: payload for aid, payload in old_payloads.items() if payload["multiturn_cases"]
-    }
+    extractions: dict[str, dict[str, Any]] = {}
+    for aid, payload in old_payloads.items():
+        if not payload["multiturn_cases"]:
+            continue
+        # 旧产物复用同样过轨道 B 开场撞车闸（Wave 2）：Task 2 的过滤只写在新抽取
+        # 归一化里，缓存续跑复用的旧产物没过这道闸（asset_05f38ce90541-MTB1 死锁
+        # 案例即由此漏进 v1 集合）。剔除数写进 payload 的
+        # filtered_track_b_opening_collisions 键，随下方既有汇总一并统计打印。
+        kept_cases, dropped = _drop_reused_track_b_opening_collisions(
+            payload["multiturn_cases"]
+        )
+        if dropped:
+            payload["multiturn_cases"] = kept_cases
+            payload["filtered_track_b_opening_collisions"] = (
+                int(payload.get("filtered_track_b_opening_collisions") or 0) + dropped
+            )
+            if log:
+                log(
+                    f"[{aid}] 旧产物复用过滤轨道 B 开场撞车案例 {dropped} 条"
+                    "（opening_line 与 opening_template 同句）"
+                )
+        extractions[aid] = payload
     failed_assets: list[dict[str, str]] = []
     transcribed_ok = 0
     extracted_ok = 0
@@ -1164,7 +1212,8 @@ def run_ingest(
 
     multiturn_cases = [c for payload in extractions.values() for c in payload["multiturn_cases"]]
     snapshot_cases = [s for payload in extractions.values() for s in payload["snapshots"]]
-    # 轨道 B 开场撞车过滤的总计数（只来自新抽取；旧产物缓存续跑不带该键按 0 计）
+    # 轨道 B 开场撞车过滤的总计数（新抽取 + 旧产物复用两条路径都写该键；旧产物
+    # 原本不带此键，复用路径剔除过才补写，未剔除按 0 计）
     collision_filtered = sum(
         int(payload.get("filtered_track_b_opening_collisions") or 0)
         for payload in extractions.values()
