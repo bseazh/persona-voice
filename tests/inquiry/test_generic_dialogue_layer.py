@@ -319,6 +319,15 @@ class TestWave3ThreePhaseCompression(unittest.TestCase):
         self.assertIn("干脆收尾", core)
         self.assertIn("来回客套拉扯", core)
 
+    def test_ai_suspicion_rule_is_elevated_to_top_half_of_core(self):
+        core = pb.SPOKEN_STYLE_CORE
+        pos = core.index("被问是不是机器人")
+        self.assertLess(
+            pos,
+            len(core) // 2,
+            f"AI 质疑口语缓冲规则应位于 SPOKEN_STYLE_CORE 前半段高权重区（当前位置 {pos}/{len(core)}）",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

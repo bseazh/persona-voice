@@ -1063,6 +1063,28 @@ class SnapshotAssertionTests(unittest.TestCase):
         self.assertIn("4090", opponent.system)
         self.assertIn("月租", opponent.system)
 
+    def test_compare_report_aligns_baseline_to_matched_case_ids_on_subset(self) -> None:
+        from scripts.yunfu_eval import render_reports
+
+        current = {
+            "generated_at": "2026-12-30T14:00:00+00:00",
+            "items": [
+                {"case_id": "c1", "kind": "multiturn", "track": "B", "split": "dev", "score": 7.0, "phenomenon_tags": ["multi_question"]},
+                {"case_id": "c2", "kind": "multiturn", "track": "B", "split": "holdout", "score": 7.0, "phenomenon_tags": ["multi_question"]},
+            ],
+        }
+        baseline = {
+            "items": [
+                {"case_id": "c1", "kind": "multiturn", "track": "B", "split": "dev", "score": 6.0, "phenomenon_tags": ["multi_question"]},
+                {"case_id": "c2", "kind": "multiturn", "track": "B", "split": "holdout", "score": 6.0, "phenomenon_tags": ["multi_question"]},
+                {"case_id": "c3_extra", "kind": "multiturn", "track": "B", "split": "dev", "score": 9.5, "phenomenon_tags": ["multi_question"]},
+                {"case_id": "c4_extra", "kind": "multiturn", "track": "B", "split": "holdout", "score": 9.5, "phenomenon_tags": ["multi_question"]},
+            ],
+        }
+        summary_md, _ = render_reports(current, baseline=baseline)
+        self.assertIn("基线总分：6.000，Δ +1.000", summary_md)
+        self.assertNotIn("7.750", summary_md)
+
 
 if __name__ == "__main__":
     unittest.main()

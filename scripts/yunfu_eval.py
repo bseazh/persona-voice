@@ -505,6 +505,19 @@ def _render_bad_cases(
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _align_baseline_items(
+    items: list[dict[str, Any]], base_items: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """子集对比同口径对齐：若两侧存在共同 case_id，仅按交集计算基线均值与过拟合预警。"""
+    if not items or not base_items:
+        return base_items
+    cur_ids = {str(i.get("case_id")) for i in items if i.get("case_id")}
+    if not cur_ids:
+        return base_items
+    matched = [b for b in base_items if str(b.get("case_id")) in cur_ids]
+    return matched if matched else base_items
+
+
 def render_reports(
     results: dict[str, Any], *, baseline: dict[str, Any] | None = None
 ) -> tuple[str, str]:
@@ -515,7 +528,7 @@ def render_reports(
     预警缺一侧就判定不了，绝不除零崩溃。
     """
     items = list((results or {}).get("items") or [])
-    base_items = list((baseline or {}).get("items") or [])
+    base_items = _align_baseline_items(items, list((baseline or {}).get("items") or []))
     summary_md = _render_summary(results or {}, items, base_items)
     bad_cases_md = _render_bad_cases(items, base_items)
     return summary_md, bad_cases_md
@@ -662,7 +675,7 @@ def render_diff_showcase(
     holdout 与切分缺失案例只进聚合分数表，绝不出现任何台词。
     """
     items = list((results or {}).get("items") or [])
-    base_items = list((baseline or {}).get("items") or [])
+    base_items = _align_baseline_items(items, list((baseline or {}).get("items") or []))
     lines: list[str] = [
         "# 云蝠基准调优前后对比（diff_showcase）",
         "",
