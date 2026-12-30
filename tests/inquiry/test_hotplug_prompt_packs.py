@@ -16,6 +16,10 @@ class TestHotplugPromptPacks(unittest.TestCase):
         self.assertIn("干脆收尾与纯净输出", text)
         self.assertIn("一三七", text)
         self.assertIn("嗯嗯", text)
+        # 2026-12-31 Wave 4：三种坏案例各一条通用规则（dev 集 10/09 号台词本）
+        self.assertIn("一句话带过", text)
+        self.assertIn("嘴里能念出来", text)
+        self.assertIn("一句完整的话", text)
         self.assertLessEqual(len(text), 800)
 
         # Hot-plug: editing/creating a custom .md pack takes effect immediately without touching Python
