@@ -11,9 +11,42 @@ brain-led 第 1 步（1.3）：VOICE_BRAIN_LED 打开时，提示词里写死的
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 import re
 
 from services.task.schemas import CallTaskSpec
+
+SPOKEN_STYLE_PACKS_DIR = Path(__file__).resolve().parents[1] / "task" / "profiles" / "packs"
+
+
+def load_spoken_style_pack(
+    pack_name: str = "spoken_base",
+    *,
+    packs_dir: Path | None = None,
+) -> str:
+    """热插拔加载 Markdown 口语风格包（编辑 .md 即生效，无需改 .py）。"""
+    base_dir = Path(packs_dir) if packs_dir is not None else SPOKEN_STYLE_PACKS_DIR
+    path = base_dir / (pack_name if pack_name.endswith(".md") else f"{pack_name}.md")
+    raw = path.read_text(encoding="utf-8").strip()
+    return f"\n{raw}" if raw else ""
+
+
+def build_chat_brain_prompt_from_markdown(
+    md_text: str,
+    *,
+    packs_dir: Path | None = None,
+    supplier_short: str = "",
+) -> str:
+    """热插拔 Markdown 人设 + 通用口语底座一步拼装为主脑系统提示词。"""
+    from services.task.main_agent import parse_persona_markdown
+
+    parsed = parse_persona_markdown(md_text)
+    body = parsed["body"]
+    if supplier_short:
+        body = body.replace("{{supplier_short}}", supplier_short).replace("{supplier_short}", supplier_short)
+    style_pack_name = parsed.get("style_pack") or "spoken_base"
+    spoken = load_spoken_style_pack(style_pack_name, packs_dir=packs_dir)
+    return f"{body}\n{spoken}".strip()
 
 # Spoken-transition style shared by pipeline TTS routes: fillers and pauses
 # must live in the TEXT (MiniMax synthesizes pauses from punctuation).
@@ -21,17 +54,9 @@ from services.task.schemas import CallTaskSpec
 # docs/archive/pre-refactor/实时语音自然度调优记录.md found they cause 逐字强调; the rules below
 # follow scripts/llm-eval P2 (banned bookish words + few-shot beats abstract rules).
 # （规范归属：prompt_builder.py 唯一持有，consultation_voice.py 仅重导出兼容旧引用。）
-# 通用电话对话核心层（Wave 3 压缩提炼版：858 字 -> ~585 字，防规则膨胀）：
-# 跨领域共用的口语准则，融合「开场自然度 + AI 质疑与情绪共情 + 干脆收尾」三段节奏，
-# 不含任何采购业务示例（4070/4090/觅拓/工作站/配置单等）。
-SPOKEN_STYLE_CORE = (
-    '\n说话方式（实时语音，必须遵守）：'
-    '\n- 开场自然与短句节奏：像普通人打电话，别背工整模板或播音腔；每句尽量 10 到 20 个字、一轮只说一两句（通常不超过 35 字），一轮只问 1 到 2 个核心点，说完就停下听对方讲。'
-    '\n- 先情绪共情与 AI 质疑缓冲：对方问什么先直接答；被问是不是机器人、是不是 AI 时，先自然接一句口语缓冲（如「哈，让您听出来了」）再坦诚说明来意；对方不耐烦、怀疑、敷衍或被打断时，先用 3~6 字自然接住情绪或话头（如「理解，您这会儿忙」「哎对」「哦是这样」），绝不硬顶或从头重念开场白。'
-    '\n- 大白话、不用书面腔和客服腔：不说「首先/其次/此外/总之/基于/针对/以便/进行/烦请/是否可以/贵司」和公文问法；绝不每句前后硬凑语气词或问号后拼「哈/呀」；绝不输出任何括号舞台说明（如「（停顿）」「（笑）」(emm)）、斜杠枚举（如「X/Y/Z」）或多余换行。'
-    '\n- 听不清换说法、轻确认绝不逐字复读：对方没听清连「喂」时别说「好，我记一下」，换更短大白话重说重点；对方报一串数字或条件时一句大白话轻接住（如「行，数我记下了」）绝不逐字背诵；同一句问话也不原样重复第二遍，卡住了或对方一直反问时顺着对方已给的信息往前走一步，别原地硬顶。'
-    '\n- 干脆收尾不拖沓：对方已说「微信聊/先挂了/正忙」时，一轮内确认关键信息并礼貌道别，绝不来回客套拉扯。'
-)
+# 通用电话对话核心层（热插拔 Markdown 包：services/task/profiles/packs/spoken_base.md）：
+# 直接编辑 .md 即可调整通用口语风格，不再在 .py 里硬编码长提示词。
+SPOKEN_STYLE_CORE = load_spoken_style_pack("spoken_base")
 # 采购业务叠加层：型号口语示例 + 4 条采购场景示例。generic 领域不拼接这段，
 # procurement 默认拼接结果与拆分前的 SPOKEN_STYLE 逐字一致。
 SPOKEN_STYLE_PROCUREMENT_EXAMPLES = (
