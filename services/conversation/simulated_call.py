@@ -65,14 +65,10 @@ JUDGE_MAX_TOKENS = 400
 
 # 供应商挂断标记（性格库 output_rules 约定）与兜底短语。挂断短语判定只此一份：
 # 轨道 A 经 run_simulated_call 注入 run_text_call 的 supplier_hangup 回调使用，
-# 轨道 B 在 run_generic_track_call 里直接调用。兜底短语含云蝠轨道 B 转写里的
-# 明确挂断标记（挂了挂了/（挂断）/（电话已挂断）/通话结束）；「别挂」「挂念」
-# 等单挂字不在表内，绝不误触发。
+# 轨道 B 在 run_generic_track_call 里直接调用。兜底短语只认结论性标记（挂了挂了/
+# （挂断）/（电话已挂断）/通话结束）；「别挂」「挂念」等单挂字不在表内，绝不
+# 误触发。2026-12-31 两轨统一为结论性口径，威胁式交主脑接话。
 SUPPLIER_HANGUP_MARKER = "【挂了】"
-_SUPPLIER_HANGUP_RE = re.compile(
-    r"先挂了|挂了吧|挂断了|挂电话了|不聊了|别打了|不租了"
-    r"|挂了挂了|电话已挂|通话结束|[（(]挂断"
-)
 
 # ── 检查项词表（plan「检查项怎么判」）─────────────────────────────────────────
 
@@ -154,37 +150,27 @@ def build_supplier_system(persona: dict, stock: dict, lib: dict) -> str:
 
 
 def is_supplier_hangup(text: str) -> bool:
-    """供应商「挂了」类意图：约定标记优先，兜底短语补充。"""
-    clean = (text or "").strip()
-    if not clean:
-        return False
-    return SUPPLIER_HANGUP_MARKER in clean or bool(_SUPPLIER_HANGUP_RE.search(clean))
+    """供应商挂断判定（结论性口径）：约定标记优先，叙事完成式短语补充。
 
-
-# 结论性挂断标记（叙事完成式）：``_SUPPLIER_HANGUP_RE`` 里不含威胁语境的那一半。
-# 云蝠 Wave 1 评测（dev 集 asset_ebccb1b73b15-MTB2，8.2 → 3.0）实测：对手的
-# 施压式威胁（「你要是没什么正事，那我就先挂了啊，我这儿还忙着呢」「不聊了」
-# 「别打了」「我们不租了」）命中 ``is_supplier_hangup`` 后被基准当真挂断、通话
-# 当场掐线，AI 只剩「（没说话）」没机会接话——而这类威胁在干净基线里恰是 AI
-# 表现 recovery_under_friction 的得分点。Wave 2 起轨道 B 的对手侧提前收尾
-# 只认叙事完成式短语；共享的 ``is_supplier_hangup`` 本体（线上轨道 A 经
-# ``run_text_call`` 的 supplier_hangup 回调同用）一个字不动——语义收窄只发生
-# 在 benchmark 的调用点，见 ``run_generic_track_call``。
-_CONCLUSIVE_HANGUP_RE = re.compile(r"挂了挂了|电话已挂|通话结束|[（(]挂断")
-
-
-def _is_conclusive_hangup(text: str) -> bool:
-    """结论性挂断标记：叙事完成式（挂了挂了/电话已挂/通话结束/（挂断））。
-
-    与 ``is_supplier_hangup`` 的差异：后者还含「先挂了/挂了吧/挂断了/挂电话了/
-    不聊了/别打了/不租了」等威胁式与条件式短语——那是线上语义，原样保留；
-    本函数只供基准轨道 B 的对手侧提前收尾判定，威胁式台词不再触发收尾，
+    2026-12-31 两轨统一为结论性口径，威胁式交主脑接话：威胁式/条件式
+    「先挂了/挂了吧/挂断了/挂电话了/不聊了/别打了/不租了」不再判挂断，
     照常入逐字稿交由主脑接话（recovery 考点）。
     """
     clean = (text or "").strip()
     if not clean:
         return False
-    return bool(_CONCLUSIVE_HANGUP_RE.search(clean))
+    return SUPPLIER_HANGUP_MARKER in clean or bool(_CONCLUSIVE_HANGUP_RE.search(clean))
+
+
+# 结论性挂断标记（叙事完成式）：只认挂断动作已经发生的话。
+# 云蝠 Wave 1 评测（dev 集 asset_ebccb1b73b15-MTB2，8.2 → 3.0）实测：对手的
+# 施压式威胁（「你要是没什么正事，那我就先挂了啊，我这儿还忙着呢」「不聊了」
+# 「别打了」「我们不租了」）命中挂断判定后被当真挂断、通话当场掐线，AI 只剩
+# 「（没说话）」没机会接话——而这类威胁在干净基线里恰是 AI 表现
+# recovery_under_friction 的得分点。2026-12-31 两轨统一为结论性口径，威胁式交
+# 主脑接话：轨道 A（``run_text_call`` 的 supplier_hangup 回调）与轨道 B
+# （``run_generic_track_call`` 对手侧提前收尾）共用同一份 ``is_supplier_hangup``。
+_CONCLUSIVE_HANGUP_RE = re.compile(r"挂了挂了|电话已挂|通话结束|[（(]挂断")
 
 
 # ── 供应商客户端（复用 brain 客户端）─────────────────────────────────────────
@@ -521,15 +507,16 @@ async def run_generic_track_call(
     回合逻辑只写一份的落法：本函数只做排序（同 call_loop 自己的职责），策略决策、
     打断截断、告别收尾分别复用 ``turn.plan_turn``、
     ``call_loop._truncate_interrupted_reply``、规则引擎 ``ai_farewell_close`` 这三份
-    单一实现，不另写第二套判定。挂断收尾分两侧：对手侧 Wave 2 起只认**结论性**
-    挂断标记（``_is_conclusive_hangup``，叙事完成式短语）→ supplier_hangup 口径
-    收尾——威胁式/条件式台词（「先挂了啊」「别打了」「不租了」等）不收尾、照常
-    入逐字稿由主脑接话（dev 集 asset_ebccb1b73b15-MTB2 实测误掐线回撤，基线
-    8.2 → Wave 1 3.0）；主脑侧仍复用本模块 ``is_supplier_hangup``（轨道 A 经
-    ``run_text_call`` 的 supplier_hangup 回调使用的同一份现网实现）→ agent_farewell
-    口径收尾。不直接复用 ``run_text_call`` 的原因：其统一回合
+    单一实现，不另写第二套判定。不直接复用 ``run_text_call`` 的原因：其统一回合
     函数 ``advance_turn`` 绑定采购域默认（GoalLedger 记账脑、procurement 规则表、
     goal_manager 可结束判定），轨道 B 无账本且明确要求 generic 域。
+
+    挂断收尾分两侧：对手侧只认**结论性**挂断标记（``is_supplier_hangup``，
+    叙事完成式短语，2026-12-31 两轨统一为结论性口径）→ supplier_hangup 口径
+    收尾——威胁式/条件式台词（「先挂了啊」「别打了」「不租了」等）不收尾、照常
+    入逐字稿由主脑接话（dev 集 asset_ebccb1b73b15-MTB2 实测误掐线回撤，基线
+    8.2 → Wave 1 3.0）；主脑侧仍复用本模块 ``is_supplier_hangup`` →
+    agent_farewell 口径收尾。
     """
     role = case.get("generic_role")
     if not isinstance(role, dict):
@@ -585,11 +572,11 @@ async def run_generic_track_call(
         # 对手说出**结论性**挂断标记（叙事完成式：挂了挂了/电话已挂/通话结束/
         # （挂断））→ 立即按 supplier_hangup 口径收尾：台词照常入逐字稿、不再
         # 叫主脑与对手。云蝠干净基线 MTB2 曾双方互念挂断语句空转到 max_turns。
-        # Wave 2 收窄：不用 is_supplier_hangup（威胁式「先挂了啊/别打了/不租了」
-        # 等施压台词在线上是挂断语义，在基准里是 AI 接话 recovery 的得分点，
-        # 见 _is_conclusive_hangup 注释；共享函数本体不动，收窄只在 benchmark
-        # 调用点）。主脑侧告别/挂断判定仍用 is_supplier_hangup，不变。
-        if _is_conclusive_hangup(opponent_text):
+        # 2026-12-31 两轨统一为结论性口径，威胁式交主脑接话：对手侧与轨道 A
+        # 共用同一份 is_supplier_hangup（威胁式「先挂了啊/别打了/不租了」等
+        # 施压台词不收尾，在基准里是 AI 接话 recovery 的得分点）。主脑侧
+        # 告别/挂断判定也用 is_supplier_hangup，不变。
+        if is_supplier_hangup(opponent_text):
             records.append(
                 {
                     "step": step,
@@ -696,7 +683,7 @@ async def run_generic_track_call(
                 end_reason = END_AGENT_FAREWELL
                 break
             if is_supplier_hangup(record["agent_reply"]):
-                # 主脑自己说出明确挂断语句（「先挂了/挂了挂了/通话结束/（挂断）」等）：
+                # 主脑自己说出明确挂断语句（「挂了挂了/通话结束/（挂断）」等）：
                 # 现有告别词表（FAREWELL_PHRASES）不含这类硬挂断标记，复用同一份
                 # 挂断短语判定收尾，口径沿用 agent_farewell，不再等对手回应空转。
                 hangup_reason = "ai_farewell"

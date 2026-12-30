@@ -639,7 +639,8 @@ class ImportIsolationTests(unittest.TestCase):
 
     def test_supplier_hangup_detection(self) -> None:
         self.assertTrue(is_supplier_hangup("【挂了】先这样吧。"))
-        self.assertTrue(is_supplier_hangup("行，那先挂了啊。"))
+        # 2026-12-31 需求变更：威胁式「先挂了」交主脑接话（规格见 test_yunfu_eval_runtime::test_threat_hangup_phrases_do_not_end_call）
+        self.assertFalse(is_supplier_hangup("行，那先挂了啊。"))
         self.assertFalse(is_supplier_hangup("月租一千二。"))
         self.assertFalse(is_supplier_hangup(""))
 
@@ -663,6 +664,27 @@ class TextLoopGuardTests(unittest.TestCase):
         self.assertEqual(result["opening"], "你好，请问是深圳鹏程舞台灯光吗？")
         self.assertEqual(len(result["turns"]), 3)
         self.assertEqual(result["turns"][0]["step"], 1)
+
+    def test_conclusive_hangup_markers_still_end_call_immediately(self) -> None:
+        for line in ("【挂了】先这样吧。", "挂了挂了。", "行，电话已挂。", "（挂断）", "通话结束。"):
+            with self.subTest(line=line):
+                self.assertTrue(is_supplier_hangup(line))
+
+    # 计划原台词「不然我先挂了啊。」命中记账脑即时护栏 _HARD_REJECT_RE（guardrails.py:13「挂了啊」），会以 ledger_must_end 提前收尾；换用计划威胁清单内的等价威胁句，语义契约不变（威胁交主脑接话、结论性真挂才收尾）。
+    def test_threat_then_real_hangup_ends_on_second_line(self) -> None:
+        core = PhoneSessionCore(_dual_task(), extractor=HeuristicRuleExtractor())
+        brain = StubBrain(["好的，微信我加您。", "好，再见。"])
+        supplier = StubSupplier(["别打了别打了，我们不租了。", "挂了挂了。"])
+
+        async def scenario():
+            return await run_text_call(
+                core, brain=brain, supplier_fn=supplier.next_line,
+                supplier_hangup=is_supplier_hangup, max_turns=6,
+            )
+
+        call = asyncio.run(scenario())
+        self.assertEqual(call["end_reason"], END_SUPPLIER_HANGUP)
+        self.assertEqual(brain.calls, 1, "威胁句后主脑接了一次话，真挂后不再叫")
 
 
 if __name__ == "__main__":
