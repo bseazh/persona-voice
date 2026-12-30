@@ -52,7 +52,7 @@
 | `scripts/test-workspace-tts.py` | Private subprocess: JSON credential on stdin; WAV on stdout; no secret logging. |
 | `scripts/validate-phone-bridge.py` | Server-only real SIP/LiveKit integration test. No SIM recipient is dialed. |
 | `scripts/voice_chain_connectivity_quick.py` | Browser-free voice-chain verification for the MiniMax pipeline route. |
-| `scripts/yunfu_ingest.py` | 云蝠对话基准 —— 素材目录加载、去重过滤、分层抽样与防泄漏切分（离线纯函数）。 |
+| `scripts/yunfu_ingest.py` | 云蝠对话基准 —— 素材目录加载、去重过滤、分层抽样、防泄漏切分与转写/抽取流水线。 |
 | `scripts/打开电话控制台.command` | （无说明） |
 | `scripts/检查恢复手机网关.command` | （无说明） |
 
@@ -492,7 +492,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（135 个文件，共 1381 条用例）
+## 4. 测试文件清单（135 个文件，共 1383 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -577,7 +577,7 @@
 | `tests/inquiry/test_voice_tuning_real_call.py` | 5 | `services/agent/consultation_voice.py`、`services/agent/silence_watchdog.py`、`services/conversation/brain.py`、`services/conversation/context.py`、`services/conversation/prompt_builder.py`、`services/conversation/rules.py`、`services/conversation/turn.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py` |
 | `tests/inquiry/test_w2_ivr_and_acoustic_guardrails.py` | 8 | `services/agent/consultation_voice.py`、`services/agent/opening_audio.py`、`services/agent/runtime_overrides.py`、`services/conversation/ivr.py`、`services/conversation/rules.py`、`services/conversation/skill_registry.py` |
 | `tests/inquiry/test_web_and_phone_parity.py` | 8 | `services/agent/agent.py`、`services/agent/consultation_voice.py`、`services/agent/minimax_tts.py`、`services/agent/opening_audio.py`、`services/agent/room_kind.py`、`services/conversation/prompt_builder.py`、`services/task/agent_store.py`、`services/task/main_agent/intake.py`、`services/task/schemas/call_task.py` |
-| `tests/inquiry/test_yunfu_ingest.py` | 9 | `scripts/yunfu_ingest.py` |
+| `tests/inquiry/test_yunfu_ingest.py` | 11 | `scripts/yunfu_ingest.py` |
 | `tests/test_agent_hotwords_forwarding.py` | 15 | `services/agent/qwen_streaming_stt.py`、`services/task/agent_store.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/test_ccgpt_p1_agent_adapters.py` | 10 | `services/agent/consultation_voice.py`、`services/agent/minimax_tts.py`、`services/agent/qwen_streaming_stt.py`、`services/conversation/call_state.py` |
 | `tests/test_ccgpt_p2_runtime_overrides.py` | 4 | `services/agent/filler_audio.py`、`services/agent/runtime_overrides.py` |

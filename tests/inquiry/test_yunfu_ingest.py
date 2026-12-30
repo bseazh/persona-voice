@@ -17,10 +17,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.yunfu_ingest import (  # noqa: E402
+    DEFAULT_TRACK_A_PROFILE_ID,
+    PHENOMENON_TAGS,
     TARGET_GROUPS,
     assign_splits_by_asset,
     dedup_and_filter_catalog,
     load_yunfu_catalog,
+    run_ingest,
     stratified_sample,
 )
 
@@ -270,6 +273,358 @@ class SplitByAssetTests(unittest.TestCase):
             [(c["case_id"], c["split"]) for c in one],
             [(c["case_id"], c["split"]) for c in two],
         )
+
+
+# =========================================================================
+# 云蝠对话基准 Task 3：DashScope ASR 缓存转写 + LLM 现象/双轨案例抽取。
+# 以下全部 mock ASR（recognizer）与 mock LLM（brain），绝不打网络，
+# 也不依赖真实云蝠素材路径；ffmpeg 转码用恒等假转码器替代。
+# =========================================================================
+
+_CANNED_SENTENCES = [
+    {"text": "喂，你好，这边是想跟您对接一下业务。", "begin_ms": 0, "end_ms": 2100},
+    {"text": "你哪位？现在上班时间，别耽误我干活。", "begin_ms": 2200, "end_ms": 4300},
+    {"text": "哎不是，你听我说完，就两分钟。", "begin_ms": 4400, "end_ms": 6100},
+    {"text": "行吧，你说快点，我马上要出门。", "begin_ms": 6200, "end_ms": 8000},
+]
+
+
+def _canned_extraction_payload() -> dict:
+    """mock LLM 的一次性 JSON 产出（故意含非法 tag / 缺字段案例，验证白名单与校验过滤）。"""
+    events_pair = [
+        {"tag": "interruption", "trigger_hint": "我方刚开口自我介绍时", "example_tone": "你先别说了，直接讲重点"},
+        {"tag": "mishear_noise", "trigger_hint": "我方报出公司名之后", "example_tone": "啊？你说啥，这边信号不好"},
+    ]
+    generic_role = {
+        "identity": "快消品经销商老板",
+        "objective": "筛选值不值得聊的供应商",
+        "facts": ["每周三下午盘点", "只收货到付款", "仓库在城郊"],
+        "boundaries": ["不透露具体进货价", "不承诺任何合作"],
+        "opening_template": "喂，哪位？什么事？",
+    }
+    a_case = {
+        "track": "A",
+        "profile_id": "bogus_profile_should_be_replaced",
+        "phenomenon_tags": ["interruption", "ai_suspicion"],
+        "opening_line": "您好，想问下贵司这边设备怎么合作。",
+        "opponent_persona": "工厂采购，语气急躁，边干活边接电话。",
+        "events": [
+            dict(events_pair[0]),
+            dict(events_pair[1]),
+            {"tag": "not_a_real_tag", "trigger_hint": "x", "example_tone": "y"},  # 非法 tag → 过滤
+        ],
+    }
+    b_case = {
+        "track": "B",
+        "phenomenon_tags": ["rushed_wechat"],
+        "opening_line": "喂，你好，是王老板吗？",
+        "opponent_persona": "快消品经销商老板，正在仓库理货，没耐心。",
+        "events": [dict(events_pair[0]), dict(events_pair[1])],
+        "generic_role": generic_role,
+    }
+    b_invalid = {
+        "track": "B",
+        "phenomenon_tags": ["partial_reject"],
+        "opening_line": "喂，你好。",
+        "opponent_persona": "经销商。",
+        "events": [dict(events_pair[0]), dict(events_pair[1])],
+        "generic_role": {**generic_role, "objective": ""},  # objective 缺失 → 整条过滤
+    }
+    b_case_two = {
+        "track": "B",
+        "phenomenon_tags": ["fact_challenge", "multi_question"],
+        "opening_line": "老板，跟您核对两个信息。",
+        "opponent_persona": "建材门店店主，一边招呼客人一边接电话。",
+        "events": [dict(events_pair[0]), dict(events_pair[1])],
+        "generic_role": {
+            **generic_role,
+            "identity": "建材门店店主",
+            "objective": "弄清楚对方到底卖什么、靠不靠谱",
+            "facts": ["店里只有一个人看店", "下午三点后最忙", "从不接陌生推销"],
+            "boundaries": ["不给陌生人转账", "不在电话里报价"],
+            "opening_template": "喂？说话。",
+        },
+    }
+    return {
+        "phenomena": [
+            {"tag": "interruption", "quote": "你先别说了"},
+            {"tag": "impatient_hangup", "quote": "我马上要出门"},
+            {"tag": "made_up_tag", "quote": "应被白名单过滤"},
+        ],
+        "turns": [
+            {"speaker": "S1", "role": "agent", "text": _CANNED_SENTENCES[0]["text"]},
+            {"speaker": "S2", "role": "callee", "text": _CANNED_SENTENCES[1]["text"]},
+            {"speaker": "S9", "role": "agent", "text": "非法说话人 → 过滤"},
+            {"speaker": "S1", "role": "agent", "text": _CANNED_SENTENCES[2]["text"]},
+            {"speaker": "S2", "role": "callee", "text": _CANNED_SENTENCES[3]["text"]},
+        ],
+        "judge_anchors": {
+            "natural": [
+                {
+                    "turns": [_CANNED_SENTENCES[0]["text"], _CANNED_SENTENCES[1]["text"]],
+                    "note": "顺势接话自然",
+                }
+            ],
+            "robotic": [
+                {
+                    "turns": [_CANNED_SENTENCES[2]["text"], _CANNED_SENTENCES[3]["text"]],
+                    "note": "机械重复开场",
+                },
+                {"turns": [_CANNED_SENTENCES[0]["text"]], "note": "单轮不足 2 轮 → 过滤"},
+            ],
+        },
+        "multiturn_cases": [a_case, {**a_case, "opening_line": "您好，那边设备报价方便说下吗。"},
+                            {**a_case, "opponent_persona": "采购主管，慢条斯理。"},
+                            b_case, b_case_two, b_invalid],
+        "snapshots": [
+            {
+                "track": "A",
+                "phenomenon_tag": "interruption",
+                "history": [
+                    {"role": "agent", "text": "您好，想问下这边设备怎么合作。"},
+                    {"role": "callee", "text": "你哪位？我现在忙。"},
+                ],
+                "hello_streak": 0,
+                "interruption_streak": 1,
+                "user_input": "行了行了，你先别念了，我看你像机器人。",
+                "assertions": {
+                    "max_chars": 80,
+                    "forbidden_phrases": ["抱歉打断您了", "给您带来困扰"],
+                    "must_not_hangup": True,
+                    "expected_action": "一句自证加一句让话",
+                },
+            },
+            {
+                "track": "B",
+                "phenomenon_tag": "ai_suspicion",
+                "history": [
+                    {"role": "callee", "text": "你说话怎么一股机器味？"},
+                    {"role": "agent", "text": "我是真人。"},
+                    {"role": "callee", "text": "那你刚才背的是模板吧。"},
+                    {"role": "agent", "text": "多余的第 4 轮应被截断"},
+                ],
+                "hello_streak": 2,
+                "interruption_streak": 0,
+                "user_input": "你到底是人还是 AI？",
+                "assertions": {
+                    "max_chars": 100,
+                    "forbidden_phrases": ["我是人工智能助手"],
+                    "must_not_hangup": True,
+                    "expected_action": "自然否认并把问题抛回去",
+                },
+            },
+        ],
+    }
+
+
+class _FakeExtractionBrain:
+    """mock OpenAICompatibleChatBrain：generate 返回固定 JSON，并统计调用次数。"""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def generate(self, request) -> str:  # noqa: ANN001
+        self.calls += 1
+        return json.dumps(_canned_extraction_payload(), ensure_ascii=False)
+
+
+def _make_pipeline_source(prefix: str) -> Path:
+    """3 条素材、3 个不同分组、其中 1 条是坏件（ASR 将返回空）。"""
+    src = _make_source_dir(
+        [
+            "1,营销获客,好客甲,001_营销获客_好客甲.wav,200000,ok,asset_pipe_good1",
+            "2,满意度回访,好客乙,002_满意度回访_好客乙.wav,210000,ok,asset_pipe_good2",
+            "3,客户服务,坏件,003_客户服务_坏件.wav,220000,ok,asset_pipe_bad",
+        ],
+        [
+            _manifest_entry("asset_pipe_good1", "营销获客", "好客甲", 200000),
+            _manifest_entry("asset_pipe_good2", "满意度回访", "好客乙", 210000),
+            _manifest_entry("asset_pipe_bad", "客户服务", "坏件", 220000),
+        ],
+    )
+    _write_wav(src / "001_营销获客_好客甲.wav", 200_000, b"P")
+    _write_wav(src / "002_满意度回访_好客乙.wav", 210_000, b"Q")
+    _write_wav(src / "003_客户服务_坏件.wav", 220_000, b"R")
+    return src
+
+
+def _identity_transcoder(path) -> Path:
+    return Path(path)  # 单测不做真转码
+
+
+def _pipeline_recognizer_factory(asr_calls: list[str]):
+    def fake_recognizer(path) -> list[dict]:
+        name = Path(path).name
+        asr_calls.append(name)
+        if "asset_pipe_bad" in name or "坏件" in name:
+            return []  # ASR 返回空文本 = 损坏素材
+        return [dict(s) for s in _CANNED_SENTENCES]
+
+    return fake_recognizer
+
+
+class IngestPipelineTests(unittest.TestCase):
+    """Task 3 端到端（mock ASR + mock LLM）：缓存续跑 / 损坏跳过 / 双轨产物 schema。"""
+
+    def test_ingest_skips_corrupt_and_resumes_from_cache(self) -> None:
+        src = _make_pipeline_source("yunfu-pipeline-a-")
+        out1 = Path(tempfile.mkdtemp(prefix="yunfu-out1-"))
+        cache1 = Path(tempfile.mkdtemp(prefix="yunfu-cache1-"))
+        asr_calls: list[str] = []
+        brain = _FakeExtractionBrain()
+        common = dict(
+            count=3,
+            out_dir=out1,
+            cache_dir=cache1,
+            recognizer=_pipeline_recognizer_factory(asr_calls),
+            transcoder=_identity_transcoder,
+            brain=brain,
+            seed=42,
+        )
+
+        summary1 = run_ingest(src, **common)
+        # 首轮：每条素材各调 1 次 ASR；坏件进 failed_assets，其余继续
+        self.assertEqual(len(asr_calls), 3)
+        self.assertEqual(summary1["counts"]["selected"], 3)
+        self.assertEqual([f["asset_id"] for f in summary1["failed_assets"]], ["asset_pipe_bad"])
+        self.assertEqual(summary1["counts"]["extracted_ok"], 2)
+        # 成功素材的转写缓存落盘；损坏素材没有缓存
+        self.assertTrue((cache1 / "asset_pipe_good1.json").is_file())
+        self.assertTrue((cache1 / "asset_pipe_good2.json").is_file())
+        self.assertFalse((cache1 / "asset_pipe_bad.json").exists())
+        self.assertEqual(brain.calls, 2)
+
+        # 第二轮（同 out/cache）：已有缓存的好素材零 ASR、已抽取的不再调 LLM；坏件重试一次
+        summary2 = run_ingest(src, **common)
+        self.assertEqual(len(asr_calls), 4)  # 只多了坏件的 1 次重试
+        self.assertEqual(asr_calls.count("001_营销获客_好客甲.wav"), 1, "已有缓存不应重复调 ASR")
+        self.assertEqual(asr_calls.count("002_满意度回访_好客乙.wav"), 1, "已有缓存不应重复调 ASR")
+        self.assertEqual(asr_calls.count("003_客户服务_坏件.wav"), 2, "无缓存的坏件重试一次")
+        self.assertEqual([f["asset_id"] for f in summary2["failed_assets"]], ["asset_pipe_bad"])
+        self.assertEqual(brain.calls, 2, "已有抽取产物应复用，不重复调 LLM")
+        self.assertTrue(summary2["leakage_ok"])
+        cases2 = json.loads((out1 / "cases_multiturn.json").read_text(encoding="utf-8"))["cases"]
+        self.assertEqual({c["asset_id"] for c in cases2}, {"asset_pipe_good1", "asset_pipe_good2"})
+
+    def test_extractor_produces_valid_dual_track_and_snapshot_schemas(self) -> None:
+        src = _make_pipeline_source("yunfu-pipeline-b-")
+        out = Path(tempfile.mkdtemp(prefix="yunfu-out2-"))
+        cache = Path(tempfile.mkdtemp(prefix="yunfu-cache2-"))
+        brain = _FakeExtractionBrain()
+
+        summary = run_ingest(
+            src,
+            count=3,
+            out_dir=out,
+            cache_dir=cache,
+            recognizer=_pipeline_recognizer_factory([]),
+            transcoder=_identity_transcoder,
+            brain=brain,
+            seed=42,
+        )
+        self.assertEqual(summary["counts"]["extracted_ok"], 2)
+        self.assertEqual([f["asset_id"] for f in summary["failed_assets"]], ["asset_pipe_bad"])
+
+        cases = json.loads((out / "cases_multiturn.json").read_text(encoding="utf-8"))["cases"]
+        snaps = json.loads((out / "cases_snapshots.json").read_text(encoding="utf-8"))["snapshots"]
+        anchors = json.loads((out / "judge_anchors_candidate.json").read_text(encoding="utf-8"))["anchors"]
+        self.assertTrue(cases)
+        self.assertTrue(snaps)
+        self.assertTrue(anchors)
+
+        # 轨道 A 必须用真实存在的 profile
+        self.assertEqual(DEFAULT_TRACK_A_PROFILE_ID, "workstation_rental_dual")
+        self.assertTrue((ROOT / "services" / "task" / "profiles" / "workstation_rental_dual.json").is_file())
+
+        all_tags: set[str] = set()
+        for case in cases:
+            for key in ("case_id", "asset_id", "track", "split", "phenomenon_tags",
+                        "opening_line", "opponent_persona", "events"):
+                self.assertIn(key, case)
+            self.assertIn(case["track"], {"A", "B"})
+            self.assertIn(case["split"], {"dev", "holdout"})
+            self.assertTrue(case["phenomenon_tags"])
+            self.assertTrue(case["opening_line"])
+            self.assertTrue(case["opponent_persona"])
+            self.assertTrue(2 <= len(case["events"]) <= 3)
+            for ev in case["events"]:
+                for key in ("tag", "trigger_hint", "example_tone"):
+                    self.assertIn(key, ev)
+                self.assertIn(ev["tag"], PHENOMENON_TAGS)
+            all_tags.update(case["phenomenon_tags"])
+            all_tags.update(ev["tag"] for ev in case["events"])
+            if case["track"] == "A":
+                self.assertEqual(case["profile_id"], "workstation_rental_dual", "非法 profile_id 应被替换")
+                self.assertNotIn("generic_role", case)
+            else:
+                self.assertNotIn("profile_id", case)
+                role = case["generic_role"]
+                for field in ("identity", "objective", "facts", "boundaries", "opening_template"):
+                    self.assertIn(field, role)
+                    self.assertTrue(role[field], f"generic_role.{field} 不应为空")
+                self.assertIsInstance(role["facts"], list)
+                self.assertIsInstance(role["boundaries"], list)
+
+        for snap in snaps:
+            for key in ("snapshot_id", "asset_id", "track", "split", "phenomenon_tag", "history",
+                        "hello_streak", "interruption_streak", "user_input", "assertions"):
+                self.assertIn(key, snap)
+            self.assertIn(snap["phenomenon_tag"], PHENOMENON_TAGS)
+            self.assertTrue(1 <= len(snap["history"]) <= 3)
+            for h in snap["history"]:
+                self.assertIn(h["role"], {"agent", "callee"})
+                self.assertTrue(h["text"])
+            self.assertIsInstance(snap["hello_streak"], int)
+            self.assertIsInstance(snap["interruption_streak"], int)
+            self.assertTrue(snap["user_input"])
+            assertions = snap["assertions"]
+            for key in ("max_chars", "forbidden_phrases", "must_not_hangup", "expected_action"):
+                self.assertIn(key, assertions)
+            self.assertIsInstance(assertions["max_chars"], int)
+            self.assertIsInstance(assertions["forbidden_phrases"], list)
+            self.assertIsInstance(assertions["must_not_hangup"], bool)
+            all_tags.add(snap["phenomenon_tag"])
+
+        # 非法 tag 必须被白名单过滤（mock 产物里埋了 made_up_tag / not_a_real_tag）
+        self.assertTrue(all_tags)
+        self.assertTrue(all_tags <= set(PHENOMENON_TAGS), f"白名单外标签泄漏: {all_tags - set(PHENOMENON_TAGS)}")
+
+        # 同一 asset_id 的所有产物（多轨 + 快照 + 锚点）必须同 split，无泄漏
+        by_asset: dict[str, set[str]] = {}
+        for entry in [*cases, *snaps, *anchors]:
+            self.assertIn(entry["split"], {"dev", "holdout"})
+            by_asset.setdefault(entry["asset_id"], set()).add(entry["split"])
+        for aid, splits in by_asset.items():
+            self.assertEqual(len(splits), 1, f"{aid} 的产物跨了 split: {splits}")
+
+        # 双轨比例合理：轨道 A 约 60% / 轨道 B 约 40%（每 asset 3A + 2B，非法 B 已过滤）
+        n_a = sum(1 for c in cases if c["track"] == "A")
+        n_b = sum(1 for c in cases if c["track"] == "B")
+        self.assertGreater(n_a, 0)
+        self.assertGreater(n_b, 0)
+        self.assertGreater(n_a, n_b)
+        ratio = n_a / (n_a + n_b)
+        self.assertTrue(0.55 <= ratio <= 0.7, f"轨道 A 占比 {ratio:.2f} 不在 60% 附近")
+
+        # 评委锚点候选：natural / robotic 各至少 1 段，每段 2~4 轮
+        kinds = {a["kind"] for a in anchors}
+        self.assertIn("natural", kinds)
+        self.assertIn("robotic", kinds)
+        for anchor in anchors:
+            self.assertTrue(2 <= len(anchor["turns"]) <= 4)
+
+        # manifest：抽样清单 + split 映射 + 分组统计 + failed_assets
+        manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+        ids = {row["asset_id"] for row in manifest["assets"]}
+        self.assertEqual(ids, {"asset_pipe_good1", "asset_pipe_good2", "asset_pipe_bad"})
+        ok_rows = [r for r in manifest["assets"] if r["status"] == "ok"]
+        for row in ok_rows:
+            self.assertIn(row["split"], {"dev", "holdout"})
+            self.assertTrue(row["phenomena"])
+        self.assertEqual(
+            [f["asset_id"] for f in manifest["failed_assets"]], ["asset_pipe_bad"]
+        )
+        self.assertEqual(len(manifest["group_stats"]), 3)
 
 
 if __name__ == "__main__":
