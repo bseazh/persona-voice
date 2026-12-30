@@ -145,7 +145,7 @@ class Fix4StreamingCommaPreservationTests(unittest.TestCase):
         self.assertEqual(de_robotize_text("，谢谢您"), ("，谢谢您", []))
 
     def test_robotic_replacement_still_cleans_leftover_leading_comma(self) -> None:
-        cleaned, hits = de_robotize_text("先不打扰您了，再见。")
+        cleaned, hits = de_robotize_text("先不打扰您了，再见。", clean_mode="legacy")
         self.assertEqual(cleaned, "再见。")
         self.assertIn("先不打扰您了", hits)
 

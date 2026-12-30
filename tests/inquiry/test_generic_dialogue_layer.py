@@ -42,11 +42,11 @@ class TestGenericDialogueLayer(unittest.TestCase):
 
     def test_de_robotize_generic_vs_procurement_parity(self):
         raw = "请问贵司这边，智能询价助手稍后用这个号加您微信，针对对应款烦请告知。"
-        proc_out, _ = de_robotize_text(raw)
+        proc_out, _ = de_robotize_text(raw, clean_mode="legacy")
         self.assertIn("采购小陈", proc_out)
         self.assertIn("替换型号", proc_out)
 
-        gen_out, _ = de_robotize_text(raw, domain="generic")
+        gen_out, _ = de_robotize_text(raw, domain="generic", clean_mode="legacy")
         self.assertNotIn("采购小陈", gen_out)
         self.assertNotIn("工作微信", gen_out)
         self.assertNotIn("替换型号", gen_out)
@@ -192,17 +192,19 @@ class TestWave1GenericFluencyTuning(unittest.TestCase):
         out, _ = de_robotize_text("行，那您先问\n我等您回话。", domain="generic")
         self.assertIn("行，那您先问，我等您回话。", out)
 
-    def test_de_robotize_procurement_default_untouched_by_wave1_rules(self):
+    def test_de_robotize_default_minimal_strips_stage_tags_without_word_rewrites(self):
+        """默认 minimal 模式：全领域统一剥离舞台说明与换行，保留业务括号且不做嘴替词改写。"""
         raw = "嗯（停顿）好的\n稍后联系，请问贵司（含税）怎么算？"
         proc_out, proc_hits = de_robotize_text(raw)
-        self.assertIn("（停顿）", proc_out)
-        self.assertIn("\n", proc_out)
-        self.assertNotIn("舞台说明括号", proc_hits)
-        self.assertNotIn("换行规整", proc_hits)
+        self.assertNotIn("（停顿）", proc_out)
+        self.assertNotIn("\n", proc_out)
+        self.assertIn("（含税）", proc_out)
+        self.assertIn("贵司", proc_out)
+        self.assertIn("舞台说明括号", proc_hits)
+        self.assertIn("换行规整", proc_hits)
+
         gen_out, _ = de_robotize_text(raw, domain="generic")
-        self.assertNotIn("（停顿）", gen_out)
-        self.assertNotIn("\n", gen_out)
-        self.assertIn("（含税）", gen_out)
+        self.assertEqual(gen_out, proc_out)
 
     # ── prompt_builder：SPOKEN_STYLE_CORE 四条 Wave 1 约束 ──
 

@@ -11,7 +11,7 @@
 
 | 归属层 | 唯一权威文件 | 负责什么 |
 |---|---|---|
-| **1. 业务目标与场景准则** | `services/task/profiles/*.json` | 仅定义核心 Goal（短口语 label + question_hint，不写死过细台词）、买方默认人设 `buyer_facts` 与 ≤8 条场景 `guidelines` |
+| **1. 业务目标与场景准则** | `services/task/profiles/*.json` 与 `services/task/profiles/packs/*.md` | 业务档案定义核心 Goal / 买方人设；热插拔 Markdown 提示词包（如 `packs/spoken_base.md` 通用口语底座、`packs/workstation_rental_dual.md` 云蝠规范人设）直接驱动主脑 |
 | **2. 静态系统提示词** | `services/conversation/prompt_builder.py` | 唯一主脑系统头拼装（身份 + 标的 + 非空人设底牌 + 护栏 + 档案偏好/准则，整通 ≤1,200 字） |
 | **3. 统一上下文与事实卡** | `services/conversation/context.py` | 唯一 4 槽位装配 Deep Module（`assemble_turn_context` / `AssembledTurnContext`）与单次扫描结构化事实卡 `SituationCard`（含原 `turn_mode.py` 的 `DialogueBudget` 提及预算；`turn_mode.py` 已于 2026-12-22 合并删除） |
 
@@ -40,7 +40,7 @@
 |---|---|
 | `services/conversation/turn.py` | 统一回合函数（`plan_turn` / `prepare_brain_led_messages` / `begin_turn` / `finish_turn` / `run_turn` / `advance_turn`，含 `hangup` 0ms 静音挂断与 Slot 4 `pending_attention` 落地）；文字侧白盒：决策留痕写 `core.turn_trace`，轮末 `flush_text_turn_outputs` 把每次主脑调用的输出发成快照 |
 | `services/conversation/context.py` | **统一 4 槽位装配 Deep Module**（`assemble_turn_context` / `AssembledTurnContext`：固定 `TaskBrief`/`DialogueHistory`/`SituationCard`/`LineEvent`，含单次消费 Slot 4 `【本轮注意】` + LiveKit/OpenAI 双薄 Adapter）；单次扫描 `SituationCard`（合并原 `turn_mode.py` 的 `DialogueBudget`）；白盒快照 `summarize_chat_context` 与文字侧 `emit_text_turn_context` / `record_text_turn_output` / `flush_text_turn_outputs` / `emit_text_canned_turn` |
-| `services/conversation/de_robotize.py` | 输出流统一清洗：0ms 去书面腔替换、短词跨 chunk 暂扣与 `<r>...</r>` 隐藏判读流式剥离 |
+| `services/conversation/de_robotize.py` | 输出流统一清洗与物理护栏：默认 `minimal` 仅做舞台说明括号剥离、换行规整、`<r>...</r>` 隐藏判读剥离与 0ms `guard_fabricated_contact` 防编造号码锁（旧 18 条嘴替正则已归档至 `docs/archive/legacy-robotic-regex-rules.md`，仅 `VOICE_CLEAN_MODE=legacy` 显式回滚用） |
 | `services/conversation/rules.py` | 9 条回合规则清单、全局阈值常量、零 LiveKit 声明式 `SkillEngine`（`on_opening_asr`/`on_user_asr`/`on_barge_in`/`on_timer`/`on_ai_output` + 可选 `skill_registry` 查找）与 `TurnPolicyEngine` |
 | `services/conversation/skill_registry.py` | CCGPT P2 可扩展 6 类 22 触发器 × 6 类 34 动作注册表、Pydantic 校验、8 个默认外呼技能模板与 `PluginSpec` Mock 执行器 |
 | `services/conversation/prompt_builder.py` | 唯一主脑静态系统提示词拼装（≤1,200 字预算，支持模块化 `conversation_presets` 渲染，仅保留主脑主导唯一路径）；`render_opening_template`（真机与文字侧共用开场白渲染） |

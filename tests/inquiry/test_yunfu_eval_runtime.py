@@ -523,17 +523,15 @@ class GenericTrackCallTests(unittest.TestCase):
             self.assertNotIn(word, system_prompt)
 
         # 主脑回复经 de_robotize_text(domain="generic") 清洗入逐字稿：
-        # 「贵司」被通用规则替换成「你们」；采购专属替换词（替换型号/采购小陈/
-        # 语音选型助手）不得被注入——证明走的是 generic 而不是默认 procurement。
+        # 默认 minimal 模式不做嘴替词改写（热插拔 Markdown 底座负责口语控制），
+        # 且采购专属替换词（替换型号/采购小陈/语音选型助手）绝不得被注入。
         expected_first, expected_hits = de_robotize_text(TRACK_B_RAW_REPLY_1, domain="generic")
-        self.assertIn("你们这边", expected_first)
         first_record = result["turns"][0]
-        self.assertEqual(first_record.get("robotic_hits"), ["贵司"])
+        self.assertEqual(first_record.get("robotic_hits", []), expected_hits)
         all_agent_text = "\n".join(t["agent_reply"] for t in result["turns"])
         self.assertNotIn("替换型号", all_agent_text)
         self.assertNotIn("采购小陈", all_agent_text)
         self.assertNotIn("语音选型助手", all_agent_text)
-        self.assertNotIn("贵司", all_agent_text)
 
         # 合成打断（call_loop 钩子）：上一轮 agent 逐字稿被截断并带一次打断标记。
         self.assertEqual(result["interrupt_count"], 1)

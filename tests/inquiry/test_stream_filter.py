@@ -1,7 +1,9 @@
 """Behavior tests for R4 (streaming de_robotize short-word boundary) & R7 (<r>...</r> stream filter)."""
 from __future__ import annotations
 
+import os
 import unittest
+from unittest.mock import patch
 
 from services.conversation.de_robotize import (
     TurnReadStreamFilter,
@@ -77,6 +79,7 @@ class TurnReadStreamFilterTests(unittest.TestCase):
 
 class StreamingDeRobotizeBoundaryTests(unittest.TestCase):
     def test_short_forbidden_words_caught_across_single_char_chunks(self) -> None:
+        """归档 legacy 模式下，短词跨单字 chunk 暂扣与替换机制仍正常。"""
         cases = [
             (["请问", "贵", "司是显控吗？"], "贵司", "你们"),
             (["你们有", "对", "应", "款吗？"], "对应款", "替换型号"),
@@ -85,12 +88,20 @@ class StreamingDeRobotizeBoundaryTests(unittest.TestCase):
             (["我是", "真", "人跟您沟通。"], "真人跟您沟通", "语音选型助手"),
             (["我", "稍后用", "这个号加您微信。"], "用这个号加您", "同事用工作微信加您"),
         ]
-        for chunks, forbidden, expected in cases:
-            with self.subTest(forbidden=forbidden):
-                spoken, _, hits = _simulate_stream_pipeline(chunks)
-                self.assertNotIn(forbidden, spoken)
-                self.assertIn(expected, spoken)
-                self.assertTrue(hits)
+        with patch.dict(os.environ, {"VOICE_CLEAN_MODE": "legacy"}):
+            for chunks, forbidden, expected in cases:
+                with self.subTest(forbidden=forbidden):
+                    spoken, _, hits = _simulate_stream_pipeline(chunks)
+                    self.assertNotIn(forbidden, spoken)
+                    self.assertIn(expected, spoken)
+                    self.assertTrue(hits)
+
+    def test_default_minimal_mode_preserves_words_and_strips_stage_tags(self) -> None:
+        """默认 minimal 模式下不改写业务措辞，仅剥离舞台说明括号与换行。"""
+        spoken, _, hits = _simulate_stream_pipeline(["请问", "贵", "司", "（停顿）", "有现货吗？"])
+        self.assertIn("贵司", spoken)
+        self.assertNotIn("（停顿）", spoken)
+        self.assertIn("舞台说明括号", hits)
 
     def test_normal_text_has_zero_holdback(self) -> None:
         for text in ("深圳觅拓的，姓何。", "您好，", "好的，了解。", "有现货吗？"):

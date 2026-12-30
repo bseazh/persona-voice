@@ -413,10 +413,11 @@ class RunTurnPostprocessTests(unittest.TestCase):
         brain = FakeBrain(reply="好的，我记一下。请问你们这边是优易吗？")
         policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
         policy.mark_opening_delivered()
-        outcome = asyncio.run(run_turn(
-            core, brain, policy=policy, user_text="月租多少", mode="concurrent",
-        ))
-        self.assertNotIn("请问你们这边是", outcome.reply, "机器腔必须被替换")
+        with patch.dict(os.environ, {"VOICE_CLEAN_MODE": "legacy"}):
+            outcome = asyncio.run(run_turn(
+                core, brain, policy=policy, user_text="月租多少", mode="concurrent",
+            ))
+        self.assertNotIn("请问你们这边是", outcome.reply, "legacy 模式下机器腔必须被替换")
         self.assertTrue(outcome.robotic_hits, "命中必须可记录（真机事件同口径）")
         self.assertIn("de_robotize", [e["step"] for e in outcome.events])
 
@@ -442,15 +443,15 @@ class RunTurnPostprocessTests(unittest.TestCase):
         self.assertIn("（被打断", core.turns[-2][1], "轨迹里保留标记")
 
     def test_sequential_path_also_postprocesses(self) -> None:
-        """非并发路径（文字演练/桥/离线）同样获得去机器腔与复读处理。"""
+        """非并发路径（文字演练/桥/离线）同样获得默认清洗（剥离舞台说明）与事件记录。"""
         core = _make_core()
-        brain = FakeBrain(reply="贵司要几台？")
+        brain = FakeBrain(reply="好的（停顿）要几台？")
         policy = TurnPolicyEngine(supplier_short="优易电脑租赁")
         policy.mark_opening_delivered()
         outcome = asyncio.run(run_turn(
             core, brain, policy=policy, user_text="月租多少", mode="sequential",
         ))
-        self.assertEqual(outcome.reply, "你们要几台？")
+        self.assertEqual(outcome.reply, "好的要几台？")
         self.assertIn("de_robotize", [e["step"] for e in outcome.events])
 
 
@@ -480,11 +481,12 @@ class RealDevicePostprocessTests(unittest.TestCase):
         return chunks, journal, assistant
 
     def test_robotize_across_split_pieces_and_event(self) -> None:
-        """跨分片的半条机器腔规则也要被替换，并记一条事件。"""
-        chunks, journal, _ = self._drive(
-            ["关于这个，请问这边", "是优易吗？"],
-            prior_items=[FakeChatItem("user", "月租多少")],
-        )
+        """跨分片的半条机器腔规则在 legacy 模式下也要被替换，并记一条事件。"""
+        with patch.dict(os.environ, {"VOICE_CLEAN_MODE": "legacy"}):
+            chunks, journal, _ = self._drive(
+                ["关于这个，请问这边", "是优易吗？"],
+                prior_items=[FakeChatItem("user", "月租多少")],
+            )
         joined = "".join(chunks)
         self.assertNotIn("请问这边是", joined)
         self.assertIn("是优易吗", joined)

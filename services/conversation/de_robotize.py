@@ -151,6 +151,9 @@ def guard_fabricated_contact(
     return out, hits
 
 
+DEFAULT_CLEAN_MODE = "minimal"
+
+
 def de_robotize_text(
     text: str,
     *,
@@ -159,16 +162,18 @@ def de_robotize_text(
     domain: str = "procurement",
     clean_mode: str | None = None,
 ) -> tuple[str, list[str]]:
-    """0ms 替换机器人腔短语，返回 (口语化后文本, 命中的标签列表)。
+    """0ms 纯净输出兜底，返回 (清洗后文本, 命中的标签列表)。
 
-    clean_mode 支持热切换（也可通过环境变量 VOICE_CLEAN_MODE 控制）：
-    - "none"：零正则口癖改写（纯提示词模式），仅在显式传 colleague_wechat_id 时保留防编造号码护栏；
-    - "minimal"：仅剥离舞台说明括号与多余换行（GENERIC_ONLY_ROBOTIC_RULES）；
-    - "full"（默认）：完整规则（domain="generic" 用 GENERIC_ROBOTIC_RULES，默认用 ROBOTIC_RULES）。
+    2026-12-30 架构演进（热插拔 Markdown 底座替代旧口癖正则，见 docs/archive/legacy-robotic-regex-rules.md）：
+    - 默认 ``clean_mode="minimal"``（可通过 ``VOICE_CLEAN_MODE`` 覆盖）：
+      **零字词/口癖硬替换**，仅剥离括号舞台说明（如（停顿））与多余换行（WAVE1_GENERIC_ONLY_RULES），
+      并保留 ``guard_fabricated_contact`` 防编造号码安全锁；
+    - ``clean_mode="none"``：纯零正则模式，仅保留 ``guard_fabricated_contact``；
+    - ``clean_mode="full"`` / ``"legacy"``：仅作历史归档兼容开关，不再默认启用。
     """
     if not text:
         return text, []
-    mode = (clean_mode or os.getenv("VOICE_CLEAN_MODE") or "full").strip().lower()
+    mode = (clean_mode or os.getenv("VOICE_CLEAN_MODE") or DEFAULT_CLEAN_MODE).strip().lower()
     out = text
     hits: list[str] = []
     replaced = False

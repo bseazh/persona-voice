@@ -104,7 +104,15 @@ class TurnPolicyEngineTests(unittest.TestCase):
 class DeRobotizeAndFactsTests(unittest.TestCase):
     def test_zero_ms_robotic_rewrite_and_tracker(self) -> None:
         raw = "您好，请问这边是广州智租吗？我这边是智能询价助手，好的，我记一下，烦请告知贵司报价。"
-        cleaned, hits = de_robotize_text(raw)
+        # 默认 minimal 模式不做嘴替词改写，只剥离舞台说明与换行。
+        minimal_out, minimal_hits = de_robotize_text("您好（停顿）\n贵司这边方便吗？")
+        self.assertNotIn("（停顿）", minimal_out)
+        self.assertNotIn("\n", minimal_out)
+        self.assertIn("贵司", minimal_out)
+        self.assertIn("舞台说明括号", minimal_hits)
+
+        # 归档 legacy 模式显式开启时仍支持历史词表替换与频次追踪。
+        cleaned, hits = de_robotize_text(raw, clean_mode="legacy")
         self.assertNotIn("请问这边是", cleaned)
         self.assertNotIn("我这边是", cleaned)
         self.assertNotIn("贵司", cleaned)

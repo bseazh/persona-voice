@@ -537,7 +537,8 @@ class RealDeviceSnapshotTests(unittest.TestCase):
         self.assertGreaterEqual(outp["elapsed_ms"], 0)
 
     def test_bookish_word_replacement_is_recorded_as_raw_vs_tts(self) -> None:
-        out, contexts, outputs, _ = self._run(user_text="你们有对应款吗？", chunks=["好的，贵司", "有对应款吗？"])
+        with patch.dict(os.environ, {"VOICE_CLEAN_MODE": "legacy"}):
+            out, contexts, outputs, _ = self._run(user_text="你们有对应款吗？", chunks=["好的，贵司", "有对应款吗？"])
         self.assertEqual(out, ["好的，你们", "有替换型号吗？"])
         self.assertEqual(outputs[0]["raw_llm_text"], "好的，贵司有对应款吗？")
         self.assertEqual(outputs[0]["tts_text"], "好的，你们有替换型号吗？")
