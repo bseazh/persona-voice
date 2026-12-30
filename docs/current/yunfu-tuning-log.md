@@ -458,3 +458,35 @@ few-shot 抽象规则比抽象禁令更可执行（M9-G/P2 的既有结论）。
 - **单轮快照**：`summary.md` 断言通过率 28/46（60.9%）；同集 `assertion_failures==0` 为 44/46（Wave 2 为 43/46）。
 - **30 题难场景回归**：`28/30`（零回归，与 Wave 1/Wave 2 持平）。
 - **精选 dev 案例**：见 `data/yunfu-benchmark/runs/wave3-three-phase-l2/diff_showcase.md`（涵盖 IT 租赁、社区宽带、体检预约、活动设备短租、K12 教育等跨行业配对对比）。
+
+## V2 全量扩库终验（2026-12-30）
+<!-- v2-full-backfill-log:v1 -->
+
+评测命令（对比 V1 基线）：`yunfu_eval.py --mode all --split all --track all --anchors scripts/yunfu-benchmark/judge_anchors.json --compare data/yunfu-benchmark/runs/v1-clean-baseline --out-dir data/yunfu-benchmark/runs/v2-full-expansion`
+
+| 口径 | V1 基线 | Wave 2 | V2 全量 | V2 vs 基线 Δ |
+|---|---|---|---|---|
+| 总分 | 6.913 | 7.002 | **6.999** | **+0.086** |
+| 轨道 A（采购询价链路） | 6.891 | 6.960 | 7.026 | +0.135 |
+| 轨道 B（通用对话链路） | 6.948 | 7.068 | 6.922 | -0.026 |
+| 调优集 dev | 6.949 | 6.987 | 7.061 | +0.112 |
+| 盲测集 holdout | 6.817 | 7.039 | **6.865** | **+0.048** |
+
+现象热力表（V2 vs V1 基线）：
+
+| 现象标签 | 案例 | 计分 | V2 均分 | V1 基线 | Δ |
+|---|---|---|---|---|---|
+| fact_challenge | 201 | 128 | 6.905 | 6.954 | -0.049 |
+| rushed_wechat | 188 | 177 | 7.186 | 6.955 | +0.231 |
+| impatient_hangup | 169 | 128 | 6.836 | 6.974 | -0.138 |
+| partial_reject | 167 | 138 | 7.216 | 7.253 | -0.037 |
+| multi_question | 130 | 124 | 7.087 | 6.832 | +0.255 |
+| evasion_tangential | 121 | 113 | 6.906 | 6.810 | +0.096 |
+| mishear_noise | 112 | 109 | 7.051 | 7.031 | +0.020 |
+| interruption | 95 | 93 | 6.957 | 6.820 | +0.137 |
+| ai_suspicion | 61 | 45 | 6.173 | 5.926 | +0.247 |
+
+- 快照断言通过率 129/186（69.400%，V1 基线 50/56=89.3%）。
+- 硬指标失败 161 例；坏案例（<5.0）15 例，现象集中在 ai_suspicion×10、fact_challenge×7、impatient_hangup×6、evasion_tangential×6、interruption×5、multi_question×5、mishear_noise×4、rushed_wechat×2。
+- **过拟合预警：未触发**。dev（+0.112）与 holdout（+0.048）双涨，调优集涨幅更高，以表内 Δ 为准。
+- 结论：V2 全量集（538 案例）总分 6.999，较 V1 基线 6.913 +0.086；较 Wave 2 部分集 7.002 -0.003；dev +0.112 / holdout +0.048；9 类现象中 6 类较基线正增长，最低为 ai_suspicion 6.173、impatient_hangup 6.836。
