@@ -64,7 +64,7 @@
 
 ## 四、修改前后完整逐字稿对比精选（4 组，全部来自调优集 dev）
 
-> 完整榜单：[wave2-polish/diff_showcase.md](../../data/yunfu-benchmark/runs/wave2-polish/diff_showcase.md)（含打分规则说明与全部对比）
+> 完整榜单（本地运行产物，未入库）：`data/yunfu-benchmark/runs/wave2-polish/diff_showcase.md`（含打分规则说明与全部对比）
 
 ### 【进步】asset_e3418be1f9e4-MTB1（Track B · dev：1.400 → 6.200，Δ +4.800）
 - 现象标签：multi_question、evasion_tangential、rushed_wechat
