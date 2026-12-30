@@ -555,13 +555,36 @@ def render_snapshot_transcript(snapshot: dict[str, Any], reply: str) -> str:
     return "\n".join(lines)
 
 
+def _track_a_supplier_stock_facts() -> str:
+    """复用模拟通话性格库的现货底牌，给轨道 A 动态供应商对手提供可报价事实。"""
+    from services.conversation.simulated_call import load_persona_library
+
+    stock = load_persona_library()["stocks"]["in"]
+    low, high = stock["low_spec"], stock["high_spec"]
+    return (
+        f"4070 低配：{low['stock_note']}，月租 {low['monthly_rent']}，半年租 {low['half_year_rent']}，年租 {low['annual_rent']}；"
+        f"4090 高配：{high['stock_note']}，月租 {high['monthly_rent']}，半年租 {high['half_year_rent']}，年租 {high['annual_rent']}；"
+        f"交付：{stock['delivery_days']}；押金：{stock['deposit']}；发票：{stock['invoice']}；"
+        f"微信：{stock['wechat_note']}。"
+    )
+
+
 def _phenomenon_opponent(case: dict[str, Any]):
-    """case → PhenomenonOpponent（opening_line/persona/events 原样进对手）。"""
+    """case → PhenomenonOpponent（轨道 A 强制注入供应商角色边界与现货底牌，防买方/卖方反转）。"""
     from services.conversation.simulated_call import PhenomenonOpponent
 
-    persona = case.get("opponent_persona")
-    if not isinstance(persona, dict):
-        persona = {"identity": str(persona or "普通接电话的人")}
+    raw_persona = case.get("opponent_persona")
+    if isinstance(raw_persona, dict):
+        persona = dict(raw_persona)
+    else:
+        persona = {"identity": str(raw_persona or "普通接电话的人")}
+    if str(case.get("track") or "").upper() == "A":
+        persona.setdefault(
+            "role_boundary",
+            "你是接电话的塔式工作站租赁供应商（优易电脑租赁，卖方/出租方），打电话来的是向你询价的采购方（买家）。"
+            "你有下面这些现货与月租底牌，对方问价时按你的性格正常报或谈条件，绝不要把自己当采购方去反问对方报价。",
+        )
+        persona.setdefault("facts", _track_a_supplier_stock_facts())
     return PhenomenonOpponent(
         opening_line=case.get("opening_line"),
         persona=persona,

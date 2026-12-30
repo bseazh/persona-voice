@@ -761,6 +761,25 @@ class SnapshotAssertionTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(fails, [])
 
+    def test_track_a_phenomenon_opponent_receives_supplier_role_and_stock_facts(self) -> None:
+        from scripts.yunfu_eval import _phenomenon_opponent
+
+        case = {
+            "case_id": "asset_demo-MTA1",
+            "track": "A",
+            "opening_line": "喂，你好，优易这边。",
+            "opponent_persona": "深圳工作站租赁档口老板，说话冲但会报真价。",
+            "events": [
+                {"tag": "multi_question", "trigger_hint": "追问台数和租期", "example_tone": "要几台租多久？"},
+                {"tag": "rushed_wechat", "trigger_hint": "催加微信", "example_tone": "加微信发你报价单"},
+            ],
+        }
+        opponent = _phenomenon_opponent(case)
+        self.assertIn("供应商", opponent.system)
+        self.assertIn("4070", opponent.system)
+        self.assertIn("4090", opponent.system)
+        self.assertIn("月租", opponent.system)
+
 
 if __name__ == "__main__":
     unittest.main()

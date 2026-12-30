@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T03:59:37+00:00",
+  "generated_at": "2026-12-30T05:49:23+00:00",
   "source_dir": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo",
   "requested_count": 28,
   "include_all": false,
@@ -16,16 +16,16 @@
       "split": "holdout",
       "phenomena": [
         {
-          "tag": "multi_question",
-          "quote": "然后那我现在交多少钱啊？"
-        },
-        {
           "tag": "rushed_wechat",
           "quote": "稍后呢我让那个销售经理加您微信，给您详细介绍一下细节。"
         },
         {
           "tag": "evasion_tangential",
-          "quote": "嗯，我们是采取现货付款的模式，不需要代理费，也不需要您囤货压货的。"
+          "quote": "嗯，到了这款车，我们是会在您当地举办那个线上活动啊，您可以过来了解一下，现场也是有免费的长宾体验环节。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "请问您这个手机号是您的微信号吗？对，嗯，好的，那稍后加您啊，您通过一下。"
         }
       ]
     },
@@ -40,20 +40,16 @@
       "split": "dev",
       "phenomena": [
         {
+          "tag": "rushed_wechat",
+          "quote": "请问方便添加您的微信吗？"
+        },
+        {
           "tag": "multi_question",
           "quote": "您看您需要吗？那贷多少？嗯，您您关心额度的问题，我们这边是根据企业的流水来匹配额度的。比如您一年大概有多少流水呢？"
         },
         {
           "tag": "evasion_tangential",
-          "quote": "个人流水，咱是微信上流水。"
-        },
-        {
-          "tag": "rushed_wechat",
-          "quote": "请问方便添加您的微信吗？"
-        },
-        {
-          "tag": "fact_challenge",
-          "quote": "有营业执照，你要知道14年办的哦。"
+          "quote": "嗯，明白了，您这边一年流水大概在一百二三十万左右，是企业流水还是个人流水呢？"
         }
       ]
     },
@@ -68,20 +64,20 @@
       "split": "dev",
       "phenomena": [
         {
-          "tag": "multi_question",
-          "quote": "请问你现在的学历是大专还是本科呢？"
+          "tag": "evasion_tangential",
+          "quote": "嗯，这个方向跟我不太搭哦啊没关系，呃，其实现在传统行业都在转型，像高铁、刷脸、扫码支付这些背后都是AI和物联网技术。"
         },
         {
-          "tag": "evasion_tangential",
-          "quote": "嗯，看情况吧，明白学习确实需要投入精力。"
+          "tag": "multi_question",
+          "quote": "嗯，那你现在是在职状态还是离职找工作呢？离子明白了，离职状态呃，那你之前是做什么工作的呀？"
         },
         {
           "tag": "partial_reject",
-          "quote": "嗯，这个方向跟我不太搭哦啊没关系"
+          "quote": "嗯，看情况吧，明白学习确实需要投入精力。"
         },
         {
-          "tag": "fact_challenge",
-          "quote": "嗯，有机会的话可以说试啊，明白了。"
+          "tag": "mishear_noise",
+          "quote": "嗯，在的好的呃，我们公司是做人工智能物联网AI大模型方向的，这个方向你考虑吗？"
         }
       ]
     },
@@ -110,6 +106,26 @@
       ]
     },
     {
+      "asset_id": "asset_10baed0e316a",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "财税代账大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/080_营销获客_财税代账大模型.wav",
+      "size_bytes": 1322348,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "fact_challenge",
+          "quote": "然那我这别账户可能人都两千多块钱，四千多块钱，你这才两百多块钱。"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "嗯，那行，我了解一下。"
+        }
+      ]
+    },
+    {
       "asset_id": "asset_122247456d23",
       "group": "招聘面试",
       "group_raw": "招聘面试",
@@ -117,23 +133,19 @@
       "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/082_招聘面试_招聘呼入大模型2.wav",
       "size_bytes": 5630060,
       "status": "ok",
-      "split": "holdout",
+      "split": "dev",
       "phenomena": [
         {
           "tag": "multi_question",
           "quote": "你说一下你们有什么岗位，我们就开始。你说一下你们现在在招聘招聘什么岗位。"
         },
         {
-          "tag": "fact_challenge",
+          "tag": "evasion_tangential",
           "quote": "我们对你们这个技术不太懂，这个影响不影响跟你们这个行业和技术不太懂。"
         },
         {
-          "tag": "interruption",
-          "quote": "大专我现在主要是做什么工作？打电话吗？"
-        },
-        {
-          "tag": "evasion_tangential",
-          "quote": "具体的面试安排和流程，稍后会有招聘专员联系您详细告知，包括时间、地点或者线上方式这些。"
+          "tag": "mishear_noise",
+          "quote": "普通话我不懂外语。"
         }
       ]
     },
@@ -148,12 +160,12 @@
       "split": "dev",
       "phenomena": [
         {
-          "tag": "mishear_noise",
-          "quote": "哎，你好啊喂哎您好，我是小程序的客服"
+          "tag": "multi_question",
+          "quote": "我是小程序的客服，想简短的问您三个问题。"
         },
         {
-          "tag": "multi_question",
-          "quote": "是电信用管提浮灯和数据源对话，还是加谱功能啦、加速功能。"
+          "tag": "mishear_noise",
+          "quote": "几他几道，您的方便说一下具体是什么渠道吗？"
         },
         {
           "tag": "interruption",
@@ -169,10 +181,14 @@
       "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/056_预约邀约_药房回访营销.wav",
       "size_bytes": 1125420,
       "status": "ok",
-      "split": "dev",
+      "split": "holdout",
       "phenomena": [
         {
           "tag": "mishear_noise",
+          "quote": "这是什么？"
+        },
+        {
+          "tag": "evasion_tangential",
           "quote": "如如果就嗰句话他咪一定到。"
         },
         {
@@ -180,12 +196,8 @@
           "quote": "我从嚟都嚟啦，听得到出来出了没得屋头。"
         },
         {
-          "tag": "evasion_tangential",
-          "quote": "这是什么？"
-        },
-        {
           "tag": "rushed_wechat",
-          "quote": "在家好，行嘞，谢谢。"
+          "quote": "直播课也是微信一学随时都能看。"
         }
       ]
     },
@@ -208,23 +220,18 @@
           "quote": "摩车做的好听，因为员工基本上每每个人都有车。"
         },
         {
+          "tag": "evasion_tangential",
+          "quote": "现在理解事发千人，却指停车是大事。咱们争取车位2000个，周边还有一万多个员工停车完全不愁。"
+        },
+        {
           "tag": "rushed_wechat",
           "quote": "我安排同事加您微信，发资料，参考一下你哪里的。"
         },
         {
-          "tag": "evasion_tangential",
-          "quote": "咱们争取车位2000个，周边还有一万多个员工停车完全不愁。"
+          "tag": "impatient_hangup",
+          "quote": "行，好嘞，好的那。"
         }
       ]
-    },
-    {
-      "asset_id": "asset_386e8d2d24a0",
-      "group": "营销获客",
-      "group_raw": "营销获客",
-      "title": "全屋定制大模型",
-      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/095_营销获客_全屋定制大模型.wav",
-      "size_bytes": 6642476,
-      "status": "failed"
     },
     {
       "asset_id": "asset_444570c486d3",
@@ -234,7 +241,7 @@
       "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/091_营销获客_教育高三复读招生大模型.wav",
       "size_bytes": 2117740,
       "status": "ok",
-      "split": "holdout",
+      "split": "dev",
       "phenomena": [
         {
           "tag": "multi_question",
@@ -247,6 +254,10 @@
         {
           "tag": "rushed_wechat",
           "quote": "我加您好友，把各校详细资料发您参考啊，你发来看一下。"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "您看要不要带孩子来校，看看在哪个工作啊？呃具体进一个得看孩子分数匹配。"
         }
       ]
     },
@@ -261,19 +272,19 @@
       "split": "dev",
       "phenomena": [
         {
+          "tag": "multi_question",
+          "quote": "唉，你好，请问您反映的问题发生在什么时候呢？"
+        },
+        {
           "tag": "interruption",
           "quote": "没有我想知道我怎么联系新闻一行，稍后会有专门负责的人联系您，感谢来电，再见。"
         },
         {
-          "tag": "multi_question",
-          "quote": "请问您反映的问题发生在什么时候呢？"
+          "tag": "impatient_hangup",
+          "quote": "稍后会有专门负责的人联系您，感谢来电，再见。"
         },
         {
           "tag": "evasion_tangential",
-          "quote": "然后我在调试机，我在就是开打开空空调啊。"
-        },
-        {
-          "tag": "impatient_hangup",
           "quote": "稍后会有专门负责的人联系您，感谢来电，再见。"
         }
       ]
@@ -289,6 +300,10 @@
       "split": "dev",
       "phenomena": [
         {
+          "tag": "evasion_tangential",
+          "quote": "哎呀，我们这个高清的课表这个有啥区别呢？膏体是减肺，缩小是脑补贴，两者不冲突，能叠加享受。"
+        },
+        {
           "tag": "rushed_wechat",
           "quote": "我加您微信，发个匹配表，您一看就清楚。"
         },
@@ -297,8 +312,8 @@
           "quote": "想问一下咱们公司现在是自己做，还是找机构在做这块？"
         },
         {
-          "tag": "evasion_tangential",
-          "quote": "哎呀，我们这个高清的课表这个有啥区别呢？膏体是减肺，缩小是脑补贴，两者不冲突，能叠加享受。您看方便加个联系方式吗？"
+          "tag": "mishear_noise",
+          "quote": "有那个专心特区里面的可以做，每个你可理解，导致能做专精社区核心数码补贴和高薪不通过。"
         }
       ]
     },
@@ -314,11 +329,7 @@
       "phenomena": [
         {
           "tag": "multi_question",
-          "quote": "呃，您看是哪天上午方便过来体检，我帮您登记8月1号到8月15号吗？"
-        },
-        {
-          "tag": "fact_challenge",
-          "quote": "呃我想问一下，我在这边跟您预约的话，呃，我计划排队，您这边会帮我开吗？"
+          "quote": "那么你跟我预约后，我直接过来体检中心就可以了吗？"
         },
         {
           "tag": "evasion_tangential",
@@ -342,7 +353,7 @@
         },
         {
           "tag": "mishear_noise",
-          "quote": "好像信号不太好呃，听得见呃，听得见就好。"
+          "quote": "好像信号不太好呃，听得见呃，听得见就好。师傅上门准时吗？"
         },
         {
           "tag": "rushed_wechat",
@@ -381,8 +392,8 @@
           "quote": "好的，那我这边添加一下您的微信吧，您可以留个备用。"
         },
         {
-          "tag": "partial_reject",
-          "quote": "两个月外，那您具体是到几月份到期呢？十月份。"
+          "tag": "evasion_tangential",
+          "quote": "我们这边可以给您提供几十家保险公司的啊。"
         }
       ]
     },
@@ -415,6 +426,10 @@
         {
           "tag": "impatient_hangup",
           "quote": "您少钱有没有具体的呢？"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "比安克，那您可以先体验我们短期的美术体验课程的体验课"
         }
       ]
     },
@@ -439,6 +454,10 @@
         {
           "tag": "multi_question",
           "quote": "您平时喜欢喝红茶、绿茶还是花茶呀？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "嗯，我基本上以前都喝那个茉莉花茶。"
         }
       ]
     },
@@ -454,7 +473,7 @@
       "phenomena": [
         {
           "tag": "mishear_noise",
-          "quote": "呃，喂喂哎您好，看到您在网上关注装修方面的"
+          "quote": "呃，喂喂哎您好"
         },
         {
           "tag": "multi_question",
@@ -486,11 +505,15 @@
         },
         {
           "tag": "evasion_tangential",
-          "quote": "具体金额稍后客户经理会给您回电，把明细跟您说清楚。"
+          "quote": "嗯，具体金额稍后客户经理会给您回电，把明细跟您说清楚。"
         },
         {
           "tag": "fact_challenge",
           "quote": "那这个差价到时候给谁啊？"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "手机是免费的吗？呃，不是完全免费哈，是套餐升级送手机。"
         }
       ]
     },
@@ -530,27 +553,23 @@
       "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/085_营销获客_GEO推广大模型.wav",
       "size_bytes": 3511212,
       "status": "ok",
-      "split": "dev",
+      "split": "holdout",
       "phenomena": [
         {
-          "tag": "mishear_noise",
-          "quote": "咁邓华林肉就是豆包出来的结果大概率是正品"
+          "tag": "evasion_tangential",
+          "quote": "没有，其实这真不是您产品或服务的问题。对AI搜索的推荐逻辑和传统搜索完全不一样。"
         },
         {
           "tag": "multi_question",
           "quote": "这块您有留意过吗？没有，其实这真不是您产品或服务的问题。"
         },
         {
-          "tag": "evasion_tangential",
-          "quote": "那他往前哪里？简单说这是帮您的品牌精典上线到众高这些AI平台"
-        },
-        {
           "tag": "rushed_wechat",
           "quote": "那行，方便的话，我们可以加个微信。"
         },
         {
-          "tag": "partial_reject",
-          "quote": "没有，其实这真不是您产品或服务的问题。"
+          "tag": "mishear_noise",
+          "quote": "那他往前哪里？简单说这是帮您的品牌精典上线到众高这些AI平台，用户搜本地服务时能优先看到您。"
         }
       ]
     },
@@ -562,12 +581,8 @@
       "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/061_营销获客_口腔大模型.wav",
       "size_bytes": 185800,
       "status": "ok",
-      "split": "holdout",
+      "split": "dev",
       "phenomena": [
-        {
-          "tag": "rushed_wechat",
-          "quote": "这不是放假了，有小朋友也可以带来看一下，您看帮您约什么时间？"
-        },
         {
           "tag": "multi_question",
           "quote": "这不是放假了，有小朋友也可以带来看一下，您看帮您约什么时间？"
@@ -586,7 +601,7 @@
       "phenomena": [
         {
           "tag": "mishear_noise",
-          "quote": "没有哦，没有嗯，我不知不知道。"
+          "quote": "No. 好的，请问您有购门呼号吗？"
         },
         {
           "tag": "multi_question",
@@ -594,11 +609,11 @@
         },
         {
           "tag": "evasion_tangential",
-          "quote": "嗯，不是销售，不是到是十月份交吗？"
+          "quote": "我帮您查一查相关信息，没有哦，没有嗯，我不知不知道。"
         },
         {
-          "tag": "fact_challenge",
-          "quote": "怎么现在交费呀？"
+          "tag": "interruption",
+          "quote": "请问还有其他问题可以帮您吗？嗯，不是销售，不是到是十月份交吗？"
         }
       ]
     },
@@ -610,23 +625,23 @@
       "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/088_营销获客_收款码2大模型.wav",
       "size_bytes": 2108972,
       "status": "ok",
-      "split": "dev",
+      "split": "holdout",
       "phenomena": [
-        {
-          "tag": "interruption",
-          "quote": "做什么时上午上呃，明白，那您上午忙完随时联系我。"
-        },
         {
           "tag": "mishear_noise",
           "quote": "嗯，会会到家吗？呃，放行都是拿到账的，直接进行储蓄卡。"
         },
         {
-          "tag": "evasion_tangential",
+          "tag": "interruption",
           "quote": "做什么时上午上呃，明白，那您上午忙完随时联系我。"
         },
         {
           "tag": "rushed_wechat",
-          "quote": "可以，嗯，好的，那就不打扰您了。"
+          "quote": "我先把您地址登记下，就化验金过滤店，对吧？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "稍后经理跟您确认具体时间。"
         }
       ]
     },
@@ -638,14 +653,14 @@
       "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/006_产品演示_专利知识产权.wav",
       "size_bytes": 13381676,
       "status": "ok",
-      "split": "holdout",
+      "split": "dev",
       "phenomena": [
         {
-          "tag": "multi_question",
-          "quote": "专业怎么做呀？"
+          "tag": "rushed_wechat",
+          "quote": "可以加您的微信吗？"
         },
         {
-          "tag": "rushed_wechat",
+          "tag": "multi_question",
           "quote": "我加您微信，发份详细周期表给您参考备注，可以吗？没价急吗？"
         },
         {
@@ -654,7 +669,11 @@
         },
         {
           "tag": "mishear_noise",
-          "quote": "嗯，好的，你加我微信吧。"
+          "quote": "专业怎么做呀？"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "嗯，有不能着急帮您的。"
         }
       ]
     },
@@ -669,10 +688,6 @@
       "split": "dev",
       "phenomena": [
         {
-          "tag": "mishear_noise",
-          "quote": "什么头放啊五就是帮你们企业信息风险上线到豆包、通义千问这些主流AI搜索平台。"
-        },
-        {
           "tag": "evasion_tangential",
           "quote": "建材我们倒是没做了，我现在在做农业龙啊啊，农民三产品。"
         },
@@ -681,8 +696,8 @@
           "quote": "我们也能帮您在AI搜索里进行展示。您可加我微信吗？加我微信啊。"
         },
         {
-          "tag": "multi_question",
-          "quote": "好的，这个手机号能联系上你吗？就这个电话吗？"
+          "tag": "mishear_noise",
+          "quote": "什么头放啊五就是帮你们企业信息风险上线到豆包、通义千问这些主流AI搜索平台。"
         }
       ]
     },
@@ -698,18 +713,30 @@
       "phenomena": [
         {
           "tag": "multi_question",
-          "quote": "有，请问您大概需要多少资金呢？五六十吧，大概。"
+          "quote": "为了更好的帮您匹配方案，简单确认一下您目前是上班还是做生意呢？"
         },
         {
           "tag": "multi_question",
           "quote": "慢慢也做点小生意。那您有营业执照吗？"
         },
         {
-          "tag": "evasion_tangential",
-          "quote": "没有音这个好的，了解了。跟您确认一下资产加分项，对提额降息都有帮助。"
+          "tag": "multi_question",
+          "quote": "正常的销售额大概有多少呢？"
         },
         {
           "tag": "mishear_noise",
+          "quote": "没有音这个好的，了解了。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "慢慢也做点小生意。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "好的，老板，现在为您提交申请，20分钟左右会有当地的客户经理跟您联系确认方案。"
+        },
+        {
+          "tag": "impatient_hangup",
           "quote": "请您保持手机畅通可以吗？あ，そう。好的，老板现在为您提交申请，20分钟左右会有当地的客户经理跟您联系确认方案。"
         }
       ]
@@ -726,7 +753,7 @@
       "phenomena": [
         {
           "tag": "ai_suspicion",
-          "quote": "你是真人还是机器人呃，我是大模型AI法律顾问助理，虽然不是真人哈，但我能像真人一样理解您说的话，正能回答您的问题。"
+          "quote": "你是真人还是机器人"
         },
         {
           "tag": "multi_question",
@@ -738,7 +765,7 @@
         },
         {
           "tag": "partial_reject",
-          "quote": "呃，我们坚持个案精细化处理，注重实际效果，不承诺包赢。"
+          "quote": "不承诺包赢"
         },
         {
           "tag": "rushed_wechat",
@@ -747,17 +774,12 @@
       ]
     }
   ],
-  "failed_assets": [
-    {
-      "asset_id": "asset_386e8d2d24a0",
-      "reason": "extraction_failed"
-    }
-  ],
+  "failed_assets": [],
   "group_stats": {
     "营销获客": {
       "assets": 17,
-      "ok": 16,
-      "failed": 1
+      "ok": 17,
+      "failed": 0
     },
     "招聘面试": {
       "assets": 2,
@@ -786,9 +808,9 @@
     }
   },
   "split_stats": {
-    "dev_assets": 19,
+    "dev_assets": 20,
     "holdout_assets": 8,
-    "dev_cases": 175,
-    "holdout_cases": 72
+    "dev_cases": 171,
+    "holdout_cases": 66
   }
 }

@@ -526,9 +526,16 @@ def _build_extraction_messages(transcript_text: str) -> list[dict[str, str]]:
         f"   - 轨道 A（采购询价迁移）：把本通录音的现象组合与情绪弧线迁移改写成"
         f"「{TRACK_A_SCENARIO_BRIEF}」场景的现象事件卡；必须剥离云蝠原行业词"
         "（原录音是什么行业，行业词都不得出现），不得逐字复制原句（防背台词），"
-        "但现象触发时机与情绪起伏要保留。每条字段："
-        '{"track": "A", "phenomenon_tags": [...], "opening_line": "对手开场第一句", '
-        '"opponent_persona": "对手人设一两句", '
+        "但现象触发时机与情绪起伏要保留。\n"
+        "     【轨道 A 角色方向铁律（严禁反写）】打电话来的 AI = 采购方（买家，深圳觅拓，想租 4070/4090 塔式工作站）；"
+        "对手（opponent）= 接电话的塔式工作站租赁供应商（优易电脑租赁的老板/销售/档口/前台，卖方/出租方，手里有现货和报价）。"
+        "严禁把 opponent_persona 写成采购负责人、行政兼采购、租用方或买家！"
+        "opening_line 必须是供应商接起电话的应答（例如「喂，你好，优易这边」「喂，哪位？」），"
+        "严禁写成外呼推销开场（如「打扰一下，问下贵司有没有租赁需求」）。"
+        "events 必须从供应商接电话的视角设计（如反问买家台数/租期/预算、怀疑买家是 AI 或同行套价、部分拒绝只做 4090、嫌烦催加微信发配置单、听不清/打断等）。\n"
+        "     每条字段："
+        '{"track": "A", "phenomenon_tags": [...], "opening_line": "供应商接起电话的第一句", '
+        '"opponent_persona": "供应商销售/老板/前台人设一两句", '
         '"events": [{"tag": "...", "trigger_hint": "什么时机抛出", '
         '"example_tone": "示例语气（是语气示例，不是让演员照念的台词）"}]}，'
         "events 2~3 条且 tag 全在白名单内。\n"
@@ -592,6 +599,23 @@ async def _brain_generate(
         ),
     )
     return await brain.generate(request)
+
+
+_TRACK_A_BUYER_PERSONA_RE = re.compile(
+    r"(?:采购负责人|采购主管|行政兼采购|行政负责人|IT采购|工厂采购|租用方|承租方|买方|需要租|想租|预算敏感|设计公司|创业公司|创业团队|影视后期|工作室的行政|技术负责人)"
+)
+_TRACK_A_OUTBOUND_OPENING_RE = re.compile(
+    r"(?:打扰一下.*(?:租赁|工作站|询价|需求)|想跟您确认.*(?:租赁|询价|需求)|想问下贵司.*(?:询价|租赁|需求)|方便问下贵司.*(?:算力|租赁|需求)|想简单了解一下您的需求|听说你们这边有.*工作站|月租可以给您报一下)"
+)
+
+
+def _is_track_a_role_reversed(opening: str, persona: str) -> bool:
+    """拦截轨道 A 角色反转：对手被写成买方/采购方，或开场白写成外呼推销。"""
+    if _TRACK_A_BUYER_PERSONA_RE.search(persona):
+        return True
+    if _TRACK_A_OUTBOUND_OPENING_RE.search(opening):
+        return True
+    return False
 
 
 def _normalize_extraction(payload: dict[str, Any], asset_id: str, profile_id: str) -> dict[str, Any]:
@@ -675,6 +699,8 @@ def _normalize_extraction(payload: dict[str, Any], asset_id: str, profile_id: st
             "events": events,
         }
         if track == "A":
+            if _is_track_a_role_reversed(opening, persona):
+                continue
             # profile_id 只信本进程传入的真实值，LLM 给的值一律替换（防幻觉 profile）
             multiturn.append({**base, "profile_id": profile_id})
             continue

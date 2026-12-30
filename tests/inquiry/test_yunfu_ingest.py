@@ -306,8 +306,8 @@ def _canned_extraction_payload() -> dict:
         "track": "A",
         "profile_id": "bogus_profile_should_be_replaced",
         "phenomenon_tags": ["interruption", "ai_suspicion"],
-        "opening_line": "您好，想问下贵司这边设备怎么合作。",
-        "opponent_persona": "工厂采购，语气急躁，边干活边接电话。",
+        "opening_line": "喂，你好，优易电脑租赁，请问什么事？",
+        "opponent_persona": "工作站租赁档口老板，语气急躁，边干活边接电话。",
         "events": [
             dict(events_pair[0]),
             dict(events_pair[1]),
@@ -373,8 +373,8 @@ def _canned_extraction_payload() -> dict:
                 {"turns": [_CANNED_SENTENCES[0]["text"]], "note": "单轮不足 2 轮 → 过滤"},
             ],
         },
-        "multiturn_cases": [a_case, {**a_case, "opening_line": "您好，那边设备报价方便说下吗。"},
-                            {**a_case, "opponent_persona": "采购主管，慢条斯理。"},
+        "multiturn_cases": [a_case, {**a_case, "opening_line": "喂，哪位？说重点。"},
+                            {**a_case, "opponent_persona": "工作站租赁销售主管，慢条斯理。"},
                             b_case, b_case_two, b_invalid],
         "snapshots": [
             {
@@ -625,6 +625,47 @@ class IngestPipelineTests(unittest.TestCase):
             [f["asset_id"] for f in manifest["failed_assets"]], ["asset_pipe_bad"]
         )
         self.assertEqual(len(manifest["group_stats"]), 3)
+
+    def test_track_a_extraction_rejects_buyer_role_reversed_opponent(self) -> None:
+        from scripts.yunfu_ingest import _normalize_extraction
+
+        events = [
+            {"tag": "multi_question", "trigger_hint": "开场后追问", "example_tone": "你们要几台、租多久？"},
+            {"tag": "rushed_wechat", "trigger_hint": "忙着催加微信", "example_tone": "你加我微信发配置单吧"},
+        ]
+        payload = {
+            "phenomena": [{"tag": "multi_question", "quote": "原句"}],
+            "turns": [{"speaker": "S1", "role": "agent", "text": "喂你好"}],
+            "judge_anchors": {"natural": [], "robotic": []},
+            "multiturn_cases": [
+                {
+                    "track": "A",
+                    "phenomenon_tags": ["multi_question", "rushed_wechat"],
+                    "opening_line": "喂，你好，优易电脑租赁，请问什么事？",
+                    "opponent_persona": "华强北工作站租赁供应商销售，说话干脆但习惯先问清租期和台数。",
+                    "events": events,
+                },
+                {
+                    "track": "A",
+                    "phenomenon_tags": ["multi_question", "rushed_wechat"],
+                    "opening_line": "喂，你好。",
+                    "opponent_persona": "深圳一家小型设计公司的采购负责人，预算敏感，想租两台机器。",
+                    "events": events,
+                },
+                {
+                    "track": "A",
+                    "phenomenon_tags": ["multi_question", "rushed_wechat"],
+                    "opening_line": "您好，打扰一下，我们做塔式工作站租赁的，想问下贵司近期有没有询价计划？",
+                    "opponent_persona": "深圳工作站租赁销售，语速快。",
+                    "events": events,
+                },
+            ],
+            "snapshots": [],
+        }
+        normalized = _normalize_extraction(payload, "asset_role_check", "workstation_rental_dual")
+        track_a = [c for c in normalized["multiturn_cases"] if c["track"] == "A"]
+        self.assertEqual(len(track_a), 1, f"角色反转或外呼推销开场的轨道 A 案例必须被拦截: {track_a}")
+        self.assertIn("供应商", track_a[0]["opponent_persona"])
 
 
 if __name__ == "__main__":
