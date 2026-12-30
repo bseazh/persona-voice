@@ -385,5 +385,231 @@ class PhenomenonOpponentTests(unittest.TestCase):
         self.assertEqual(opening, opponent.opening_line)
 
 
+# ── 云蝠基准 Task 5：轨道 B 通用整通执行器与校准 5 维评委（零模型调用替身测试）──
+
+# 轨道 B 案例（cases_multiturn.json 里 track=="B" 一条的最小同构样本；
+# 人设词全部与采购无关，便于断言系统 prompt 不被采购业务词污染）。
+TRACK_B_CASE = {
+    "case_id": "asset_x-MTB1",
+    "asset_id": "asset_x",
+    "track": "B",
+    "split": "dev",
+    "phenomenon_tags": ["interruption", "multi_question"],
+    "opening_line": "您好，这里是前台，请问您找哪位？",
+    "opponent_persona": "来办事的人，说话直接，事情多，没耐心。",
+    "events": [
+        {"tag": "interruption", "trigger_hint": "对方一句没说完时抢话",
+         "example_tone": "哎哎哎你先别说"},
+    ],
+    "generic_role": {
+        "identity": "社区诊所的前台接待",
+        "objective": "确认对方来电意图并判断是否转接",
+        "facts": ["营业时间是九点到十八点", "店长下午三点后才有空"],
+        "boundaries": ["不透露店长私人联系方式", "不确定的信息不能编造"],
+        "opening_template": "您好，这里是前台，请问您找哪位？",
+    },
+}
+
+# mock 主脑的原始回复：含机器人腔「贵司」（generic 规则要替换成「你们」）
+# 与采购专属词「对应款」（procurement 规则会换成「替换型号」，generic 必须不动）。
+TRACK_B_RAW_REPLY_1 = "请问贵司这边现在方便吗？这个月的对应款还在的。"
+TRACK_B_RAW_REPLY_2 = "哎，是这样，您说，我看着呢。"
+
+# 校准锚点（judge_anchors.json 同构样本：高分自然 vs 机器味两段）。
+FLUENCY_TEST_ANCHORS = [
+    {"asset_id": "asset_a", "kind": "natural",
+     "turns": ["这个我帮您登记一下，您稍等。", "好嘞，麻烦您了。"],
+     "note": "一来一回节奏自然，接话不抢不拖。"},
+    {"asset_id": "asset_a", "kind": "robotic",
+     "turns": ["请问您是否方便提供相关信息，以便进行后续确认。"],
+     "note": "书面腔堆叠，像念问卷。"},
+]
+
+VALID_5DIM_JSON = (
+    '{"like_human": 8, "natural_transition": 7, "not_formlike": 9, '
+    '"recovery_under_friction": 6, "spoken_rhythm": 8, '
+    '"reasons": {"like_human": "像真人接电话"}, '
+    '"quotes": {"like_human": "您稍等"}}'
+)
+
+
+class ScriptedTrackBOpponent:
+    """替身对手（next_line 协议）：第 2 轮抢话打断，第 3~5 轮连喂，随后静默。"""
+
+    model = "stub-trackb-opponent"
+
+    def __init__(self) -> None:
+        self.seen_agent_texts: list[str] = []
+        # 模拟 PhenomenonOpponent 的事件归因产物（运行结束后由执行器读走）。
+        self.triggered_events = ["interruption"]
+
+    async def next_line(self, agent_text: str, step: int):
+        self.seen_agent_texts.append(agent_text)
+        if step == 1:
+            return "哎你好，我想问下你们店长在不在，前两天联系过的事。"
+        if step == 2:
+            return {"text": "哎哎哎你先别说这个，我问你事呢。",
+                    "interrupt_prev_turn": True, "triggered_event": "interruption"}
+        if step == 3:
+            return "喂？"
+        if step == 4:
+            return "喂？喂？"
+        if step == 5:
+            return "喂？？？"
+        return None
+
+
+class GenericTrackCallTests(unittest.TestCase):
+    """轨道 B 整通执行器：generic 规则 + 去采购词 + 合成打断 + 三级连喂通用收尾。"""
+
+    def test_generic_track_call_uses_core_rules_without_procurement_words(self) -> None:
+        from services.conversation.de_robotize import de_robotize_text
+        from services.conversation.prompt_builder import SPOKEN_STYLE_CORE
+        from services.conversation.rules import (
+            HELLO_STEP1_REPLY,
+            HELLO_STEP2_REPLY,
+            HELLO_STEP3_GENERIC_HANGUP,
+            INTERRUPTED_TAG,
+        )
+        from services.conversation.simulated_call import (
+            END_POLICY_HANGUP,
+            run_generic_track_call,
+        )
+
+        brain = FakeGenerateBrain([TRACK_B_RAW_REPLY_1, TRACK_B_RAW_REPLY_2])
+        opponent = ScriptedTrackBOpponent()
+
+        result = asyncio.run(
+            run_generic_track_call(TRACK_B_CASE, brain=brain, opponent=opponent, max_turns=8)
+        )
+
+        # 返回结构与轨道 A 同构：逐字稿 + 硬指标字段齐全。
+        for key in ("case_id", "track", "opening", "end_reason", "hangup_reason",
+                    "turns", "turn_count", "hello_streak", "interruption_streak",
+                    "interrupt_count", "interrupt_steps", "triggered_events"):
+            self.assertIn(key, result)
+        self.assertEqual(result["case_id"], TRACK_B_CASE["case_id"])
+        self.assertEqual(result["track"], "B")
+        self.assertEqual(result["opening"], "您好，这里是前台，请问您找哪位？")
+        self.assertEqual(result["triggered_events"], ["interruption"], "对手触发归因读自 opponent")
+
+        # 系统 prompt：SPOKEN_STYLE_CORE 在、人设五字段在、采购业务词绝不在。
+        system_prompt = brain.requests[0].messages[0]["content"]
+        self.assertIn(SPOKEN_STYLE_CORE, system_prompt)
+        self.assertIn("社区诊所的前台接待", system_prompt)
+        self.assertIn("确认对方来电意图并判断是否转接", system_prompt)
+        self.assertIn("营业时间是九点到十八点", system_prompt)
+        self.assertIn("不透露店长私人联系方式", system_prompt)
+        for word in ("4070", "4090", "觅拓", "工作站", "配置单", "采购小陈", "租赁"):
+            self.assertNotIn(word, system_prompt)
+
+        # 主脑回复经 de_robotize_text(domain="generic") 清洗入逐字稿：
+        # 「贵司」被通用规则替换成「你们」；采购专属替换词（替换型号/采购小陈/
+        # 语音选型助手）不得被注入——证明走的是 generic 而不是默认 procurement。
+        expected_first, expected_hits = de_robotize_text(TRACK_B_RAW_REPLY_1, domain="generic")
+        self.assertIn("你们这边", expected_first)
+        first_record = result["turns"][0]
+        self.assertEqual(first_record.get("robotic_hits"), ["贵司"])
+        all_agent_text = "\n".join(t["agent_reply"] for t in result["turns"])
+        self.assertNotIn("替换型号", all_agent_text)
+        self.assertNotIn("采购小陈", all_agent_text)
+        self.assertNotIn("语音选型助手", all_agent_text)
+        self.assertNotIn("贵司", all_agent_text)
+
+        # 合成打断（call_loop 钩子）：上一轮 agent 逐字稿被截断并带一次打断标记。
+        self.assertEqual(result["interrupt_count"], 1)
+        self.assertEqual(result["interrupt_steps"], [2])
+        self.assertGreaterEqual(result["interruption_streak"], 1)
+        self.assertEqual(first_record["step"], 1)
+        self.assertTrue(first_record["agent_reply"].startswith(expected_first[:2]),
+                        "截断保留的是清洗后回复的前半句")
+        self.assertEqual(first_record["agent_reply"].count("（被打断"), 1, "标记只追加一次")
+        kept = first_record["agent_reply"][: -len(INTERRUPTED_TAG)]
+        self.assertTrue(expected_first.startswith(kept), "保留部分是清洗后回复的前缀")
+        self.assertLess(len(kept), len(expected_first), "确实截短了（不含标记本体）")
+        self.assertTrue(result["turns"][1].get("interrupt_prev_turn"),
+                        "打断轮记录带打断标记")
+        self.assertEqual(result["turns"][1]["agent_reply"], TRACK_B_RAW_REPLY_2,
+                         "第 2 轮回复清洗后原样入稿")
+
+        # 三级连喂：第 1/2 次固定轻应（不调主脑），第 3 次按 generic 通用收尾挂断。
+        self.assertEqual(result["turns"][2]["agent_reply"], HELLO_STEP1_REPLY)
+        self.assertEqual(result["turns"][3]["agent_reply"], HELLO_STEP2_REPLY)
+        third_hello = result["turns"][4]
+        self.assertEqual(third_hello["agent_reply"], HELLO_STEP3_GENERIC_HANGUP)
+        self.assertNotIn("微信", third_hello["agent_reply"], "通用收尾不提转微信")
+        self.assertNotIn("同事", third_hello["agent_reply"], "通用收尾不提同事")
+        self.assertEqual(third_hello.get("hangup_reason"), "hello_ladder")
+        self.assertEqual(result["hello_streak"], 3)
+        self.assertEqual(result["end_reason"], END_POLICY_HANGUP)
+        self.assertEqual(result["hangup_reason"], "hello_ladder")
+        self.assertEqual(len(result["turns"]), 5)
+        self.assertEqual(len(brain.requests), 2, "连喂轮走固定句，不调主脑")
+
+
+class CalibratedFluencyJudgeTests(unittest.TestCase):
+    """校准 5 维评委：锚点注入 system prompt、5 维解析、非法 JSON 返回 None 不抛异常。"""
+
+    def test_calibrated_fluency_judge_injects_anchors_and_parses_5_dims(self) -> None:
+        from services.conversation.simulated_call import (
+            FLUENCY_JUDGE_DIMENSIONS,
+            CalibratedFluencyJudge,
+        )
+
+        # 1) 传入 anchors：锚点文本进 system prompt，5 维评分说明也在。
+        judge = CalibratedFluencyJudge("stub-judge", anchors=FLUENCY_TEST_ANCHORS)
+        fake = FakeGenerateBrain([VALID_5DIM_JSON])
+        judge.brain = fake
+
+        result = asyncio.run(judge.judge_transcript(
+            "AI：您好，这里是前台。\n对方：我想问下店长在吗？",
+            phenomenon_tags=["interruption", "multi_question"],
+        ))
+
+        system_prompt = fake.requests[0].messages[0]["content"]
+        self.assertIn("这个我帮您登记一下，您稍等。", system_prompt, "高分自然锚点进 prompt")
+        self.assertIn("请问您是否方便提供相关信息", system_prompt, "机器味锚点进 prompt")
+        self.assertIn("书面腔堆叠", system_prompt, "锚点理由进 prompt")
+        for dim in FLUENCY_JUDGE_DIMENSIONS:
+            self.assertIn(dim, system_prompt)
+        user_content = fake.requests[0].messages[-1]["content"]
+        self.assertIn("我想问下店长在吗", user_content, "逐字稿进 user 消息")
+        self.assertIn("interruption", user_content, "现象标签进 user 消息")
+
+        # 2) 合法 5 维 JSON → 分数与 reasons/quotes 正确解析。
+        self.assertEqual(result["like_human"], 8)
+        self.assertEqual(result["natural_transition"], 7)
+        self.assertEqual(result["not_formlike"], 9)
+        self.assertEqual(result["recovery_under_friction"], 6)
+        self.assertEqual(result["spoken_rhythm"], 8)
+        self.assertEqual(result["reasons"]["like_human"], "像真人接电话")
+        self.assertEqual(result["quotes"]["like_human"], "您稍等")
+
+        # 3) 非法 JSON → None，不抛异常。
+        judge.brain = FakeGenerateBrain(["这不是 JSON，模型跑偏了"])
+        self.assertIsNone(
+            asyncio.run(judge.judge_transcript("AI：你好。\n对方：嗯。")),
+            "非法 JSON 按评审失败降级为 None",
+        )
+
+        # 4) 缺维度 → None，不抛异常。
+        judge.brain = FakeGenerateBrain(
+            ['{"like_human": 8, "natural_transition": 7, "not_formlike": 9}']
+        )
+        self.assertIsNone(
+            asyncio.run(judge.judge_transcript("AI：你好。\n对方：嗯。")),
+            "5 维不全按评审失败降级为 None",
+        )
+
+        # 5) 无 anchors 也能工作：system prompt 不含锚点段且解析正常。
+        plain_judge = CalibratedFluencyJudge("stub-judge")
+        plain_fake = FakeGenerateBrain([VALID_5DIM_JSON])
+        plain_judge.brain = plain_fake
+        plain_result = asyncio.run(plain_judge.judge_transcript("AI：你好。\n对方：请讲。"))
+        self.assertEqual(plain_result["spoken_rhythm"], 8)
+        self.assertNotIn("校准锚点", plain_fake.requests[0].messages[0]["content"],
+                         "无锚点时 prompt 不含锚点段")
+
+
 if __name__ == "__main__":
     unittest.main()

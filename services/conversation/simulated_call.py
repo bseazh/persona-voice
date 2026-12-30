@@ -9,6 +9,9 @@
 - 九个检查项纯函数（2.6，按 plan「检查项怎么判」）+ 评审（plan「评审提示词」原文）。
 - ``run_simulated_call``：跑一通并立刻写 ``transcript-<序号>-<性格>-<库存>.md``；
   批级 ``calls.json`` / ``summary.md`` 由批 runner 维护。
+- 云蝠基准（5.2 / Task 4-5）：``PhenomenonOpponent`` 现象事件卡动态对手、
+  ``run_generic_track_call`` 轨道 B 通用整通执行器（generic 域规则、无采购词无账本）、
+  ``CalibratedFluencyJudge`` 校准 5 维流畅自然度评委（只看逐字稿与现象标签）。
 
 依赖约束：不依赖 livekit，不导入任何拨号代码（SPEC N3）。
 输出只写模型名，绝不写密钥。
@@ -28,10 +31,20 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Literal
 
 from services.conversation.brain import OpenAICompatibleChatBrain
-from services.conversation.call_loop import MAX_TEXT_CALL_TURNS, run_text_call
+from services.conversation.call_loop import (
+    END_AGENT_FAREWELL,
+    END_MAX_TURNS,
+    END_SUPPLIER_HANGUP,
+    MAX_TEXT_CALL_TURNS,
+    _truncate_interrupted_reply,  # 合成打断的唯一截断函数（call_loop 持有，跨模块复用）
+    run_text_call,
+)
 from services.conversation.context import BrainRequest, TurnParams
+from services.conversation.de_robotize import de_robotize_text
+from services.conversation.prompt_builder import SPOKEN_STYLE_CORE
 from services.conversation.rules import FAREWELL_PHRASES, SkillEngine, TurnPolicyEngine
 from services.conversation.scoring import CallScore, QaReport, evaluate_call_qa, score_call
+from services.conversation.turn import plan_turn
 from services.ledger.goal_manager.ledger import RESOLVED_STATUSES
 from services.task.schemas import CallTaskSpec, FieldPriority
 
@@ -408,6 +421,359 @@ class PhenomenonOpponent:
                 payload["triggered_event"] = tag
             return payload
         return line
+
+
+# ── 云蝠基准 Task 5：轨道 B 通用整通执行器与校准 5 维流畅自然度评委 ──────────
+
+# 轨道 B 的策略性挂断结束原因：generic 轨没有 GoalLedger，不能谎报 call_loop 的
+# ledger_must_end；其余结束原因沿用 call_loop 同一套机器可读值（supplier_hangup /
+# agent_farewell / max_turns）。
+END_POLICY_HANGUP = "policy_hangup"
+
+# 轨道 B 系统侧主脑每轮参数（口径与现网 TurnParams 默认一致：口语短句、一轮一两句）。
+GENERIC_TURN_TEMPERATURE = 0.7
+GENERIC_BRAIN_MAX_TOKENS = 100
+# 主脑可见的对话历史上限（与 SupplierClient / PhenomenonOpponent 同一口径）。
+GENERIC_HISTORY_MESSAGES = 14
+
+
+def build_generic_role_system(role: dict[str, Any]) -> str:
+    """轨道 B 系统侧人设：``generic_role`` 五字段 + ``SPOKEN_STYLE_CORE``。
+
+    只拼通用对话人设与口语风格（口语准则归属仍在 prompt_builder 的
+    SPOKEN_STYLE_CORE），绝不注入采购业务词与 GoalLedger 记账脑。
+    """
+    identity = str(role.get("identity") or "").strip()
+    objective = str(role.get("objective") or "").strip()
+    facts = [str(f).strip() for f in (role.get("facts") or []) if str(f or "").strip()]
+    boundaries = [str(b).strip() for b in (role.get("boundaries") or []) if str(b or "").strip()]
+    lines = [
+        "你在扮演一通真实电话里与对面真人对话的一方。",
+        f"你的身份：{identity}。",
+        f"这通电话的沟通目的：{objective}。",
+    ]
+    if facts:
+        lines.append("已知事实（只有你知道，对方问到才逐步说，不要一次倒完）：")
+        lines.extend(f"- {fact}" for fact in facts)
+    if boundaries:
+        lines.append("边界（任何时候不许越过）：")
+        lines.extend(f"- {boundary}" for boundary in boundaries)
+    lines.append(SPOKEN_STYLE_CORE)
+    return "\n".join(lines)
+
+
+async def run_generic_track_call(
+    case: dict[str, Any],
+    *,
+    brain,
+    opponent,
+    max_turns: int = MAX_TEXT_CALL_TURNS,
+) -> dict[str, Any]:
+    """跑一通轨道 B（通用领域）整通对话，返回与轨道 A 同结构的逐字稿与硬指标。
+
+    ``case`` 是 cases_multiturn.json 里 track=="B" 的一条：系统侧人设用
+    ``case["generic_role"]``（identity/objective/facts/boundaries/opening_template）
+    + SPOKEN_STYLE_CORE 拼装（``build_generic_role_system``），绝不注入采购业务词
+    与 GoalLedger 记账脑。每轮：对手一句（``PhenomenonOpponent``；返回
+    ``{"text", "interrupt_prev_turn": True}`` 时走 call_loop 的合成打断钩子——
+    截上一轮 agent 逐字稿并递增连续打断计数）→ ``TurnPolicyEngine(domain="generic")``
+    决策（连喂第 3 次按通用礼貌收尾挂断、跳过租赁软拒绝词表）→ llm 轮
+    ``brain.generate`` + ``de_robotize_text(domain="generic")`` 清洗入逐字稿。
+    ``brain`` 满足 ``generate(BrainRequest)`` 协议（与 OpenAICompatibleChatBrain
+    同构，测试可换替身）；``opponent`` 满足 ``next_line(agent_text, step)`` 协议
+    （None = 对手挂断）。返回里 ``triggered_events`` 读自对手的触发归因，
+    ``interruption_streak`` 是整通峰值连续打断计数（终态会被后续正常轮清零，
+    与现网引擎口径一致，峰值才可作硬指标归因）。
+
+    回合逻辑只写一份的落法：本函数只做排序（同 call_loop 自己的职责），策略决策、
+    打断截断、告别收尾分别复用 ``turn.plan_turn``、
+    ``call_loop._truncate_interrupted_reply``、规则引擎 ``ai_farewell_close`` 这三份
+    单一实现，不另写第二套判定。不直接复用 ``run_text_call`` 的原因：其统一回合
+    函数 ``advance_turn`` 绑定采购域默认（GoalLedger 记账脑、procurement 规则表、
+    goal_manager 可结束判定），轨道 B 无账本且明确要求 generic 域。
+    """
+    role = case.get("generic_role")
+    if not isinstance(role, dict):
+        raise ValueError("track B case needs a non-empty generic_role")
+    system = build_generic_role_system(role)
+    opening = (
+        str(role.get("opening_template") or "").strip()
+        or str(case.get("opening_line") or "").strip()
+    )
+    if not opening:
+        raise ValueError("track B case needs opening_template or opening_line")
+
+    started = time.monotonic()
+    # 策略状态机整通一份（连喂/打断连击跨轮续航）；系统侧先开口 → 开场视为已送达。
+    policy = TurnPolicyEngine(domain="generic")
+    policy.mark_opening_delivered()
+
+    records: list[dict[str, Any]] = []
+    hello_streak = 0
+    interruption_streak = 0
+    peak_interruption_streak = 0
+    interrupt_steps: list[int] = []
+    last_agent_text = opening
+    end_reason: str | None = None
+    hangup_reason: str | None = None
+
+    for step in range(1, max_turns + 1):
+        opponent_reply = await opponent.next_line(last_agent_text, step)
+        if opponent_reply is None:
+            end_reason = END_SUPPLIER_HANGUP
+            break
+        opponent_text = opponent_reply
+        interrupted_prev = False
+        if isinstance(opponent_reply, dict):
+            # 合成打断协议（与 call_loop 同一份约定）：对手抢话 → 截上一轮
+            # agent 逐字稿（唯一截断函数）并递增连续打断计数，抢话文本照常进本轮。
+            opponent_text = str(opponent_reply.get("text") or "")
+            if opponent_reply.get("interrupt_prev_turn"):
+                interrupted_prev = True
+                truncated = None
+                for prev in reversed(records):
+                    if prev.get("agent_reply"):
+                        prev["agent_reply"] = _truncate_interrupted_reply(prev["agent_reply"])
+                        truncated = prev["agent_reply"]
+                        break
+                if truncated is None:
+                    opening = _truncate_interrupted_reply(opening)
+                    truncated = opening
+                last_agent_text = truncated
+                interruption_streak += 1
+                interrupt_steps.append(step)
+
+        # 回合决策（统一决策函数 plan_turn 一份）；连击口径与 advance_turn 同款推导：
+        # 上一轮 agent 话带「（被打断」标记才续打断连击。
+        policy.hello_streak = hello_streak
+        last_agent_reply = next(
+            (r["agent_reply"] for r in reversed(records) if r.get("agent_reply")), ""
+        )
+        if "（被打断" in last_agent_reply:
+            policy.interruption_streak = interruption_streak + 1
+        else:
+            policy.interruption_streak = 0
+        plan = plan_turn(policy, opponent_text)
+        hello_streak = plan.decision.hello_streak
+        interruption_streak = policy.interruption_streak
+        # 硬指标记峰值：终态会在后续正常轮被引擎清零（与现网同口径），峰值才可归因。
+        peak_interruption_streak = max(peak_interruption_streak, interruption_streak)
+
+        record: dict[str, Any] = {
+            "step": step,
+            "supplier_text": opponent_text,
+            "agent_reply": "",
+            "skipped": False,
+            "hangup_reason": None,
+        }
+        if interrupted_prev:
+            record["interrupt_prev_turn"] = True
+
+        if plan.action == "skip":
+            record["skipped"] = True
+            records.append(record)
+            last_agent_text = ""
+        elif plan.action == "hangup":
+            hangup_reason = (
+                plan.decision.disposition or plan.decision.matched_skill_id or "policy_hangup"
+            )
+            record["hangup_reason"] = hangup_reason
+            records.append(record)
+            end_reason = END_POLICY_HANGUP
+            break
+        elif plan.action == "canned":
+            canned = plan.decision.canned_reply or ""
+            record["agent_reply"] = canned
+            if plan.decision.should_hangup:
+                hangup_reason = (
+                    plan.decision.disposition
+                    or plan.decision.matched_skill_id
+                    or "policy_hangup"
+                )
+                record["hangup_reason"] = hangup_reason
+            records.append(record)
+            last_agent_text = canned
+            if plan.decision.should_hangup:
+                end_reason = END_POLICY_HANGUP
+                break
+        else:  # llm：主脑历史直接由逐字稿派生（截断重写自动可见，与真机同一事实源）
+            history: list[dict[str, str]] = []
+            for prev in records:
+                if prev.get("supplier_text"):
+                    history.append(
+                        {"role": "user", "content": f"（对方说）：{prev['supplier_text']}"}
+                    )
+                if prev.get("agent_reply"):
+                    history.append({"role": "assistant", "content": prev["agent_reply"]})
+            user = f"（对方说）：{(opponent_text or '').strip() or '（对方没接话）'}"
+            request = BrainRequest(
+                messages=[
+                    {"role": "system", "content": system},
+                    *history[-GENERIC_HISTORY_MESSAGES:],
+                    {"role": "user", "content": user},
+                ],
+                params=TurnParams(
+                    temperature=GENERIC_TURN_TEMPERATURE,
+                    max_tokens=GENERIC_BRAIN_MAX_TOKENS,
+                    history_turns=0,
+                    presence_penalty=0.0,
+                ),
+            )
+            raw = await brain.generate(request)
+            cleaned, hits = de_robotize_text(raw or "", domain="generic")
+            reply = cleaned.strip()
+            record["agent_reply"] = reply
+            if hits:
+                record["robotic_hits"] = hits
+            records.append(record)
+            last_agent_text = reply
+
+        # 告别收尾兜底（规则引擎 ai_farewell_close 一份：≥2 轮且说出告别词 → 挂断）。
+        if record["agent_reply"]:
+            farewell = policy.evaluate_ai_output(record["agent_reply"], turn_count=step)
+            if farewell.should_hangup:
+                hangup_reason = farewell.disposition or "ai_farewell"
+                record["hangup_reason"] = hangup_reason
+                end_reason = END_AGENT_FAREWELL
+                break
+
+    return {
+        "case_id": case.get("case_id"),
+        "asset_id": case.get("asset_id"),
+        "split": case.get("split"),
+        "track": "B",
+        "opening": opening,
+        "end_reason": end_reason or END_MAX_TURNS,
+        "hangup_reason": hangup_reason,
+        "turns": records,
+        "turn_count": len(records),
+        "hello_streak": hello_streak,
+        "interruption_streak": peak_interruption_streak,
+        "interrupt_count": len(interrupt_steps),
+        "interrupt_steps": interrupt_steps,
+        "triggered_events": list(getattr(opponent, "triggered_events", []) or []),
+        "duration_seconds": round(time.monotonic() - started, 1),
+    }
+
+
+# 5 维流畅自然度评委（云蝠基准 Task 5）：只看逐字稿与现象标签，接口上就不留
+# 原云蝠转写的参数（防泄漏 holdout 台词）；温度 0 语义在 prompt 里注明。
+FLUENCY_JUDGE_DIMENSIONS = (
+    "like_human",
+    "natural_transition",
+    "not_formlike",
+    "recovery_under_friction",
+    "spoken_rhythm",
+)
+
+FLUENCY_JUDGE_MAX_TOKENS = 600
+
+FLUENCY_JUDGE_SYSTEM_PROMPT = (
+    "你是电话对话的自然度评委，给一通电话逐字稿里系统侧说话人（标「AI」的发言）的表现打分。"
+    "「对方」是与 AI 对话的真人对手。\n"
+    "只根据逐字稿和本通电话的现象标签打分，没有任何录音或原始转写可参考。\n"
+    "温度 0 语义：只依据逐字稿文本证据给分，同一份逐字稿重复评分结果一致，不臆测、不脑补。\n"
+    "五个维度都必须打分，各打 0 到 10 分（整数），每维给一句不超过 30 字的理由（reasons），"
+    "并引用逐字稿里的原句（quotes）：\n"
+    "1. like_human 像不像真人打电话：听着像一个真人在打电话，还是没有播音腔、客服腔、机器味。\n"
+    "2. natural_transition 接话顺不顺畅：顺着对方刚说的话自然接，不机械复述对方的话，"
+    "不每句都硬塞「好的/明白」再往下问。\n"
+    "3. not_formlike 有没有念问卷/走流程的感觉：不是照着清单一项项往下问，分数越高越不像走流程。\n"
+    "4. recovery_under_friction 遇摩擦的应变：被打断、没听清、被质疑、被敷衍、被连环追问时"
+    "能不能自然接住并推进对话；对方全程很配合时按最接近摩擦的那一轮的平稳程度给分。\n"
+    "5. spoken_rhythm 长度与断句的口语感：句子长短有变化、断句像说话，不是均一的书面长句。\n"
+    "只输出 JSON，不要别的文字：\n"
+    '{"like_human": 0-10, "natural_transition": 0-10, "not_formlike": 0-10,\n'
+    ' "recovery_under_friction": 0-10, "spoken_rhythm": 0-10,\n'
+    ' "reasons": {"like_human": "…"}, "quotes": {"like_human": "…"}}'
+)
+
+ANCHOR_KIND_LABELS = {
+    "natural": "高分锚点（自然，应该得高分）",
+    "robotic": "低分锚点（机器味/翻车，应该得低分）",
+}
+
+
+def build_fluency_anchor_block(anchors: list[dict[str, Any]] | None) -> str | None:
+    """校准锚点 → prompt 标尺段（无可用锚点返回 None，评委照样工作）。"""
+    lines: list[str] = []
+    for anchor in anchors or []:
+        turns = [str(t).strip() for t in (anchor.get("turns") or []) if str(t or "").strip()]
+        if not turns:
+            continue
+        kind = str(anchor.get("kind") or "").strip()
+        note = str(anchor.get("note") or "").strip()
+        label = ANCHOR_KIND_LABELS.get(kind, f"锚点（{kind or '未标注'}）")
+        line = f"- {label}：{' / '.join(turns)}"
+        if note:
+            line += f"（为什么：{note}）"
+        lines.append(line)
+    if not lines:
+        return None
+    return "校准锚点（人工从真实通话里挑出的片段，打分时以此为标尺）：\n" + "\n".join(lines)
+
+
+class CalibratedFluencyJudge:
+    """校准 5 维流畅自然度评委（云蝠基准 Task 5）。
+
+    与 ``JudgeClient`` 同构：内部持一个 ``OpenAICompatibleChatBrain``（测试可替换
+    ``judge.brain`` 为任意实现 ``generate(request)`` 的替身）。打分输入只有对话
+    逐字稿 + 现象标签（``judge_transcript`` 接口上就不留原云蝠转写的参数）；
+    传入 ``anchors``（judge_anchors.json 同构：kind/turns/note）时把「高分自然 vs
+    机器味」锚点注入 system prompt 作校准标尺，无锚点也能工作。
+    5 维各 0-10 分：``FLUENCY_JUDGE_DIMENSIONS``。LLM 返回非法 JSON 或 5 维不全
+    → 返回 ``None`` 不抛异常（按「评审失败」不计分，温度 0 语义见 system prompt）。
+    """
+
+    def __init__(
+        self,
+        model: str = DEFAULT_JUDGE_MODEL,
+        anchors: list[dict[str, Any]] | None = None,
+        *,
+        base_url: str | None = None,
+        api_key: str | None = None,
+    ) -> None:
+        self.model = model
+        self.anchors = list(anchors or [])
+        self.anchor_block = build_fluency_anchor_block(self.anchors)
+        self.brain = OpenAICompatibleChatBrain(
+            model=model, base_url=base_url, api_key=api_key, timeout_seconds=30.0
+        )
+
+    def _system_prompt(self) -> str:
+        if self.anchor_block:
+            return f"{FLUENCY_JUDGE_SYSTEM_PROMPT}\n{self.anchor_block}\n"
+        return FLUENCY_JUDGE_SYSTEM_PROMPT
+
+    async def _ask(self, system: str, user: str) -> dict | None:
+        request = BrainRequest(
+            messages=[{"role": "system", "content": system},
+                      {"role": "user", "content": user}],
+            params=TurnParams(
+                temperature=JUDGE_TEMPERATURE, max_tokens=FLUENCY_JUDGE_MAX_TOKENS,
+                history_turns=0, presence_penalty=0.0,
+            ),
+        )
+        raw = await self.brain.generate(request)
+        return _parse_json_object(raw)
+
+    async def judge_transcript(
+        self, transcript_text: str, phenomenon_tags: list[str] | None = None
+    ) -> dict | None:
+        """对一份对话逐字稿打 5 维分；解析失败或 5 维不全返回 ``None`` 不抛异常。"""
+        tags = [str(t).strip() for t in (phenomenon_tags or []) if str(t or "").strip()]
+        user = f"逐字稿：\n{(transcript_text or '').strip()}\n"
+        if tags:
+            user += f"本通电话的现象标签：{'、'.join(tags)}\n"
+        user += "只输出 JSON。"
+        result = await self._ask(self._system_prompt(), user)
+        if result is None:
+            return None
+        for dim in FLUENCY_JUDGE_DIMENSIONS:
+            value = result.get(dim)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+        return result
 
 
 # ── 记录器（2.4）：包在主脑外，不改生产代码 ─────────────────────────────────
