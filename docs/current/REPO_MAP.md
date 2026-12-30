@@ -8,7 +8,7 @@
 
 ## 1. 源码文件与说明
 
-### scripts（44 个）
+### scripts（45 个）
 
 | 文件 | 说明 |
 |---|---|
@@ -48,6 +48,7 @@
 | `scripts/setup-selfhost.py` | Run on the deployment host with sudo; secrets never go to stdout. |
 | `scripts/setup-sip-bridge.py` | Run with sudo on Tencent. Add an isolated SIP bridge; never dial a phone. |
 | `scripts/sim_call.py` | 模拟通话命令行（buyer-talk 2.8，SPEC N3）。 |
+| `scripts/sim_replay_metrics.py` | 台词本回放硬指标脚本（tracka-hangup-fix Task 2，评分改为硬指标为主）。 |
 | `scripts/sync-openviking-config.py` | Copy the selected official CLI config into ignored runtime env, without printing it. |
 | `scripts/test-workspace-tts.py` | Private subprocess: JSON credential on stdin; WAV on stdout; no secret logging. |
 | `scripts/validate-phone-bridge.py` | Server-only real SIP/LiveKit integration test. No SIM recipient is dialed. |
@@ -493,7 +494,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（137 个文件，共 1443 条用例）
+## 4. 测试文件清单（138 个文件，共 1451 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -566,6 +567,7 @@
 | `tests/inquiry/test_schemas.py` | 9 | `services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/inquiry/test_silence_watchdog.py` | 8 | `services/agent/silence_watchdog.py` |
 | `tests/inquiry/test_silence_watchdog_glue.py` | 13 | `services/agent/consultation_voice.py`、`services/agent/silence_watchdog.py`、`services/conversation/rules.py`、`services/ledger/phone_agent/asr_hotwords.py`、`services/ledger/phone_agent/event_extractor.py`、`services/ledger/phone_agent/guardrails.py`、`services/ledger/phone_agent/session_core.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py` |
+| `tests/inquiry/test_sim_replay_metrics.py` | 8 | `scripts/sim_replay_metrics.py` |
 | `tests/inquiry/test_simulated_call.py` | 26 | `scripts/inspect_call_trace.py`、`services/conversation/call_loop.py`、`services/conversation/simulated_call.py`、`services/ledger/phone_agent/asr_hotwords.py`、`services/ledger/phone_agent/event_extractor.py`、`services/ledger/phone_agent/guardrails.py`、`services/ledger/phone_agent/session_core.py`、`services/task/main_agent/auto_report.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/feedback_advisor.py`、`services/task/main_agent/intake.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/inquiry/test_spider_robot_bracket_profile.py` | 6 | `services/conversation/eval_script_store.py`、`services/conversation/prompt_builder.py`、`services/conversation/simulated_call.py`、`services/task/agent_store.py`、`services/task/main_agent/compiler.py`、`services/task/main_agent/intake.py`、`services/task/schemas/buyer_facts.py`、`services/task/schemas/call_result.py`、`services/task/schemas/call_task.py`、`services/task/schemas/enums.py`、`services/task/schemas/field_spec.py`、`services/task/schemas/goal_event.py`、`services/task/schemas/inquiry_task.py`、`services/task/schemas/prompt_config.py` |
 | `tests/inquiry/test_stream_filter.py` | 7 | `services/conversation/de_robotize.py` |
