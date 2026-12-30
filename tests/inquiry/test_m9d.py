@@ -293,6 +293,31 @@ class M9DTtsNormalizeTests(unittest.TestCase):
         self.assertEqual(normalize_for_tts("月租 4090 元"), "月租 4090 元")
         self.assertEqual(normalize_for_tts("月租4080"), "月租4080")
 
+    def test_phone_numbers_and_segments_spoken_digit_by_digit_with_yi(self) -> None:
+        self.assertEqual(
+            normalize_for_tts("好，我核对一下，13712345678，对吧？"),
+            "好，我核对一下，一三七一二三四五六七八，对吧？",
+        )
+        self.assertEqual(
+            normalize_for_tts("手机号是 137-1234-5678"),
+            "手机号是 一三七一二三四五六七八",
+        )
+        self.assertEqual(
+            normalize_for_tts("微信 138 0013 8000"),
+            "微信 一三八零零一三八零零零",
+        )
+        self.assertEqual(
+            normalize_for_tts("号码 137，嗯嗯"),
+            "号码 一三七，嗯嗯",
+        )
+        self.assertEqual(
+            normalize_for_tts("手机号1807735"),
+            "手机号一八零七七三五",
+        )
+        # 普通金额/数量不受影响
+        self.assertEqual(normalize_for_tts("137 块钱"), "137 块钱")
+        self.assertEqual(normalize_for_tts("137台机器"), "137台机器")
+
 
 class M9DPromptRulesTests(unittest.TestCase):
 

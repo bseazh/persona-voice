@@ -14,6 +14,8 @@ class TestHotplugPromptPacks(unittest.TestCase):
         self.assertIn("真人口语与临场表达", text)
         self.assertIn("状态推进与情绪承接", text)
         self.assertIn("干脆收尾与纯净输出", text)
+        self.assertIn("一三七", text)
+        self.assertIn("嗯嗯", text)
         self.assertLessEqual(len(text), 800)
 
         # Hot-plug: editing/creating a custom .md pack takes effect immediately without touching Python

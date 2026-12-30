@@ -216,7 +216,8 @@ class SituationCard:
             lines.append(
                 f"【号码未报完】目前只收到 {len(self.incomplete_phone_buffer)} 位"
                 f"（{self.incomplete_phone_buffer}），还差 {self.incomplete_phone_missing} 位才满 11 位手机号；"
-                f"严禁提前收尾或挂断，请简短自然提示对方继续报后面 {self.incomplete_phone_missing} 位。"
+                f"严禁提前收尾或挂断；对方分段报号时中途只轻应「嗯嗯」或「好」等对方说完，不要催促「继续」，"
+                f"等 11 位全报完后再最后按位用中文数字完整复述核对一遍。"
             )
         if self.confirmed:
             lines.append("已记下：" + "；".join(self.confirmed[:8]))

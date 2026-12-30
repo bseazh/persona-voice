@@ -12,6 +12,18 @@ from __future__ import annotations
 
 import re
 
+_DIGIT_ZH = str.maketrans("0123456789", "零一二三四五六七八九")
+
+# 11 位手机号（支持 13712345678 / 137-1234-5678 / 137 1234 5678），按位念中文（「一三七…」）。
+_FULL_MOBILE_RE = re.compile(
+    r"(?<![A-Za-z0-9])(1[3-9]\d)[\s\-]?(\d{4})[\s\-]?(\d{4})(?![0-9])"
+)
+# 号码语境下的 3~10 位分段号（如「号码 137」「手机号1807735」），排除紧跟金额/数量单位。
+_PHONE_CONTEXT_SEG_RE = re.compile(
+    r"((?:手机号?|电话|号码|微信(?:号)?|联系(?:方式|电话)?|座机|分机)[是为：:\s]{0,3})(\d{3,10})(?![0-9])"
+)
+_NON_PHONE_UNIT_RE = re.compile(r"^\s*(?:元|块|人民币|RMB|台|个|月|年|天|小时|分钟|秒|G|GB|T|TB)", re.IGNORECASE)
+
 # Fixed GPU & workstation model vocabulary → digit-by-digit spoken form.
 _MODEL_SPOKEN: dict[str, str] = {
     "5090": "五零九零",
@@ -69,6 +81,19 @@ def normalize_for_tts(text: str) -> str:
     if not text:
         return text
     out = text
+
+    out = _FULL_MOBILE_RE.sub(
+        lambda m: (m.group(1) + m.group(2) + m.group(3)).translate(_DIGIT_ZH),
+        out,
+    )
+
+    def _sub_phone_seg(match: re.Match[str]) -> str:
+        suffix = out[match.end() : match.end() + 6]
+        if _NON_PHONE_UNIT_RE.search(suffix):
+            return match.group(0)
+        return match.group(1) + match.group(2).translate(_DIGIT_ZH)
+
+    out = _PHONE_CONTEXT_SEG_RE.sub(_sub_phone_seg, out)
 
     def _sub_model(match: re.Match[str]) -> str:
         brand_prefix = match.group(1)

@@ -61,12 +61,16 @@ class TestP11PhoneDictationAndWatchdog(unittest.TestCase):
         self.assertEqual(core.call_state.phone_digits_missing, 2)
         self.assertEqual(core.call_state.phone_digit_buffer, "180773567")
 
-        # SituationCard 必须注入禁提前收尾指令并指明还差 2 位
+        # SituationCard 必须注入禁提前收尾指令并指明还差 2 位；
+        # 中途只轻应「嗯嗯」，不再催促「继续报后面」
         card = build_situation_card(core)
         rendered = card.render()
         self.assertIn("180773567", rendered)
         self.assertIn("2", rendered)
         self.assertIn("11", rendered)
+        self.assertIn("嗯嗯", rendered)
+        self.assertNotIn("提示对方继续报后面", rendered)
+        self.assertIn("复述", rendered)
 
         # 9 位号未收齐时，禁止以正常目标完成收尾挂断
         allowed, detail = core.request_end_call(HangupReason.NORMAL_COMPLETION)
