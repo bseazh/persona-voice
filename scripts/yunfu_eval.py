@@ -40,36 +40,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-# ── 开关先定：在 import services 之前设好线上回合开关（P4 惯例，与 sim_call.py 同款，
-#    不读本机 .env 的这两个开关），否则轨道 A 双脑链路的记账抽取器拿不到 Key（RED：
-#    首跑全案例 extractor_api_key_missing）。Key 照常从本地 .env setdefault 加载，绝不打印。
-_PROTECTED_SWITCHES = {"INQUIRY_DECOUPLED_CHAT", "VOICE_BRAIN_LED"}
-os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
-os.environ["VOICE_BRAIN_LED"] = "1"
-
-
-def _load_env_skip_protected(env_path: Path) -> None:
-    """加载本地 .env 的 Key 等配置；两个回合开关跳过（上面已显式设）。"""
-    if not env_path.exists():
-        return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        key = key.strip().strip("'\"")
-        if key in _PROTECTED_SWITCHES:
-            continue
-        os.environ.setdefault(key, value.strip().strip("'\""))
-
-
-_load_env_skip_protected(REPO_ROOT / ".env")
-
-from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits  # noqa: E402
-from services.conversation.simulated_call import (  # noqa: E402
-    DEFAULT_JUDGE_MODEL,
-    FLUENCY_JUDGE_DIMENSIONS,
-)
 DEFAULT_CASES_DIR = REPO_ROOT / "scripts" / "yunfu-benchmark"
 DEFAULT_ANCHORS_PATH = DEFAULT_CASES_DIR / "judge_anchors.json"
 DEFAULT_RUNS_ROOT = REPO_ROOT / "data" / "yunfu-benchmark" / "runs"
@@ -108,6 +78,8 @@ def compute_hard_metrics(turns: list[dict[str, Any]]) -> dict[str, Any]:
     - 打断：带 ``interrupt_prev_turn`` 标记的轮数与连续打断峰值；
     - 连喂峰值：对方连续极短台词（≤3 字，如「喂？」）的最长连击。
     """
+    from services.conversation.de_robotize import char_bigram_jaccard, detect_robotic_hits
+
     agent_replies = [str(t.get("agent_reply") or "") for t in (turns or [])]
     lengths = [len(reply) for reply in agent_replies]
     long_count = sum(1 for n in lengths if n > LONG_TURN_CHARS)
@@ -205,6 +177,8 @@ def evaluate_snapshot_assertions(
 
 def fluency_score(judge_result: dict[str, Any] | None) -> float | None:
     """评委 5 维分的均值（任一维缺失/非法 → None，按评审失败降级）。"""
+    from services.conversation.simulated_call import FLUENCY_JUDGE_DIMENSIONS
+
     if not isinstance(judge_result, dict):
         return None
     values = [judge_result.get(dim) for dim in FLUENCY_JUDGE_DIMENSIONS]
@@ -856,6 +830,7 @@ async def run_eval(args: argparse.Namespace, out_dir: Path) -> dict[str, Any]:
     from services.conversation.brain import OpenAICompatibleChatBrain
     from services.conversation.simulated_call import (
         DEFAULT_BRAIN_MODEL,
+        DEFAULT_JUDGE_MODEL,
         CalibratedFluencyJudge,
     )
 
@@ -978,7 +953,39 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+_PROTECTED_SWITCHES = {"INQUIRY_DECOUPLED_CHAT", "VOICE_BRAIN_LED"}
+
+
+def _load_env_skip_protected(env_path: Path) -> None:
+    """加载本地 .env 的 Key 等配置；两个回合开关跳过（运行时已显式设）。"""
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip().strip("'\"")
+        if key in _PROTECTED_SWITCHES:
+            continue
+        os.environ.setdefault(key, value.strip().strip("'\""))
+
+
+def _prepare_runtime_env() -> None:
+    """CLI 进程内、任何 services 导入之前调用（P4 惯例，与 sim_call.py 同款）。
+
+    设线上回合开关（INQUIRY_DECOUPLED_CHAT/VOICE_BRAIN_LED，不读本机 .env 的这两
+    个开关）并装载 .env 的 Key（setdefault，绝不打印）。**绝不能挪到模块导入期**：
+    tests/inquiry 的运行时测试会在测试进程中 import 本模块，导入期翻转回合开关会
+    污染同进程后续测试（曾致全量门禁 test_voice_post_call_qa 顺序性失败）。
+    """
+    os.environ["INQUIRY_DECOUPLED_CHAT"] = "1"
+    os.environ["VOICE_BRAIN_LED"] = "1"
+    _load_env_skip_protected(REPO_ROOT / ".env")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _prepare_runtime_env()
     args = _parse_args(argv)
     out_dir = (
         Path(args.out_dir) if args.out_dir
