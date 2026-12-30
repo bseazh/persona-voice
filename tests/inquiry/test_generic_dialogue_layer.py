@@ -235,5 +235,77 @@ class TestWave1GenericFluencyTuning(unittest.TestCase):
         self.assertIn("绝不逐字复读", system)
 
 
+class TestWave2AntiDeadlockNudge(unittest.TestCase):
+    """云蝠基准 Wave 2 反死锁增补：同一句问话不原样重复第二遍，卡住时往前走一步。
+
+    dev 集 asset_05f38ce90541-MTB1（wave1 评测 1.6 分）实测：对手逐字复读 AI
+    开场后双方死锁，AI 把「您把手机号告诉我」原样重复 5 遍拖满 max_turns——
+    Wave 1 的「绝不逐字复读」只管住了不复读对方，没管住不复读自己。增补只动
+    ``SPOKEN_STYLE_CORE`` 的「轻确认不复读」条目（条目内尾部追加一句通用表达，
+    不写任何测试集特定台词）；既有条目原文与 ``SPOKEN_STYLE = CORE +
+    PROCUREMENT_EXAMPLES`` 拼接结构一字不动。
+    """
+
+    # 拆分前的既有 5 条（Task 1 原文，逐字锁定）。
+    PRE_WAVE1_CORE_ENTRIES = (
+        "\n- 长句变短句，问什么答什么：每句尽量 10 到 20 个字，一轮只说一两句（通常不超过 35 字），说完就停下听对方讲；对方问什么就先直接答什么，不绕弯、不铺垫、不一次甩一堆问题。",
+        "\n- 像普通人打电话，绝不死板背稿：整句连贯自然地说，不播音腔，不机械复述对方的话；如果被对方打断，立刻停下原本想说的，顺着对方刚说的话先简短接一句（比如「哎对」「哦是这样」「嗯您说」），严禁从头重念开场白。",
+        "\n- 说话自然大白话，绝不硬凑语气词：严禁每句前后硬塞「哎对」「哈」「呀」，尤其严禁在问号后面拼语气词（如「？哈」）；去掉「请问」「贵司」「服务」这类书面客套词，直接说顺口的大白话（如「那深圳这边现在有现货吗？」）；严禁输出任何英文括号标签（如 (emm)），仅在句中需要微停顿时偶尔用 <#0.25#>。",
+        "\n- 对方说没听清、一直「喂」时，别客套也别说「好，我记一下」，直接换一句更短的大白话把重点再说一遍。",
+        "\n- 不用书面腔和客服腔：不说「首先/其次/此外/另外/总之/基于/针对/以便/进行/烦请/是否可以/贵司」，"
+        "不说「请问您是否方便」这种公文问法，不排比，不说「不是…而是…」，不堆客套。",
+    )
+    # Wave 1 增补的 4 条（Task 3 原文，逐字锁定）。
+    WAVE1_CORE_ENTRIES = (
+        "\n- 绝不输出括号舞台说明和斜杠枚举：不打「（停顿）」「（笑）」「（挂断）」这类括号动作，"
+        "也不用斜杠把几项内容连报（如「X/Y/Z」），分开一项一项说。",
+        "\n- 一轮只问 1 到 2 个核心点：绝不一口气连抛四五个问题、也不整串念规格清单，"
+        "最要紧的先问，问完就停下听对方答。",
+        "\n- 被问是不是机器人、是不是 AI 时，先自然接一句口语缓冲（如「哈，让您听出来了」），"
+        "再按自己的身份坦诚说明来意，不背生硬的公文模板。",
+    )
+    # Wave 2 增补落在「轻确认不复读」条目内，该条目的既有原文仍是前缀。
+    LIGHT_CONFIRM_ENTRY_ORIGINAL = (
+        "\n- 对方报一串数字或条件时轻确认、绝不逐字复读：一句大白话接住（如「行，数我记下了」）"
+        "或只回问其中一个关键点，绝不把对方的数字原话一字不差背一遍。"
+    )
+    NUDGE_KEYWORDS = ("原样重复第二遍", "往前走一步", "别原地硬顶")
+
+    def test_core_adds_anti_deadlock_nudge_inside_light_confirm_entry(self):
+        core = pb.SPOKEN_STYLE_CORE
+        for keyword in self.NUDGE_KEYWORDS:
+            self.assertIn(keyword, core)
+        # 增补必须落在「轻确认不复读」同一条目内（到下一个条目边界为止）。
+        entry_start = core.index("绝不逐字复读")
+        entry_end = core.find("\n- ", entry_start)
+        entry = core[entry_start: entry_end if entry_end != -1 else len(core)]
+        for keyword in self.NUDGE_KEYWORDS:
+            self.assertIn(keyword, entry, f"增补必须落在轻确认条目内：{keyword}")
+
+    def test_existing_core_entries_kept_verbatim_and_nudge_is_pure_append(self):
+        core = pb.SPOKEN_STYLE_CORE
+        # 既有 5 条 + Wave 1 的 3 条独立条目原文逐字未动。
+        for snippet in (*self.PRE_WAVE1_CORE_ENTRIES, *self.WAVE1_CORE_ENTRIES):
+            self.assertIn(snippet, core, "既有条目原文必须一字不动")
+        # 「轻确认不复读」条目是纯尾部增补：原文仍是条目前缀，其后才是新句子。
+        start = core.index(self.LIGHT_CONFIRM_ENTRY_ORIGINAL)
+        self.assertTrue(
+            core.startswith(self.LIGHT_CONFIRM_ENTRY_ORIGINAL, start),
+            "轻确认条目既有原文必须完整保留为前缀",
+        )
+
+    def test_spoken_style_concat_structure_and_procurement_untouched(self):
+        # 拼接结构不变：SPOKEN_STYLE 恰等于 CORE + PROCUREMENT_EXAMPLES。
+        self.assertTrue(pb.SPOKEN_STYLE_CORE)
+        self.assertTrue(pb.SPOKEN_STYLE_PROCUREMENT_EXAMPLES)
+        self.assertEqual(
+            pb.SPOKEN_STYLE,
+            pb.SPOKEN_STYLE_CORE + pb.SPOKEN_STYLE_PROCUREMENT_EXAMPLES,
+        )
+        # procurement 叠加层不受 Wave 2 增补影响。
+        self.assertNotIn("原样重复第二遍", pb.SPOKEN_STYLE_PROCUREMENT_EXAMPLES)
+        self.assertNotIn("往前走一步", pb.SPOKEN_STYLE_PROCUREMENT_EXAMPLES)
+
+
 if __name__ == "__main__":
     unittest.main()
