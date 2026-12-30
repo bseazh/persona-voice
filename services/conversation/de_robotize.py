@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import json
+import os
 from pathlib import Path
 import re
 from typing import Any
@@ -156,27 +157,34 @@ def de_robotize_text(
     colleague_wechat_id: str | None = None,
     allowed_numbers: Sequence[str] | None = None,
     domain: str = "procurement",
+    clean_mode: str | None = None,
 ) -> tuple[str, list[str]]:
     """0ms 替换机器人腔短语，返回 (口语化后文本, 命中的标签列表)。
 
-    domain="generic"（云蝠轨道 B 等通用对话）时只遍历通用规则
-    ``GENERIC_ROBOTIC_RULES``，不注入采购业务专属替换词；
-    默认 ``"procurement"`` 与拆分前行为逐字一致。
+    clean_mode 支持热切换（也可通过环境变量 VOICE_CLEAN_MODE 控制）：
+    - "none"：零正则口癖改写（纯提示词模式），仅在显式传 colleague_wechat_id 时保留防编造号码护栏；
+    - "minimal"：仅剥离舞台说明括号与多余换行（GENERIC_ONLY_ROBOTIC_RULES）；
+    - "full"（默认）：完整规则（domain="generic" 用 GENERIC_ROBOTIC_RULES，默认用 ROBOTIC_RULES）。
     """
     if not text:
         return text, []
+    mode = (clean_mode or os.getenv("VOICE_CLEAN_MODE") or "full").strip().lower()
     out = text
     hits: list[str] = []
     replaced = False
-    active_rules = GENERIC_ROBOTIC_RULES if domain == "generic" else ROBOTIC_RULES
-    for pattern, repl, tag in active_rules:
-        if pattern.search(out):
-            out = pattern.sub(repl, out)
-            hits.append(tag)
-            replaced = True
-    for word in DETECT_ONLY_WORDS:
-        if word in out:
-            hits.append(word)
+    if mode != "none":
+        if mode == "minimal":
+            active_rules = WAVE1_GENERIC_ONLY_RULES
+        else:
+            active_rules = GENERIC_ROBOTIC_RULES if domain == "generic" else ROBOTIC_RULES
+        for pattern, repl, tag in active_rules:
+            if pattern.search(out):
+                out = pattern.sub(repl, out)
+                hits.append(tag)
+                replaced = True
+        for word in DETECT_ONLY_WORDS:
+            if word in out:
+                hits.append(word)
     if colleague_wechat_id is not None:
         out, contact_hits = guard_fabricated_contact(
             out,

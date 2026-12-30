@@ -78,6 +78,11 @@ class IntakeResult(BaseModel):
     parser_source: Literal["offline", "llm"] = "offline"
     rounds: list[IntakeRound] = Field(default_factory=list)
     matched_profile: str | None = None
+    persona_markdown: str = ""
+
+    def model_post_init(self, __context: Any) -> None:
+        if not self.persona_markdown and self.spec is not None:
+            self.persona_markdown = render_persona_markdown(self.spec)
 
 
 class LLMIntakeError(ValueError):
@@ -1418,6 +1423,143 @@ def parse_requirement_llm(
             )
         ],
     )
+
+
+def render_persona_markdown(
+    spec: InquiryTaskSpec,
+    *,
+    style_pack: str = "spoken_base",
+    clean_mode: str = "none",
+) -> str:
+    """把 InquiryTaskSpec 渲染为云蝠规范的热插拔 Markdown 人设文档。"""
+    persona_id = spec.profile_id or spec.task_id or "custom_persona"
+    identity = (spec.buyer_identity or "业务专员").strip()
+    objective = (spec.objective or "").strip()
+    subjects = [
+        f"{s.label}" + (
+            f"（{'、'.join(str(v).strip() for v in (s.requirements or {}).values() if str(v).strip() and str(v).strip() not in s.label)}）"
+            if any(str(v).strip() and str(v).strip() not in s.label for v in (s.requirements or {}).values())
+            else ""
+        )
+        for s in (spec.subjects or [])[:4]
+    ]
+    opening = (getattr(spec.prompt_config, "opening_template", "") or "").strip()
+    if not opening:
+        opening = "你好，请问是{{supplier_short}}吗？"
+    else:
+        opening = opening.replace("{supplier_short}", "{{supplier_short}}").replace("{supplier_name}", "{{supplier_short}}")
+
+    field_labels = [f.label for f in (spec.target_fields or [])[:6] if getattr(f, "label", "")]
+    facts = spec.buyer_facts
+    fact_lines: list[str] = []
+    if facts is not None:
+        for label, val in (
+            ("需求台数/数量", facts.quantity),
+            ("租期/合作计划", facts.rental_plan),
+            ("到位/交期时间", facts.need_by),
+            ("具体用途", facts.usage),
+            ("规格底线", facts.spec_floor),
+            ("交付与开票", facts.delivery_invoice),
+            ("备注", facts.notes),
+        ):
+            if val and str(val).strip():
+                fact_lines.append(f"- {label}：{str(val).strip()}")
+    if not fact_lines:
+        fact_lines.append("- 具体需求细节可在对方问起时按已确认背景如实说明，其余交由同事后续跟进。")
+
+    guardrails = getattr(spec, "guardrails", None)
+    guardrail_lines: list[str] = []
+    if guardrails is None or not getattr(guardrails, "allow_budget_disclosure", False):
+        guardrail_lines.append("- 绝不透露内部预算上限或其他家报价。")
+    if guardrails is None or not getattr(guardrails, "allow_order_commitment", False):
+        guardrail_lines.append("- 绝不口头承诺下单，均走正式流程。")
+    if guardrails is None or not getattr(guardrails, "allow_payment_commitment", False):
+        guardrail_lines.append("- 绝不口头承诺定金或打款。")
+    guardrail_lines.append("- 未知信息、技术超纲细节与未提供的手机号/微信号绝不编造，交由同事后续确认。")
+
+    parts = [
+        "---",
+        f"persona_id: {persona_id}",
+        f"style_pack: {style_pack}",
+        f"clean_mode: {clean_mode}",
+        "---",
+        "",
+        "## 个人与公司背景",
+        f"- 身份：{identity}",
+        f"- 本次任务：{objective}",
+    ]
+    if subjects:
+        parts.append(f"- 涉及标的：{'；'.join(subjects)}")
+    parts.extend([
+        "",
+        "## 目标设定与业务流程",
+        f"1. **开场定位**：「{opening}」确认接通后一句话说清来意。",
+        f"2. **核心摸底**：围绕「{'、'.join(field_labels) if field_labels else objective[:24]}」自然推进，对方问起再展开我方底牌。",
+        "3. **目标动作**：拿到核心信息后，顺势约定加微信或后续书面资料对接。",
+        "4. **结束语**：确认完毕或对方表示忙/无合作可能时，礼貌道谢并说「再见」挂断。",
+        "",
+        "## 我方已知底牌",
+        *fact_lines,
+        "",
+        "## 沟通边界与防幻觉",
+        *guardrail_lines,
+    ])
+    return "\n".join(parts).strip() + "\n"
+
+
+def parse_persona_markdown(md_text: str) -> dict[str, Any]:
+    """解析云蝠规范或自定义热插拔 Markdown 人设文档。"""
+    text = (md_text or "").strip()
+    meta: dict[str, str] = {
+        "persona_id": "custom_persona",
+        "style_pack": "spoken_base",
+        "clean_mode": "none",
+    }
+    body = text
+    if text.startswith("---"):
+        parts = text.split("---", 2)
+        if len(parts) >= 3:
+            for line in parts[1].splitlines():
+                if ":" in line:
+                    k, _, v = line.partition(":")
+                    k, v = k.strip(), v.strip().strip("'\"")
+                    if k:
+                        meta[k] = v
+            body = parts[2].strip()
+
+    sections: dict[str, str] = {}
+    cur_heading: str | None = None
+    cur_lines: list[str] = []
+    for line in body.splitlines():
+        m = re.match(r"^##\s+(.+?)\s*$", line)
+        if m:
+            if cur_heading is not None:
+                sections[cur_heading] = "\n".join(cur_lines).strip()
+            cur_heading = m.group(1).strip()
+            cur_lines = []
+        elif cur_heading is not None:
+            cur_lines.append(line)
+    if cur_heading is not None:
+        sections[cur_heading] = "\n".join(cur_lines).strip()
+
+    # 提取开场白：优先 ### 开场定位 下一行，其次 **开场定位** 引号内容
+    opening_template = ""
+    m_open_sub = re.search(r"###\s*开场定位\s*\n+([^\n#]+)", body)
+    if m_open_sub:
+        opening_template = m_open_sub.group(1).strip().strip("「」\"“”")
+    else:
+        m_open_inline = re.search(r"开场定位[^「\n]*[「“\"]([^」”\"\n]+)[」”\"]", body)
+        if m_open_inline:
+            opening_template = m_open_inline.group(1).strip()
+
+    return {
+        "persona_id": meta["persona_id"],
+        "style_pack": meta["style_pack"],
+        "clean_mode": meta["clean_mode"],
+        "opening_template": opening_template,
+        "sections": sections,
+        "body": body,
+    }
 
 
 def parse_requirement_universal(

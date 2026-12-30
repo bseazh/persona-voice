@@ -28,9 +28,11 @@ from .intake import (
     extract_asr_hotwords,
     load_profile,
     match_known_profile,
+    parse_persona_markdown,
     parse_requirement,
     parse_requirement_llm,
     parse_requirement_universal,
+    render_persona_markdown,
     validate_dynamic_spec,
 )
 
@@ -57,11 +59,13 @@ __all__ = [
     "extract_asr_hotwords",
     "load_profile",
     "match_known_profile",
+    "parse_persona_markdown",
     "parse_requirement",
     "parse_requirement_llm",
     "parse_requirement_universal",
     "publish_call_result",
     "publish_call_results_to_feishu",
     "recompile_remaining_call_tasks",
+    "render_persona_markdown",
     "validate_dynamic_spec",
 ]
