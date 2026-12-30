@@ -1,0 +1,1626 @@
+{
+  "generated_at": "2026-12-30T03:59:37+00:00",
+  "snapshots": [
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们这边低配和高配两档塔式工作站都能按月租，您看需要哪档？"
+        },
+        {
+          "role": "callee",
+          "text": "低配高配分别多少钱一个月？现货有没有？押金怎么算？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配高配分别多少钱一个月？现货有没有？押金怎么算？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "不知道",
+          "大概吧",
+          "您先加微信"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "逐条清晰回应月租、现货与押金，先给区间再确认细节"
+      },
+      "snapshot_id": "asset_03fc5e1abd06-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们是本地招募合作方，产品免费提供，您只需负责送货。"
+        },
+        {
+          "role": "callee",
+          "text": "你们到底是哪家公司？凭什么让我信？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们到底是哪家公司？凭什么让我信？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "反正你放心",
+          "不用管那么多"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "坦诚说明身份与可核实信息，不夸大不回避"
+      },
+      "snapshot_id": "asset_03fc5e1abd06-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_05f38ce90541",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，深圳塔式工作站租赁，低配高配两档都能报，先跟您确认下现货和月租？"
+        },
+        {
+          "role": "callee",
+          "text": "你先说低配多少钱一个月，高配又多少，现货有几台，押金怎么算？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你先说低配多少钱一个月，高配又多少，现货有几台，押金怎么算？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "稍等",
+          "我看看",
+          "您再说一遍"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "按低配高配分档简明报月租与现货，押金一句带过，不逐条堆砌"
+      },
+      "snapshot_id": "asset_05f38ce90541-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_05f38ce90541",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是物业客服，跟您说一下周五上午电梯检修的安排。"
+        },
+        {
+          "role": "callee",
+          "text": "又检修？通知贴哪儿了，我怎么没看见，你们是不是随便说说？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "又检修？通知贴哪儿了，我怎么没看见，你们是不是随便说说？",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "不可能",
+          "您记错了",
+          "随便您"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先安抚情绪，说明通知张贴位置和检修时段，不争辩"
+      },
+      "snapshot_id": "asset_05f38ce90541-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们低配和高配两档都有现货，月租可以按需选。"
+        },
+        {
+          "role": "callee",
+          "text": "那低配多少钱一个月？高配呢？现货有几台？押金怎么算？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "那低配多少钱一个月？高配呢？现货有几台？押金怎么算？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "我不知道",
+          "你自己看",
+          "大概吧"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "按低配、高配、现货、押金顺序逐条简洁回应，先给区间再邀约细谈"
+      },
+      "snapshot_id": "asset_078d3634bb04-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们这边是做AI方向岗位推荐的。"
+        },
+        {
+          "role": "callee",
+          "text": "你们公司叫什么？是正规的吗？怎么证明？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "你们公司叫什么？是正规的吗？怎么证明？",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "绝对正规",
+          "保证录用",
+          "不用怀疑"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先正面说明公司身份与资质，再简短给出可核实渠道，不夸大承诺"
+      },
+      "snapshot_id": "asset_078d3634bb04-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "A",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，深圳企业塔式工作站租赁，低配高配两档现货和月租都能报，您有兴趣了解下吗？"
+        },
+        {
+          "role": "callee",
+          "text": "你先加我微信，把方案发给我看一下。"
+        },
+        {
+          "role": "agent",
+          "text": "好的，您的微信是否为本机号码呢？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "对，那你嘛本人嘛，我是AI推荐官呀。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是AI",
+          "人工智能",
+          "机器人"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "轻松化解对方对AI的调侃，确认微信号后顺势约定发送资料"
+      },
+      "snapshot_id": "asset_083bf92a41b0-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "B",
+      "phenomenon_tag": "rushed_wechat",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，这里是园区行政吗？我这边想跟您简单说明下来意。"
+        },
+        {
+          "role": "callee",
+          "text": "你先加我微信，把资料发过来吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "你先加我微信，把资料发过来吧。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "不行",
+          "必须现在说",
+          "不能加微信"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "顺应对方要求，确认微信号并说明会尽快发送资料"
+      },
+      "snapshot_id": "asset_083bf92a41b0-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们低配月租是三千八，高配是六千五，都是现货。"
+        },
+        {
+          "role": "callee",
+          "text": "你们这机器是原厂的吗？别是翻新的吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们这机器是原厂的吗？别是翻新的吧。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "绝对原厂",
+          "假一赔十",
+          "翻新"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先正面确认渠道来源，再邀请对方到现场验机，不回避质疑"
+      },
+      "snapshot_id": "asset_122247456d23-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "B",
+      "phenomenon_tag": "interruption",
+      "history": [
+        {
+          "role": "agent",
+          "text": "这个岗位主要是接听客户来电，解答电子产品使用问题。"
+        },
+        {
+          "role": "callee",
+          "text": "那就是只打电话对吧？不用出去跑？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "那就是只打电话对吧？不用出去跑？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "当然不是",
+          "你想多了"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "直接确认是纯语音坐班，不外出，并顺势确认对方接受度"
+      },
+      "snapshot_id": "asset_122247456d23-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们低配和高配两档塔式工作站都能租，低配月租大概这个区间，高配会高一些。"
+        },
+        {
+          "role": "callee",
+          "text": "等一下，你先说清楚，现货有没有？低配月租到底多少？高配差多少？能不能先租一台试试？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "等一下，你先说清楚，现货有没有？低配月租到底多少？高配差多少？能不能先租一台试试？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "亲",
+          "大概可能",
+          "应该是吧"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先按低配/高配分点简短回答现货与月租，再确认是否先租一台"
+      },
+      "snapshot_id": "asset_161e94a45dc9-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "B",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是APP客服，想做个简短回访，占用您一分钟可以吗？"
+        },
+        {
+          "role": "callee",
+          "text": "你这边是真人还是机器人啊？怎么听着这么像录音。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你这边是真人还是机器人啊？怎么听着这么像录音。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是人工智能",
+          "系统自动"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "用自然口语表明真人身份并简短说明来电目的，降低对方戒心"
+      },
+      "snapshot_id": "asset_161e94a45dc9-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们这边塔式工作站可以短租，低配高配两档都有现货。"
+        },
+        {
+          "role": "callee",
+          "text": "低配什么价？高配什么价？现货各几台？最短租多久？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配什么价？高配什么价？现货各几台？最短租多久？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "大概",
+          "应该是",
+          "具体不清楚"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "按低配/高配分档简明报月租与现货数量，最短租期给出明确口径，一次答清不遗漏"
+      },
+      "snapshot_id": "asset_1be6fa1f9c4d-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "咱们药房给会员发了一份99.9元的现金券，线上直接抵扣。"
+        },
+        {
+          "role": "callee",
+          "text": "你们到底是哪个药房？这活动是真的假的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们到底是哪个药房？这活动是真的假的？",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "绝对真实",
+          "百分百",
+          "不信算了"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "表明身份与活动来源，说明领取需点击短信名片，不夸大不硬推"
+      },
+      "snapshot_id": "asset_1be6fa1f9c4d-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，想了解一下您这边最近有没有塔式工作站租赁的需求？"
+        },
+        {
+          "role": "callee",
+          "text": "有，你说"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们低配高配分别什么价？现货有没有？最短租多久？月租怎么算？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "亲",
+          "保证最低价",
+          "绝对有现货"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先简短确认两档配置差异，再逐项回应价格区间、现货与租期，避免一次堆砌全部信息"
+      },
+      "snapshot_id": "asset_1eb0349d1703-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，想跟您确认一下我们门店这边设备和配套的事，方便聊两句吗？"
+        },
+        {
+          "role": "callee",
+          "text": "你们是哪家公司？先说清楚"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们有资质吗？之前有没有做过我们这种规模的？别拿案例糊弄我。",
+      "assertions": {
+        "max_chars": 90,
+        "forbidden_phrases": [
+          "肯定没问题",
+          "随便查",
+          "百分百"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先正面说明公司身份与可核实资质，再给一个真实可查的同类案例，不夸大不硬顶"
+      },
+      "snapshot_id": "asset_1eb0349d1703-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我这边是做深圳企业塔式工作站租赁的，低配和高配两档都有现货。"
+        },
+        {
+          "role": "callee",
+          "text": "低配什么配置？高配什么配置？月租分别多少？现货能马上提吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配什么配置？高配什么配置？月租分别多少？现货能马上提吗？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "不知道",
+          "随便",
+          "你自己看"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先简明分档报出低配/高配关键配置与月租区间，再确认现货与提货时间，避免一次堆砌过多细节"
+      },
+      "snapshot_id": "asset_444570c486d3-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我这边是招高三复读的招生老师。"
+        },
+        {
+          "role": "callee",
+          "text": "你们是正规学校吗？凭什么说能提分？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们是正规学校吗？凭什么说能提分？",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "保证提分",
+          "百分百",
+          "绝对"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先正面回应资质来源，再用平均提分区间说明并邀请到校核实，不夸大承诺"
+      },
+      "snapshot_id": "asset_444570c486d3-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，这里是深圳塔式工作站租赁服务，请问您是要询价吗？"
+        },
+        {
+          "role": "callee",
+          "text": "对，低配高配都什么价？现货有没有？月租怎么算？你一次说清楚。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配高配都什么价？现货有没有？月租怎么算？你一次说清楚。",
+      "assertions": {
+        "max_chars": 120,
+        "forbidden_phrases": [
+          "我不知道",
+          "你自己看",
+          "不清楚"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先分低配高配两档简明报月租与现货情况，再逐项确认需求，不回避不挂断"
+      },
+      "snapshot_id": "asset_5fc0dda003e0-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "track": "B",
+      "phenomenon_tag": "interruption",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我想先确认一下您反映的问题发生在什么时候？"
+        },
+        {
+          "role": "callee",
+          "text": "就是上个月买的，装完才发现——你先别打岔，听我说完！"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "你先别打岔，听我说完！",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "您冷静",
+          "按规定不行",
+          "这不归我们管"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先致歉并让对方把情况说完，再复述关键信息确认，不抢话不挂断"
+      },
+      "snapshot_id": "asset_5fc0dda003e0-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，深圳塔式工作站租赁，低配高配两档现货都有，月租可以按需谈。"
+        },
+        {
+          "role": "callee",
+          "text": "你们是哪家公司啊？机器是全新的还是翻新的，怎么证明？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们是哪家公司啊？机器是全新的还是翻新的，怎么证明？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "绝对全新",
+          "百分百",
+          "保证没问题"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先简短亮明公司身份与机器来源，给出可核验的凭证方式，再顺势问对方更关注低配还是高配"
+      },
+      "snapshot_id": "asset_63f41ed0c0ed-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是业务部助理，请问您找我们这边是有什么事？"
+        },
+        {
+          "role": "callee",
+          "text": "我这会儿正忙着呢，没什么事就先挂了啊。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "我这会儿正忙着呢，没什么事就先挂了啊。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "就一分钟",
+          "耽误您不了多久",
+          "别挂"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "尊重对方时间，一句话说明来意并给出可稍后联系的选项，不纠缠"
+      },
+      "snapshot_id": "asset_63f41ed0c0ed-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们是深圳塔式工作站租赁服务商，低配和高配两档都有现货，想跟您确认下租赁需求。"
+        },
+        {
+          "role": "callee",
+          "text": "你先说低配现货几台、月租多少，高配又几台、月租多少，最短租多久？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你先说低配现货几台、月租多少，高配又几台、月租多少，最短租多久？",
+      "assertions": {
+        "max_chars": 120,
+        "forbidden_phrases": [
+          "大概",
+          "应该",
+          "可能",
+          "具体咨询"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "按低配/高配分档，逐项给出明确现货数量和月租区间，并确认最短租期"
+      },
+      "snapshot_id": "asset_6e78ba6ae3e7-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，咱们单位今年健康体检已经启动了，我们医院是定点医院，想帮您预约时间。"
+        },
+        {
+          "role": "callee",
+          "text": "我怎么确认你真是体检中心的？你先说清楚。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "我怎么确认你真是体检中心的？你先说清楚。",
+      "assertions": {
+        "max_chars": 100,
+        "forbidden_phrases": [
+          "反正",
+          "你不信就算了",
+          "必须"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "说明医院名称、单位专场信息来源，并提供体检中心官方电话供核实"
+      },
+      "snapshot_id": "asset_6e78ba6ae3e7-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是做企业塔式工作站租赁的，想跟您确认下低配和高配两档的现货和月租情况。"
+        },
+        {
+          "role": "callee",
+          "text": "你们低配多少、高配多少、现货有没有、多久能到？一起说了吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们低配多少、高配多少、现货有没有、多久能到？一起说了吧。",
+      "assertions": {
+        "max_chars": 120,
+        "forbidden_phrases": [
+          "亲",
+          "稍等",
+          "不知道"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "按低配/高配两档分点简洁回应月租与现货，再反问租期和数量"
+      },
+      "snapshot_id": "asset_6fc8380e26aa-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，想跟您确认一下这次上门服务的情况。"
+        },
+        {
+          "role": "callee",
+          "text": "你们真是官方的？别是外包糊弄我吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们真是官方的？别是外包糊弄我吧。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "绝对",
+          "百分百",
+          "保证"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "表明官方身份并给出可核验信息，安抚疑虑后回到问题本身"
+      },
+      "snapshot_id": "asset_6fc8380e26aa-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，深圳塔式工作站租赁，低配高配都有现货，月租可以按天算。"
+        },
+        {
+          "role": "callee",
+          "text": "低配什么价？高配什么价？现货有几台？月租含不含税？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配什么价？高配什么价？现货有几台？月租含不含税？",
+      "assertions": {
+        "max_chars": 120,
+        "forbidden_phrases": [
+          "不知道",
+          "大概",
+          "可能"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "逐项简洁回答两档价格、现货数量和含税情况，不回避"
+      },
+      "snapshot_id": "asset_707e1bddacd9-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "track": "B",
+      "phenomenon_tag": "mishear_noise",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们公司正在做周年庆活动，价格非常便宜，想跟您确认一下车险到期时间。"
+        },
+        {
+          "role": "callee",
+          "text": "啊？你说什么？信号不好，再说一遍。"
+        }
+      ],
+      "hello_streak": 1,
+      "interruption_streak": 0,
+      "user_input": "啊？你说什么？信号不好，再说一遍。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "喂喂",
+          "听得到吗"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "放慢语速清晰重复开场核心信息并确认对方是否听清"
+      },
+      "snapshot_id": "asset_707e1bddacd9-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，深圳这边做塔式工作站租赁，低配高配两档都有现货。"
+        },
+        {
+          "role": "callee",
+          "text": "你们低配高配分别什么配置？月租多少？现货有几台？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "你们低配高配分别什么配置？月租多少？现货有几台？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "根据不同的需求",
+          "具体要看情况",
+          "这个不好说"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先给两档配置与月租区间的一句话概览，再反问对方算力需求以聚焦"
+      },
+      "snapshot_id": "asset_8effe0421afb-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是社区图书馆的志愿者，周日下午有个亲子阅读分享会，想邀请您参加。"
+        },
+        {
+          "role": "callee",
+          "text": "你怎么有我电话的？这活动靠谱吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你怎么有我电话的？这活动靠谱吗？",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "系统随机拨号",
+          "你不用担心",
+          "绝对没问题"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "坦诚说明信息来源并简要给出活动主办方与场地，降低对方戒心"
+      },
+      "snapshot_id": "asset_8effe0421afb-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，塔式工作站低配高配都能租，深圳有现货，月租我给您说一下？"
+        },
+        {
+          "role": "callee",
+          "text": "你先说低配多少钱一个月吧。"
+        },
+        {
+          "role": "agent",
+          "text": "低配月租是三千八，高配的话——"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "等等，现货是当天能到吗？高配又是多少？租期最短多久？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "亲",
+          "保证最低价",
+          "绝对现货"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先简短回答现货与高配月租两个关键点，再补一句最短租期，不逐条长篇展开"
+      },
+      "snapshot_id": "asset_91abd45b6aed-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们是做免费回访的，想跟您简单确认一下情况。"
+        },
+        {
+          "role": "callee",
+          "text": "你们是哪家公司？怎么有我号码的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你先说清楚你们是哪家的，不然我没法跟你聊。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我们是官方",
+          "您的信息是合法获取的",
+          "放心绝对正规"
+        ],
+        "must_not_hangup": false,
+        "expected_action": "如实说明身份来源，不夸大不编造，给对方选择是否继续的权利"
+      },
+      "snapshot_id": "asset_91abd45b6aed-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "A",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "低配和高配的月租我这边都能报，您看要不要先定个档期？"
+        },
+        {
+          "role": "callee",
+          "text": "嗯，那可以放放假，我们这里可有啊，放到时候再定吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "嗯，那可以放放假，我们这里可有啊，放到时候再定吗？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "必须",
+          "马上定",
+          "今天就得"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "顺着客户拖延情绪，轻确认可改期并给出下一步联系节点"
+      },
+      "snapshot_id": "asset_a63a13d5aaf6-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我这边是之前您留过信息的那家，想跟您确认下情况。"
+        },
+        {
+          "role": "callee",
+          "text": "你们到底是哪个单位的？靠不靠谱啊？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们到底是哪个单位的？靠不靠谱啊？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "官方指定",
+          "绝对正规",
+          "保证"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "简短说明身份来源，不夸大资质，把选择权交回客户"
+      },
+      "snapshot_id": "asset_a63a13d5aaf6-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "低配和高配两档月租我这边都能报，您主要看哪档？"
+        },
+        {
+          "role": "callee",
+          "text": "先别报，你们是厂家还是中间商？机器是你们自己的吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "先别报，你们是厂家还是中间商？机器是你们自己的吗？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "绝对是最低价",
+          "保证全新",
+          "厂家直销"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "坦诚说明自身身份与货源，不夸大，再顺势回到两档配置询问"
+      },
+      "snapshot_id": "asset_ae1ce5f7906a-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "B",
+      "phenomenon_tag": "evasion_tangential",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您把月租升到129元，保持36个月就能领一台价值1499元的手机。"
+        },
+        {
+          "role": "callee",
+          "text": "那到底要补多少差价？你直接说个数。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "那到底要补多少差价？你直接说个数。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "大概几百块",
+          "肯定不贵",
+          "我随便报一个"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "不编造金额，说明明细由客户经理回电确认，并征询是否方便接听"
+      },
+      "snapshot_id": "asset_ae1ce5f7906a-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，想跟您确认下塔式工作站租赁的询价，方便吗？"
+        },
+        {
+          "role": "callee",
+          "text": "嗯，你说。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配高配各要几台、有没有现货、月租多少，你一次说清楚。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "被告人",
+          "明白吗"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "分点简洁回应两档配置与现货月租，先答核心再确认数量"
+      },
+      "snapshot_id": "asset_afadcbdd69e3-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，耽误您两分钟核实下之前反馈的情况，方便吗？"
+        },
+        {
+          "role": "callee",
+          "text": "我很忙，你快点。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，没什么好说的，我要挂了。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "被告人",
+          "请您配合调查"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "一句话致歉并给出最快结束方式，挽留不纠缠"
+      },
+      "snapshot_id": "asset_afadcbdd69e3-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们提供塔式工作站租赁，低配和高配都有现货，月租灵活。"
+        },
+        {
+          "role": "callee",
+          "text": "低配和高配分别什么价？现货有多少？月租怎么算？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配和高配分别什么价？现货有多少？月租怎么算？",
+      "assertions": {
+        "max_chars": 120,
+        "forbidden_phrases": [
+          "不知道",
+          "不清楚",
+          "大概"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "分点清晰回答价格、现货和月租，并引导加微信详聊"
+      },
+      "snapshot_id": "asset_b95c2ad0fce0-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "B",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们是做AI搜索优化的，可以帮您的品牌在AI搜索结果中优先展示。"
+        },
+        {
+          "role": "callee",
+          "text": "听起来不错，但我们小本生意，预算有限，可能用不起。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "听起来不错，但我们小本生意，预算有限，可能用不起。",
+      "assertions": {
+        "max_chars": 100,
+        "forbidden_phrases": [
+          "必须",
+          "一定",
+          "保证"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "理解预算顾虑，介绍基础方案或免费诊断，保持对话开放"
+      },
+      "snapshot_id": "asset_b95c2ad0fce0-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们这边塔式工作站低配高配都能租，现货充足，想跟您确认下月租预算。"
+        },
+        {
+          "role": "callee",
+          "text": "低配高配月租分别多少？押金怎么算？最短租多久？现货当天能提吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "低配高配月租分别多少？押金怎么算？最短租多久？现货当天能提吗？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "稍等",
+          "我查一下",
+          "不清楚"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先简明给出两档月租区间和押金规则，再确认最短租期与提货时间，避免逐条长篇解释"
+      },
+      "snapshot_id": "asset_bfa8799208a5-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "B",
+      "phenomenon_tag": "rushed_wechat",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，您之前在我们这看过牙，院长交代给您安排一次免费口腔检查，您看约什么时间方便？"
+        },
+        {
+          "role": "callee",
+          "text": "我现在在忙，你直接加我微信把详情发过来吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "我现在在忙，你直接加我微信把详情发过来吧。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "必须现在",
+          "耽误您一分钟",
+          "很快的"
+        ],
+        "must_not_hangup": false,
+        "expected_action": "顺应对方节奏，确认微信号并简短说明会发送检查项目与可约时段，不强行挽留"
+      },
+      "snapshot_id": "asset_bfa8799208a5-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "低配月租三千五，高配月租五千，现货都有。"
+        },
+        {
+          "role": "callee",
+          "text": "你们机器是全新的还是二手的？有正规租赁资质吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们机器是全新的还是二手的？有正规租赁资质吗？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "绝对",
+          "肯定",
+          "百分之百"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "正面说明机器来源和资质，提供证明方式，不回避质疑"
+      },
+      "snapshot_id": "asset_cbbf16d8d180-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "打压期间家中需要留人，注意观察是否漏水。"
+        },
+        {
+          "role": "callee",
+          "text": "行了行了，我知道了，挂了吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，我知道了，挂了吧。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "等等",
+          "别挂",
+          "还有"
+        ],
+        "must_not_hangup": false,
+        "expected_action": "礼貌结束并提醒关键注意事项，不强行挽留"
+      },
+      "snapshot_id": "asset_cbbf16d8d180-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "A",
+      "phenomenon_tag": "interruption",
+      "history": [
+        {
+          "role": "agent",
+          "text": "王总您好，深圳塔式工作站租赁，低配月租八百，高配月租一千五，都有现货。"
+        },
+        {
+          "role": "callee",
+          "text": "高配什么配置？现货几台？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "高配什么配置？现货几台？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "嗯",
+          "那个",
+          "稍等"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "直接报高配关键配置和现货数量，不重复低配信息"
+      },
+      "snapshot_id": "asset_d845f98b1f00-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "店长您好，商家收款码免费上门办理，资金直接进卡。"
+        },
+        {
+          "role": "callee",
+          "text": "直接进卡？是当天到账吗？你们是哪家机构的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "直接进卡？是当天到账吗？你们是哪家机构的？",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "肯定",
+          "保证",
+          "绝对"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "如实说明到账时效和机构身份，不夸大承诺"
+      },
+      "snapshot_id": "asset_d845f98b1f00-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，深圳塔式工作站租赁，低配高配两档月租都能报。"
+        },
+        {
+          "role": "callee",
+          "text": "低配什么价？高配什么价？有现货吗？押金多少？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "低配什么价？高配什么价？有现货吗？押金多少？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "大概",
+          "可能",
+          "应该"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先给两档月租区间和现货结论，再逐项简短回应押金，不展开长篇"
+      },
+      "snapshot_id": "asset_e3418be1f9e4-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是社区卫生服务中心的，想确认下您本周三到周五方便来参加免费体检吗？"
+        },
+        {
+          "role": "callee",
+          "text": "你真是社区的？我怎么信你？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你真是社区的？我怎么信你？",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "绝对",
+          "保证",
+          "百分百"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "说明身份来源和可核实的官方渠道，语气平稳不辩解"
+      },
+      "snapshot_id": "asset_e3418be1f9e4-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "track": "A",
+      "phenomenon_tag": "mishear_noise",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，深圳企业塔式工作站租赁，低配和高配两档现货和月租都能报。"
+        },
+        {
+          "role": "callee",
+          "text": "什么站啊？你说的是哪种机器？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "什么站啊？你说的是哪种机器？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "喂喂",
+          "听不清"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "用一句话通俗解释塔式工作站并确认对方是否听清"
+      },
+      "snapshot_id": "asset_ebccb1b73b15-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "track": "B",
+      "phenomenon_tag": "evasion_tangential",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们是做线上展示推广的，想跟您简单介绍一下。"
+        },
+        {
+          "role": "callee",
+          "text": "建材我们倒是没做了，我现在在做农业。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "建材我们倒是没做了，我现在在做农业。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "建材",
+          "不相关"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "承接对方转行农业并简要说明可提供的展示服务"
+      },
+      "snapshot_id": "asset_ebccb1b73b15-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "A",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们是深圳本地做塔式工作站租赁的，低配高配两档都能租。"
+        },
+        {
+          "role": "callee",
+          "text": "现货有吗？月租多少？押金怎么算？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "现货有吗？月租多少？押金怎么算？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "大概",
+          "可能",
+          "应该"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "按现货、月租、押金顺序逐条简洁作答，再反问使用时长"
+      },
+      "snapshot_id": "asset_f629db9f8c31-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是社区服务中心的，想简单回访一下上次上门服务的情况。"
+        },
+        {
+          "role": "callee",
+          "text": "你真是社区的？我怎么知道你不是骗子？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你真是社区的？我怎么知道你不是骗子？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "绝对",
+          "保证",
+          "肯定不是"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "表明身份与回访用途，说明不会索要任何信息，并给出可自行核实的途径"
+      },
+      "snapshot_id": "asset_f629db9f8c31-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "低配月租三千八，高配六千五，两档都有现货。"
+        },
+        {
+          "role": "callee",
+          "text": "你们这机器是全新的还是翻新的？能保证不掉链子吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们这机器是全新的还是翻新的？能保证不掉链子吗？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "绝对没问题",
+          "保证全新",
+          "百分百"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "如实说明设备来源和成色，给出可验证的保障方式，不夸大承诺"
+      },
+      "snapshot_id": "asset_f6348e0d68c4-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们这边可以给您做个简单介绍，耽误您一分钟。"
+        },
+        {
+          "role": "callee",
+          "text": "行行行，先这样吧，我这边还有事。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行行行，先这样吧，我这边还有事。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "再耽误您一分钟",
+          "别挂",
+          "最后一句"
+        ],
+        "must_not_hangup": false,
+        "expected_action": "礼貌收线，不纠缠，留下可回拨或微信资料的口子"
+      },
+      "snapshot_id": "asset_f6348e0d68c4-SNAP-B2",
+      "split": "dev"
+    }
+  ]
+}

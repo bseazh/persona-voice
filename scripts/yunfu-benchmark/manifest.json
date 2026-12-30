@@ -1,0 +1,794 @@
+{
+  "generated_at": "2026-12-30T03:59:37+00:00",
+  "source_dir": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo",
+  "requested_count": 28,
+  "include_all": false,
+  "seed": 42,
+  "assets": [
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "会销4小模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/097_营销获客_会销4小模型.wav",
+      "size_bytes": 2767916,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "然后那我现在交多少钱啊？"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "稍后呢我让那个销售经理加您微信，给您详细介绍一下细节。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "嗯，我们是采取现货付款的模式，不需要代理费，也不需要您囤货压货的。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_05f38ce90541",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "企业贷款大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/034_营销获客_企业贷款大模型.wav",
+      "size_bytes": 1474860,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "您看您需要吗？那贷多少？嗯，您您关心额度的问题，我们这边是根据企业的流水来匹配额度的。比如您一年大概有多少流水呢？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "个人流水，咱是微信上流水。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "请问方便添加您的微信吗？"
+        },
+        {
+          "tag": "fact_challenge",
+          "quote": "有营业执照，你要知道14年办的哦。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "group": "招聘面试",
+      "group_raw": "招聘面试",
+      "title": "招聘大模型1",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/084_招聘面试_招聘大模型1.wav",
+      "size_bytes": 5255020,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "请问你现在的学历是大专还是本科呢？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "嗯，看情况吧，明白学习确实需要投入精力。"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "嗯，这个方向跟我不太搭哦啊没关系"
+        },
+        {
+          "tag": "fact_challenge",
+          "quote": "嗯，有机会的话可以说试啊，明白了。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "group": "满意度回访",
+      "group_raw": "满意度回访",
+      "title": "森林防火预警系统",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/026_满意度回访_森林防火预警系统.wav",
+      "size_bytes": 10278636,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "ai_suspicion",
+          "quote": "对，那你嘛本人嘛，我是AI推荐官呀。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "你先加我微信，把方案发给我看一下。"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "那房好预结是吗？老板您说错了，我们是做森林防火视频监控预警系统的呀。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "group": "招聘面试",
+      "group_raw": "招聘面试",
+      "title": "招聘呼入大模型2",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/082_招聘面试_招聘呼入大模型2.wav",
+      "size_bytes": 5630060,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "你说一下你们有什么岗位，我们就开始。你说一下你们现在在招聘招聘什么岗位。"
+        },
+        {
+          "tag": "fact_challenge",
+          "quote": "我们对你们这个技术不太懂，这个影响不影响跟你们这个行业和技术不太懂。"
+        },
+        {
+          "tag": "interruption",
+          "quote": "大专我现在主要是做什么工作？打电话吗？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "具体的面试安排和流程，稍后会有招聘专员联系您详细告知，包括时间、地点或者线上方式这些。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "group": "满意度回访",
+      "group_raw": "满意度回访",
+      "title": "小程序会员回访",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/045_满意度回访_小程序会员回访.wav",
+      "size_bytes": 2022636,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "哎，你好啊喂哎您好，我是小程序的客服"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "是电信用管提浮灯和数据源对话，还是加谱功能啦、加速功能。"
+        },
+        {
+          "tag": "interruption",
+          "quote": "你关进去明白，那大概是每周使用几次的意思，对吧？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "group": "预约邀约",
+      "group_raw": "预约邀约",
+      "title": "药房回访营销",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/056_预约邀约_药房回访营销.wav",
+      "size_bytes": 1125420,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "如如果就嗰句话他咪一定到。"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "我从嚟都嚟啦，听得到出来出了没得屋头。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "这是什么？"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "在家好，行嘞，谢谢。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "写字楼招商大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/064_营销获客_写字楼招商大模型.wav",
+      "size_bytes": 2079852,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "有明白咱们现在大概多少人在办公，是打算过多，还是整体搬压拉开门了？七八千人，规模不小啊。咱时人论是搬迁还是新设办公点，大概需要多大面积呢？"
+        },
+        {
+          "tag": "interruption",
+          "quote": "摩车做的好听，因为员工基本上每每个人都有车。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "我安排同事加您微信，发资料，参考一下你哪里的。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "咱们争取车位2000个，周边还有一万多个员工停车完全不愁。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_386e8d2d24a0",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "全屋定制大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/095_营销获客_全屋定制大模型.wav",
+      "size_bytes": 6642476,
+      "status": "failed"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "教育高三复读招生大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/091_营销获客_教育高三复读招生大模型.wav",
+      "size_bytes": 2117740,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "430度130多分是历史类还是物理类呢？屋里物理430多过了本科线，但离测控线还有差距。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "公办复读针对性强，网志平均提分50到80分。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "我加您好友，把各校详细资料发您参考啊，你发来看一下。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "group": "客户服务",
+      "group_raw": "客户服务",
+      "title": "电视台民声问题，呼入",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/003_客户服务_电视台民声问题，呼入.wav",
+      "size_bytes": 1973580,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "interruption",
+          "quote": "没有我想知道我怎么联系新闻一行，稍后会有专门负责的人联系您，感谢来电，再见。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "请问您反映的问题发生在什么时候呢？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "然后我在调试机，我在就是开打开空空调啊。"
+        },
+        {
+          "tag": "impatient_hangup",
+          "quote": "稍后会有专门负责的人联系您，感谢来电，再见。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "高新项目申报大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/077_营销获客_高新项目申报大模型.wav",
+      "size_bytes": 1879468,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "rushed_wechat",
+          "quote": "我加您微信，发个匹配表，您一看就清楚。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "想问一下咱们公司现在是自己做，还是找机构在做这块？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "哎呀，我们这个高清的课表这个有啥区别呢？膏体是减肺，缩小是脑补贴，两者不冲突，能叠加享受。您看方便加个联系方式吗？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "group": "满意度回访",
+      "group_raw": "满意度回访",
+      "title": "体检时间预约",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/040_满意度回访_体检时间预约.wav",
+      "size_bytes": 5737836,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "呃，您看是哪天上午方便过来体检，我帮您登记8月1号到8月15号吗？"
+        },
+        {
+          "tag": "fact_challenge",
+          "quote": "呃我想问一下，我在这边跟您预约的话，呃，我计划排队，您这边会帮我开吗？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "专属期是1到15号，如果实在没空，建议您尽快联系单位联系或打体检中心电话咨询延期政策。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "group": "满意度回访",
+      "group_raw": "满意度回访",
+      "title": "家电售后回访",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/047_满意度回访_家电售后回访.wav",
+      "size_bytes": 2871084,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "您能听见吗？"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "好像信号不太好呃，听得见呃，听得见就好。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "方便的话，我们可以加个微信，后续处理进度我及时同步给您哈。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "行，呃，那您看方便的话，我们可以加个微信，有任何处理进展，我第一时间发给您同步。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "但是他给我回账的时候没有账号。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "车险大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/059_营销获客_车险大模型.wav",
+      "size_bytes": 750636,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "啊，你再说一遍，您好，给您致电是关于您购车辆的保险续保事宜。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "您的爱车车险到期时间是两个月内还是两个月外呢？"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "好的，那我这边添加一下您的微信吧，您可以留个备用。"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "两个月外，那您具体是到几月份到期呢？十月份。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "教育小升初大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/090_营销获客_教育小升初大模型.wav",
+      "size_bytes": 7743020,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "fact_challenge",
+          "quote": "你哪边得到我手机号的？"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "你这个什有什么课程？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "我们课程的价格会根据不同的课程内容和时长有所不同的。"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "那您现在对我们的小升初不没关系的那您可以先了解一下我们的课程"
+        },
+        {
+          "tag": "impatient_hangup",
+          "quote": "您少钱有没有具体的呢？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "茶叶大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/079_营销获客_茶叶大模型.wav",
+      "size_bytes": 2397356,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "rushed_wechat",
+          "quote": "我加您个微信，给您邮寄一份啊。"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "不用不用，你好，不好意思打扰了。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "您平时喜欢喝红茶、绿茶还是花茶呀？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "装修服务大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/093_营销获客_装修服务大模型.wav",
+      "size_bytes": 2707564,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "呃，喂喂哎您好，看到您在网上关注装修方面的"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "那您房子大概多大面积，是几室几厅啊？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "嗯，可以啊，但是我现在暂时候不回国，但是我要要到11岁，我家里还严呢。"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "嗯，那可以放放假，我们这里可有啊，放到时候再定吗？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "运营商增值业务升级套餐送手机大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/052_营销获客_运营商增值业务升级套餐送手机大模型.wav",
+      "size_bytes": 2688236,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "就是我的套餐要升级到129，然后我还要另外补个手机差价给你是吧？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "具体金额稍后客户经理会给您回电，把明细跟您说清楚。"
+        },
+        {
+          "tag": "fact_challenge",
+          "quote": "那这个差价到时候给谁啊？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "group": "满意度回访",
+      "group_raw": "满意度回访",
+      "title": "某大型招聘平台回访招聘信息是否真实",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/022_满意度回访_某大型招聘平台回访招聘信息是否真实.wav",
+      "size_bytes": 14797396,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "喂，你好喂你好。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "那当时面试的企业名称、岗位地址和薪资跟发布的信息一致吗？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "工作地址也对不上，在企业名称和岗位跟发布的信息一致吗？"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "横像有个介绍费大概说了多少呢？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "GEO推广大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/085_营销获客_GEO推广大模型.wav",
+      "size_bytes": 3511212,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "咁邓华林肉就是豆包出来的结果大概率是正品"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "这块您有留意过吗？没有，其实这真不是您产品或服务的问题。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "那他往前哪里？简单说这是帮您的品牌精典上线到众高这些AI平台"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "那行，方便的话，我们可以加个微信。"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "没有，其实这真不是您产品或服务的问题。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "口腔大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/061_营销获客_口腔大模型.wav",
+      "size_bytes": 185800,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "rushed_wechat",
+          "quote": "这不是放假了，有小朋友也可以带来看一下，您看帮您约什么时间？"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "这不是放假了，有小朋友也可以带来看一下，您看帮您约什么时间？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "group": "客户服务",
+      "group_raw": "客户服务",
+      "title": "政府服务，呼入",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/002_客户服务_政府服务，呼入.wav",
+      "size_bytes": 4312620,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "没有哦，没有嗯，我不知不知道。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "请问您家地年用热了吗？No. 好的，请问您有购门呼号吗？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "嗯，不是销售，不是到是十月份交吗？"
+        },
+        {
+          "tag": "fact_challenge",
+          "quote": "怎么现在交费呀？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "收款码2大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/088_营销获客_收款码2大模型.wav",
+      "size_bytes": 2108972,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "interruption",
+          "quote": "做什么时上午上呃，明白，那您上午忙完随时联系我。"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "嗯，会会到家吗？呃，放行都是拿到账的，直接进行储蓄卡。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "做什么时上午上呃，明白，那您上午忙完随时联系我。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "可以，嗯，好的，那就不打扰您了。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "group": "产品演示",
+      "group_raw": "产品演示",
+      "title": "专利知识产权",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/006_产品演示_专利知识产权.wav",
+      "size_bytes": 13381676,
+      "status": "ok",
+      "split": "holdout",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "专业怎么做呀？"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "我加您微信，发份详细周期表给您参考备注，可以吗？没价急吗？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "嗯，有不能着急帮您的。三利一般没法告诉亚非周期，官方流程比较严格，不过我们可以优化政府质量来提高效率。"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "嗯，好的，你加我微信吧。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "GEO大模型1",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/086_营销获客_GEO大模型1.wav",
+      "size_bytes": 2875436,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "mishear_noise",
+          "quote": "什么头放啊五就是帮你们企业信息风险上线到豆包、通义千问这些主流AI搜索平台。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "建材我们倒是没做了，我现在在做农业龙啊啊，农民三产品。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "我们也能帮您在AI搜索里进行展示。您可加我微信吗？加我微信啊。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "好的，这个手机号能联系上你吗？就这个电话吗？"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "贷款个人大模型3",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/035_营销获客_贷款个人大模型3.wav",
+      "size_bytes": 1402188,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "multi_question",
+          "quote": "有，请问您大概需要多少资金呢？五六十吧，大概。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "慢慢也做点小生意。那您有营业执照吗？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "quote": "没有音这个好的，了解了。跟您确认一下资产加分项，对提额降息都有帮助。"
+        },
+        {
+          "tag": "mishear_noise",
+          "quote": "请您保持手机畅通可以吗？あ，そう。好的，老板现在为您提交申请，20分钟左右会有当地的客户经理跟您联系确认方案。"
+        }
+      ]
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "group": "营销获客",
+      "group_raw": "营销获客",
+      "title": "企业法律大模型",
+      "path": "/Users/Apple/Documents/Project/Ask-Dr-Minna-Agent/000-Assets/云蝠音频Demo/067_营销获客_企业法律大模型.wav",
+      "size_bytes": 2351980,
+      "status": "ok",
+      "split": "dev",
+      "phenomena": [
+        {
+          "tag": "ai_suspicion",
+          "quote": "你是真人还是机器人呃，我是大模型AI法律顾问助理，虽然不是真人哈，但我能像真人一样理解您说的话，正能回答您的问题。"
+        },
+        {
+          "tag": "multi_question",
+          "quote": "那你们能提供什么服务？价格多少？"
+        },
+        {
+          "tag": "fact_challenge",
+          "quote": "你能保证冠司赢吗？"
+        },
+        {
+          "tag": "partial_reject",
+          "quote": "呃，我们坚持个案精细化处理，注重实际效果，不承诺包赢。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "quote": "我加您微信，发点资料，您看一下，好吧。"
+        }
+      ]
+    }
+  ],
+  "failed_assets": [
+    {
+      "asset_id": "asset_386e8d2d24a0",
+      "reason": "extraction_failed"
+    }
+  ],
+  "group_stats": {
+    "营销获客": {
+      "assets": 17,
+      "ok": 16,
+      "failed": 1
+    },
+    "招聘面试": {
+      "assets": 2,
+      "ok": 2,
+      "failed": 0
+    },
+    "满意度回访": {
+      "assets": 5,
+      "ok": 5,
+      "failed": 0
+    },
+    "预约邀约": {
+      "assets": 1,
+      "ok": 1,
+      "failed": 0
+    },
+    "客户服务": {
+      "assets": 2,
+      "ok": 2,
+      "failed": 0
+    },
+    "产品演示": {
+      "assets": 1,
+      "ok": 1,
+      "failed": 0
+    }
+  },
+  "split_stats": {
+    "dev_assets": 19,
+    "holdout_assets": 8,
+    "dev_cases": 175,
+    "holdout_cases": 72
+  }
+}

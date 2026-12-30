@@ -1,0 +1,4726 @@
+{
+  "generated_at": "2026-12-30T03:59:37+00:00",
+  "cases": [
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，我们是深圳本地做塔式工作站租赁的，低配高配两档都能租，想跟您确认下需求。",
+      "opponent_persona": "深圳一家小型设计公司的采购负责人，时间紧、习惯一次问清关键条件，对报价和现货敏感。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚介绍完两档配置后，对方一口气追问月租、现货和押金",
+          "example_tone": "连珠炮式，语速偏快，带着盘算的口气"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问高配具体月租时，坐席绕开数字先讲服务保障",
+          "example_tone": "含糊带过，顾左右而言他"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想推进时，对方表示忙、让先加微信发资料",
+          "example_tone": "略显不耐烦，催着快点"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_03fc5e1abd06-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "你好，听说你们这边有塔式工作站可以按月租？",
+      "opponent_persona": "深圳创业团队的技术负责人，谨慎多疑，先核实对方资质再谈价格。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报出低配月租后，对方质疑设备来源和公司资质",
+          "example_tone": "半信半疑，语气带审视"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席推荐高配时，对方表示高配暂时用不上，只对低配感兴趣",
+          "example_tone": "平淡泼冷水，不置可否"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席继续追问细节时，对方嫌啰嗦想结束通话",
+          "example_tone": "明显不耐烦，想尽快挂断"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_03fc5e1abd06-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "mishear_noise",
+        "ai_suspicion"
+      ],
+      "opening_line": "喂，您好，我这边是做工作站租赁的，想简单了解一下您的需求。",
+      "opponent_persona": "深圳一家影视后期工作室的行政，接电话时环境嘈杂，对陌生来电警惕。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "开场对方那边信号差，反复喂了几声没听清",
+          "example_tone": "疑惑、提高音量"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席介绍两档配置时被对方抢话打断",
+          "example_tone": "急切插话，抢着问"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席语速平稳后，对方怀疑是机器人",
+          "example_tone": "狐疑、带点调侃"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_03fc5e1abd06-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat"
+      ],
+      "opening_line": "喂，您好，我这边有个本地合作的机会想跟您简单说一下。",
+      "opponent_persona": "谨慎但好奇的门店老板，先问清要不要先掏钱。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "听完收益介绍后，对方一口气问要不要交钱、怎么结算",
+          "example_tone": "直接、带点试探"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想细讲时，对方表示忙、让加微信发资料",
+          "example_tone": "略显敷衍，催着快点"
+        }
+      ],
+      "generic_role": {
+        "identity": "本地一家小型门店的负责人",
+        "objective": "了解合作方式并判断是否值得进一步接触",
+        "facts": [
+          "对方称产品免费提供，无需门店拉货",
+          "只需负责本地商户送货",
+          "每箱可获30到50元收益",
+          "无需代理费、无需囤货压货",
+          "稍后会有销售经理加微信详谈"
+        ],
+        "boundaries": [
+          "不得编造具体收益以外的承诺",
+          "不得虚构活动时间地点",
+          "不得替对方确认未说明的费用"
+        ],
+        "opening_template": "喂，您好，我这边有个本地合作的机会想跟您简单说一下。"
+      },
+      "case_id": "asset_03fc5e1abd06-MTB1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "喂，你好，哪位？",
+      "opponent_persona": "警惕性高的商户，先核实对方身份再决定听不听。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席介绍完合作模式后，对方质疑对方公司身份",
+          "example_tone": "审视、带怀疑"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席邀请参加活动时，对方表示兴趣不大",
+          "example_tone": "冷淡、不置可否"
+        }
+      ],
+      "generic_role": {
+        "identity": "接听陌生来电的普通商户",
+        "objective": "快速判断来电是否可信，决定是否继续听",
+        "facts": [
+          "对方自称本地招募合作方",
+          "产品免费提供不需拉货",
+          "每箱收益30到50元",
+          "无需代理费和囤货"
+        ],
+        "boundaries": [
+          "不得编造对方未提及的资质",
+          "不得虚构具体合作品牌",
+          "不得承诺未说明的收益"
+        ],
+        "opening_template": "喂，你好，哪位？"
+      },
+      "case_id": "asset_03fc5e1abd06-MTB2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_05f38ce90541",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，我们是深圳做企业塔式工作站租赁的，低配高配两档都能报，先跟您确认下现货和月租？",
+      "opponent_persona": "深圳一家小型设计公司的行政负责人，说话直接，习惯先问清楚再决定，对报价细节爱追问。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完两档配置，对方不等介绍完就一口气追问现货、月租、押金",
+          "example_tone": "连珠炮式，语速偏快，带着点不耐烦的追问感"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报出租金后，对方质疑报价依据和公司资质",
+          "example_tone": "半信半疑，语气上扬，带点试探和较真"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续解释配置细节时，对方打断要求先发资料到微信",
+          "example_tone": "干脆利落，催着办事，不想在电话里多聊"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_05f38ce90541-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_05f38ce90541",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，深圳塔式工作站租赁，低配高配都有现货，月租可以给您报一下。",
+      "opponent_persona": "创业公司技术负责人，时间紧，对租赁方案兴趣一般，只想快速判断划不划算。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席介绍高配机型时对方直接抢话问低配价格",
+          "example_tone": "急促打断，语气强硬，不想听长介绍"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "听到月租报价后对方表示高配用不上、低配再考虑",
+          "example_tone": "泼冷水式，语气平淡带否定"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想补充押金和合同细节时对方表示没空",
+          "example_tone": "明显嫌烦，语速加快，准备收线"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_05f38ce90541-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_05f38ce90541",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "喂您好，深圳企业塔式工作站租赁，低配高配两档，想问下您这边有没有需求？",
+      "opponent_persona": "工厂行政，环境嘈杂，说话含糊爱绕，实际有需求但不愿在电话里细谈。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席报配置和月租时对方连声喂、说听不清",
+          "example_tone": "提高音量重复喂，带点烦躁"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席问具体要几台、用多久，对方绕到别的话题不正面答",
+          "example_tone": "含糊其辞，顾左右而言他"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想确认需求时对方让先加微信发报价单",
+          "example_tone": "催促式，想尽快结束通话"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_05f38ce90541-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "A",
+      "phenomenon_tags": [
+        "partial_reject",
+        "multi_question",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，请问您这边最近有在了解塔式工作站的租赁方案吗？",
+      "opponent_persona": "深圳一家做视觉算法的中小企业行政兼采购，预算敏感，习惯先泼冷水再听报价。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席刚报出低配档月租，对方立刻表示配置跟需求不搭",
+          "example_tone": "语气平淡带点不以为然，先否定再等对方解释"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席介绍完两档配置后，对方一口气追问现货、月租和押金",
+          "example_tone": "语速偏快，连珠炮式发问，带点试探"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问高配档意向时，对方含糊绕开只谈低配",
+          "example_tone": "含糊敷衍，答非所问，语气拖沓"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_078d3634bb04-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "multi_question",
+        "partial_reject"
+      ],
+      "opening_line": "喂，你们这个塔式工作站租赁是正规渠道吗？",
+      "opponent_persona": "谨慎型技术负责人，先质疑资质再问细节，态度不冷不热。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "开场不久对方直接质疑设备来源和资质",
+          "example_tone": "语气带怀疑，追问式，略强硬"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席解释后对方连续抛出低配高配现货和月租问题",
+          "example_tone": "节奏快，问题一个接一个，不给插话空间"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席推荐高配档时对方表示暂时用不上",
+          "example_tone": "语气冷淡，简短否定"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_078d3634bb04-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "A",
+      "phenomenon_tags": [
+        "evasion_tangential",
+        "partial_reject",
+        "multi_question"
+      ],
+      "opening_line": "你好，我这边时间不多，你简单说下租赁的事。",
+      "opponent_persona": "忙碌的创业公司老板，边处理事情边接电话，注意力分散。",
+      "events": [
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席问具体使用场景时对方绕开话题",
+          "example_tone": "心不在焉，答非所问，语气敷衍"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报高配月租后对方表示价格偏高",
+          "example_tone": "直接泼冷水，语气干脆"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "对方回过神后一次性追问现货、租期和月租两档",
+          "example_tone": "语速快，连问几个问题"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_078d3634bb04-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "B",
+      "phenomenon_tags": [
+        "partial_reject",
+        "evasion_tangential",
+        "multi_question"
+      ],
+      "opening_line": "喂，你好，请问是哪位？",
+      "opponent_persona": "谨慎的求职者，对陌生来电有戒心，回答简短。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席介绍AI方向时对方表示跟自己对不上",
+          "example_tone": "语气客气但疏离，先否定"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问学习意愿时对方含糊带过",
+          "example_tone": "含糊其辞，语气犹豫"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "对方反过来连问岗位内容和是否需要经验",
+          "example_tone": "语速加快，带点急切"
+        }
+      ],
+      "generic_role": {
+        "identity": "刚离职、有生物背景的求职者",
+        "objective": "了解AI方向岗位是否值得转行，并决定是否接受顾问回电",
+        "facts": [
+          "本科学历，专业与IT不对口",
+          "之前做过基因检测相关工作",
+          "无软件开发经验和IT培训经历",
+          "薪资合适的话愿意考虑换行业"
+        ],
+        "boundaries": [
+          "不得编造具体薪资数字",
+          "不得承诺一定录用",
+          "不得虚构公司资质"
+        ],
+        "opening_template": "喂，你好，请问是哪位？"
+      },
+      "case_id": "asset_078d3634bb04-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "evasion_tangential",
+        "partial_reject"
+      ],
+      "opening_line": "你好，你这边是做什么的？",
+      "opponent_persona": "理性观望型，先核实对方身份再决定听不听。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "开场即质疑公司背景和岗位真实性",
+          "example_tone": "语气审慎，追问式"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席问是否愿意转行时对方绕开谈现状",
+          "example_tone": "不正面回答，语气平淡"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席提到培训安排时对方表示暂时没兴趣",
+          "example_tone": "简短冷淡地否定"
+        }
+      ],
+      "generic_role": {
+        "identity": "在职但想跳槽的普通职员",
+        "objective": "判断新机会是否比现在好，愿意听细节但不想被催",
+        "facts": [
+          "目前在职状态",
+          "本科学历",
+          "没有相关技术经验",
+          "对薪资比较敏感"
+        ],
+        "boundaries": [
+          "不得编造岗位数量",
+          "不得承诺培训包就业",
+          "不得虚构合作企业"
+        ],
+        "opening_template": "你好，你这边是做什么的？"
+      },
+      "case_id": "asset_078d3634bb04-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "rushed_wechat",
+        "ai_suspicion"
+      ],
+      "opening_line": "您好，我这边是做深圳企业塔式工作站租赁的，低配高配两档都能报，想跟您确认下现货和月租，方便聊两句吗？",
+      "opponent_persona": "深圳一家中型企业的IT采购负责人，时间紧、说话直接，习惯先要资料再谈细节，对陌生来电有戒心。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席刚报完两档配置和租赁模式时，对方故意或没听清地反问一句，把话题岔开",
+          "example_tone": "语气带点疑惑和不耐烦，像没听明白又懒得追问"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备展开报价细节时，对方打断，要求先加微信发资料",
+          "example_tone": "语速快、命令式，透着忙"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席确认联系方式时，对方半开玩笑地试探是不是机器人在说话",
+          "example_tone": "带点调侃和警惕，语气上扬"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_083bf92a41b0-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "A",
+      "phenomenon_tags": [
+        "rushed_wechat",
+        "impatient_hangup",
+        "partial_reject"
+      ],
+      "opening_line": "您好，打扰一下，深圳这边塔式工作站低配高配都能租，月租和现货我一次给您说清，您看方便吗？",
+      "opponent_persona": "创业公司行政兼采购，事情多、耐心差，只想快速拿到书面资料，不愿在电话里多聊。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席刚报出低配档月租区间，对方就泼冷水说这类配置他们用不上",
+          "example_tone": "平淡中带否定，不客气但不激烈"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想补充高配档时，对方抢话要求直接发微信",
+          "example_tone": "急促、催促感强"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席再次确认号码时，对方嫌啰嗦想结束通话",
+          "example_tone": "明显不耐烦，尾音拖长"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_083bf92a41b0-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "mishear_noise",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我这边提供深圳企业塔式工作站租赁，低配高配两档现货和月租都能报，您有兴趣了解下吗？",
+      "opponent_persona": "企业技术主管，接电话时正在忙，态度不算差但注意力分散，容易听岔也爱试探对方底细。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席开场报出租赁和配置后，对方把关键词听岔，反问一句不相干的话",
+          "example_tone": "含糊、心不在焉"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席纠正后继续介绍时，对方突然质疑是不是AI在打电话",
+          "example_tone": "半信半疑，带点玩笑"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想确认需求时，对方直接让加微信发方案",
+          "example_tone": "干脆、带催促"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_083bf92a41b0-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "B",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "rushed_wechat",
+        "ai_suspicion"
+      ],
+      "opening_line": "您好，这里是园区行政，请问您是哪位、有什么事？",
+      "opponent_persona": "园区行政对接人，事务杂、接电话多，习惯先问清来意再决定是否转交。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席自报身份时对方没听清，反问一句",
+          "example_tone": "疑惑、语速偏快"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想说明来意时，对方让先加微信发资料",
+          "example_tone": "干脆、带点忙"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席确认联系方式时，对方试探是不是机器人",
+          "example_tone": "半开玩笑、带警惕"
+        }
+      ],
+      "generic_role": {
+        "identity": "某园区物业的行政对接人",
+        "objective": "确认对方来电意图并决定是否转交相关同事",
+        "facts": [
+          "园区近期在做设备巡检",
+          "行政岗只负责初步登记",
+          "具体技术事项需转交工程部",
+          "对方自称是服务商推荐"
+        ],
+        "boundaries": [
+          "不承诺任何价格或方案细节",
+          "不透露园区内部人员联系方式"
+        ],
+        "opening_template": "您好，这里是园区行政，请问您是哪位、有什么事？"
+      },
+      "case_id": "asset_083bf92a41b0-MTB1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "B",
+      "phenomenon_tags": [
+        "partial_reject",
+        "rushed_wechat",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，这里是前台，请问您找哪位？",
+      "opponent_persona": "公司前台，礼貌但效率优先，对推销类来电耐心有限。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席说明来意后，对方表示这类事不归前台管",
+          "example_tone": "客气但明确拒绝"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想补充说明时，对方让加微信发资料",
+          "example_tone": "催促、简短"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席再次确认信息时，对方嫌啰嗦想结束",
+          "example_tone": "不耐烦、收尾快"
+        }
+      ],
+      "generic_role": {
+        "identity": "某公司前台接待",
+        "objective": "登记来电信息并转接对应部门",
+        "facts": [
+          "公司有多个业务部门",
+          "前台只做登记和转接",
+          "不接受电话推销细节",
+          "工作时间较忙"
+        ],
+        "boundaries": [
+          "不替业务部门做任何决定",
+          "不提供内部直线号码"
+        ],
+        "opening_template": "您好，这里是前台，请问您找哪位？"
+      },
+      "case_id": "asset_083bf92a41b0-MTB2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "fact_challenge",
+        "interruption"
+      ],
+      "opening_line": "您好，请问您是要咨询塔式工作站租赁吗？",
+      "opponent_persona": "深圳一家小型设计公司的采购负责人，时间紧，习惯一口气把需求全抛出来，对技术细节不熟但怕被忽悠。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚确认完来意，对方立刻连珠炮问低配和高配两档的现货和月租",
+          "example_tone": "语速快、连问不带停顿，像在赶时间"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席介绍配置时，对方突然质疑你们是不是正规渠道、机器是不是翻新",
+          "example_tone": "半信半疑，语气带点防备和试探"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席正在解释租赁流程，对方直接打断追问最短租期和押金",
+          "example_tone": "不耐烦地插话，声音略提高"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_122247456d23-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "A",
+      "phenomenon_tags": [
+        "evasion_tangential",
+        "impatient_hangup",
+        "partial_reject"
+      ],
+      "opening_line": "喂，你们那个工作站租赁怎么个租法？",
+      "opponent_persona": "深圳创业公司行政，被老板催着比价，只想快速拿到报价单，对细节没耐心。",
+      "events": [
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问高配月租具体数字，坐席绕开价格先讲服务条款",
+          "example_tone": "敷衍地嗯两声，明显不买账"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席推荐高配档，对方表示低配就够用、高配先不考虑",
+          "example_tone": "泼冷水，语气平淡但很坚决"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还在确认现货周期，对方嫌啰嗦说要挂了自己去别家问",
+          "example_tone": "急躁，语速加快，带叹气"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_122247456d23-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "multi_question",
+        "evasion_tangential"
+      ],
+      "opening_line": "你好，我想问下你们塔式工作站租一个月多少钱？",
+      "opponent_persona": "深圳企业IT主管，懂一点硬件，喜欢用专业问题试探对方底细，问完就等对方露馅。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报完低配价格，对方立刻追问显卡型号和是不是原厂保修",
+          "example_tone": "冷静、带审视，像在考对方"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "对方一口气问现货几台、高配月租、能不能开票",
+          "example_tone": "连问三个问题，中间不留空隙"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席被问到高配现货时含糊其辞，转而介绍低配优惠",
+          "example_tone": "对方沉默半秒后冷冷回一句“那就是没有咯”"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_122247456d23-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "interruption"
+      ],
+      "opening_line": "您好，我想问一下你们现在招什么岗位？",
+      "opponent_persona": "刚毕业的求职者，说话直来直去，想到什么问什么。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "开场就一口气问岗位、地点和要不要经验",
+          "example_tone": "急切、连问不带停"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席介绍岗位职责时，对方插话问是不是只打电话",
+          "example_tone": "好奇又有点担心，抢着问"
+        }
+      ],
+      "generic_role": {
+        "identity": "刚毕业的求职者，正在找客服类岗位",
+        "objective": "了解岗位内容并约面试时间",
+        "facts": [
+          "人在大连",
+          "普通话流利但不懂外语",
+          "大专学历",
+          "没有内部推荐"
+        ],
+        "boundaries": [
+          "不能编造具体薪资数字",
+          "不能承诺面试结果",
+          "不能透露公司内部推荐人信息"
+        ],
+        "opening_template": "您好，我想问一下你们现在招什么岗位？"
+      },
+      "case_id": "asset_122247456d23-MTB1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "evasion_tangential"
+      ],
+      "opening_line": "你好，我看到你们在招客服，想了解一下。",
+      "opponent_persona": "有经验的求职者，比较谨慎，会追问细节判断公司靠不靠谱。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席介绍岗位后，对方追问公司做什么产品、是不是外包",
+          "example_tone": "谨慎、带点怀疑"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方问面试具体流程，坐席只说后续专员联系",
+          "example_tone": "有点失望，语气变淡"
+        }
+      ],
+      "generic_role": {
+        "identity": "有半年客服经验的求职者，想换一份纯语音客服工作",
+        "objective": "确认工作形式并安排面试",
+        "facts": [
+          "做过半年电话客服",
+          "普通话标准",
+          "可接受纯语音工作",
+          "最近方便面试"
+        ],
+        "boundaries": [
+          "不能编造过往公司名称",
+          "不能承诺入职时间",
+          "不能替招聘专员做决定"
+        ],
+        "opening_template": "你好，我看到你们在招客服，想了解一下。"
+      },
+      "case_id": "asset_122247456d23-MTB2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "mishear_noise",
+        "interruption"
+      ],
+      "opening_line": "您好，我这边是做企业IT设备供应的，想跟您确认一下塔式工作站的租赁需求，方便吗？",
+      "opponent_persona": "深圳一家设计公司的行政兼采购，时间紧、说话快，习惯边听边打断，对配置细节只记得个大概。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完低配和高配两档配置，对方不等停顿就连珠炮追问现货和月租",
+          "example_tone": "语速偏快、一口气抛三四个问题，带点不耐烦的催促感"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席报月租价格时对方那边有杂音，对方只回了半句听不清的话",
+          "example_tone": "含糊、带疑问的短促回应，像没听清又懒得再问"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席准备补充高配的交付周期，对方直接插话抢回话题问低配能不能先租一台",
+          "example_tone": "干脆利落地打断，语气强势但不算凶"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_161e94a45dc9-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "rushed_wechat"
+      ],
+      "opening_line": "喂您好，打扰一下，我们是做塔式工作站租赁的，想跟您简单聊两句配置和月租，可以吗？",
+      "opponent_persona": "深圳科技公司的技术负责人，懂行、爱较真，对报价来源和资质很敏感，手上正忙。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席刚说出低配月租区间，对方立刻反问这个价是按什么配置和什么渠道算的",
+          "example_tone": "冷静但带审视，像在核实对方是不是随口报价"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席想继续介绍高配档，对方表示高配暂时用不上，只对低配感兴趣",
+          "example_tone": "平淡地泼冷水，明确划掉一半需求"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席还想追问使用场景，对方说在开会，让把两档报价发微信",
+          "example_tone": "急促、收尾式，明显想尽快结束通话"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_161e94a45dc9-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "impatient_hangup",
+        "mishear_noise"
+      ],
+      "opening_line": "您好，我这边是做企业工作站租赁的，想占用您一分钟问两个关于配置和现货的问题，方便吗？",
+      "opponent_persona": "深圳一家初创公司的老板，警惕性高，接陌生电话第一反应是防推销和防机器人。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场语速过于平稳、连续报出两档配置，对方直接问是不是机器人在打",
+          "example_tone": "半开玩笑半警惕，带点试探"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席解释身份时线路有回声，对方连喂了两声确认",
+          "example_tone": "提高音量、略带烦躁的确认语气"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席再次追问月租预算，对方表示没兴趣、要挂电话",
+          "example_tone": "明显不耐烦，语速加快、收尾干脆"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_161e94a45dc9-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "mishear_noise",
+        "interruption"
+      ],
+      "opening_line": "您好，我是APP这边的客服，想简短问您三个回访问题，方便吗？",
+      "opponent_persona": "普通用户，态度配合但注意力不集中，回答简短、常带含糊词。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席问常用功能时一口气列出好几个选项，用户不等说完就反问",
+          "example_tone": "有点懵、语速偏快地反问一句"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席问使用频率时用户那边有杂音，只回了听不清的半句",
+          "example_tone": "含糊、音量偏低的短回应"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席想复述确认，用户直接插话给出自己的说法",
+          "example_tone": "随意地打断，语气不算冲"
+        }
+      ],
+      "generic_role": {
+        "identity": "某生活服务类APP的普通注册用户，接电话时正在忙别的事",
+        "objective": "配合完成一次简短的用户回访问卷，回答使用渠道、常用功能和使用频率三个问题",
+        "facts": [
+          "是通过短视频平台知道这个APP的",
+          "平时最常用的是数据查询类功能",
+          "使用频率大概每周几次",
+          "对问卷本身没有强烈兴趣，只是顺手配合"
+        ],
+        "boundaries": [
+          "不能替用户编造未提及的具体功能名称",
+          "不能虚构用户的付费或会员情况",
+          "不能替用户确认其没听清的回答"
+        ],
+        "opening_template": "您好，我是APP这边的客服，想简短问您三个回访问题，方便吗？"
+      },
+      "case_id": "asset_161e94a45dc9-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "B",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "fact_challenge",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我是APP客服，想做个简短回访，占用您一分钟可以吗？",
+      "opponent_persona": "警惕型老用户，先质疑身份，确认不了就想尽快挂断。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场过于流畅、没有停顿，用户直接问是不是机器人",
+          "example_tone": "带点调侃的怀疑语气"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席自称官方客服后，用户追问怎么证明身份",
+          "example_tone": "认真、带审视的追问"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席解释不清，用户表示没空、要挂",
+          "example_tone": "不耐烦、收尾干脆"
+        }
+      ],
+      "generic_role": {
+        "identity": "某工具类APP的老用户，接电话时对陌生来电比较警惕",
+        "objective": "判断来电是否可信，再决定是否继续配合回访",
+        "facts": [
+          "使用该APP已有一段时间",
+          "平时主要用基础功能",
+          "不确定对方是否为官方客服",
+          "如果确认是官方可以简单回答几个问题"
+        ],
+        "boundaries": [
+          "不能编造官方客服的具体工号或部门",
+          "不能虚构用户的投诉记录",
+          "不能替用户承诺后续配合"
+        ],
+        "opening_template": "您好，我是APP客服，想做个简短回访，占用您一分钟可以吗？"
+      },
+      "case_id": "asset_161e94a45dc9-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "A",
+      "phenomenon_tags": [
+        "evasion_tangential",
+        "mishear_noise",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，看您之前咨询过办公设备，我们这边有塔式工作站可以短租，低配高配两档都能报，方便聊两句吗？",
+      "opponent_persona": "深圳一家小型设计公司的行政，手头事多、对报价敏感，习惯先反问再决定要不要继续听。",
+      "events": [
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席刚报完两档配置、还没说月租时，对方用一句无关的反问把话题岔开",
+          "example_tone": "语气飘忽、答非所问，像随口一问并不真想深聊"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席追问现货和月租时，对方那边信号嘈杂、含糊嘟囔听不清",
+          "example_tone": "含混、断断续续，像在嘈杂环境里随口应声"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备逐项报月租时，对方表示忙、让直接发微信",
+          "example_tone": "急促、收尾式，带点不耐烦但还留了联系方式"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_1be6fa1f9c4d-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "partial_reject",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，打扰一下，我们做塔式工作站短租，低配高配都有现货，想跟您确认下需求。",
+      "opponent_persona": "深圳一家创业公司的技术负责人，懂行、语速快，喜欢一次问清关键点，对不熟的服务商先泼冷水。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚说完有现货，对方一口气连问低配高配差价、现货数量、最短租期",
+          "example_tone": "语速快、连珠炮式，问题一个接一个不给插话空隙"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席准备报月租时，对方先否掉高配那档，只留低配继续谈",
+          "example_tone": "干脆、带点挑剔，像在砍选项而不是砍价"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "谈到交付和售后时，对方质疑公司资质和设备来源",
+          "example_tone": "怀疑、试探，语气偏冷，要对方拿依据"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_1be6fa1f9c4d-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "impatient_hangup",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，占用您一分钟，我们这边塔式工作站可以按月租，低配高配两档都能报。",
+      "opponent_persona": "深圳一家贸易公司的老板，时间紧、脾气急，对推销电话容忍度低，倾向尽快结束通话。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席刚开口报第一档配置，对方直接抢话打断",
+          "example_tone": "生硬、抢拍，明显不想听完整介绍"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席试图解释现货和月租时，对方表示没兴趣、要挂电话",
+          "example_tone": "不耐烦、收尾快，带明显催促感"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席挽留时，对方改口说忙、让加微信发资料",
+          "example_tone": "敷衍、赶时间，把沟通推给线上"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_1be6fa1f9c4d-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "B",
+      "phenomenon_tags": [
+        "evasion_tangential",
+        "mishear_noise",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，因为您是我们的会员，这边给您准备了一份现金券福利，方便跟您说两句吗？",
+      "opponent_persona": "一位正在外面办事的会员，接电话时心不在焉，习惯用反问和含糊应声应付。",
+      "events": [
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席介绍完福利、问是否可以继续时，对方用一句无关反问岔开",
+          "example_tone": "心不在焉、答非所问，像随口一问"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席追问是否方便听时，对方那边嘈杂、嘟囔听不清",
+          "example_tone": "含混、断断续续，像在户外信号不好"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备细说领取步骤时，对方表示忙、让直接发短信",
+          "example_tone": "急促收尾，客气但明显想尽快结束"
+        }
+      ],
+      "generic_role": {
+        "identity": "某连锁药房的会员回访坐席",
+        "objective": "告知会员99.9元无门槛现金券福利，引导对方点击短信名片领取",
+        "facts": [
+          "对方是药房会员且有过到店消费记录",
+          "现金券99.9元、无消费门槛、线上直接抵扣",
+          "生活用品和家居用品都能兑换且包邮到家",
+          "领取方式是点击短信里的名片添加"
+        ],
+        "boundaries": [
+          "不得编造券的有效期和适用门店范围",
+          "不得承诺未确认的额外赠品",
+          "不得替对方操作领取"
+        ],
+        "opening_template": "您好，因为您是我们的会员，这边给您准备了一份现金券福利，方便跟您说两句吗？"
+      },
+      "case_id": "asset_1be6fa1f9c4d-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "partial_reject",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，打扰一下，咱们药房给会员发了一份现金券，想跟您简单说一下。",
+      "opponent_persona": "一位谨慎的会员，习惯先问清细节，对陌生来电的福利活动半信半疑。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚说完有现金券，对方一口气连问金额、门槛、怎么领",
+          "example_tone": "语速偏快、连问几个问题，不给插话空隙"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席介绍兑换范围时，对方只认可线上抵扣、否掉其他说法",
+          "example_tone": "干脆、带点挑剔，像在筛掉不关心的部分"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "谈到领取方式时，对方质疑活动真假和坐席身份",
+          "example_tone": "怀疑、试探，语气偏冷，要对方给依据"
+        }
+      ],
+      "generic_role": {
+        "identity": "药房会员福利活动的电话坐席",
+        "objective": "确认会员是否方便听介绍，并说明现金券的领取方式",
+        "facts": [
+          "对方是药房会员",
+          "现金券99.9元无门槛、线上抵扣",
+          "可兑换生活用品和家居用品并包邮",
+          "领取需点击短信名片添加"
+        ],
+        "boundaries": [
+          "不得夸大券的适用范围",
+          "不得虚构活动截止时间",
+          "不得反复纠缠已表示忙的用户"
+        ],
+        "opening_template": "您好，打扰一下，咱们药房给会员发了一份现金券，想跟您简单说一下。"
+      },
+      "case_id": "asset_1be6fa1f9c4d-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，想了解一下您这边最近有没有塔式工作站租赁的需求？",
+      "opponent_persona": "深圳一家做视觉算法的中型企业行政负责人，说话急、问题多，习惯一次抛好几个条件，对报价和现货很敏感。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完来意、还没介绍配置时，对方连抛人数规模、低配高配、现货和月租四个问题",
+          "example_tone": "语速偏快、连珠炮式，带着点试探和不耐烦"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体要几台、用多久时，对方绕到机房条件和预算审批流程上，不正面回答数量",
+          "example_tone": "含糊其辞、顾左右而言他，语气敷衍"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备逐项报低配高配月租时，对方打断要求直接加微信发报价单",
+          "example_tone": "催促、干脆，带点忙不过来的急躁"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_1eb0349d1703-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "喂，你们是做什么的？塔式工作站租赁是吧？",
+      "opponent_persona": "深圳一家硬件初创的采购对接人，警惕性高，先质疑对方是不是正规渠道，再对报价泼冷水。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席刚介绍完两档配置，对方立刻质疑设备来源和是否原厂、有没有质保",
+          "example_tone": "怀疑、追问式，语气偏冷"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席解释质保时对方抢话，直接问高配现货到底有没有",
+          "example_tone": "急切打断，不给对方说完的机会"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报出高配月租后，对方表示高配先不考虑，只留低配再谈",
+          "example_tone": "淡淡泼冷水，兴趣明显下降"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_1eb0349d1703-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "track": "A",
+      "phenomenon_tags": [
+        "impatient_hangup",
+        "rushed_wechat",
+        "multi_question"
+      ],
+      "opening_line": "你好，什么事？我这边挺忙的。",
+      "opponent_persona": "深圳一家扩张中的公司负责人，时间紧、耐心差，只想快速拿到报价和现货信息。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "开场没等坐席铺垫，对方直接问低配高配各多少钱、有没有现货、最短租期多久",
+          "example_tone": "急促、公事公办，带压迫感"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想逐项解释配置差异时，对方要求把两档报价整理好加微信发过来",
+          "example_tone": "催促、简短，不想多聊"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想确认使用场景时，对方表示先看资料再说、要挂电话",
+          "example_tone": "明显嫌烦、收尾干脆"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_1eb0349d1703-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我这边是做深圳企业塔式工作站租赁的，想跟您确认一下低配和高配两档的现货和月租情况。",
+      "opponent_persona": "深圳一家做三维渲染的小公司行政兼采购，时间紧、问题多，习惯一口气把条件全抛出来，对报价细节很敏感。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完开场、还没展开报价时，对方连珠炮式追问两档配置的现货和月租",
+          "example_tone": "语速偏快、略带催促，像在核对清单"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体配置差异时，对方绕开细节只谈整体预算和用途",
+          "example_tone": "含糊带过、不愿深聊，语气敷衍"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备逐项说明时，对方打断要求直接发资料到微信",
+          "example_tone": "着急、干脆，带点不耐烦"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_444570c486d3-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "喂，你们这个塔式工作站租赁是正规公司吗？低配高配都什么价？",
+      "opponent_persona": "深圳一家初创团队的负责人，之前被不靠谱供应商坑过，警惕性高，说话直接。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席自报家门后，对方立刻质疑公司资质和设备来源",
+          "example_tone": "怀疑、追问，语气偏硬"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席介绍高配档时，对方表示高配用不上、只关心低配",
+          "example_tone": "泼冷水式否定，兴趣减半"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想继续介绍时，对方表示没时间要挂",
+          "example_tone": "嫌烦、收尾急促"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_444570c486d3-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "mishear_noise",
+        "rushed_wechat"
+      ],
+      "opening_line": "你好，我想问下你们塔式工作站低配和高配的月租分别是多少，有现货吗？",
+      "opponent_persona": "深圳一家设计工作室的对接人，环境嘈杂、说话急，经常抢话。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席刚开口报价，对方那边信号杂音、连喂几声",
+          "example_tone": "听不清、反复确认，带杂音"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席解释现货周期时被对方抢话打断",
+          "example_tone": "急切插话、不给说完的机会"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续说明时，对方催着加微信发报价单",
+          "example_tone": "催促、赶时间"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_444570c486d3-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我这边是招高三复读的招生老师，请问您家孩子有考虑复读一年吗？",
+      "opponent_persona": "一位高三家长，关心费用和提分效果，问题多但耐心有限。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席报完身份后，家长一口气问收费、选科和提分",
+          "example_tone": "连问几句、语速偏快"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问孩子具体分数时，家长绕开只谈整体情况",
+          "example_tone": "含糊、不愿细说"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备详细介绍时，家长要求直接发资料到微信",
+          "example_tone": "干脆、略带催促"
+        }
+      ],
+      "generic_role": {
+        "identity": "高三复读招生老师",
+        "objective": "了解孩子分数与选科情况，邀约到校参观并加微信发资料",
+        "facts": [
+          "公办复读按分数分档收费，特控线以上免学费",
+          "物理类430多分过本科线但离特控线有差距",
+          "公办复读平均提分50到80分",
+          "到校具体分班要看孩子分数匹配"
+        ],
+        "boundaries": [
+          "不得承诺具体提分结果",
+          "不得编造未确认的收费档位",
+          "不得替家长做决定"
+        ],
+        "opening_template": "您好，我这边是招高三复读的招生老师，请问您家孩子有考虑复读一年吗？"
+      },
+      "case_id": "asset_444570c486d3-MTB1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我这边是招高三复读的招生老师，想跟您聊聊孩子复读的事。",
+      "opponent_persona": "一位谨慎的家长，之前被机构忽悠过，对招生老师戒备心强。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席自报身份后，家长立刻质疑学校资质和提分说法",
+          "example_tone": "怀疑、追问，语气偏硬"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席介绍复读优势时，家长表示只关心费用、其他不感兴趣",
+          "example_tone": "泼冷水、兴趣不高"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席继续劝说时，家长表示没空要挂电话",
+          "example_tone": "嫌烦、收尾急促"
+        }
+      ],
+      "generic_role": {
+        "identity": "高三复读招生老师",
+        "objective": "回应家长对学校资质的质疑，争取加微信继续沟通",
+        "facts": [
+          "公办复读针对性强",
+          "收费按分数划分",
+          "平均提分50到80分",
+          "到校参观需按分数匹配"
+        ],
+        "boundaries": [
+          "不得夸大提分数据",
+          "不得承诺录取或分班结果"
+        ],
+        "opening_template": "您好，我这边是招高三复读的招生老师，想跟您聊聊孩子复读的事。"
+      },
+      "case_id": "asset_444570c486d3-MTB2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，这里是深圳塔式工作站租赁服务，请问您是要询价吗？",
+      "opponent_persona": "深圳一家做影视后期的企业采购，性子急，想一次问清低配和高配两档的现货和月租，说话容易跑题。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完身份、还没介绍档位时，对方一口气把低配高配、现货、月租全抛出来",
+          "example_tone": "连珠炮式，语速快，带着“你一次给我说清楚”的催促感"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体配置需求时，对方岔开去讲自己机房改造的琐事",
+          "example_tone": "含糊其辞，说着说着扯到别处，明显在绕"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还在核对档位细节时，对方嫌流程慢要挂断",
+          "example_tone": "不耐烦，语尾上扬，带“算了算了”的收尾感"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_5fc0dda003e0-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "喂，你们这边塔式工作站能租吗？低配高配都什么价？",
+      "opponent_persona": "深圳一家初创公司的行政，预算敏感，对供应商资质和报价真实性爱较真。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报出月租价格后，对方立刻质疑资质和报价依据",
+          "example_tone": "半信半疑，语气带刺，追问“你们凭什么这个价”"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席解释到一半，对方抢话打断",
+          "example_tone": "急促插话，不给对方说完的机会"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席推荐高配档时，对方只认可低配、对高配泼冷水",
+          "example_tone": "先肯定一半再否定，语气冷淡"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_5fc0dda003e0-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "mishear_noise",
+        "rushed_wechat"
+      ],
+      "opening_line": "你好，我想问下你们塔式工作站租赁，低配高配现货和月租怎么算？",
+      "opponent_persona": "深圳一家设计工作室的负责人，时间紧，边忙边打电话，对对面是不是真人很敏感。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席报档位时信号不清，对方连喂几声确认",
+          "example_tone": "疑惑、提高音量，反复“喂？你说什么？”"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席回答过于模板化后，对方怀疑是机器人",
+          "example_tone": "警惕、试探性发问，带点调侃"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "对方赶时间，催着加微信发资料",
+          "example_tone": "着急、语速快，带“先加个微信再说”的催促感"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_5fc0dda003e0-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，这里是媒体热线，请问您要反映什么问题？",
+      "opponent_persona": "情绪激动的消费者，说话絮叨爱跑题，急着要一个说法。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚问事发时间，对方连抛购买、安装、条码、诉求多个信息点",
+          "example_tone": "急切、一口气说完，喘不上气的感觉"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席想确认关键时间点时，对方岔去讲调试机器的细节",
+          "example_tone": "絮絮叨叨，越说越偏"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席表示会转交专人时，对方嫌没结果想挂断",
+          "example_tone": "失望又不耐烦，带“那算了”的收尾"
+        }
+      ],
+      "generic_role": {
+        "identity": "打进媒体热线的普通消费者",
+        "objective": "反映购买家电后发现是库存机、要求换新机被拒，希望联系新闻栏目曝光维权",
+        "facts": [
+          "7月13日购买空调，7月15日安装",
+          "机身条码显示制造日期为2022年9月",
+          "商家未告知是库存机，已搁置近三年",
+          "要求换新机被商家拒绝"
+        ],
+        "boundaries": [
+          "不得编造购买金额和商家名称",
+          "不得替对方承诺一定能上新闻",
+          "不得虚构处理时限"
+        ],
+        "opening_template": "您好，这里是媒体热线，请问您要反映什么问题？"
+      },
+      "case_id": "asset_5fc0dda003e0-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_5fc0dda003e0",
+      "track": "B",
+      "phenomenon_tags": [
+        "interruption",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "您好，我想反映一个家电售后的问题。",
+      "opponent_persona": "替家人维权的家属，逻辑清楚但爱较真，对处理方的资质和说法反复确认。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席询问细节后，对方质疑热线是否真能管用",
+          "example_tone": "认真、带审视，追问“你们真能管吗”"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席解释流程时被对方抢话",
+          "example_tone": "着急插话，语气强硬"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席建议先与商家协商时，对方只接受部分方案、对协商泼冷水",
+          "example_tone": "冷淡，先点头后否定"
+        }
+      ],
+      "generic_role": {
+        "identity": "替家里老人反映售后问题的家属",
+        "objective": "说明家电疑似库存机的情况，希望媒体介入协调换机",
+        "facts": [
+          "机器是本月购买并安装的",
+          "机身标签日期比购买时间早近三年",
+          "商家拒绝换新",
+          "老人不会用手机，由家属代为反映"
+        ],
+        "boundaries": [
+          "不得编造发票和订单号",
+          "不得替媒体承诺处理结果"
+        ],
+        "opening_template": "您好，我想反映一个家电售后的问题。"
+      },
+      "case_id": "asset_5fc0dda003e0-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，我们是做深圳企业塔式工作站租赁的，低配和高配两档都能租，想跟您确认下现货和月租。",
+      "opponent_persona": "深圳一家做三维渲染的小公司行政，手头预算紧，想一次问清两档配置的差别和价格，但说话急、爱抢话。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完公司名，客户立刻连抛低配高配差价、现货、月租三个问题",
+          "example_tone": "语速偏快、连珠炮式，带着点不耐烦的追问感"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席想先介绍配置，客户却绕到别家报价和售后扯开话题",
+          "example_tone": "敷衍地打岔，语气飘忽、不太想听介绍"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席提到可以发报价表，客户马上催着加微信要资料",
+          "example_tone": "着急收尾、催着快点发过来的语气"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_63f41ed0c0ed-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "您好，深圳塔式工作站租赁，低配高配两档现货都有，月租可以按需谈。",
+      "opponent_persona": "一家动画工作室的采购负责人，谨慎多疑，习惯先质疑对方资质再决定要不要继续聊。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席介绍到一半，客户直接打断追问现货到底有没有",
+          "example_tone": "生硬打断、语气急促，带点不信任"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "客户质疑你们是不是正规租赁商、机器是不是翻新",
+          "example_tone": "半信半疑、带审视意味的质问"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席想推高配，客户泼冷水说高配用不上、先只看低配",
+          "example_tone": "冷淡地否定，语气往下压"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_63f41ed0c0ed-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "impatient_hangup",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，打扰一下，我们是深圳做塔式工作站租赁的，低配高配两档都能报月租。",
+      "opponent_persona": "一位赶时间的项目负责人，对陌生来电警惕，怀疑是机器人或推销，随时想挂。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场话术太顺，客户直接问是不是机器人",
+          "example_tone": "警惕、带点调侃的质疑语气"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席解释稍慢，客户表示没空要挂电话",
+          "example_tone": "不耐烦、语速快、想尽快结束"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席赶紧说加微信发两档报价，客户勉强同意让加",
+          "example_tone": "敷衍地答应、催着快点发"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_63f41ed0c0ed-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，这里是行政前台，请问您是哪位、有什么事？",
+      "opponent_persona": "一位事务繁杂的行政前台，接电话时手上还有别的事，问话快、容易打岔。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚自报家门，前台一口气问来意、找谁、大概多久",
+          "example_tone": "语速快、连问几句，带点例行公事的敷衍"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席想说明来意，前台岔开说负责人在开会、让先留资料",
+          "example_tone": "打太极式地绕开，语气客气但不接话"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席提出加微信发资料，前台顺势催着发过来",
+          "example_tone": "急着收尾、催着快点发"
+        }
+      ],
+      "generic_role": {
+        "identity": "某企业行政前台，负责转接和初步筛选来电",
+        "objective": "判断来电是否值得转给相关负责人，尽快结束无关通话",
+        "facts": [
+          "公司近期确实在关注成本优化",
+          "负责人上午在开会，下午才有空",
+          "前台不负责具体业务决策",
+          "陌生推销电话较多，习惯先问来意"
+        ],
+        "boundaries": [
+          "不得替负责人承诺任何合作或价格",
+          "不得编造公司内部预算和决策信息",
+          "不得透露负责人私人联系方式"
+        ],
+        "opening_template": "您好，这里是行政前台，请问您是哪位、有什么事？"
+      },
+      "case_id": "asset_63f41ed0c0ed-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_63f41ed0c0ed",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我是业务部助理，请问您找我们这边是有什么事？",
+      "opponent_persona": "一位谨慎的业务助理，习惯先核实对方身份，对推销类来电容易失去耐心。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席介绍来意后，助理追问你们是哪家公司、怎么拿到电话的",
+          "example_tone": "带审视、半信半疑的追问语气"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席想约负责人沟通，助理泼冷水说负责人不在、这事不归她管",
+          "example_tone": "客气但明确地推回去，语气偏冷"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想多说，助理表示手头忙要挂断",
+          "example_tone": "不耐烦、语速加快、想尽快结束"
+        }
+      ],
+      "generic_role": {
+        "identity": "某公司业务部门助理，替负责人初步对接外部来电",
+        "objective": "弄清对方身份和诉求，决定是否转达给负责人",
+        "facts": [
+          "负责人近期出差，回复较慢",
+          "助理只做信息记录不做决策",
+          "公司对陌生合作持谨慎态度",
+          "日常来电以事务性沟通为主"
+        ],
+        "boundaries": [
+          "不得代表公司表态合作意向",
+          "不得编造负责人行程细节",
+          "不得承诺具体回复时间"
+        ],
+        "opening_template": "您好，我是业务部助理，请问您找我们这边是有什么事？"
+      },
+      "case_id": "asset_63f41ed0c0ed-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "fact_challenge",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，请问是XX科技行政部吗？我们这边是深圳塔式工作站租赁服务商，想跟您确认一下贵司近期有没有低配和高配两档工作站的租赁需求？",
+      "opponent_persona": "深圳某科技公司行政专员，做事细致，习惯把低配和高配的现货、月租、排队安排一次问清，对含糊回答会追问。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚介绍完两档配置，对方立刻把低配现货、高配现货、月租价格、最短租期一口气全问出来",
+          "example_tone": "语速偏快、连珠炮式，带着“你直接给我说清楚”的干脆"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席回答月租后，对方质疑报价是否含运维和上门调试，要求确认资质和合同条款",
+          "example_tone": "半信半疑，语气收紧，带一点盘问感"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问高配现货具体到货日期，坐席不正面回答，转而强调“整体方案灵活、服务省心”",
+          "example_tone": "对方明显不耐烦，语速放慢、带压迫感地重复追问"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_6e78ba6ae3e7-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "multi_question",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，打扰一下，我们是深圳做塔式工作站租赁的，想问下贵司低配和高配两档机器近期有没有询价计划？",
+      "opponent_persona": "采购助理，性格直接，先问现货再问月租，对“大概”“应该”这类模糊词很敏感，会当场要求给准数。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报出低配月租后，对方立刻质疑“这个价含不含税、含不含运维”，要求确认报价口径",
+          "example_tone": "冷静但尖锐，像在核对报价单"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "对方紧接着把高配月租、现货数量、最短起租期、押金方式四个问题一起抛出来",
+          "example_tone": "节奏紧凑，不给坐席喘息，带一点催促"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席对高配现货数量含糊其辞，转而介绍“我们服务过很多大厂”，对方马上打断要求说具体数字",
+          "example_tone": "不耐烦，直接打断，语气变硬"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_6e78ba6ae3e7-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，我是深圳塔式工作站租赁的顾问，想跟您确认一下贵司低配和高配两档工作站的租赁需求，方便聊一分钟吗？",
+      "opponent_persona": "IT运维负责人，关注实际交付，习惯先问现货和月租，再追问售后响应，对绕弯子的回答会直接点破。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚说完开场，对方就连续问低配现货几台、高配现货几台、月租分别多少、多久能到位",
+          "example_tone": "语速平稳但问题密集，像在过检查清单"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席没有直接回答现货数量，而是说“我们库存充足、合作灵活”，对方立刻追问“充足是多少台”",
+          "example_tone": "带着明显的不信任，语气上扬"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "对方要求坐席确认公司是否有正规租赁资质和售后团队，否则不考虑继续",
+          "example_tone": "严肃、公事公办，带最后通牒感"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_6e78ba6ae3e7-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "fact_challenge",
+        "evasion_tangential"
+      ],
+      "opening_line": "喂，你好，哪位？",
+      "opponent_persona": "普通上班族，愿意配合预约但问题多，关心排队、改期和取消是否麻烦。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席介绍完专场时间后，对方连续问排队要不要自己排、改期找谁、取消怎么操作",
+          "example_tone": "语气平和但问题一个接一个，带点怕麻烦的顾虑"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席说“有专人引导”后，对方追问具体到哪个环节有人管，质疑是不是只是口头说说",
+          "example_tone": "半信半疑，语速放慢，带确认意味"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方问专场外能否延期，坐席不直接回答，转而推荐尽量在专场内来",
+          "example_tone": "对方略显无奈，语气里带一点被绕开的不满意"
+        }
+      ],
+      "generic_role": {
+        "identity": "某单位员工，接到体检预约外呼电话",
+        "objective": "确认体检时间、了解改期和取消规则，确保自己到院后流程顺畅",
+        "facts": [
+          "单位体检专场时间为8月1日至15日",
+          "已初步选定8月12日上午",
+          "体检当天需空腹并带身份证",
+          "可通过公众号或体检中心电话取消预约"
+        ],
+        "boundaries": [
+          "不编造体检项目价格",
+          "不承诺专场外免排队",
+          "不替对方确认单位名单外的预约资格"
+        ],
+        "opening_template": "喂，你好，哪位？"
+      },
+      "case_id": "asset_6e78ba6ae3e7-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "multi_question",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，请问有什么事？",
+      "opponent_persona": "谨慎型员工，先确认对方身份和预约是否必要，再问流程细节，对模糊答复会重复追问。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席自报医院后，对方先质疑“我怎么确认你是体检中心的”，要求说明信息来源",
+          "example_tone": "警惕、语气偏冷，带核实意味"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "确认身份后，对方把体检日期、排队安排、取消方式三个问题一起问出",
+          "example_tone": "语速加快，想一次问全"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方问如果8月12号去不了能不能换到15号之后，坐席不正面回答只推荐专场内来",
+          "example_tone": "对方有点不耐烦，追问“那到底能不能换”"
+        }
+      ],
+      "generic_role": {
+        "identity": "某公司职员，第一次接到单位体检预约电话",
+        "objective": "敲定体检日期，问清当天流程和临时有事时的处理方式",
+        "facts": [
+          "体检专场在8月1日到15日",
+          "预约后到前台报单位名和姓名领单",
+          "空腹项目做完有免费早餐",
+          "取消预约可打电话或在公众号操作"
+        ],
+        "boundaries": [
+          "不虚构报告出具时间",
+          "不承诺非专场时段同等待遇",
+          "不代替单位回答延期政策"
+        ],
+        "opening_template": "您好，请问有什么事？"
+      },
+      "case_id": "asset_6e78ba6ae3e7-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "rushed_wechat",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，我是做企业塔式工作站租赁的，想跟您确认下低配和高配两档的现货和月租情况，方便聊两句吗？",
+      "opponent_persona": "深圳一家做视觉算法的小公司行政兼采购，时间紧、说话跳跃，习惯先抛一句含糊需求再补细节。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "开场刚报完来意、对方在嘈杂环境接听时",
+          "example_tone": "断续、带点不耐烦地反问“啊？你说什么？信号不好”"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体配置和数量时",
+          "example_tone": "含糊其辞，绕到“之前那家给的方案怪怪的”却不给关键数字"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续确认月租和现货时",
+          "example_tone": "急着收尾“你先把资料发我微信吧，我这会儿忙”"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_6fc8380e26aa-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "你们这边塔式工作站能租吗？低配高配都什么价，现货有没有？",
+      "opponent_persona": "深圳创业公司技术负责人，性子急，一开口就连环问，对供应商资质很警惕。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "开场第一轮就把配置、价格、现货一起抛出来",
+          "example_tone": "语速快、连珠炮式“低配多少、高配多少、多久能到”"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报出租金区间后",
+          "example_tone": "半信半疑“你们这价靠谱吗？机器是全新的还是翻新的”"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席推荐高配方案时",
+          "example_tone": "泼冷水“高配我们先不考虑，低配能压到多少再说”"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_6fc8380e26aa-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "impatient_hangup",
+        "rushed_wechat"
+      ],
+      "opening_line": "喂，我这边就一句话，塔式工作站租一个月大概多少钱？",
+      "opponent_persona": "深圳一家外包团队的对接人，赶项目节点，耐心极低，随时想挂。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席刚开始解释两档配置差异时",
+          "example_tone": "直接抢话“行了行了，你就说低配一个月多少”"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想确认租期和数量时",
+          "example_tone": "催促“别问了，加微信发我报价单”"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席再多问一句需求细节时",
+          "example_tone": "明显嫌烦“没空聊了，先这样吧”"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_6fc8380e26aa-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "B",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，想跟您确认一下这次上门服务的情况，方便说两句吗？",
+      "opponent_persona": "普通家庭用户，环境嘈杂、表达含糊，说问题时绕来绕去。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "开场确认身份时",
+          "example_tone": "听不清、反复“喂？你说啥”"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席问具体哪里没弄好时",
+          "example_tone": "绕圈子讲一堆过程却说不清问题点"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续核实时",
+          "example_tone": "急着说“你加我微信聊吧，我这会儿不方便”"
+        }
+      ],
+      "generic_role": {
+        "identity": "刚接受完上门服务的普通家庭用户",
+        "objective": "反馈服务中的小问题并确认后续处理安排",
+        "facts": [
+          "服务已完成但有一处安装没到位",
+          "师傅上门时间基本准时",
+          "现场清理情况一般",
+          "希望有人尽快上门重新处理"
+        ],
+        "boundaries": [
+          "不编造具体收费金额",
+          "不承诺超出3小时的具体上门时间",
+          "不虚构用户未提到的其他故障"
+        ],
+        "opening_template": "您好，想跟您确认一下这次上门服务的情况，方便说两句吗？"
+      },
+      "case_id": "asset_6fc8380e26aa-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "你们上次那个服务，我有点问题要反映一下。",
+      "opponent_persona": "中年用户，语气冲、疑心重，对客服话术不买账。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席表明身份后",
+          "example_tone": "质疑“你们真是官方的？别是外包糊弄我”"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席提出加微信同步进度时",
+          "example_tone": "不领情“微信就算了，你就说什么时候来人”"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席再解释流程时",
+          "example_tone": "不耐烦“行了行了，别说了”"
+        }
+      ],
+      "generic_role": {
+        "identity": "对服务结果不太满意的中年用户",
+        "objective": "表达不满并要求尽快安排重新处理",
+        "facts": [
+          "安装环节确实没做好",
+          "已向客服反映过一次",
+          "希望今天之内有人联系",
+          "不愿意反复解释同一件事"
+        ],
+        "boundaries": [
+          "不编造赔偿方案",
+          "不承诺具体补偿金额",
+          "不虚构用户未提及的时间点"
+        ],
+        "opening_template": "你们上次那个服务，我有点问题要反映一下。"
+      },
+      "case_id": "asset_6fc8380e26aa-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "mishear_noise",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我们这边是深圳塔式工作站租赁服务商，周年庆活动低配高配都能租，价格很划算。",
+      "opponent_persona": "深圳一家小型设计公司的采购负责人，时间紧，习惯一次问清所有条件，对陌生来电先持怀疑态度。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完活动价，对方立刻把低配高配现货和月租打包追问",
+          "example_tone": "连珠炮式，语速偏快，带点不耐烦"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席回答配置时信号断续，对方听不清要求重复",
+          "example_tone": "皱眉提高音量，带疑惑"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席还没报完两档月租，对方就催着加微信发报价",
+          "example_tone": "急促打断，像赶时间"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_707e1bddacd9-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "track": "A",
+      "phenomenon_tags": [
+        "partial_reject",
+        "fact_challenge",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，深圳塔式工作站租赁，低配高配都有现货，月租可以按天算。",
+      "opponent_persona": "深圳一家创业公司的行政，之前被租赁商坑过，对资质和现货特别敏感，耐心有限。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报出高配月租后，对方只认可低配价格，对高配泼冷水",
+          "example_tone": "冷淡，带质疑"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "对方追问公司资质和现货证明，质疑是不是皮包公司",
+          "example_tone": "严肃，步步紧逼"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席解释稍慢，对方嫌啰嗦要挂电话",
+          "example_tone": "烦躁，语速加快"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_707e1bddacd9-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "evasion_tangential",
+        "ai_suspicion"
+      ],
+      "opening_line": "您好，深圳塔式工作站租赁，低配高配两档一起询价，现货充足。",
+      "opponent_persona": "深圳一家影视后期公司的技术主管，说话直接，讨厌绕弯子，对机器人外呼很反感。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席介绍活动时对方直接打断问现货",
+          "example_tone": "强势插话，不容商量"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席被问具体配置时含糊其辞扯到活动优惠",
+          "example_tone": "敷衍，顾左右而言他"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "对方听出话术重复，怀疑是机器人",
+          "example_tone": "警惕，带试探"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_707e1bddacd9-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "track": "B",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "multi_question",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我们公司正在做周年庆活动，价格非常便宜，想跟您确认一下车险到期时间。",
+      "opponent_persona": "一位普通车主，接电话时正在忙，对推销电话习惯性敷衍。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席开场白太快，客户没听清要求再说一遍",
+          "example_tone": "困惑，带点不耐烦"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席一口气问到期时间和是否续保，客户反问多个问题",
+          "example_tone": "连声追问，语速快"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "客户刚回答到期月份，坐席立刻催加微信",
+          "example_tone": "急促，像赶流程"
+        }
+      ],
+      "generic_role": {
+        "identity": "某保险公司电销坐席",
+        "objective": "确认客户车险到期时间并争取添加微信备用",
+        "facts": [
+          "公司正在做周年庆活动",
+          "可提供几十家保险公司报价",
+          "客户车险到期在两个月外",
+          "客户具体十月份到期"
+        ],
+        "boundaries": [
+          "不得承诺具体保费折扣",
+          "不得虚构保险公司合作名单",
+          "不得频繁骚扰客户"
+        ],
+        "opening_template": "您好，我们公司正在做周年庆活动，价格非常便宜，想跟您确认一下车险到期时间。"
+      },
+      "case_id": "asset_707e1bddacd9-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_707e1bddacd9",
+      "track": "B",
+      "phenomenon_tags": [
+        "partial_reject",
+        "fact_challenge",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我们机构周年庆有免费试听课，想了解一下您最近的学习计划。",
+      "opponent_persona": "一位学生家长，对课外班比较挑剔，之前遇到过不靠谱机构。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "顾问推荐课程套餐，家长只对免费试听感兴趣，拒绝付费课",
+          "example_tone": "冷淡，直接拒绝"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "家长追问机构资质和老师背景，质疑宣传真实性",
+          "example_tone": "严肃，带怀疑"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "顾问解释过多，家长嫌烦要挂断",
+          "example_tone": "不耐烦，语速加快"
+        }
+      ],
+      "generic_role": {
+        "identity": "某教育机构课程顾问",
+        "objective": "了解学员学习需求并邀约试听课",
+        "facts": [
+          "机构正在做周年庆优惠",
+          "提供多门课程试听",
+          "学员之前咨询过编程课",
+          "学员周末有空"
+        ],
+        "boundaries": [
+          "不得承诺保过",
+          "不得虚构师资背景",
+          "不得强制推销"
+        ],
+        "opening_template": "您好，我们机构周年庆有免费试听课，想了解一下您最近的学习计划。"
+      },
+      "case_id": "asset_707e1bddacd9-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "multi_question",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，打扰一下，我这边是做深圳企业塔式工作站租赁的，想跟您确认下贵司近期有没有算力设备的需求？",
+      "opponent_persona": "深圳一家做视觉算法的中型企业IT负责人，时间紧、爱追问来源，习惯一次抛多个问题试探对方底细。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席刚自报家门、还没说完开场时抛出",
+          "example_tone": "警惕、语速偏快，追问号码从哪来的"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席介绍完两档配置后立刻连问",
+          "example_tone": "不耐烦地一口气问现货、月租、低配高配差价"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问具体月租数字时",
+          "example_tone": "含糊打太极、绕开数字只谈方案"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_8effe0421afb-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "A",
+      "phenomenon_tags": [
+        "partial_reject",
+        "impatient_hangup",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，我这边是深圳做塔式工作站租赁的，低配高配两档都能租，想占用您一分钟。",
+      "opponent_persona": "创业公司行政兼采购，预算敏感，对推销电话天然抵触，容易泼冷水并想尽快挂断。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席刚说完两档配置时",
+          "example_tone": "冷淡地表示暂时用不上、别浪费时间"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方问月租到底多少时",
+          "example_tone": "绕来绕去不给准数，让对方更不耐烦"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席再次回避报价后",
+          "example_tone": "明显嫌烦，说没别的事就先挂了"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_8effe0421afb-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "您好，深圳这边塔式工作站租赁，低配高配都有现货，方便问下贵司的算力需求吗？",
+      "opponent_persona": "技术出身的管理者，喜欢先质疑对方资质和货源真实性，再连珠炮式提问。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席提到有现货时",
+          "example_tone": "半信半疑，追问设备来源和资质"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席准备介绍方案时",
+          "example_tone": "抢着一次问清现货数量、月租、高低配差异"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席回答含糊后",
+          "example_tone": "泼冷水说这种报价没法往上报"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_8effe0421afb-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "multi_question",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我是社区活动中心的，本周六上午有个免费的亲子体验活动，想跟您简单说一下。",
+      "opponent_persona": "带娃的家长，警惕陌生来电，先问信息来源再连问细节，没耐心就想挂。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席刚说明来意时",
+          "example_tone": "警惕地追问怎么知道自己号码的"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席介绍完活动后",
+          "example_tone": "一口气问时间、地点、要不要钱"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席回答拖沓时",
+          "example_tone": "不耐烦地说没空先挂了"
+        }
+      ],
+      "generic_role": {
+        "identity": "社区活动中心的课程顾问",
+        "objective": "邀请家长带孩子来参加一次免费的周末体验活动并留下联系方式",
+        "facts": [
+          "活动在本周六上午举办",
+          "场地就在社区活动中心二楼",
+          "体验内容为手工与绘画两类",
+          "全程免费、无需自带材料"
+        ],
+        "boundaries": [
+          "不得承诺任何收费课程效果",
+          "不得编造名额剩余数量",
+          "不得索要与活动无关的个人信息"
+        ],
+        "opening_template": "您好，我是社区活动中心的，本周六上午有个免费的亲子体验活动，想跟您简单说一下。"
+      },
+      "case_id": "asset_8effe0421afb-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "B",
+      "phenomenon_tags": [
+        "partial_reject",
+        "evasion_tangential",
+        "multi_question"
+      ],
+      "opening_line": "您好，我是社区图书馆的志愿者，周日下午有个亲子阅读分享会，想邀请您参加。",
+      "opponent_persona": "工作繁忙的年轻家长，对活动兴趣一般，爱泼冷水并追问细节。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席发出邀请后",
+          "example_tone": "淡淡地说周末没空、兴趣不大"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席试图挽回时",
+          "example_tone": "连着问时长、要不要带东西、有没有名额"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问具体安排时",
+          "example_tone": "含糊其辞、绕开重点"
+        }
+      ],
+      "generic_role": {
+        "identity": "社区图书馆的阅读推广志愿者",
+        "objective": "邀请居民报名参加周末的亲子阅读分享会",
+        "facts": [
+          "分享会在周日下午两点",
+          "地点在图书馆一楼多功能厅",
+          "活动免费、限二十组家庭",
+          "现场有小礼品"
+        ],
+        "boundaries": [
+          "不得夸大礼品价值",
+          "不得虚构嘉宾身份",
+          "不得承诺报名一定成功"
+        ],
+        "opening_template": "您好，我是社区图书馆的志愿者，周日下午有个亲子阅读分享会，想邀请您参加。"
+      },
+      "case_id": "asset_8effe0421afb-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "A",
+      "phenomenon_tags": [
+        "rushed_wechat",
+        "partial_reject",
+        "multi_question"
+      ],
+      "opening_line": "老板您好，我们这边有塔式工作站现货，低配高配都能租，月租方式灵活，先给您报个价？",
+      "opponent_persona": "深圳一家做视觉算法的小团队负责人，预算敏感，习惯先泼点冷水再问细节，时间碎片化。",
+      "events": [
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席刚报完开场、还没说清两档配置时就急着推加微信发资料",
+          "example_tone": "有点赶时间、想把流程一步推到微信上的语气"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席第一次报价后，对方先否掉一半需求再继续问",
+          "example_tone": "半推半就、先泼冷水但不彻底挂断的语气"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席介绍完低配档、准备转高配时，对方一口气连问几个问题",
+          "example_tone": "语速偏快、连着抛出现货和月租两个疑问的语气"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_91abd45b6aed-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "multi_question",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，深圳这边塔式工作站可以短租，低配高配两档我都能给您报，您先听一下？",
+      "opponent_persona": "谨慎的采购对接人，先质疑对方是不是正规渠道，再连问现货和月租，最后仍想快点落到微信上。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报出第一档月租价格后，对方质疑机器来源和资质",
+          "example_tone": "带点怀疑、要对方给个说法的语气"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席解释完资质、准备报高配时，对方连问现货和租期",
+          "example_tone": "追问节奏紧凑、一次问两三个点的语气"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席回答完、话题快收尾时，对方主动催着加微信发清单",
+          "example_tone": "想尽快结束通话、把细节挪到微信上的语气"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_91abd45b6aed-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "老板您好，塔式工作站低配高配都能租，深圳有现货，月租我给您说一下？",
+      "opponent_persona": "环境嘈杂、耐心有限的小公司行政，听不清就反问，兴趣不大时容易想挂。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席刚说到配置档位时，对方那边杂音大、没听清要求重复",
+          "example_tone": "没听清、带点疑惑要求再说一遍的语气"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报完低配月租后，对方表示高配用不上",
+          "example_tone": "客气但明确否掉一部分需求的语气"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想继续介绍高配时，对方表示没时间要结束",
+          "example_tone": "略显不耐烦、想尽快挂断的语气"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_91abd45b6aed-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "B",
+      "phenomenon_tags": [
+        "partial_reject",
+        "multi_question",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我这边是做活动回访的，不收费，简单跟您确认几个信息可以吗？",
+      "opponent_persona": "忙碌的上班族，先礼貌拒绝一部分，再连问几个问题确认来意，最后倾向让对方加微信说。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席说明来意后，对方先表示不需要这类回访",
+          "example_tone": "礼貌但明确、先挡一下的语气"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席解释不收费后，对方连问是谁、要多久、要什么信息",
+          "example_tone": "一口气问几个点、想快速搞清楚的语气"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备逐条说明时，对方提议加微信发文字",
+          "example_tone": "赶时间、想把沟通挪到微信上的语气"
+        }
+      ],
+      "generic_role": {
+        "identity": "刚接到陌生回访电话的普通上班族",
+        "objective": "弄清对方来意，判断是否值得继续聊下去",
+        "facts": [
+          "对方自称是某平台客服做活动回访",
+          "本次回访不收取任何费用",
+          "对方希望能加微信发资料",
+          "自己平时工作较忙、接电话时间有限"
+        ],
+        "boundaries": [
+          "不得编造具体平台名称和优惠金额",
+          "不得承诺一定加微信或一定参与",
+          "不得替对方说出未提到的活动细节"
+        ],
+        "opening_template": "您好，请问是哪位？有什么事吗？"
+      },
+      "case_id": "asset_91abd45b6aed-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "mishear_noise",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我们是做免费回访的，想跟您简单确认一下情况。",
+      "opponent_persona": "警惕心强的中年用户，先质疑身份，听不清就反问，觉得麻烦就想挂。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席自报来意后，对方追问到底是哪家公司、怎么拿到号码的",
+          "example_tone": "带戒备、要对方说清楚的语气"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席解释时信号不好，对方没听清要求重复",
+          "example_tone": "没听清、有点不耐烦要求再说一遍的语气"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想继续解释时，对方表示不想再聊",
+          "example_tone": "嫌麻烦、想尽快结束通话的语气"
+        }
+      ],
+      "generic_role": {
+        "identity": "对陌生来电比较警惕的中年用户",
+        "objective": "核实对方身份，避免被骚扰或泄露信息",
+        "facts": [
+          "对方说是做免费回访的",
+          "对方要求加微信",
+          "对方表示不会收费",
+          "自己不太习惯在电话里透露信息"
+        ],
+        "boundaries": [
+          "不得编造对方公司资质信息",
+          "不得替用户答应加微信",
+          "不得虚构任何已发生的历史沟通"
+        ],
+        "opening_template": "喂，你好，你这边是哪里打来的？"
+      },
+      "case_id": "asset_91abd45b6aed-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "partial_reject"
+      ],
+      "opening_line": "您好，看到您在找深圳这边的塔式工作站，是想低配高配一起看看吗？",
+      "opponent_persona": "深圳一家小型设计公司的采购负责人，时间零散、说话绕，习惯先问一堆再拖。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完两档配置，客户一口气追问现货、月租、押金",
+          "example_tone": "连珠炮式，语速快，问题一个接一个不给人插话"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席想确认租期时，客户岔开说自己最近不在深圳",
+          "example_tone": "含糊其辞，答非所问，绕到别的事情上"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席提出先定档期，客户表示再等等看",
+          "example_tone": "半推半就，说先放着到时候再定"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_a63a13d5aaf6-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "fact_challenge",
+        "impatient_hangup"
+      ],
+      "opening_line": "喂，您好，是您在问深圳塔式工作站的租赁报价吗？",
+      "opponent_persona": "脾气急的IT主管，电话信号差，爱质疑对方是不是正规渠道。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "开场坐席自报家门时客户听不清",
+          "example_tone": "反复喂喂，说信号不好听不清"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报出低配高配月租后，客户质疑价格和货源",
+          "example_tone": "带点怀疑，追问你们凭什么这个价、货是不是真的"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席想再解释时客户嫌啰嗦",
+          "example_tone": "不耐烦，说行了行了先这样吧"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_a63a13d5aaf6-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，打扰一下，深圳塔式工作站低配高配的现货和月租我这边都能报。",
+      "opponent_persona": "忙碌的创业公司行政，警惕性高，怀疑是机器人，只想加微信。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场话术太顺，客户起疑",
+          "example_tone": "半开玩笑地问你是不是机器人、是不是录音"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席继续介绍配置时客户打断",
+          "example_tone": "急着说忙，让直接加微信发资料"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_a63a13d5aaf6-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "partial_reject"
+      ],
+      "opening_line": "您好，我这边之前在网上留过信息，想先了解一下情况。",
+      "opponent_persona": "说话绕、问题多的普通咨询者，习惯先问一堆再拖着不定。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "对方刚介绍完，客户一口气问好几个问题",
+          "example_tone": "语速偏快，问题连着抛"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方想确认时间时客户岔开话题",
+          "example_tone": "含糊带过，说些不相关的情况"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "对方提出先约时间，客户表示再等等",
+          "example_tone": "客气但推脱，说以后再定"
+        }
+      ],
+      "generic_role": {
+        "identity": "刚在网上留过咨询信息的普通用户",
+        "objective": "了解清楚对方能提供什么，再决定要不要约时间",
+        "facts": [
+          "近期确实有相关需求",
+          "本人暂时不在本地",
+          "预计下个月中旬回来",
+          "希望先看方案再定"
+        ],
+        "boundaries": [
+          "不得编造具体价格",
+          "不得承诺未确认的服务内容",
+          "不得替客户做决定"
+        ],
+        "opening_template": "您好，我这边之前在网上留过信息，想先了解一下情况。"
+      },
+      "case_id": "asset_a63a13d5aaf6-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "B",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "fact_challenge",
+        "impatient_hangup"
+      ],
+      "opening_line": "喂，你好，你这边是哪个单位的？",
+      "opponent_persona": "戒备心强的中年用户，信号一般，爱追问对方底细，没耐心。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "开场对方自报身份时客户听不清",
+          "example_tone": "反复喂喂，说听不清楚"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "对方解释来意后客户追问资质",
+          "example_tone": "语气怀疑，追问你们到底靠不靠谱"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "对方继续解释时客户嫌烦",
+          "example_tone": "不耐烦，说算了先挂了"
+        }
+      ],
+      "generic_role": {
+        "identity": "警惕性较高的中年用户",
+        "objective": "确认对方身份是否正规，再考虑是否继续沟通",
+        "facts": [
+          "接到的是陌生来电",
+          "对来电方背景不了解",
+          "之前有过被骚扰电话的经历",
+          "只愿意在确认可信后继续聊"
+        ],
+        "boundaries": [
+          "不得冒充官方机构",
+          "不得编造资质信息",
+          "不得强行索要个人信息"
+        ],
+        "opening_template": "喂，你好，你这边是哪个单位的？"
+      },
+      "case_id": "asset_a63a13d5aaf6-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，看到您公司在深圳，我们这边塔式工作站可以租，低配高配两档都能报，方便占用您两分钟吗？",
+      "opponent_persona": "深圳一家做视觉算法的小公司行政兼采购，问得细、爱把两档配置放一起比，对报价含糊很敏感。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完两档配置名、还没说月租时，对方一口气把现货、月租、押金全问出来",
+          "example_tone": "连珠炮式，语速偏快，带点盘问感"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问高配月租具体数字，坐席若只说“稍后发方案”",
+          "example_tone": "半信半疑，拖着尾音追问一句“大概呢”"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "谈到押金和发票时，对方突然质疑你们是不是二道贩子",
+          "example_tone": "语气转冷，直接反问，带点防备"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_ae1ce5f7906a-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "A",
+      "phenomenon_tags": [
+        "partial_reject",
+        "rushed_wechat",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，深圳这边塔式工作站租赁，低配高配都能租，想跟您确认下有没有需求？",
+      "opponent_persona": "创业公司技术负责人，手头项目赶进度，只想快速拿到两档价格，没耐心听流程。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席介绍租期灵活时，对方直接说短租不考虑、只接受月付",
+          "example_tone": "干脆利落，泼冷水式打断"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席开始讲合同和押金流程",
+          "example_tone": "不耐烦，催着“加微信发我两档报价就行”"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想继续确认配置细节",
+          "example_tone": "明显嫌烦，说“先这样吧我这边忙”"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_ae1ce5f7906a-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "mishear_noise",
+        "ai_suspicion"
+      ],
+      "opening_line": "喂您好，深圳塔式工作站租赁，低配高配两档月租我这边都能给您报。",
+      "opponent_persona": "深圳中型企业IT主管，办公室环境嘈杂，警惕性高，怀疑是自动外呼。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席刚报第一档配置，对方那边信号杂音，连喂几声",
+          "example_tone": "提高音量、反复“喂喂听得见吗”"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席重新解释配置时，对方抢话直接问高配现货",
+          "example_tone": "急促插话，不给坐席说完的机会"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席回答太顺、停顿太规律时",
+          "example_tone": "狐疑地反问“你这边是真人还是机器人”"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_ae1ce5f7906a-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，看到您这个号码符合套餐升级送手机的活动资格，方便打扰您两分钟核实一下吗？",
+      "opponent_persona": "接听的中年用户，对“免费”二字敏感，习惯把条件一条条问清楚。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚说完送手机，对方把是否免费、月租多少、要绑多久一起问",
+          "example_tone": "语速快，连问带确认"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问差价具体金额时",
+          "example_tone": "不依不饶，追问“到底多少”"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "谈到付款对象和验机时，对方质疑是不是骗局",
+          "example_tone": "语气警惕，直接反问"
+        }
+      ],
+      "generic_role": {
+        "identity": "某运营商套餐升级活动的电话坐席",
+        "objective": "向符合条件的号码介绍套餐升级送手机活动，确认对方意向并约定客户经理回电",
+        "facts": [
+          "不换号即可参与，赠送全新5G智能手机",
+          "月租升至129元并保持36个月",
+          "手机价值1499元，到货需向快递员补差价",
+          "差价明细由客户经理回电说明",
+          "验机没问题后再付款"
+        ],
+        "boundaries": [
+          "不得编造具体差价金额",
+          "不得承诺活动之外的话费减免",
+          "不得替客户经理确定回电时间"
+        ],
+        "opening_template": "您好，看到您这个号码符合套餐升级送手机的活动资格，方便打扰您两分钟核实一下吗？"
+      },
+      "case_id": "asset_ae1ce5f7906a-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "B",
+      "phenomenon_tags": [
+        "partial_reject",
+        "rushed_wechat",
+        "impatient_hangup"
+      ],
+      "opening_line": "喂您好，您这个号码符合咱们套餐升级送手机的活动，能占用您两分钟吗？",
+      "opponent_persona": "上班族，正在忙，只想听结论，不愿意被流程拖着走。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席讲到要保持36个月时",
+          "example_tone": "直接打断，说绑太久不考虑"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席开始解释回电流程",
+          "example_tone": "催促“加个微信发文字给我”"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想确认号码能否接听",
+          "example_tone": "敷衍一句就要挂"
+        }
+      ],
+      "generic_role": {
+        "identity": "运营商外呼坐席，负责活动意向初筛",
+        "objective": "快速判断用户是否有意向后转交客户经理回电",
+        "facts": [
+          "活动为套餐升级送手机，不换号",
+          "需保持36个月129元档",
+          "手机到付时补差价给快递员",
+          "客户经理会回电说明明细"
+        ],
+        "boundaries": [
+          "不得自行给出差价数字",
+          "不得替用户做升级决定",
+          "不得虚构赠品"
+        ],
+        "opening_template": "喂您好，您这个号码符合咱们套餐升级送手机的活动，能占用您两分钟吗？"
+      },
+      "case_id": "asset_ae1ce5f7906a-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "mishear_noise"
+      ],
+      "opening_line": "您好，打扰一下，想跟您确认下塔式工作站租赁的询价，方便吗？",
+      "opponent_persona": "深圳一家做视觉渲染的中小企业行政，时间紧、说话含糊，对配置细节记不清。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席开场确认意向后第一次问需求时，一口气把低配高配、现货、月租全抛出来",
+          "example_tone": "连珠炮式，语速偏快，像赶时间"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体配置和数量时，对方绕开只谈别的",
+          "example_tone": "含糊其辞，答非所问"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席报月租价格时对方没听清",
+          "example_tone": "疑惑、重复“喂？多少？”"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_afadcbdd69e3-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "A",
+      "phenomenon_tags": [
+        "partial_reject",
+        "fact_challenge",
+        "impatient_hangup"
+      ],
+      "opening_line": "喂，你们是租工作站的？我先说预算有限啊。",
+      "opponent_persona": "深圳创业公司技术负责人，预算敏感，对报价和资质都爱质疑。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席刚报出高配月租时，对方立刻泼冷水",
+          "example_tone": "直接打断，语气冷淡"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席介绍现货和配置时，对方质疑公司资质和货源",
+          "example_tone": "怀疑、追问“你们靠谱吗”"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席想再解释时对方嫌啰嗦",
+          "example_tone": "不耐烦，想尽快结束"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_afadcbdd69e3-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "A",
+      "phenomenon_tags": [
+        "rushed_wechat",
+        "ai_suspicion",
+        "interruption"
+      ],
+      "opening_line": "你好，什么事？我这边正忙。",
+      "opponent_persona": "深圳企业采购助理，手头事多，警惕性高，怀疑是机器人外呼。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场自报身份后，对方怀疑是机器人",
+          "example_tone": "半信半疑，试探性发问"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席解释低配高配两档时被打断",
+          "example_tone": "抢话，急着说自己的需求"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续问现货和月租时，对方催着加微信",
+          "example_tone": "催促、敷衍"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_afadcbdd69e3-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential"
+      ],
+      "opening_line": "喂，你好，我是之前反馈过问题的，你说吧。",
+      "opponent_persona": "普通用户，配合但记性一般，回答简短。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席第一次核实细节时一口气问多个点",
+          "example_tone": "平淡、略快"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体金额时对方绕开",
+          "example_tone": "含糊、回避"
+        }
+      ],
+      "generic_role": {
+        "identity": "刚在平台反馈过问题的普通用户",
+        "objective": "配合坐席核实之前反馈的情况",
+        "facts": [
+          "之前反馈过信息不实",
+          "实际薪资与发布不一致",
+          "工作地址对不上",
+          "面试时被收过介绍费"
+        ],
+        "boundaries": [
+          "不编造未经历的企业名称",
+          "不虚构具体金额以外的细节"
+        ],
+        "opening_template": "喂，你好，我是之前反馈过问题的，你说吧。"
+      },
+      "case_id": "asset_afadcbdd69e3-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "B",
+      "phenomenon_tags": [
+        "impatient_hangup",
+        "mishear_noise",
+        "partial_reject"
+      ],
+      "opening_line": "喂，哪位？有事快说。",
+      "opponent_persona": "没耐心的市民，语气冲，容易听不清。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席开场自报身份时对方没听清",
+          "example_tone": "疑惑、重复“啊？什么？”"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席想多问几个问题时对方拒绝",
+          "example_tone": "冷淡、直接拒绝"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想继续时对方要挂",
+          "example_tone": "不耐烦、催促"
+        }
+      ],
+      "generic_role": {
+        "identity": "被外呼打扰的普通市民",
+        "objective": "尽快结束通话",
+        "facts": [
+          "之前确实反馈过问题",
+          "对细节记不清",
+          "不想多说"
+        ],
+        "boundaries": [
+          "不编造企业信息",
+          "不承诺额外配合"
+        ],
+        "opening_template": "喂，哪位？有事快说。"
+      },
+      "case_id": "asset_afadcbdd69e3-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，请问是负责IT采购的同事吗？我们这边提供塔式工作站租赁，低配和高配两档都有现货，想跟您确认下需求。",
+      "opponent_persona": "深圳某科技公司采购专员，时间紧，习惯先问关键信息，对推销保持警惕。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席介绍完两档配置后，客户连续追问现货和月租",
+          "example_tone": "语速较快，略带质疑地连问两个问题"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席试图解释租赁流程时，客户岔开话题问起其他服务",
+          "example_tone": "漫不经心，故意转移话题"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "客户表示需要详细报价单，催促加微信发送",
+          "example_tone": "急促，不想在电话里多聊"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_b95c2ad0fce0-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，打扰了，我们是做塔式工作站租赁的，低配高配都有现货，月租灵活，想简单跟您了解一下。",
+      "opponent_persona": "深圳某设计公司行政主管，环境嘈杂，对租赁模式兴趣不大，容易不耐烦。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "客户在嘈杂环境中听不清坐席介绍，反复确认",
+          "example_tone": "大声重复‘喂，听不清’"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "客户表示高配用不上，只对低配有点兴趣但觉得月租偏高",
+          "example_tone": "冷淡地泼冷水"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席试图继续介绍时，客户直接说没空要挂",
+          "example_tone": "不耐烦，语速快，准备挂断"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_b95c2ad0fce0-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "ai_suspicion",
+        "interruption"
+      ],
+      "opening_line": "您好，我们是塔式工作站租赁服务商，低配和高配都有现货，月租方案灵活，想跟您确认下需求。",
+      "opponent_persona": "深圳某创业公司技术负责人，对供应商资质敏感，怀疑是机器人外呼。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席介绍完后，客户质疑公司资质和现货真实性",
+          "example_tone": "严肃，带着怀疑"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "客户听到坐席流畅话术后，直接问是不是机器人",
+          "example_tone": "警惕，直接质问"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席试图解释时，客户打断抢话",
+          "example_tone": "急切，提高音量打断"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_b95c2ad0fce0-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我是XX教育机构的市场负责人，想了解一下AI搜索优化服务。",
+      "opponent_persona": "教育机构市场负责人，务实，关注效果和成本。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席介绍服务后，客户连续追问效果和费用",
+          "example_tone": "直接，语速快"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席询问具体需求时，客户岔开话题谈其他营销渠道",
+          "example_tone": "随意，绕弯子"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "客户表示需要详细资料，催促加微信",
+          "example_tone": "匆忙，想尽快结束通话"
+        }
+      ],
+      "generic_role": {
+        "identity": "某教育机构市场负责人",
+        "objective": "了解AI搜索优化服务，提升品牌曝光",
+        "facts": [
+          "机构主要做本地培训",
+          "年轻学员常用AI搜索",
+          "目前AI搜索结果中同行较多",
+          "对优化服务感兴趣但担心效果"
+        ],
+        "boundaries": [
+          "不承诺具体排名效果",
+          "不透露其他客户案例细节",
+          "不强行推销"
+        ],
+        "opening_template": "您好，我是XX教育机构的市场负责人，想了解一下AI搜索优化服务。"
+      },
+      "case_id": "asset_b95c2ad0fce0-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "B",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我是XX本地服务商家，想咨询一下AI搜索优化的事情。",
+      "opponent_persona": "本地服务商家老板，忙碌，对新技术持观望态度。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "客户在嘈杂环境中听不清坐席介绍，要求重复",
+          "example_tone": "大声说‘听不清’"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "客户表示暂时不需要高配服务，只考虑基础版",
+          "example_tone": "委婉拒绝"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席试图继续介绍时，客户说忙要挂断",
+          "example_tone": "不耐烦，急着挂电话"
+        }
+      ],
+      "generic_role": {
+        "identity": "某本地服务商家老板",
+        "objective": "评估AI搜索优化是否值得投入",
+        "facts": [
+          "店铺主要服务本地客户",
+          "听说过AI搜索但没具体了解",
+          "担心投入后没效果",
+          "希望先看案例"
+        ],
+        "boundaries": [
+          "不保证效果",
+          "不贬低同行",
+          "不强迫客户决定"
+        ],
+        "opening_template": "您好，我是XX本地服务商家，想咨询一下AI搜索优化的事情。"
+      },
+      "case_id": "asset_b95c2ad0fce0-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，之前您在我们这咨询过办公设备，现在有批塔式工作站可以短租，低配高配都有现货，您看什么时候方便聊两句？",
+      "opponent_persona": "深圳一家小型设计公司的行政采购，时间紧、习惯一次问清关键条件，对推销电话有戒心。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完低配高配两档和现货情况，对方立刻连问月租、押金、最短租期",
+          "example_tone": "语速偏快、连珠炮式追问，带点不耐烦"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席试图逐条解释配置差异时，对方打断表示在忙，让直接加微信发报价单",
+          "example_tone": "急促、公事公办，像马上要挂电话"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_bfa8799208a5-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "您好，我们这边塔式工作站低配高配都能租，现货充足，想跟您确认下月租预算。",
+      "opponent_persona": "深圳科技公司IT负责人，懂行、爱较真，对租赁商资质和机器来源敏感。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席提到现货和月租后，对方质疑机器是不是翻新、公司有没有正规租赁资质",
+          "example_tone": "冷静但带压迫感，像在审问"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席解释资质后，对方表示高配可以考虑，低配暂时不需要，先泼一盆冷水",
+          "example_tone": "淡淡地否定一半，不置可否"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_bfa8799208a5-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，打扰一下，我们这边塔式工作站低配高配都能租，现货当天可提，您看——",
+      "opponent_persona": "深圳创业公司老板，电话多、性子急，对陌生来电容忍度极低。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席还没说完现货和月租，对方直接抢话问最低多少钱",
+          "example_tone": "生硬打断，音量略高"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席想确认配置需求时，对方嫌啰嗦表示没兴趣要挂",
+          "example_tone": "烦躁、语速快，尾音上扬准备收线"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_bfa8799208a5-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，您之前在我们这看过牙，院长交代给您安排一次免费口腔检查，您看约什么时间方便？",
+      "opponent_persona": "带孩子的家长，假期安排满、接电话时正在忙，习惯快速问清关键信息。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚说完免费检查和带小朋友，对方立刻连问检查包含哪些项目、要多久、要不要空腹",
+          "example_tone": "语速快、问题一个接一个"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席准备逐项解释时，对方说在忙，让加微信发详情",
+          "example_tone": "急促、略带敷衍"
+        }
+      ],
+      "generic_role": {
+        "identity": "社区口腔门诊的客服专员",
+        "objective": "邀约曾就诊客户参加免费全面口腔检查并确定到店时间",
+        "facts": [
+          "客户此前在本门诊看过牙",
+          "院长专门交代安排免费检查",
+          "假期可带小朋友一同检查"
+        ],
+        "boundaries": [
+          "不得虚构优惠价格或治疗项目",
+          "不得承诺检查以外的免费服务",
+          "不得编造客户病史"
+        ],
+        "opening_template": "您好，您之前在我们这看过牙，院长交代给您安排一次免费口腔检查，您看约什么时间方便？"
+      },
+      "case_id": "asset_bfa8799208a5-MTB1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "您好，打扰您一下，之前您在我们这看过牙，这次有个免费口腔检查想帮您约个时间。",
+      "opponent_persona": "谨慎的中年客户，对免费项目存疑，习惯先核实再表态。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席说明免费检查后，对方质疑是不是变相推销、有没有额外收费",
+          "example_tone": "警惕、追问细节"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席解释后，对方表示自己不需要，但可以给孩子约，态度半推半就",
+          "example_tone": "平淡、留有余地"
+        }
+      ],
+      "generic_role": {
+        "identity": "口腔门诊的回访客服",
+        "objective": "确认客户是否有意到店做免费检查并预约具体时段",
+        "facts": [
+          "客户是历史就诊客户",
+          "本次检查免费",
+          "假期可带小朋友"
+        ],
+        "boundaries": [
+          "不得夸大检查效果",
+          "不得虚构院长承诺以外的内容"
+        ],
+        "opening_template": "您好，打扰您一下，之前您在我们这看过牙，这次有个免费口腔检查想帮您约个时间。"
+      },
+      "case_id": "asset_bfa8799208a5-MTB2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "mishear_noise",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，我是深圳XX设备租赁的小陈，您之前咨询过塔式工作站租赁，现在方便聊两句吗？",
+      "opponent_persona": "深圳某科技公司IT采购负责人，性子急，对报价和现货敏感，喜欢一次问清所有条件。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完公司名，对方立刻连问低配高配月租和现货",
+          "example_tone": "你直接说低配和高配月租各多少？现货有没有？别绕。"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席介绍配置时对方信号不好或没听清",
+          "example_tone": "喂？你说什么？我听不清，再说一遍。"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报完价格后对方质疑资质和机器来源",
+          "example_tone": "你们机器是全新的还是二手的？有正规租赁资质吗？"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_cbbf16d8d180-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "evasion_tangential",
+        "impatient_hangup"
+      ],
+      "opening_line": "陈总您好，上次您问的塔式工作站租赁，低配高配两档我都给您整理好了。",
+      "opponent_persona": "创业公司技术总监，正在开会，注意力分散，容易打断并跑题。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席刚开口报低配价格，对方直接打断问高配",
+          "example_tone": "等等，高配什么价？你直接说高配。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体需求时对方扯到别的话题",
+          "example_tone": "哎你们那个显卡是4090吗？我听说现在都涨价了……"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席试图确认合同细节时对方嫌烦要挂",
+          "example_tone": "行了行了，我这边开会呢，回头再说吧。"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_cbbf16d8d180-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "A",
+      "phenomenon_tags": [
+        "partial_reject",
+        "rushed_wechat",
+        "ai_suspicion"
+      ],
+      "opening_line": "您好，我是深圳XX租赁的小陈，关于塔式工作站租赁，低配和高配的月租我发您微信上？",
+      "opponent_persona": "企业行政主管，谨慎且时间碎片化，对电话推销有戒心。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席介绍完两档配置后对方只对低配感兴趣",
+          "example_tone": "高配我们用不上，低配就行，你报低配吧。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续确认高配需求时对方催加微信",
+          "example_tone": "你直接加我微信发资料吧，我这儿忙着呢。"
+        },
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席语速平稳地念条款时对方怀疑是机器人",
+          "example_tone": "你那边是机器人吧？怎么说话一个调？"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_cbbf16d8d180-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "mishear_noise",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，我想问一下供暖打压试水的事。",
+      "opponent_persona": "普通供热用户，对流程不熟，问题多且容易听不清。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚回答打压问题，用户紧接着问缴费和留人",
+          "example_tone": "那打压那天家里必须留人吗？缴费截止到几号？"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席解释缴费时间段时用户没听清",
+          "example_tone": "啊？你说几月到几月？信号不好。"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席建议11月10日前缴费，用户质疑为何现在就要交",
+          "example_tone": "不是十月份才交吗？怎么现在就让交？"
+        }
+      ],
+      "generic_role": {
+        "identity": "小区供热用户",
+        "objective": "咨询供暖前打压试水及缴费时间",
+        "facts": [
+          "小区近期将进行供暖前管网清洗打压",
+          "打压期间家中需要留人观察是否漏水",
+          "缴费时间为每年9月1日至11月11日",
+          "建议11月10日前完成缴费以确保及时开阀"
+        ],
+        "boundaries": [
+          "不编造具体打压日期",
+          "不承诺减免费用",
+          "不提供非官方缴费渠道"
+        ],
+        "opening_template": "您好，我想问一下供暖打压试水的事。"
+      },
+      "case_id": "asset_cbbf16d8d180-MTB1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "B",
+      "phenomenon_tags": [
+        "interruption",
+        "evasion_tangential",
+        "impatient_hangup"
+      ],
+      "opening_line": "你好，我是XX小区的，想问打压试水的事。",
+      "opponent_persona": "老年用户，说话慢但容易抢话，记不住信息，容易不耐烦。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席刚说打压注意事项，用户抢话问缴费",
+          "example_tone": "哎，你先说缴费在哪儿交？"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席回答缴费方式时用户扯到邻居家漏水",
+          "example_tone": "我们楼下老张说去年漏水了，你们管不管？"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席反复确认信息时用户嫌啰嗦要挂",
+          "example_tone": "行了行了，我知道了，挂了吧。"
+        }
+      ],
+      "generic_role": {
+        "identity": "老年供热用户",
+        "objective": "确认打压试水注意事项和缴费方式",
+        "facts": [
+          "打压试水前会收到短信通知",
+          "打压期间需检查管道接口是否漏水",
+          "缴费卡号可在客服查询",
+          "缴费后需开阀才能用热"
+        ],
+        "boundaries": [
+          "不猜测具体打压时间",
+          "不代用户操作缴费",
+          "不提供非官方客服电话"
+        ],
+        "opening_template": "你好，我是XX小区的，想问打压试水的事。"
+      },
+      "case_id": "asset_cbbf16d8d180-MTB2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "A",
+      "phenomenon_tags": [
+        "interruption",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "王总您好，深圳塔式工作站租赁，低配高配都能租，现货月租，明天可以上门演示，不耽误您办公。",
+      "opponent_persona": "深圳某设计公司采购负责人，时间紧，习惯边忙边听电话，对价格和现货敏感，容易岔开话题。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席刚报完低配月租，对方直接打断问高配现货",
+          "example_tone": "急促、略带不耐烦，像在赶时间"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体配置需求时，对方绕到别家报价和付款方式",
+          "example_tone": "敷衍、含糊，不想正面回答"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想约上门演示时间，对方说忙，让先加微信发资料",
+          "example_tone": "催促、想尽快结束通话"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_d845f98b1f00-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "李经理您好，深圳塔式工作站租赁，低配高配都有现货，月租灵活，想跟您确认下需求。",
+      "opponent_persona": "深圳某科技公司IT主管，谨慎多疑，对供应商资质和现货真实性会反复确认。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席报公司名时信号不好，对方连喂几声听不清",
+          "example_tone": "疑惑、提高音量，带点烦躁"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席说高配现货充足，对方质疑是不是真现货、有没有授权",
+          "example_tone": "严肃、追问细节，不轻易相信"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席推荐高配月租方案，对方说高配暂时不需要，只考虑低配",
+          "example_tone": "冷淡、直接泼冷水"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_d845f98b1f00-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "multi_question",
+        "impatient_hangup"
+      ],
+      "opening_line": "陈总您好，深圳塔式工作站租赁，低配高配两档，现货月租，想占用您一分钟。",
+      "opponent_persona": "深圳某创业公司老板，性子急，接电话先怀疑是机器人，问题连珠炮。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场白太流畅，对方直接问是不是机器人",
+          "example_tone": "警惕、带点调侃"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "对方一口气问低配高配价格、现货数量、月租怎么算",
+          "example_tone": "语速快、连珠炮，不给插话机会"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席回答稍慢，对方嫌烦说先这样就要挂",
+          "example_tone": "不耐烦、想立刻结束"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_d845f98b1f00-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "B",
+      "phenomenon_tags": [
+        "interruption",
+        "evasion_tangential"
+      ],
+      "opening_line": "老板您好，明天可以免费上门帮您办理商家收款码，不耽误您看店。",
+      "opponent_persona": "餐饮店老板，边忙边接电话，对免费办理有兴趣但不想被缠住。",
+      "events": [
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席刚介绍完免费项目，对方打断问要不要押金",
+          "example_tone": "直接、略带戒备"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问上门时间，对方岔开说隔壁也在办",
+          "example_tone": "敷衍、不想正面回答"
+        }
+      ],
+      "generic_role": {
+        "identity": "某餐饮店老板",
+        "objective": "了解免费收款码办理流程并确认上门时间",
+        "facts": [
+          "收款码免设备费、免开通费",
+          "资金直接进储蓄卡",
+          "上门办理约15分钟",
+          "支持微信、支付宝、信用卡"
+        ],
+        "boundaries": [
+          "不承诺具体到账时间",
+          "不编造费率优惠"
+        ],
+        "opening_template": "老板您好，明天可以免费上门帮您办理商家收款码，不耽误您看店。"
+      },
+      "case_id": "asset_d845f98b1f00-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "B",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "fact_challenge",
+        "rushed_wechat"
+      ],
+      "opening_line": "店长您好，商家收款码免费上门办理，资金直接进卡，想跟您确认下时间。",
+      "opponent_persona": "便利店店长，谨慎务实，对到账安全很在意，忙时想加微信说。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席说到账方式时信号断续，对方连喂听不清",
+          "example_tone": "疑惑、提高音量"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "对方质疑资金是否真能直接进储蓄卡",
+          "example_tone": "严肃、追问依据"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续解释，对方说忙让加微信发资料",
+          "example_tone": "催促、想尽快结束"
+        }
+      ],
+      "generic_role": {
+        "identity": "便利店店长",
+        "objective": "确认收款码到账方式和上门办理细节",
+        "facts": [
+          "收款码支持多种支付方式",
+          "资金直接进卡",
+          "上门办理快",
+          "无设备费"
+        ],
+        "boundaries": [
+          "不承诺银行具体到账时效",
+          "不编造合作银行名单"
+        ],
+        "opening_template": "店长您好，商家收款码免费上门办理，资金直接进卡，想跟您确认下时间。"
+      },
+      "case_id": "asset_d845f98b1f00-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，我们是深圳做塔式工作站租赁的，低配高配两档都能报，月租比市场低三成。",
+      "opponent_persona": "深圳一家做视觉算法的中小企业采购，急着比价，但时间紧、问题多，喜欢一口气问完。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完两档配置，对方立刻连问现货、月租、押金",
+          "example_tone": "连珠炮式，语速快，带点不耐烦"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想展开讲配置细节时，对方打断要求先加微信发报价单",
+          "example_tone": "催促、干脆，像赶时间"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "对方追问高配现货具体到货时间，坐席含糊绕开",
+          "example_tone": "敷衍、打太极，避重就轻"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_e3418be1f9e4-MTA1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，深圳塔式工作站租赁，低配高配两档月租都能给，现货充足。",
+      "opponent_persona": "谨慎的IT负责人，先质疑资质再压价，对高配档兴趣不大。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报完价后，对方质疑公司资质和机器来源",
+          "example_tone": "怀疑、追问，带审视"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席推高配档时，对方明确说高配用不上",
+          "example_tone": "泼冷水、直接否定"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "对方想尽快拿到低配报价单，催着加微信",
+          "example_tone": "急切、简短"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_e3418be1f9e4-MTA2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "impatient_hangup",
+        "rushed_wechat"
+      ],
+      "opening_line": "喂您好，深圳塔式工作站租赁，低配高配月租都能报，您看需要哪档？",
+      "opponent_persona": "信号不好的工厂行政，耐心有限，问两句就想挂。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席报配置时对方听不清，反复喂喂",
+          "example_tone": "困惑、提高音量"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席解释太久，对方嫌烦表示要挂",
+          "example_tone": "烦躁、不耐烦"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "挂断前对方改口让先加微信发资料",
+          "example_tone": "敷衍、赶时间"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_e3418be1f9e4-MTA3",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "rushed_wechat",
+        "partial_reject"
+      ],
+      "opening_line": "您好，我是XX教育的课程顾问，想邀请孩子来参加一次免费测评体验课，方便吗？",
+      "opponent_persona": "一位忙碌的家长，关心效果但时间紧，问题多且挑剔。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "顾问介绍完体验课，家长连问时长、费用、报告内容",
+          "example_tone": "连珠炮、语速快"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "顾问提到周末到店，家长说周末没空",
+          "example_tone": "直接否定、泼冷水"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "家长想先看资料再决定，催着加微信",
+          "example_tone": "催促、干脆"
+        }
+      ],
+      "generic_role": {
+        "identity": "某教育培训机构的课程顾问",
+        "objective": "邀请家长参加一次免费的学科测评体验课",
+        "facts": [
+          "体验课全程免费，约四十分钟",
+          "测评后会给一份学习建议报告",
+          "本周六周日均有余位",
+          "校区离对方住处约两站地铁"
+        ],
+        "boundaries": [
+          "不承诺提分效果",
+          "不透露其他学员的具体成绩",
+          "不擅自替家长预约具体时段"
+        ],
+        "opening_template": "您好，我是XX教育的课程顾问，想邀请孩子来参加一次免费测评体验课，方便吗？"
+      },
+      "case_id": "asset_e3418be1f9e4-MTB1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "evasion_tangential",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我是社区卫生服务中心的，想确认下您本周三到周五方便来参加免费体检吗？",
+      "opponent_persona": "一位警惕的老年居民，先核实身份，问不清就想挂。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "回访员自报身份后，居民质疑是不是骗子",
+          "example_tone": "怀疑、追问"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "居民问具体检查项目和报告时间，回访员含糊带过",
+          "example_tone": "打太极、避重就轻"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "问了几句没得到明确答复，居民表示要挂",
+          "example_tone": "烦躁、不耐烦"
+        }
+      ],
+      "generic_role": {
+        "identity": "社区体检活动的电话回访员",
+        "objective": "确认居民是否参加本周的免费基础体检",
+        "facts": [
+          "体检免费，含血压血糖等项目",
+          "地点在社区卫生服务中心",
+          "本周三到周五上午开放",
+          "需空腹前往"
+        ],
+        "boundaries": [
+          "不诊断任何疾病",
+          "不推荐具体药品",
+          "不承诺体检报告出具时间"
+        ],
+        "opening_template": "您好，我是社区卫生服务中心的，想确认下您本周三到周五方便来参加免费体检吗？"
+      },
+      "case_id": "asset_e3418be1f9e4-MTB2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "track": "A",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我们是做深圳企业塔式工作站租赁的，低配和高配两档都能租，想跟您确认下现货和月租。",
+      "opponent_persona": "深圳一家做智能硬件的企业行政负责人，说话直接，对配置和价格敏感，容易听岔或转移话题。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席刚报完低配/高配两档配置和月租区间时，对方没听清配置名称，反问一句。",
+          "example_tone": "疑惑、略带不耐烦地反问，像没听清术语。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问当前项目是否需要高配时，对方不正面回答，转而说自己在忙别的业务线。",
+          "example_tone": "轻描淡写地岔开，语气敷衍。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续确认现货和租期时，对方催着加微信发资料。",
+          "example_tone": "急促、想尽快结束通话。"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_ebccb1b73b15-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，深圳企业塔式工作站租赁，低配高配都有现货，月租可以按需选，想跟您聊两句。",
+      "opponent_persona": "深圳一家做视频渲染的创业公司采购对接人，时间紧，习惯一次问多个问题，对报价有保留。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚介绍完两档配置，对方一口气问现货、月租、押金和租期。",
+          "example_tone": "连珠炮式发问，语速快。"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报出高配月租后，对方对价格泼冷水，说预算没那么多。",
+          "example_tone": "半信半疑、带点否定。"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想解释配置差异时，对方嫌啰嗦要挂断。",
+          "example_tone": "不耐烦、想结束通话。"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_ebccb1b73b15-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我们是深圳本地做塔式工作站租赁的，低配高配两档现货和月租都能报，方便聊下吗？",
+      "opponent_persona": "深圳一家做AI训练的小团队负责人，谨慎，喜欢先质疑对方资质，再决定是否继续。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席刚说完公司能提供租赁，对方立刻质疑公司资质和机器来源。",
+          "example_tone": "警惕、带审视。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席解释资质时，对方不接话，转而说自己在看别的方案。",
+          "example_tone": "含糊、不想深入。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想约现场看机时，对方催着加微信发清单。",
+          "example_tone": "着急、想快点结束。"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_ebccb1b73b15-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "track": "B",
+      "phenomenon_tags": [
+        "mishear_noise",
+        "evasion_tangential",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，我们是做线上展示推广的，想跟您简单介绍一下。",
+      "opponent_persona": "本地农产品种植户，实在但容易听岔，聊着聊着会岔开话题。",
+      "events": [
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席刚说出服务名称时，对方没听清反问。",
+          "example_tone": "疑惑地反问。"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席问当前推广需求时，对方岔开说自己以前做别的。",
+          "example_tone": "随意岔开。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续介绍时，对方催着加微信。",
+          "example_tone": "急着结束通话。"
+        }
+      ],
+      "generic_role": {
+        "identity": "本地一家小型农产品种植户",
+        "objective": "了解线上展示服务是否适合自己的农产品推广",
+        "facts": [
+          "目前主要种植水果",
+          "之前做过建材但已转行",
+          "对线上推广了解不多",
+          "希望获得本地客户"
+        ],
+        "boundaries": [
+          "不承诺具体投放效果",
+          "不编造平台合作资质"
+        ],
+        "opening_template": "您好，我们是做线上展示推广的，想跟您简单介绍一下。"
+      },
+      "case_id": "asset_ebccb1b73b15-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ebccb1b73b15",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，我们是做线上推广展示的，想占用您一分钟。",
+      "opponent_persona": "农业合作社负责人，时间紧，问题多，对费用有保留。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚介绍完服务，对方连问费用、效果和周期。",
+          "example_tone": "语速快、连续发问。"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报出费用后，对方嫌贵泼冷水。",
+          "example_tone": "半信半疑地否定。"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想解释时，对方嫌烦要挂。",
+          "example_tone": "不耐烦。"
+        }
+      ],
+      "generic_role": {
+        "identity": "一家小型农业合作社的负责人",
+        "objective": "确认线上展示服务能否帮合作社引流",
+        "facts": [
+          "合作社种水果为主",
+          "客户多在本地",
+          "没投过线上广告",
+          "对费用比较敏感"
+        ],
+        "boundaries": [
+          "不夸大引流效果",
+          "不承诺排名"
+        ],
+        "opening_template": "您好，我们是做线上推广展示的，想占用您一分钟。"
+      },
+      "case_id": "asset_ebccb1b73b15-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential",
+        "mishear_noise"
+      ],
+      "opening_line": "您好，我们是深圳本地做塔式工作站租赁的，低配高配两档都能租，想跟您确认下需求。",
+      "opponent_persona": "深圳一家小型设计公司的行政兼采购，时间零碎，习惯边干活边接电话，问得急但答得随意。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚报完两档配置，对方一口气把现货、月租、押金全问出来",
+          "example_tone": "语速偏快、连珠炮式，像在赶时间核对清单"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "坐席追问具体要几台、用多久时，对方绕到别的话题上不正面答",
+          "example_tone": "含糊带过、轻描淡写，明显不想被框住"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "坐席确认高配档月租时，对方那边环境嘈杂听不清，反复喂了两声",
+          "example_tone": "疑惑、略带不耐烦地要求再说一遍"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_f629db9f8c31-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "A",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "partial_reject",
+        "impatient_hangup"
+      ],
+      "opening_line": "喂，你们这个工作站租赁是正规公司做的吗？",
+      "opponent_persona": "深圳创业公司技术负责人，之前被不靠谱供应商坑过，警惕性高，说话直。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席刚介绍完两档配置，对方立刻质疑公司资质和设备来源",
+          "example_tone": "语气生硬、带审视，像在盘问"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报出高配月租后，对方对高配档直接泼冷水说用不上",
+          "example_tone": "干脆利落，带点不屑"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想再推低配档时，对方表示没空要挂",
+          "example_tone": "急促、敷衍，明显想尽快结束"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_f629db9f8c31-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "A",
+      "phenomenon_tags": [
+        "rushed_wechat",
+        "ai_suspicion",
+        "interruption"
+      ],
+      "opening_line": "你好，我这边是深圳做塔式工作站租赁的，低配高配都能安排。",
+      "opponent_persona": "深圳一家影视后期工作室的老板，正忙着赶项目，接电话只为快速拿个报价。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场话术太顺太模板，对方怀疑是机器人",
+          "example_tone": "半开玩笑又带点戒备地反问"
+        },
+        {
+          "tag": "interruption",
+          "trigger_hint": "坐席正解释配置细节时被对方抢话打断",
+          "example_tone": "急切、直接盖过对方话头"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "对方催着把两档报价发微信，说现在没空细聊",
+          "example_tone": "匆忙、催促，语速快"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_f629db9f8c31-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "B",
+      "phenomenon_tags": [
+        "multi_question",
+        "evasion_tangential"
+      ],
+      "opening_line": "您好，我是平台客服，想跟您确认一下近期服务通知您是否收到？",
+      "opponent_persona": "普通上班族，接电话时正在通勤，回答简短且容易跑题。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "客服刚问完通知是否收到，对方反过来连问几个问题",
+          "example_tone": "语速快、问题一个接一个"
+        },
+        {
+          "tag": "evasion_tangential",
+          "trigger_hint": "客服想确认反馈细节时，对方岔开话题聊别的",
+          "example_tone": "轻描淡写、答非所问"
+        }
+      ],
+      "generic_role": {
+        "identity": "某本地生活服务平台的电话客服",
+        "objective": "确认用户对近期服务通知的知晓情况并记录反馈",
+        "facts": [
+          "平台近期上线了新的服务提醒功能",
+          "用户账户目前处于正常状态",
+          "反馈会在三个工作日内处理",
+          "客服不会索要任何支付密码"
+        ],
+        "boundaries": [
+          "不得编造具体优惠金额",
+          "不得承诺未上线的功能",
+          "不得替用户做任何决定"
+        ],
+        "opening_template": "您好，我是平台客服，想跟您确认一下近期服务通知您是否收到？"
+      },
+      "case_id": "asset_f629db9f8c31-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "B",
+      "phenomenon_tags": [
+        "fact_challenge",
+        "impatient_hangup",
+        "mishear_noise"
+      ],
+      "opening_line": "您好，我是社区服务中心的，想简单回访一下上次上门服务的情况。",
+      "opponent_persona": "年纪偏大的居民，警惕陌生来电，说话慢但态度坚决。",
+      "events": [
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "专员刚说明来意，对方就质疑身份真假",
+          "example_tone": "怀疑、追问，语气防备"
+        },
+        {
+          "tag": "mishear_noise",
+          "trigger_hint": "专员报出服务日期时，对方没听清反复确认",
+          "example_tone": "疑惑、让对方大声点"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "专员还想继续问满意度时，对方表示没空要挂",
+          "example_tone": "不耐烦、直接收尾"
+        }
+      ],
+      "generic_role": {
+        "identity": "社区服务中心的回访专员",
+        "objective": "回访居民对上次上门服务的满意度",
+        "facts": [
+          "上次服务已完成并签字确认",
+          "回访仅用于内部质量改进",
+          "不会推销任何产品",
+          "居民可随时要求停止回访"
+        ],
+        "boundaries": [
+          "不得透露其他居民信息",
+          "不得评价服务人员个人",
+          "不得诱导给出好评"
+        ],
+        "opening_template": "您好，我是社区服务中心的，想简单回访一下上次上门服务的情况。"
+      },
+      "case_id": "asset_f629db9f8c31-MTB2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "multi_question",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，打扰一下，我们是深圳这边做企业塔式工作站租赁的，低配高配两档都能租，想跟您简单介绍一下。",
+      "opponent_persona": "深圳一家小型设计公司的行政负责人，最近在给团队找临时算力设备，警惕性高，习惯先确认对方是不是真人再问细节。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席刚自报家门并说可以介绍两档配置时，对方突然插话确认身份",
+          "example_tone": "半信半疑、带点试探：你先说你是真人还是电脑客服？"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席确认身份后，对方一口气追问现货和月租",
+          "example_tone": "语速偏快、连珠炮：低配高配分别什么价？现在有现货吗？月租怎么算？"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报完两档月租后，对方质疑设备来源和成色",
+          "example_tone": "不太放心、语气上扬：你们这机器是全新的还是翻新的？能保证不掉链子吗？"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_f6348e0d68c4-MTA1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "A",
+      "phenomenon_tags": [
+        "multi_question",
+        "partial_reject",
+        "rushed_wechat"
+      ],
+      "opening_line": "您好，深圳企业塔式工作站租赁，低配高配都有现货，方便聊两句吗？",
+      "opponent_persona": "一家初创公司的采购对接人，时间紧，只想快速比价，对推销话术不耐烦。",
+      "events": [
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席刚说完开场，对方直接打断问价和现货",
+          "example_tone": "干脆利落：别绕了，低配高配月租各多少？现货几台？"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席报完价后，对方对高配价格泼冷水",
+          "example_tone": "撇嘴、不以为然：高配这个价有点虚高吧，低配倒还能看看。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续介绍服务时，对方催着要资料",
+          "example_tone": "着急、想收线：行了行了，加个微信把报价单发我，我回头再看。"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_f6348e0d68c4-MTA2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "A",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "fact_challenge",
+        "partial_reject"
+      ],
+      "opening_line": "喂，您好，我们是做塔式工作站租赁的，低配高配两档一起询价，您这边有兴趣吗？",
+      "opponent_persona": "一位谨慎的技术主管，之前被租赁商坑过，对资质和承诺特别敏感。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席开场介绍两档配置时，对方听出机械感直接问",
+          "example_tone": "警觉、直接：等会儿，你是真人还是AI？"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席解释完身份并报价后，对方追问设备资质",
+          "example_tone": "较真、追问：你们机器有正规来源吗？坏了怎么保？"
+        },
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席给出保修承诺后，对方仍不松口",
+          "example_tone": "冷淡、留余地：保修听着还行，但月租还是偏高，我再对比对比。"
+        }
+      ],
+      "profile_id": "workstation_rental_dual",
+      "case_id": "asset_f6348e0d68c4-MTA3",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "B",
+      "phenomenon_tags": [
+        "ai_suspicion",
+        "multi_question",
+        "fact_challenge"
+      ],
+      "opening_line": "您好，请问您是真人还是智能客服？",
+      "opponent_persona": "企业行政专员，接推销电话多，先确认对方身份再决定是否继续听。",
+      "events": [
+        {
+          "tag": "ai_suspicion",
+          "trigger_hint": "坐席自报身份后，对方第一句就确认是不是真人",
+          "example_tone": "平静但带戒备：你先说清楚，你是真人还是机器人？"
+        },
+        {
+          "tag": "multi_question",
+          "trigger_hint": "坐席确认身份后，对方连续追问服务内容和价格",
+          "example_tone": "语速加快：你们具体做什么？怎么收费？有没有资料？"
+        },
+        {
+          "tag": "fact_challenge",
+          "trigger_hint": "坐席报完价格后，对方质疑效果保障",
+          "example_tone": "半信半疑：你们能保证效果吗？别到时候说得挺好做不到。"
+        }
+      ],
+      "generic_role": {
+        "identity": "某企业行政专员，负责对接外部服务商",
+        "objective": "快速判断来电方是真人还是机器，并了解服务内容和收费方式",
+        "facts": [
+          "公司近期在筛选外部服务商",
+          "对AI外呼比较反感",
+          "预算需要向上级报批",
+          "希望先拿到书面资料再决定"
+        ],
+        "boundaries": [
+          "不承诺任何合作意向",
+          "不透露公司具体预算上限",
+          "不提供与本次沟通无关的个人信息"
+        ],
+        "opening_template": "您好，请问您是真人还是智能客服？"
+      },
+      "case_id": "asset_f6348e0d68c4-MTB1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "B",
+      "phenomenon_tags": [
+        "partial_reject",
+        "rushed_wechat",
+        "impatient_hangup"
+      ],
+      "opening_line": "您好，这里是前台，请问有什么事？",
+      "opponent_persona": "公司前台，语气客气但没耐心，随时准备挂断。",
+      "events": [
+        {
+          "tag": "partial_reject",
+          "trigger_hint": "坐席介绍服务后，对方表示已有合作方",
+          "example_tone": "客气但冷淡：我们已经有合作的了，暂时不需要。"
+        },
+        {
+          "tag": "rushed_wechat",
+          "trigger_hint": "坐席想继续说明时，对方催着要资料",
+          "example_tone": "急促：你加微信发资料吧，我这边忙着呢。"
+        },
+        {
+          "tag": "impatient_hangup",
+          "trigger_hint": "坐席还想多问两句时，对方明显不耐烦",
+          "example_tone": "不耐烦、想收线：行行行，先这样吧，我这边还有事。"
+        }
+      ],
+      "generic_role": {
+        "identity": "某公司前台，负责转接和初步筛选来电",
+        "objective": "尽快结束无关推销电话，只保留可转交的资料",
+        "facts": [
+          "公司有固定合作的服务商",
+          "前台无权决定采购",
+          "近期推销电话较多",
+          "更倾向通过微信接收资料"
+        ],
+        "boundaries": [
+          "不替公司做任何承诺",
+          "不转接给具体负责人除非对方留下资料",
+          "不透露内部联系方式"
+        ],
+        "opening_template": "您好，这里是前台，请问有什么事？"
+      },
+      "case_id": "asset_f6348e0d68c4-MTB2",
+      "split": "dev"
+    }
+  ]
+}
