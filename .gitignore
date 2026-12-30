@@ -32,3 +32,9 @@ scripts/llm-eval/.env.local
 
 # Agent 工具临时产物
 .task/
+.archify/
+.zcode-share/
+
+# 真实通话录音不进仓库（含供应商原声，仓库公开）；文档只保留引用
+*.wav
+*.bak-v2
