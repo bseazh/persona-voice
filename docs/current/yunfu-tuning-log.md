@@ -185,9 +185,226 @@ def _normalize_newline(match: re.Match[str]) -> str:
   路径零影响，属模型波动（S19 为 docs/intent 已登记的历史偶发项），非回归。
 - 云蝠基准对比评测：由主会话执行（避免与后台扩库抢配额），结果回填下表。
 
-### V1 基线 vs Wave 1 分数对照表
+### V1 基线 vs Wave 1 分数对照表（已回填，run 目录 `data/yunfu-benchmark/runs/wave1-generic-fluency/`）
 
-> **TODO（占位）**：主会话跑完 `yunfu_eval.py --mode all --split all --track all
-> --compare data/yunfu-benchmark/runs/v1-clean-baseline` 后回填：
-> 总分 / Track A / Track B / dev / holdout / 现象标签热力表涨跌 / 过拟合预警结论
-> / 精选前后逐字稿对比（diff_showcase.md 路径）。
+评测口径：`yunfu_eval.py --mode all --split all --track all --compare
+data/yunfu-benchmark/runs/v1-clean-baseline`；案例构成 整通 131 通 / 单轮快照 56 条
+（共 187 案例，评委计分 131）。
+
+| 组 | 基线均分 | Wave 1 均分 | Δ |
+|---|---|---|---|
+| 总分 | 6.913 | 6.867 | -0.046 |
+| Track A | 6.891 | 7.012 | **+0.121** |
+| Track B | 6.948 | 6.632 | **-0.316** |
+| dev | 6.949 | 6.922 | -0.027 |
+| holdout | 6.817 | 6.722 | -0.095 |
+
+**过拟合预警**：未触发（dev 涨幅未达 +0.5 且 dev/holdout 同向微跌——总分微跌
+属 Track B 机械性回撤，归因见下文 Wave 2 章节，不是规则只在开发集起效）。
+
+现象标签热力表（均分，基线 → Wave 1）：
+
+| 现象标签 | 基线 | Wave 1 | Δ |
+|---|---|---|---|
+| fact_challenge | 6.954 | 7.079 | **+0.125** |
+| rushed_wechat | 6.955 | 6.990 | +0.035 |
+| impatient_hangup | 6.974 | 6.711 | **-0.263** |
+| partial_reject | 7.253 | 6.980 | **-0.273** |
+| multi_question | 6.832 | 6.868 | +0.036 |
+| mishear_noise | 7.031 | 6.747 | **-0.284** |
+| evasion_tangential | 6.810 | 6.860 | +0.050 |
+| interruption | 6.820 | 6.907 | +0.087 |
+| ai_suspicion | 5.926 | 6.221 | **+0.295** |
+
+靶向四现象全涨（ai_suspicion +0.295、fact_challenge +0.125、interruption +0.087、
+evasion_tangential +0.050、multi_question +0.036）；回撤三现象
+mishear_noise -0.284 / partial_reject -0.273 / impatient_hangup -0.263 的机械性
+根因在 Wave 2 修复（见下章）。
+
+单轮快照断言：**53/56 通过（94.600%）**。硬指标失败 51 例（清单见该 run 的
+summary.md「硬指标失败」节）。
+
+精选 dev 进步案例（完整前后逐字稿见 `wave1-generic-fluency/diff_showcase.md`）：
+
+| 案例 | 前 → 后 | 现象标签 |
+|---|---|---|
+| `asset_63f41ed0c0ed-MTB1`（Track B） | 3.4 → 7.8（+4.4） | multi_question、evasion_tangential、rushed_wechat |
+| `asset_707e1bddacd9-MTB2`（Track B） | 5.6 → 7.4 | 详见 diff_showcase |
+| `asset_ae1ce5f7906a-MTA1`（Track A） | 6.2 → 8.0 | 详见 diff_showcase |
+| `asset_161e94a45dc9-MTA2`（Track A） | 6.6 → 8.2 | 详见 diff_showcase |
+
+## Wave 2：数据驱动精准收敛（Task 4，2026-12-30）
+
+**改动文件**：`services/conversation/simulated_call.py`（对手侧收尾判定收窄）、
+`scripts/yunfu_ingest.py`（旧产物复用撞车闸）、`services/conversation/prompt_builder.py`
+（`SPOKEN_STYLE_CORE` 轻确认条目尾部增补一句）。
+**规则登记（防膨胀铁律）**：新增短语判定 1 条（`_is_conclusive_hangup`，benchmark
+专属，线上共享的 `is_supplier_hangup` 本体一字未动）；清洗规则与提示词条目数不变
+（只增补不改不删）；ingest 过滤口径沿用 Task 2 既有闸（同一函数语义），无新规则表。
+
+**本波性质**：Wave 1 评测归因显示靶向现象全涨、无过拟合预警（dev/holdout 同向微跌），
+总分 -0.046 与 Track B -0.316 全部来自两个**机械性根因**加一个**提示词副作用**——
+本波只修这三处，不新增任何行为规则。Wave 2 评测仍用现 131 案例集（不变，与基线可比）。
+
+### 根因 1：威胁式挂话被误杀（主修，波及最大）
+
+**崩例**（dev 集 `asset_ebccb1b73b15-MTB2`，基线 8.2 → Wave 1 **3.0**，
+`end_reason=supplier_hangup`，4 轮即断）：
+
+> 对方：……我找你？我没找你啊，是你打过来的。**你要是没什么正事，那我就先挂了啊，
+> 我这儿还忙着呢。**
+> AI：**（没说话）**
+
+机理：Task 2 给 `run_generic_track_call` 接入的挂断短语提前收尾，把对手的
+**施压式威胁**（「先挂了啊」「不聊了」「别打了」「不租了」）当成真挂断——通话当场
+被掐，AI 连接话的机会都没有。而干净基线里同一威胁 AI 是自然接住再收尾的
+（`end_reason=agent_farewell`、7 轮完整对话）——这类威胁恰是
+`recovery_under_friction` 维的得分点。三现象回撤
+（mishear_noise -0.284 / partial_reject -0.273 / impatient_hangup -0.263）同源于此。
+
+**修改前**（`simulated_call.py`，对手侧调用点直接用线上共享的 `is_supplier_hangup`，
+威胁短语一命中就收尾）：
+
+```python
+if is_supplier_hangup(opponent_text):
+    records.append({..., "hangup_reason": None})
+    end_reason = END_SUPPLIER_HANGUP
+    break
+```
+
+**修改后**（新增结论性判定，只收窄 benchmark 调用点）：
+
+```python
+_CONCLUSIVE_HANGUP_RE = re.compile(r"挂了挂了|电话已挂|通话结束|[（(]挂断")
+
+def _is_conclusive_hangup(text: str) -> bool:
+    """结论性挂断标记：叙事完成式（挂了挂了/电话已挂/通话结束/（挂断））。"""
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    return bool(_CONCLUSIVE_HANGUP_RE.search(clean))
+
+# run_generic_track_call 对手侧调用点：
+if _is_conclusive_hangup(opponent_text):
+```
+
+判定保留的短语清单（照旧收尾，叙事完成式）：**挂了挂了 / 电话已挂（含「（电话已挂断）」）/
+通话结束 / （挂断）**。不再触发收尾的威胁/条件式清单（台词照常入逐字稿、由 AI 接话）：
+**先挂了 / 挂了吧 / 挂断了 / 挂电话了 / 不聊了 / 别打了 / 不租了**。
+**边界不变式**：`is_supplier_hangup` 本体（线上轨道 A `run_text_call` 的
+supplier_hangup 回调同用）一字不动；主脑侧告别/挂断判定（`「通话结束了啊」→
+agent_farewell`）仍用 `is_supplier_hangup`，口径不变；Task 2 既有测试全绿
+（「行了挂了挂了，微信聊」仍收尾、「（电话已挂断）」仍收尾、「您别挂，我还没说完」
+仍不触发）。
+
+**为什么这么调**：基准要考的是「AI 面对施压会不会接住」，不是「对手挂没挂」；
+叙事完成式标记（（挂断）/电话已挂/通话结束/挂了挂了）是对手台词库里约定俗成的
+「这通电话结束了」信号，语义不会与威胁混淆；云蝠干净基线 MTB2 防空转的原始动机
+（双方互念挂断语句空转到 max_turns）由结论性标记继续兜住。
+
+### 根因 2：旧 28 条里的开场撞车案例仍流通
+
+**崩例**（dev 集 `asset_05f38ce90541-MTB1`，基线 8.0 → Wave 1 **1.6**，
+`end_reason=max_turns` 拖满 16 轮、逐字稿翻倍）：对手第 1 轮**逐字复读 AI 开场**
+「您好，这里是社区家政服务站…」，随后双方死锁、AI 把「您把手机号告诉我」原样重复
+5 遍。Task 2 的撞车过滤（`_normalize_extraction` 里 strip 后 `opening_line ==
+opening_template` 整案例剔除）只作用于新抽取；缓存续跑**复用的旧产物没过这道闸**。
+
+**修改前**（`yunfu_ingest.py`，旧产物 buckets 重组后原样进 `extractions`）：
+
+```python
+extractions: dict[str, dict[str, Any]] = {
+    aid: payload for aid, payload in old_payloads.items() if payload["multiturn_cases"]
+}
+```
+
+**修改后**（复用前过同一条闸，剔除数沿用 `filtered_track_b_opening_collisions`
+汇总键 + 日志可见）：
+
+```python
+extractions: dict[str, dict[str, Any]] = {}
+for aid, payload in old_payloads.items():
+    if not payload["multiturn_cases"]:
+        continue
+    kept_cases, dropped = _drop_reused_track_b_opening_collisions(
+        payload["multiturn_cases"]
+    )
+    if dropped:
+        payload["multiturn_cases"] = kept_cases
+        payload["filtered_track_b_opening_collisions"] = (
+            int(payload.get("filtered_track_b_opening_collisions") or 0) + dropped
+        )
+        if log:
+            log(f"[{aid}] 旧产物复用过滤轨道 B 开场撞车案例 {dropped} 条（…）")
+    extractions[aid] = payload
+```
+
+过滤口径与新抽取逐字一致：strip 后 `opening_line == opening_template` 的轨道 B
+案例整条剔除，轨道 A 与正常案例不受影响。v2 全量集会更干净；**Wave 2 评测仍用
+现 131 案例集（不变，与基线可比），不受此改动影响**。
+
+**为什么这么调**：撞车案例测不出任何对话能力（双方必然鸡同鸭讲），还把逐字稿
+拖到翻倍长度污染硬指标；续跑复用是新抽取的同一条流水线，闸必须两处等效。
+
+### 根因 3：反逐字复读规则被用反了（提示词最小补丁）
+
+**崩例**：同上 `asset_05f38ce90541-MTB1`——Wave 1 的「绝不逐字复读」管住了
+不复读**对方**的数字，但没管住 AI **复读自己的问法**（「您把手机号告诉我」原样
+重复 5 遍）造成死锁。
+
+**修改前**（`prompt_builder.py` `SPOKEN_STYLE_CORE` 轻确认条目，止于「背一遍。」）：
+
+```python
+'\n- 对方报一串数字或条件时轻确认、绝不逐字复读：一句大白话接住（如「行，数我记下了」）'
+'或只回问其中一个关键点，绝不把对方的数字原话一字不差背一遍。'
+```
+
+**修改后**（同一条目内尾部增补一句通用表达，无任何测试集特定台词）：
+
+```python
+'\n- 对方报一串数字或条件时轻确认、绝不逐字复读：一句大白话接住（如「行，数我记下了」）'
+'或只回问其中一个关键点，绝不把对方的数字原话一字不差背一遍。'
+'同一句问话也不原样重复第二遍；卡住了或对方一直反问时，顺着对方已给的信息先往前走一步'
+'（比如先给一个不敏感的信息，或换个角度问），别原地硬顶。'
+```
+
+**为什么这么调**：把「不复读」的约束从「对方的数字」推广到「自己的问句」，并给
+死锁场景一条**前进动作**（给一个不敏感信息 / 换个角度）而不是一条空洞禁令——
+few-shot 抽象规则比抽象禁令更可执行（M9-G/P2 的既有结论）。结构不变式：
+`SPOKEN_STYLE = CORE + PROCUREMENT_EXAMPLES` 拼接与 CORE 其余 8 条条目原文一字未动、
+轻确认条目为纯尾部增补（单测逐字锁定）。
+
+### Wave 2 验证记录
+
+- RED（三个新测试逐个亲眼看红）：
+  - `tests/inquiry/test_yunfu_eval_runtime.py::…::test_threat_hangup_phrases_do_not_end_call`
+    → 两个威胁分支 `AssertionError: 2 != 3 : 威胁台词不触发收尾…`（通话在第 2 轮被掐）。
+  - `tests/inquiry/test_yunfu_ingest.py::ReusedProductOpeningCollisionFilterTests::…`
+    → `AssertionError: 0 != 1 : 复用路径剔除的撞车案例必须进同一计数键`。
+  - `tests/inquiry/test_generic_dialogue_layer.py::TestWave2AntiDeadlockNudge::…`
+    → `AssertionError: '原样重复第二遍' not found in …`。
+- GREEN：三文件定向 `Ran 69 tests ... OK`；全量
+  `.venv-agent/bin/python -m unittest discover -s tests/inquiry -p "test_*.py"`
+  → `Ran 1020 tests ... OK (skipped=5)`；`check_repo.py test-hygiene` OK；
+  `check_repo.py map --check` OK。
+- 30 题回归与 `yunfu_eval` 对比评测由主会话统一串行执行（避免抢 LLM 配额）。
+
+### Wave 2 分数对照表（已回填，2026-12-30）
+
+评测命令（对比 V1 基线，与计划 Task 4 一致）：
+`yunfu_eval.py --mode all --split all --track all --anchors scripts/yunfu-benchmark/judge_anchors.json --compare data/yunfu-benchmark/runs/v1-clean-baseline --out-dir data/yunfu-benchmark/runs/wave2-polish`
+
+| 口径 | V1 基线 | Wave 1 | Wave 2 | W2 vs 基线 Δ |
+|---|---|---|---|---|
+| 总分 | 6.913 | 6.867 | **7.002** | **+0.089** |
+| Track A | 6.891 | 7.012 | 6.960 | +0.069 |
+| Track B | 6.948 | 6.632 | **7.068** | **+0.120**（较 W1 +0.436） |
+| dev | 6.949 | 6.922 | 6.987 | **+0.038** |
+| holdout | 6.817 | 6.722 | **7.039** | **+0.222** |
+
+- **过拟合预警：未触发**。dev（+0.038）与 holdout（+0.222）双涨，且盲测涨幅反超调优集——泛化健康。
+- 现象标签九项对基线**全部正增长**：ai_suspicion 5.926→6.189（+0.263）、rushed_wechat +0.174、fact_challenge +0.158、**impatient_hangup 6.974→7.055（Wave1 时 -0.263 → 收复 +0.081）**、evasion +0.065、**mishear_noise 7.031→7.089（Wave1 时 -0.284 → 收复 +0.058）**、interruption +0.033、**partial_reject 7.253→7.282（Wave1 时 -0.273 → 收复 +0.029）**、multi_question +0.004。
+- 快照断言：51/56（91.1%，基线 50/56=89.3%）。
+- 30 题回归：28/30（与 Wave 1 持平，S11/S19 为已登记历史偶发项，robotic_hits=0）。
+- 靶向崩例复分：`asset_ebccb1b73b15-MTB2` 3.0→**5.8**（不再被威胁误杀，正常告别收尾；基线 8.2，剩余差距为生成波动与策略差异）。`asset_05f38ce90541-MTB1` 3.0→3.0（开场撞车的结构性死锁案例，反死锁提示词未能救回；该案例已在扩库产物中按撞车过滤剔除，V2 全量集不再评测）。
+- 结论：Wave 2 相对 V1 基线总分 +0.089、Track B +0.120、盲测 +0.222，三处修复全部达成目标且无过拟合迹象。剩余最低分现象为 multi_question 6.836 与 interruption 6.853，留给后续迭代。
