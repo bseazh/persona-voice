@@ -490,3 +490,131 @@ few-shot 抽象规则比抽象禁令更可执行（M9-G/P2 的既有结论）。
 - 硬指标失败 161 例；坏案例（<5.0）15 例，现象集中在 ai_suspicion×10、fact_challenge×7、impatient_hangup×6、evasion_tangential×6、interruption×5、multi_question×5、mishear_noise×4、rushed_wechat×2。
 - **过拟合预警：未触发**。dev（+0.112）与 holdout（+0.048）双涨，调优集涨幅更高，以表内 Δ 为准。
 - 结论：V2 全量集（538 案例）总分 6.999，较 V1 基线 6.913 +0.086；较 Wave 2 部分集 7.002 -0.003；dev +0.112 / holdout +0.048；9 类现象中 6 类较基线正增长，最低为 ai_suspicion 6.173、impatient_hangup 6.836。
+
+## Wave 4（2026-12-31）：挂断口径统一 + 三条口播规则
+
+**改动文件**：挂断口径——`services/conversation/simulated_call.py`、`tests/inquiry/test_simulated_call.py`（提交 `4e04fc3`）；口播规则——`services/task/profiles/packs/spoken_base.md`、`tests/inquiry/test_hotplug_prompt_packs.py`（提交 `33447d9`）。
+
+**规则登记（防膨胀铁律）**：
+- 挂断侧无新增规则表，反而收敛：删除 Wave 2 临时新增的 `_is_conclusive_hangup`，共享的 `is_supplier_hangup` 本体收窄为结论性口径（兜底短语清单删去威胁式/条件式 7 个：「先挂了/挂了吧/挂断了/挂电话了/不聊了/别打了/不租了」），全仓挂断短语判定只此一份。
+- 口播侧新增通用表达方式规则 3 条（锚点词 `一句话带过`/`嘴里能念出来`/`一句完整的话`）；同波净删一条**预先存在**的语义重复旧句（「同一句问话不原样重复第二遍」并入新条后删除）。条目数 7 → 10（三处并入后单条约 101/117/134 字，均触发计划豁免的「>80 字可拆成独立一条」）；`spoken_base.md` 635 → 728 字（≤800 上限，实际加载器 `load_spoken_style_pack` 输出口径）。
+
+### 改动一：挂断判定两轨统一为结论性口径（提交 `4e04fc3`）
+
+**范围修正说明（如实登记，勿过度宣传）**：`is_supplier_hangup` 只在**评测场**（`run_simulated_call` / `run_text_call`）和**网页文字对练**里消费。**真机语音链路（`services/agent/`）不经过这个函数**：真机是主脑自主调 `end_call` / `finish_consultation` 工具挂断（`services/agent/consultation_voice.py:405` 有明确指令「对方明确要求结束或拒绝时必须调用finish_consultation」）。本波修的是**评测尺子**，真机行为不变——真机遇到「先挂了啊」的实际表现要靠真机电话验证，不得把本波改动说成「真机修好了」。
+
+**修改前**（`simulated_call.py`，兜底短语含威胁式/条件式 7 个，与 Wave 2 临时挂的 `_is_conclusive_hangup` 两份判定并存）：
+
+```python
+_SUPPLIER_HANGUP_RE = re.compile(
+    r"先挂了|挂了吧|挂断了|挂电话了|不聊了|别打了|不租了"
+    r"|挂了挂了|电话已挂|通话结束|[（(]挂断"
+)
+
+def is_supplier_hangup(text: str) -> bool:
+    """供应商「挂了」类意图：约定标记优先，兜底短语补充。"""
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    return SUPPLIER_HANGUP_MARKER in clean or bool(_SUPPLIER_HANGUP_RE.search(clean))
+
+_CONCLUSIVE_HANGUP_RE = re.compile(r"挂了挂了|电话已挂|通话结束|[（(]挂断")
+
+def _is_conclusive_hangup(text: str) -> bool:
+    """结论性挂断标记：叙事完成式（挂了挂了/电话已挂/通话结束/（挂断））。"""
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    return bool(_CONCLUSIVE_HANGUP_RE.search(clean))
+```
+
+**修改后**（删 `_SUPPLIER_HANGUP_RE` 与 `_is_conclusive_hangup`，两轨共用一份结论性判定；docstring 详注从略）：
+
+```python
+_CONCLUSIVE_HANGUP_RE = re.compile(r"挂了挂了|电话已挂|通话结束|[（(]挂断")
+
+def is_supplier_hangup(text: str) -> bool:
+    """供应商挂断判定（结论性口径）：约定标记优先，叙事完成式短语补充。…"""
+    clean = (text or "").strip()
+    if not clean:
+        return False
+    return SUPPLIER_HANGUP_MARKER in clean or bool(_CONCLUSIVE_HANGUP_RE.search(clean))
+```
+
+**为什么这么调**：Wave 2 只收窄了 benchmark 调用点、本体未动，同一威胁台词在轨道 A（`run_text_call` 的 supplier_hangup 回调）仍被当真挂断当场掐线——dev 集 asset_ebccb1b73b15-MTB2 实测误掐（基线 8.2 → Wave 1 3.0）。两轨统一后威胁式台词照常入逐字稿交主脑接话（recovery 考点），结论性标记（挂了挂了/电话已挂/通话结束/（挂断））继续兜住「防空转」的原始动机；主脑侧告别判定（`agent_farewell` 口径）仍复用同一函数，口径随统一收窄，威胁不再误触发主脑侧收尾。
+
+**TDD 证据（RED/GREEN）**：
+- RED：`TextLoopGuardTests.test_threat_then_real_hangup_ends_on_second_line` FAIL，`0 != 1`——第一句威胁即掐线，主脑一次都没被调用（brain.calls 0，应 1）。
+- GREEN：`tests.inquiry.test_simulated_call` + `tests.inquiry.test_yunfu_eval_runtime` 全绿；日常回归 `Ran 1040 tests / OK (skipped=5)`（基线 1038 + 新增 2 测试）。
+- 既有测试的规格修正（需求已变，非改预期凑绿，提交说明已写明）：`ImportIsolationTests.test_supplier_hangup_detection` 对「行，那先挂了啊。」的 `assertTrue` 把缺陷锁成了预期，按 Track B 既有规格（`test_threat_hangup_phrases_do_not_end_call`）修正为 `assertFalse`。
+- 计划适配（控制器批准）：新威胁测试台词用「别打了别打了，我们不租了。」替代计划原句「不然我先挂了啊。」——原句「挂了啊」命中记账脑即时护栏 `_HARD_REJECT_RE`（见下方未修缺陷 1），评测场一轮接话后仍会 `ledger_must_end` 收尾，测不出「威胁交主脑接话」。
+
+### 改动二：spoken_base.md 补三条通用口播规则（提交 `33447d9`）
+
+规则来源（全部来自 V2 全量集 dev 侧 15 份台词本，未触碰 holdout）：
+
+| 规则（锚点词） | 病（dev 案例来源） |
+|---|---|
+| `一句话带过` | 10 号 loop-budget（`scripts/sim-scripts/yunfu-tracka-10-loop-budget.json`）：同句/同义重念——第 14 轮与第 4 轮重复问同一问题；09 号 loop-mishear-ai 同病 |
+| `嘴里能念出来` | 10 号 loop-budget：舞台说明与系统叙事漏出（「（通话结束）」「（系统记录：…）」混进逐字稿） |
+| `一句完整的话` | 09 号 loop-mishear-ai（`scripts/sim-scripts/yunfu-tracka-09-loop-mishear-ai.json`）：空回复只剩标点——原 V2 第 10、11 轮整轮只有「。」 |
+
+逐条原文对照（摘自 `git show 33447d9`）：
+
+**① 「真人口语与临场表达」新增「一句完整的话」**（并入原「每句 10 到 20 字」条后 >80 字拆出，紧随其后）：
+
+> 改前：无此约束（该节仅 2 条）。
+
+```
+- 每轮都得是一句完整的话，没话可说就轻应一声「嗯/好」，绝不出只剩标点的空回复。
+```
+
+**② 「状态推进与情绪承接」原第 3 条拆二（新条即「一句话带过」）**：
+
+改前（1 条）：
+
+```
+- 对方肯定后直接推进，不重复已确认的问题；连「喂」时别说「好，我记一下」，换更短大白话重说；报条件时轻接住绝不逐字复读；同一句问话不原样重复第二遍，卡住时顺着已有信息往前走一步，别原地硬顶。
+```
+
+改后（2 条）：
+
+```
+- 对方肯定后直接推进，不重复已确认的问题；连「喂」时别说「好，我记一下」，换更短大白话重说；报条件时轻接住绝不逐字复读。
+- 对方重复问已答过的事，一句话带过再往前问个新点，绝不原样或换个说法重念；卡住时顺着已有信息往前走一步，别原地硬顶。
+```
+
+说明：旧句「同一句问话不原样重复第二遍」与新规则「绝不原样或换个说法重念」语义重复，按「新增一条必须合并或删除一条旧规则」并入新条后删除——这就是条目 7 → 10（+3）之外还净删一条旧句的来由。
+
+**③ 「干脆收尾与纯净输出」禁舞台说明条提前、改强（新条即「嘴里能念出来」）**：
+
+改前（1 条）：
+
+```
+- 未知信息、价格、手机号绝不编造；不用书面腔和客服腔（不说「首先/其次/此外/总之/基于/针对/以便/进行/烦请/是否可以/贵司」）；只输出中文口语，禁括号舞台说明（如「（停顿）」(emm)）、Emoji、斜杠枚举或多余换行。
+```
+
+改后（2 条，叙事禁令提到节内第 2 条）：
+
+```
+- 只说嘴里能念出来的中文口语，括号里的舞台说明和系统叙事（如「（停顿）」「（通话结束）」）一个字都不说；无 Emoji、斜杠枚举或多余换行。
+- 未知信息、价格、手机号绝不编造；不用书面腔和客服腔（不说「首先/其次/此外/总之/基于/针对/以便/进行/烦请/是否可以/贵司」）。
+```
+
+说明：原「只输出中文口语」并入新条为「嘴里能念出来的中文口语」，无丢失；旧例杂质 `(emm)` 清除，例词换上 10 号真实病例「（通话结束）」。
+
+**为什么这么调**：三条均为通用表达方式约束（对方重复问怎么答、输出纯净度、整句完整性），不含任何针对特定台词、编号或字面的补丁；病例例词「（通话结束）」是舞台说明的通用形态而非某条基准台词。三条的口播效力要到改后台词本回放与真机验证（Task 5 起）才能确认——回放里对方台词固定，分数变好不等于真机变好。
+
+**TDD 证据（RED/GREEN，摘自 Task 3 执行记录与提交 `33447d9` 说明）**：
+- RED：`test_load_spoken_style_pack_reads_markdown_dynamically` FAIL（`AssertionError: '一句话带过' not found in '…说话方式（实时语音，必须遵守）：…'`，功能缺失非笔误）。
+- GREEN：`tests.inquiry.test_hotplug_prompt_packs` + `tests.inquiry.test_dialogue_profile` 共 32 tests OK；`spoken_base.md` 635 → 728 字（≤800）；五个原锚点（`真人口语与临场表达`/`状态推进与情绪承接`/`干脆收尾与纯净输出`/`一三七`/`嗯嗯`）与三个新锚点各恰好出现 1 次。
+
+### 本波登记的未修缺陷（今晚不动，留待后续）
+
+1. **「挂了啊」类威胁仍命中记账脑即时护栏**：`services/ledger/phone_agent/guardrails.py:13` 的 `_HARD_REJECT_RE` 含「挂了啊」——评测场里对方说该类威胁时，记账脑护栏在一轮 AI 接话后仍以 `ledger_must_end` 收尾。提示词/回合层「威胁交主脑接话」修好了，这条记账脑通道是独立机制，今晚不动，登记待后续。
+2. **07 号 loop-price-as-phone 代码层缺陷**：`services/conversation/context.py` 的 `incomplete_phone_buffer` 把报价数字当手机号累计补位——07 号回放第 5 轮起注入「【号码未报完】目前只收到 4 位（1350）……等 11 位全报完后再最后按位用中文数字完整复述核对一遍」，贯穿至 16 轮打满（09 号第 16 轮同病灶，「只收到 8 位（10001500）」）。这是注入指令与主脑的冲突，提示词压不住，属 C 桶代码缺陷，今晚不修；Task 5 对比里 07/09 若仍打满轮数应先归因于此。
+
+### Wave 4 验证记录
+
+- 挂断口径与口播规则的 RED/GREEN 见上两节；`scripts/check_repo.py test-hygiene` OK（无切源码式测试）。
+- 改前基线（15 份 dev 台词本回放）已按提交 `0ff3019` 固化；改后回放硬指标对比（沉默收尾/原样复读/超长/结尾雷同/整段复述）与云蝠全量对比评测由后续任务统一执行，分数对照待回填本节。

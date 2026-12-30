@@ -572,8 +572,9 @@ class GenericTrackCallTests(unittest.TestCase):
         干净基线里同一威胁 AI 自然接住并收尾（8.2 分 vs Wave 1 的 3.0 分）。
         Wave 2 起 ``run_generic_track_call`` 的对手侧提前收尾收紧为**结论性
         挂断标记**（叙事完成式：挂了挂了/电话已挂/通话结束/（挂断））：
-        威胁式/条件式台词照常入逐字稿、当轮照常进主脑。共享的
-        ``is_supplier_hangup`` 本体（线上语义）一字不动。
+        威胁式/条件式台词照常入逐字稿、当轮照常进主脑。2026-12-31 起两轨
+        统一为结论性口径，共享的 ``is_supplier_hangup`` 本体也收窄为同一份
+        结论性判定，威胁式交主脑接话。
         """
         from services.conversation.simulated_call import run_generic_track_call
 
