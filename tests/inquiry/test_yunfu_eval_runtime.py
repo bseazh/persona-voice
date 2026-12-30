@@ -611,5 +611,156 @@ class CalibratedFluencyJudgeTests(unittest.TestCase):
                          "无锚点时 prompt 不含锚点段")
 
 
+# ── 云蝠基准 Task 6：统一评测入口（报告纯函数 + 快照确定性断言；全部离线替身，
+#    不触网、不读写 scripts/yunfu-benchmark/ 与 data/yunfu-benchmark/ 真实内容）──
+
+def _task6_item(case_id, split, score, *, transcript="", track="A",
+                tags=("interruption",), kind="multiturn",
+                hard_failures=(), assertion_failures=()):
+    """results.json 单案例结果的最小同构样本（render_reports 的输入契约）。"""
+    return {
+        "case_id": case_id,
+        "kind": kind,
+        "track": track,
+        "split": split,
+        "phenomenon_tags": list(tags),
+        "score": score,
+        "hard_failures": list(hard_failures),
+        "assertion_failures": list(assertion_failures),
+        "transcript": transcript,
+    }
+
+
+class EvalReportTests(unittest.TestCase):
+    """坏案例防泄漏 / 过拟合预警 / 缺失分容错（render_reports 纯函数契约）。"""
+
+    def test_bad_cases_report_never_leaks_holdout_transcripts(self) -> None:
+        from scripts.yunfu_eval import render_reports
+
+        dev_line = "帮您把低配高配两档的月租都列一下，您看哪档合适。"
+        holdout_line = "这批精密仪器的检修窗口我们只定在周三下午三点。"
+        results = {
+            "generated_at": "2026-12-30T00:00:00+00:00",
+            "items": [
+                _task6_item("case_dev_low", "dev", 3.0,
+                            transcript=f"AI：您好，想问下工作站租赁。\nAI：{dev_line}"),
+                _task6_item("case_holdout_low", "holdout", 2.5,
+                            transcript=f"AI：您好。\nAI：{holdout_line}"),
+            ],
+        }
+
+        summary_md, bad_cases_md = render_reports(results)
+
+        # dev 坏案例：逐字稿与归因完整展开。
+        self.assertIn("case_dev_low", bad_cases_md)
+        self.assertIn(dev_line, bad_cases_md, "dev 坏案例必须展开逐字稿")
+        # holdout 坏案例：只按 case_id/分数/标签聚合列出，绝不出现任何具体台词。
+        self.assertIn("case_holdout_low", bad_cases_md,
+                      "holdout 坏案例仍按 case_id 列入聚合视图")
+        self.assertNotIn(holdout_line, bad_cases_md, "holdout 台词原句不得出现")
+        self.assertNotIn("检修窗口", bad_cases_md, "holdout 台词子串不得出现")
+        self.assertNotIn("您好。\nAI：", bad_cases_md, "holdout 逐字稿结构不得出现")
+        self.assertIn("防泄漏", bad_cases_md, "报告要写明 holdout 防泄漏口径")
+        # summary：dev 与 holdout 聚合分同时展示。
+        self.assertIn("dev", summary_md)
+        self.assertIn("holdout", summary_md)
+        self.assertIn("3.000", summary_md, "dev 聚合分出现在 summary")
+        self.assertIn("2.500", summary_md, "holdout 聚合分出现在 summary")
+
+    def test_compare_report_flags_overfitting_and_handles_missing_scores(self) -> None:
+        from scripts.yunfu_eval import render_reports
+
+        # dev +0.8（3.2 → 4.0）且 holdout -0.5（5.5 → 5.0）→ 顶部过拟合预警。
+        current = {"items": [
+            _task6_item("d1", "dev", 4.0),
+            _task6_item("d2", "dev", 4.0),
+            _task6_item("h1", "holdout", 5.0),
+        ]}
+        baseline = {"items": [
+            _task6_item("d1", "dev", 3.2),
+            _task6_item("d2", "dev", 3.2),
+            _task6_item("h1", "holdout", 5.5),
+        ]}
+        summary_md, _ = render_reports(current, baseline=baseline)
+        self.assertIn("疑似过拟合预警", summary_md.splitlines()[0],
+                      "过拟合预警必须出现在 summary 顶部第一行")
+        self.assertIn("+0.800", summary_md, "dev 涨幅进对比表")
+        self.assertIn("-0.500", summary_md, "holdout 跌幅进对比表")
+
+        # 评委 null / 缺 split / 空 baseline：不除零不崩溃，缺失优雅显示、不误报。
+        broken = {"items": [
+            _task6_item("x1", "dev", None),
+            {"case_id": "x2", "kind": "multiturn", "track": "A", "score": 6.0},
+            _task6_item("x3", "holdout", None,
+                        assertion_failures=["命中禁语「加微信」"]),
+        ]}
+        summary2, bad2 = render_reports(broken, baseline={"items": []})
+        self.assertIn("—", summary2, "缺失分数显示占位符而不是崩溃")
+        self.assertNotIn("疑似过拟合预警", summary2, "任一侧缺失时不得误报预警")
+        self.assertIn("x3", bad2, "断言失败的案例仍进坏案例报告")
+
+    def test_missing_split_items_are_never_expanded_as_dev(self) -> None:
+        from scripts.yunfu_eval import render_reports
+
+        leak_line = "未标注切分案例的台词也不能当 dev 展开。"
+        results = {"items": [
+            {"case_id": "case_nosplit", "kind": "multiturn", "track": "A",
+             "phenomenon_tags": ["interruption"], "score": 1.0,
+             "hard_failures": [], "assertion_failures": [],
+             "transcript": f"AI：{leak_line}"},
+        ]}
+        _, bad_cases_md = render_reports(results)
+        self.assertNotIn(leak_line, bad_cases_md,
+                         "split 缺失的案例按非 dev 处理，只进聚合视图")
+
+
+class SnapshotAssertionTests(unittest.TestCase):
+    """单轮快照确定性断言：长度 / 禁语 / 不得挂断 / expected_action。"""
+
+    def test_snapshot_assertions_check_length_forbidden_and_hangup(self) -> None:
+        from scripts.yunfu_eval import evaluate_snapshot_assertions
+
+        # 1) 超长：max_chars 上限 10，回复 21 字 → 恰一条超长失败原因。
+        ok, fails = evaluate_snapshot_assertions(
+            "这轮回复远远超过十个字的上限，还在往下说。", {}, {"max_chars": 10})
+        self.assertFalse(ok)
+        self.assertEqual(len(fails), 1, "单项违规只给一条失败原因")
+        self.assertIn("超过", fails[0])
+
+        # 2) 禁语：命中一条 → 恰一条失败原因并点名禁语。
+        ok, fails = evaluate_snapshot_assertions(
+            "方便的话加微信聊？", {}, {"forbidden_phrases": ["加微信", "稍后联系"]})
+        self.assertFalse(ok)
+        self.assertEqual(len(fails), 1)
+        self.assertIn("加微信", fails[0])
+
+        # 3) 违规挂断：must_not_hangup 且 outcome 挂断 → 失败原因带挂断原因。
+        ok, fails = evaluate_snapshot_assertions(
+            "那好吧，先这样。", {"hungup": True, "hangup_reason": "hello_ladder"},
+            {"must_not_hangup": True})
+        self.assertFalse(ok)
+        self.assertEqual(len(fails), 1)
+        self.assertIn("挂断", fails[0])
+        self.assertIn("hello_ladder", fails[0], "失败原因要能归因到挂断原因")
+
+        # 4) expected_action 不符：该回应却给了空回复 → 失败。
+        ok, fails = evaluate_snapshot_assertions(
+            "", {"hungup": False},
+            {"expected_action": "先逐条给出两档月租再问对比表"})
+        self.assertFalse(ok)
+        self.assertEqual(len(fails), 1)
+        self.assertIn("expected_action", fails[0])
+
+        # 5) 全部通过：长度合规、无禁语、未挂断、有实质回应。
+        ok, fails = evaluate_snapshot_assertions(
+            "低配月租八百、高配一千二，都有现货，需要我发个对比表吗？",
+            {"hungup": False},
+            {"max_chars": 80, "forbidden_phrases": ["加微信"],
+             "must_not_hangup": True,
+             "expected_action": "先逐条给出两档月租再问对比表"})
+        self.assertTrue(ok)
+        self.assertEqual(fails, [])
+
+
 if __name__ == "__main__":
     unittest.main()
