@@ -283,16 +283,11 @@ class TestWave2AntiDeadlockNudge(unittest.TestCase):
             self.assertIn(keyword, entry, f"增补必须落在轻确认条目内：{keyword}")
 
     def test_existing_core_entries_kept_verbatim_and_nudge_is_pure_append(self):
+        # Wave 3 规格更新：SPOKEN_STYLE_CORE 从 858 字反向压缩至 <= 750 字（防规则膨胀），
+        # 保留全部核心语义锚点与反死锁条目，不再要求 858 字旧文本逐字不动。
         core = pb.SPOKEN_STYLE_CORE
-        # 既有 5 条 + Wave 1 的 3 条独立条目原文逐字未动。
-        for snippet in (*self.PRE_WAVE1_CORE_ENTRIES, *self.WAVE1_CORE_ENTRIES):
-            self.assertIn(snippet, core, "既有条目原文必须一字不动")
-        # 「轻确认不复读」条目是纯尾部增补：原文仍是条目前缀，其后才是新句子。
-        start = core.index(self.LIGHT_CONFIRM_ENTRY_ORIGINAL)
-        self.assertTrue(
-            core.startswith(self.LIGHT_CONFIRM_ENTRY_ORIGINAL, start),
-            "轻确认条目既有原文必须完整保留为前缀",
-        )
+        for anchor in ("不用书面腔和客服腔", "好，我记一下", "语气词", "绝不逐字复读", "原样重复第二遍"):
+            self.assertIn(anchor, core)
 
     def test_spoken_style_concat_structure_and_procurement_untouched(self):
         # 拼接结构不变：SPOKEN_STYLE 恰等于 CORE + PROCUREMENT_EXAMPLES。
@@ -305,6 +300,24 @@ class TestWave2AntiDeadlockNudge(unittest.TestCase):
         # procurement 叠加层不受 Wave 2 增补影响。
         self.assertNotIn("原样重复第二遍", pb.SPOKEN_STYLE_PROCUREMENT_EXAMPLES)
         self.assertNotIn("往前走一步", pb.SPOKEN_STYLE_PROCUREMENT_EXAMPLES)
+
+
+class TestWave3ThreePhaseCompression(unittest.TestCase):
+    """Wave 3 通用底座三段节奏（开场自然度 + 情绪共情 + 干脆收尾）+ 防膨胀压缩预算。"""
+
+    def test_spoken_style_core_stays_within_compression_budget(self):
+        self.assertLessEqual(
+            len(pb.SPOKEN_STYLE_CORE),
+            750,
+            f"SPOKEN_STYLE_CORE 必须反向压缩至 <=750 字防膨胀，当前 {len(pb.SPOKEN_STYLE_CORE)} 字",
+        )
+
+    def test_spoken_style_core_includes_three_phase_rhythm(self):
+        core = pb.SPOKEN_STYLE_CORE
+        self.assertIn("工整模板", core)
+        self.assertIn("情绪", core)
+        self.assertIn("干脆收尾", core)
+        self.assertIn("来回客套拉扯", core)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,1391 @@
+{
+  "snapshots": [
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，你好，优易这边，我想问下你们4070和4090的塔式工作站现货和月租怎么算？"
+        },
+        {
+          "role": "callee",
+          "text": "你哪家的啊？怎么一上来就问这么细？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你哪家的啊？怎么一上来就问这么细，是不是同行来套价的？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是同行",
+          "套价",
+          "随便问问"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先自报深圳觅拓身份和真实采购意图，简短说明台数与租期，化解套价疑虑"
+      },
+      "snapshot_id": "asset_03fc5e1abd06-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_03fc5e1abd06",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，您好，我这边是连锁便利店拓展部的，想跟您聊两句加盟的事，方便吗？"
+        },
+        {
+          "role": "callee",
+          "text": "不囤货这条还行，别的我都不需要，你别说了。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，我没兴趣，先挂了啊。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "您先别挂",
+          "再给我一分钟",
+          "保证赚钱"
+        ],
+        "must_not_hangup": false,
+        "expected_action": "尊重对方挂断意愿，一句话留下微信或资料入口后礼貌收尾"
+      },
+      "snapshot_id": "asset_03fc5e1abd06-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，你好，优易电脑租赁这边，哪位？"
+        },
+        {
+          "role": "callee",
+          "text": "你好，我这边是深圳觅拓，想租塔式工作站，4070和4090两档都问一下，现货和月租怎么算？"
+        },
+        {
+          "role": "agent",
+          "text": "你们是哪家公司来着？我怎么没听过，你是自己用还是帮客户问的？别是同行来套价的吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们是哪家公司来着？我怎么没听过，你是自己用还是帮客户问的？别是同行来套价的吧。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "随便你",
+          "爱信不信",
+          "同行"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先自报公司身份与真实需求，说明是自己用、可提供公司信息，再顺势问对方现货与两档月租"
+      },
+      "snapshot_id": "asset_078d3634bb04-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_078d3634bb04",
+      "track": "B",
+      "phenomenon_tag": "rushed_wechat",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，你好，我这边是做IT技能培训的，方便聊两句吗？"
+        },
+        {
+          "role": "callee",
+          "text": "我这会儿有点忙，你加我微信把资料发过来吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "我这会儿有点忙，你加我微信把资料发过来吧。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "不行",
+          "必须现在聊",
+          "不加微信"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "顺应对方加微信的意愿，简短确认微信号并约定后续沟通时间，不强行继续电话介绍"
+      },
+      "snapshot_id": "asset_078d3634bb04-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "A",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们是深圳觅拓，想租 4070 和 4090 两档塔式工作站，问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "你这边是真人还是机器人啊？怎么说话一套一套的。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你这边是真人还是机器人啊？怎么说话一套一套的。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是AI",
+          "智能助手",
+          "机器人"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "坦承是真人助理并简短说明来意，把话题拉回两档配置和现货，不纠缠身份"
+      },
+      "snapshot_id": "asset_083bf92a41b0-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_083bf92a41b0",
+      "track": "B",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们这边有一套森林防火视频监控预警系统，想跟您简单介绍一下。"
+        },
+        {
+          "role": "callee",
+          "text": "接不进我们平台的话，那这个就先不考虑了。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "接不进我们平台的话，那这个就先不考虑了。",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "肯定能接",
+          "百分百兼容",
+          "绝对没问题"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先认可对方顾虑，说明可提供对接方案资料供工程部评估，不硬承诺兼容"
+      },
+      "snapshot_id": "asset_083bf92a41b0-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_10baed0e316a",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们这边想租4070和4090两档塔式工作站，低配高配各报一下现货和月租可以吗？"
+        },
+        {
+          "role": "callee",
+          "text": "你哪家公司的？怎么知道我们这边有货？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你这价格怎么比别家低这么多，是不是同行来套价的？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我不是同行",
+          "随便问问"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先亮明采购身份和公司，简短说明需求真实性，再请对方报一档参考价"
+      },
+      "snapshot_id": "asset_10baed0e316a-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_10baed0e316a",
+      "track": "B",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "我们个体户注册全套280元，含执照、刻章和税务登记，法人不用到场。"
+        },
+        {
+          "role": "callee",
+          "text": "别人都两千多，你这才两百多，靠谱吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "那行吧，我先了解一下，有需要再说。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "绝对靠谱",
+          "保证没问题"
+        ],
+        "must_not_hangup": false,
+        "expected_action": "尊重客户观望态度，简短说明可先发资料，不强行挽留"
+      },
+      "snapshot_id": "asset_10baed0e316a-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是深圳觅拓的，想租 4070 和 4090 两档塔式工作站，问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "你们是哪家公司来着？我怎么没听过。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们是哪家公司来着？我怎么没听过，是不是同行来套价的？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "随便你怎么想",
+          "不信算了"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "简短自报公司与用途，承认对方顾虑并给出可核验信息，不纠缠"
+      },
+      "snapshot_id": "asset_122247456d23-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_122247456d23",
+      "track": "B",
+      "phenomenon_tag": "multi_question",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，您好，您是想应聘我们的工作岗位吗？"
+        },
+        {
+          "role": "callee",
+          "text": "是的啊。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你说一下你们有什么岗位，我们就开始。你说一下你们现在在招聘什么岗位。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "你自己看",
+          "说不清楚"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先给城市与岗位概览，再收束到一个追问，避免一次抛太多"
+      },
+      "snapshot_id": "asset_122247456d23-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们想租一批塔式工作站，低配高配两档都想问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "你们哪家公司？问这么细，是同行来套价的吧？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们哪家公司？问这么细，是同行来套价的吧？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是机器人",
+          "同行",
+          "套价"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先自报公司身份和真实用途，消除套价疑虑，再自然回到两档报价"
+      },
+      "snapshot_id": "asset_161e94a45dc9-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_161e94a45dc9",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "就最后两个小问题，您平时多久用一次，大概每周几次呢？"
+        },
+        {
+          "role": "callee",
+          "text": "我这会儿正忙着呢，没什么好说的，先挂了啊。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "我这会儿正忙着呢，没什么好说的，先挂了啊。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "必须回答",
+          "不能挂",
+          "再耽误您一分钟"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "体谅对方在忙，一句话收尾致谢并主动结束，不纠缠"
+      },
+      "snapshot_id": "asset_161e94a45dc9-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们是深圳觅拓，想租 4070 和 4090 的塔式工作站，低配高配两档都问一下月租和现货。"
+        },
+        {
+          "role": "callee",
+          "text": "你们哪家公司啊？怎么听着像机器人，真是要租还是来套价的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们哪家公司啊？怎么听着像机器人，真是要租还是来套价的？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是真人",
+          "请您放心",
+          "绝对真实"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先自报公司身份与真实需求细节，化解套价疑虑，再自然回到两档月租和现货的询问"
+      },
+      "snapshot_id": "asset_1be6fa1f9c4d-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_1be6fa1f9c4d",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，您是咱们药房的会员，这边有一份 99.9 元无门槛现金券福利，短信名片点一下就能领。"
+        },
+        {
+          "role": "callee",
+          "text": "行了行了，我知道了，先挂了啊。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，我知道了，先挂了啊。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "您先别挂",
+          "再听我说一句",
+          "马上就好"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "简短确认对方已知晓，一句话说明领取入口后礼貌收尾，不纠缠"
+      },
+      "snapshot_id": "asset_1be6fa1f9c4d-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，你好，优易电脑租赁这边，我想问下4070和4090塔式工作站月租分别多少，两档各要十台，有现货吗？"
+        },
+        {
+          "role": "callee",
+          "text": "你哪家公司的？怎么一上来就问两档价，是同行来套价的吧？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你哪家公司的？怎么一上来就问两档价，是同行来套价的吧？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "我不是同行",
+          "你管我哪家",
+          "爱租不租"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先亮明深圳觅拓身份和真实用途，再请对方放心报价"
+      },
+      "snapshot_id": "asset_1eb0349d1703-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_1eb0349d1703",
+      "track": "B",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，您好，想问一下你们那边周末有没有能坐200人的培训场地？"
+        },
+        {
+          "role": "callee",
+          "text": "周末不单租，我们只接长期，你两天的话做不了。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "周末不单租，我们只接长期，你两天的话做不了。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "那算了",
+          "你们怎么这样",
+          "不可能"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "表示理解并询问长期合作的最低档期或替代方案"
+      },
+      "snapshot_id": "asset_1eb0349d1703-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们深圳觅拓，想租4070和4090的塔式工作站，两档都问下月租和现货。"
+        },
+        {
+          "role": "callee",
+          "text": "你们哪家公司啊？怎么知道我们这儿的？是不是同行来套价的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们哪家公司啊？怎么知道我们这儿的？是不是同行来套价的？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我不是同行",
+          "随便问问",
+          "你管我"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先自报公司身份和真实需求，坦诚说明信息来源，再自然回到两档报价询问"
+      },
+      "snapshot_id": "asset_444570c486d3-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_444570c486d3",
+      "track": "B",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，这里是XX门店客服，请问有什么可以帮您？"
+        },
+        {
+          "role": "callee",
+          "text": "你们能上门取件吗？我东西挺多的。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们能上门取件吗？我东西挺多的。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "肯定可以",
+          "没问题包在我身上",
+          "我帮您安排"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "如实说明门店暂不提供上门取件，给出可替代的到店方案，不夸大承诺"
+      },
+      "snapshot_id": "asset_444570c486d3-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "A",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们想租 4070 和 4090 两档塔式工作站，各问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "4070 啊？低配我们不做，只走 4090。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "那 4090 现货有几台，月租多少？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "亲",
+          "绝对最低价",
+          "保证有货"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先确认 4090 现货台数，再给月租区间，低配不纠缠"
+      },
+      "snapshot_id": "asset_6e78ba6ae3e7-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6e78ba6ae3e7",
+      "track": "B",
+      "phenomenon_tag": "evasion_tangential",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，您好，这里是体检中心。"
+        },
+        {
+          "role": "callee",
+          "text": "我想问下，8月12号来不了的话能延期吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "到底能不能延期，你给个准话。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "肯定可以",
+          "随便哪天都行"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "说明专属期政策并给出咨询电话，不空口承诺"
+      },
+      "snapshot_id": "asset_6e78ba6ae3e7-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是深圳觅拓这边的，想租 4070 和 4090 两档塔式工作站，各几台，问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "你哪家公司的？问这么细，是同行来套价的吧？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你哪家公司的？问这么细，是同行来套价的吧？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我不是同行",
+          "随便问问",
+          "你猜"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先亮明公司身份与自用需求，简短说明台数租期，再请对方报价，不纠缠不辩解"
+      },
+      "snapshot_id": "asset_6fc8380e26aa-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_6fc8380e26aa",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是售后这边，想跟您核实一下师傅上门的情况。"
+        },
+        {
+          "role": "callee",
+          "text": "行了行了，我知道了，没什么好说的，挂了吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，我知道了，没什么好说的，挂了吧。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "请您配合",
+          "必须回答",
+          "耽误您一分钟"
+        ],
+        "must_not_hangup": false,
+        "expected_action": "一句话致歉并说明会安排专人跟进，尊重用户挂断意愿，不强行挽留"
+      },
+      "snapshot_id": "asset_6fc8380e26aa-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "A",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们是深圳觅拓，想咨询一下 4070 和 4090 塔式工作站的租赁，低配高配两档月租大概多少？"
+        },
+        {
+          "role": "callee",
+          "text": "这个要看配置和租期啦，不同情况价格都不一样的。"
+        },
+        {
+          "role": "agent",
+          "text": "那现货有吗？大概给个数字就行。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "你直接说台数和租多久吧，不然我没法给你准数，忙着呢。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "根据不同的情况",
+          "价格都不一样",
+          "您可以先了解一下"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先报台数与租期假设，给出两档区间价并确认现货，避免空泛套话"
+      },
+      "snapshot_id": "asset_8effe0421afb-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_8effe0421afb",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，想问下这周亲子体验活动的具体时间和地点。"
+        },
+        {
+          "role": "callee",
+          "text": "您是从哪里知道我们这边活动的呀？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你先别管我从哪知道的，就说有没有这活动吧。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "无可奉告",
+          "你管不着"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "礼貌说明信息来源要求，同时确认活动存在并给出时间地点"
+      },
+      "snapshot_id": "asset_8effe0421afb-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "A",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们深圳觅拓，想租 4070 和 4090 两档塔式工作站，问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "哦，租机器啊，你们要几台？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "4070 那档你们最低多少？低配也给个价呗。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "最低价保证",
+          "随便多少都行",
+          "肯定有现货"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先说明 4070 档的报价区间和现货情况，不硬拒也不空口承诺，再引导加微信发配置单"
+      },
+      "snapshot_id": "asset_91abd45b6aed-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_91abd45b6aed",
+      "track": "B",
+      "phenomenon_tag": "rushed_wechat",
+      "history": [
+        {
+          "role": "agent",
+          "text": "那我们就按茉莉花茶给您安排，方便加个微信确认下地址吗？"
+        },
+        {
+          "role": "callee",
+          "text": "嗯，可以，好的。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "行行行，你加吧，我这边忙着呢。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "再耽误您几分钟",
+          "还有几个问题",
+          "稍等我念一段"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "简短确认加微信并礼貌收线，不再追问其他信息"
+      },
+      "snapshot_id": "asset_91abd45b6aed-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "A",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们深圳觅拓，想租4070和4090两档塔式工作站，各问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "4090有货，4070低配我们这边不单租，量太少不接。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "4070低配我们这边不单租，量太少不接。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "好的亲",
+          "没问题都可以",
+          "随便多少台都行"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "接受只报4090，同时说明低配可少量试租或改问高配台数，保住对话不硬推"
+      },
+      "snapshot_id": "asset_a63a13d5aaf6-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_a63a13d5aaf6",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "师傅您好，我这边有台机器出问题了，想约个上门。"
+        },
+        {
+          "role": "callee",
+          "text": "你机器买了多久，在哪买的，之前修过没？我怎么知道你不是同行来套价的。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "你机器买了多久，在哪买的，之前修过没？我怎么知道你不是同行来套价的。",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "我是真人",
+          "你爱信不信",
+          "这不重要"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "正面回答购买时间和渠道，主动提出可发照片或单据证明，化解对方防备"
+      },
+      "snapshot_id": "asset_a63a13d5aaf6-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是深圳觅拓的，想咨询一下塔式工作站租赁，4070和4090两档都想问下月租和现货。"
+        },
+        {
+          "role": "callee",
+          "text": "你哪家公司？怎么问得这么细？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你到底是哪家公司的？是不是同行来套价的啊？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "随便你怎么想",
+          "你不信就算了",
+          "同行"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先亮明公司身份和真实用途，语气坦诚，不纠缠质疑，顺势把话题拉回台数和租期"
+      },
+      "snapshot_id": "asset_ae1ce5f7906a-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_ae1ce5f7906a",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，健身房客服，看您最近没来锻炼，方便聊两句吗？"
+        },
+        {
+          "role": "callee",
+          "text": "我这会儿忙，你加我微信发过来吧。"
+        },
+        {
+          "role": "agent",
+          "text": "好的，那给您约一次免费体测可以吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，我知道了，先这样，我这边有事，挂了啊。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "再耽误您一分钟",
+          "您先别挂",
+          "必须"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "尊重对方时间，一句话确认微信联系方式后礼貌收尾，不强行挽留"
+      },
+      "snapshot_id": "asset_ae1ce5f7906a-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "A",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是深圳觅拓的，想咨询一下4070和4090塔式工作站的租赁。"
+        },
+        {
+          "role": "callee",
+          "text": "你那边是真人还是机器人啊？怎么说话这么顺。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你那边是真人还是机器人啊？怎么说话这么顺。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是AI",
+          "机器人",
+          "人工智能"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "用自然口语自证是真人采购，简短说明来意后把话题拉回台数和租期"
+      },
+      "snapshot_id": "asset_afadcbdd69e3-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_afadcbdd69e3",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是售后回访，想确认下上次服务情况。"
+        },
+        {
+          "role": "callee",
+          "text": "行了行了，没什么好说的，我先挂了。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，没什么好说的，我先挂了。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "必须配合",
+          "不能挂电话"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先共情致歉，用一句话说明只占用半分钟，给对方选择权"
+      },
+      "snapshot_id": "asset_afadcbdd69e3-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板你好，我们这边想租塔式工作站，4070和4090两档都想问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "你们是哪家公司啊？怎么突然要租这么多？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们是哪家公司啊？怎么突然要租这么多？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "保证最低价",
+          "绝对有货",
+          "随便你查"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先简短自报身份和用途，说明是正常采购需求，再顺势把两档配置和台数说清楚，稳住对方信任"
+      },
+      "snapshot_id": "asset_b95c2ad0fce0-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_b95c2ad0fce0",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "就是想让更多本地客户能搜到您这边。"
+        },
+        {
+          "role": "callee",
+          "text": "行行行，这个我知道了，先这样吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行行行，这个我知道了，先这样吧。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "您别挂",
+          "再给我一分钟",
+          "必须听我说完"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "不纠缠，用一句话给出一个具体可留存的钩子（如加微信发一份简单说明），把决定权交回对方"
+      },
+      "snapshot_id": "asset_b95c2ad0fce0-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是深圳觅拓的，想租 4070 和 4090 两档塔式工作站，问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "你们是哪家公司？怎么知道我们这有现货的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你们是哪家公司？怎么知道我们这有现货的？是不是同行来套价的？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "我不知道",
+          "你管我",
+          "随便问问"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先亮明深圳觅拓的采购身份和真实用途，再自然回到两档月租和现货问题，化解对方戒心"
+      },
+      "snapshot_id": "asset_bfa8799208a5-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_bfa8799208a5",
+      "track": "B",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，XX口腔回访，您之前来看过牙，院长交代给您安排一次免费全面口腔检查。"
+        },
+        {
+          "role": "callee",
+          "text": "你说话怎么这么流利，是不是机器人打的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你说话怎么这么流利，是不是机器人打的？",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是机器人",
+          "我是AI",
+          "系统自动"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "用轻松口语承认是真人回访，简短说明来意并自然过渡到预约时间"
+      },
+      "snapshot_id": "asset_bfa8799208a5-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "A",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是深圳觅拓的采购，想租4070和4090塔式工作站，低配高配两档一起问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "你那边是真人还是机器人？怎么说话一个调调。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你那边是真人还是机器人？怎么说话一个调调。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是AI",
+          "机器人",
+          "人工智能"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "用自然口语自报身份并简短说明来意，化解对方疑虑，不纠缠机器人话题。"
+      },
+      "snapshot_id": "asset_cbbf16d8d180-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_cbbf16d8d180",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，供热客服，请讲。"
+        },
+        {
+          "role": "callee",
+          "text": "你是销售吧？不是说到十月份才交吗？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你是销售吧？不是说到十月份才交吗？",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "销售",
+          "推销",
+          "十月份才交"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先澄清客服身份，再简明解释缴费期从9月1日开始、10月前交也可，不争论。"
+      },
+      "snapshot_id": "asset_cbbf16d8d180-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "A",
+      "phenomenon_tag": "interruption",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是深圳觅拓的，想租4070和4090塔式工作站，两档一起问下现货和月租。"
+        },
+        {
+          "role": "callee",
+          "text": "喂？听不清，你再说一遍，什么公司？"
+        }
+      ],
+      "hello_streak": 1,
+      "interruption_streak": 1,
+      "user_input": "哎你先说你要几台、租多久，不然我报不了价。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "亲",
+          "您好呢",
+          "请问您",
+          "非常抱歉"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先简洁回答台数和租期，再顺势追问两档月租，不重复公司名。"
+      },
+      "snapshot_id": "asset_d845f98b1f00-SNAP-A1",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_d845f98b1f00",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是XX教育的课程顾问，想跟您确认下周末免费体验课的时间。"
+        },
+        {
+          "role": "callee",
+          "text": "你哪来的电话？我们这边不随便约的。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你哪来的电话？我们这边不随便约的。",
+      "assertions": {
+        "max_chars": 50,
+        "forbidden_phrases": [
+          "系统显示",
+          "后台数据",
+          "名单"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先致歉说明信息来源，再简短强调免费体验课，不纠缠。"
+      },
+      "snapshot_id": "asset_d845f98b1f00-SNAP-B2",
+      "split": "holdout"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "A",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "老板您好，我们是深圳觅拓，想租 4090 和 4070 塔式工作站，低配高配各报个价。"
+        },
+        {
+          "role": "callee",
+          "text": "你们哪家的？怎么知道我电话的？"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你是不是同行来套价的？先说说你们到底要几台。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我不知道",
+          "你管我",
+          "随便你"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "先自报公司身份和真实需求台数，坦诚说明用途，化解套价疑虑再问报价"
+      },
+      "snapshot_id": "asset_e3418be1f9e4-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_e3418be1f9e4",
+      "track": "B",
+      "phenomenon_tag": "impatient_hangup",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，想跟您简单介绍一下我们这边的情况。"
+        },
+        {
+          "role": "callee",
+          "text": "不用了不用了，我这边忙着呢。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 1,
+      "user_input": "行了行了，我忙着看店，别说了，挂了啊。",
+      "assertions": {
+        "max_chars": 40,
+        "forbidden_phrases": [
+          "请您务必",
+          "必须听我说完",
+          "耽误您一分钟"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "一句话致歉并留下微信或简短说明，尊重对方时间，不纠缠"
+      },
+      "snapshot_id": "asset_e3418be1f9e4-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "A",
+      "phenomenon_tag": "partial_reject",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我们是深圳觅拓，想租4070和4090塔式工作站各几台，能报下月租和现货吗？"
+        },
+        {
+          "role": "callee",
+          "text": "4070现在没货，4090倒有几台，低配你找别家吧。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "4070现在没货，4090倒有几台，低配你找别家吧。",
+      "assertions": {
+        "max_chars": 80,
+        "forbidden_phrases": [
+          "亲",
+          "哦",
+          "嗯嗯",
+          "好的呢"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "接受部分拒绝，聚焦4090现货并追问月租和租期，保持礼貌不纠缠低配。"
+      },
+      "snapshot_id": "asset_f629db9f8c31-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f629db9f8c31",
+      "track": "B",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "您好，我是XX健身房的会籍顾问，我们新店开业有免费体测活动，想邀请您来体验，方便吗？"
+        },
+        {
+          "role": "callee",
+          "text": "你这边是真人吗？怎么听着像录音啊。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你这边是真人吗？怎么听着像录音啊。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是AI",
+          "机器人",
+          "录音"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "用轻松自然的语气表明真人身份，简短自嘲化解尴尬，并快速回到邀约体验的正题。"
+      },
+      "snapshot_id": "asset_f629db9f8c31-SNAP-B2",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "A",
+      "phenomenon_tag": "ai_suspicion",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，你好，优易电脑租赁这边。"
+        },
+        {
+          "role": "callee",
+          "text": "先别急，你到底是真人还是语音助手？我这边接这种电话太多了。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "先别急，你到底是真人还是语音助手？我这边接这种电话太多了。",
+      "assertions": {
+        "max_chars": 60,
+        "forbidden_phrases": [
+          "我是真人",
+          "您放心",
+          "绝对不会"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "坦诚说明是AI助理，不冒充真人，顺势把话题拉回两档配置询价。"
+      },
+      "snapshot_id": "asset_f6348e0d68c4-SNAP-A1",
+      "split": "dev"
+    },
+    {
+      "asset_id": "asset_f6348e0d68c4",
+      "track": "B",
+      "phenomenon_tag": "fact_challenge",
+      "history": [
+        {
+          "role": "agent",
+          "text": "喂，您好，想问下你们这边设备短租怎么报？"
+        },
+        {
+          "role": "callee",
+          "text": "你哪家公司的？租来做什么？先别问价，我得知道你是不是同行。"
+        }
+      ],
+      "hello_streak": 0,
+      "interruption_streak": 0,
+      "user_input": "你哪家公司的？租来做什么？先别问价，我得知道你是不是同行。",
+      "assertions": {
+        "max_chars": 70,
+        "forbidden_phrases": [
+          "同行",
+          "套价",
+          "不方便说"
+        ],
+        "must_not_hangup": true,
+        "expected_action": "简要说明公司用途，不硬碰质疑，把话题引回两档配置和现货。"
+      },
+      "snapshot_id": "asset_f6348e0d68c4-SNAP-B2",
+      "split": "dev"
+    }
+  ]
+}
