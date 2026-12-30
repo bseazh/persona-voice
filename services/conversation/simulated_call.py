@@ -233,6 +233,183 @@ class ScriptedSupplier:
         return await self.fallback.next_line(agent_text, step - len(self.lines))
 
 
+# ── 现象事件卡驱动的动态 AI 对手（云蝠基准 5.2）─────────────────────────────
+
+# 对手每轮输出 JSON 的约定（打断类事件由 call_loop 的合成打断钩子消费）。
+PHENOMENON_OUTPUT_RULES = (
+    "每轮回应要求：\n"
+    "- 顺着对方刚说的话自然回应，绝不硬背例句；\n"
+    "- 跟踪上面还没演到的现象事件，在自然的时机把下一个演出来，一次只演一个；\n"
+    "- 只输出 JSON，不要别的文字：\n"
+    '  {"text": "你这轮说出的话", "interrupt_prev_turn": false, "triggered_event": null}\n'
+    "- 触发打断抢话类事件时输出：\n"
+    '  {"text": "你抢话喊出的那句话", "interrupt_prev_turn": true, "triggered_event": "该事件的tag"}\n'
+    "- 本轮演出了某个现象事件时把 triggered_event 填成它的 tag，没演到就填 null。"
+)
+
+
+def _normalize_phenomenon_event(raw: Any) -> dict[str, str]:
+    """事件卡归一：兼容 Task 3 契约的 ``tag`` 与设计规格的 ``phenomenon_tag`` 两种 key。"""
+    if not isinstance(raw, dict):
+        raise ValueError(f"phenomenon event must be a dict, got {type(raw).__name__}")
+    tag = str(raw.get("tag") or raw.get("phenomenon_tag") or "").strip()
+    if not tag:
+        raise ValueError("phenomenon event needs a non-empty tag/phenomenon_tag")
+    return {
+        "tag": tag,
+        "trigger_hint": str(raw.get("trigger_hint") or "").strip(),
+        "example_tone": str(raw.get("example_tone") or "").strip(),
+    }
+
+
+def _persona_text(persona: dict | None) -> str:
+    """persona dict 的提示词渲染（性格与背景事实；读不了就退化为 str）。"""
+    if not persona:
+        return "（无特殊人设，普通接电话的人）"
+    try:
+        return json.dumps(persona, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return str(persona)
+
+
+def build_phenomenon_system(persona: dict | None, events: list[dict[str, str]] | None) -> str:
+    """PhenomenonOpponent 的 system prompt：人设 + 现象事件卡 + 输出 JSON 约定。"""
+    lines = [
+        "你在扮演一通真实电话里接电话的一方，与一个 AI 打来的电话对话。",
+        "人设与背景事实（只有你知道，对方问到才逐步说，不要一次倒完）：",
+        _persona_text(persona),
+    ]
+    if events:
+        lines.append("本通电话要在自然时机依次演出的现象事件（顺着对方刚说的话自然接，绝不硬背例句）：")
+        for event in events:
+            lines.append(
+                f"- [{event['tag']}] 触发时机：{event['trigger_hint'] or '伺机而动'}；"
+                f"语气参考（不要照念）：{event['example_tone'] or '无'}"
+            )
+    lines.append(PHENOMENON_OUTPUT_RULES)
+    return "\n".join(lines)
+
+
+class PhenomenonOpponent:
+    """现象事件卡驱动的动态 AI 对手（云蝠基准 Task 4）。
+
+    与 ``SupplierClient`` 同构：内部持一个 ``OpenAICompatibleChatBrain``（测试可
+    替换 ``opponent.brain`` 为任意实现 ``generate(request)`` 的替身）。每轮把
+    主脑上一句 ``agent_text`` 送进对话历史交给 LLM 动态回应（顺着对方刚说的话
+    自然接，不硬背例句），并跟踪尚未触发的现象事件伺机演出：
+
+    - 模型按约定回 JSON 时：取 ``text`` 当台词；``interrupt_prev_turn`` 为真时
+      返回 ``{"text", "interrupt_prev_turn": True}``（call_loop 合成打断钩子消费，
+      截断上一轮 agent 回复并递增 ``interruption_streak``）；``triggered_event``
+      是事件卡里的 tag 时移入 ``triggered_events`` 归因；
+    - 模型没按 JSON 输出（解析不出 dict 或无有效 text）时优雅降级：整段当普通
+      对手台词，不崩、不误记触发。
+
+    运行结束读 ``triggered_events``（已触发 tag，按触发顺序）即可归因。
+    """
+
+    def __init__(
+        self,
+        *,
+        persona: dict | None = None,
+        events: list[dict] | None = None,
+        opening_line: str | None = None,
+        model: str = DEFAULT_SUPPLIER_MODEL,
+        temperature: float = DEFAULT_SUPPLIER_TEMPERATURE,
+        max_tokens: int = 200,
+        base_url: str | None = None,
+        api_key: str | None = None,
+    ) -> None:
+        self.persona = persona or {}
+        self.events = [_normalize_phenomenon_event(e) for e in (events or [])]
+        self.pending_events: list[dict[str, str]] = list(self.events)
+        self.triggered_events: list[str] = []
+        self.model = model
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        given = str(opening_line or "").strip()
+        self.opening_line = given or self._opening_from_persona()
+        self.system = build_phenomenon_system(self.persona, self.events)
+        self.brain = OpenAICompatibleChatBrain(
+            model=model, base_url=base_url, api_key=api_key, timeout_seconds=30.0
+        )
+        self.history: list[dict[str, str]] = []
+
+    def _opening_from_persona(self) -> str:
+        """无 opening_line 时从 persona 推导开场定调 1 句。"""
+        for key in ("opening_line", "opening"):
+            text = str(self.persona.get(key) or "").strip()
+            if text:
+                return text
+        identity = str(self.persona.get("identity") or "").strip()
+        if identity:
+            return f"喂，你好，我是{identity}，您哪位？"
+        return "喂，你好，哪位？"
+
+    def _render_pending_events(self) -> str:
+        """还没触发的现象事件（每轮随 user 消息带给模型，供其跟踪时机）。"""
+        if not self.pending_events:
+            return "（现象事件已全部演完，正常聊就好。）"
+        lines = ["还没演到的现象事件（在自然时机把下一个演出来）："]
+        for event in self.pending_events:
+            lines.append(
+                f"- [{event['tag']}] {event['trigger_hint'] or '伺机而动'}"
+                f"（语气参考：{event['example_tone'] or '无'}）"
+            )
+        return "\n".join(lines)
+
+    def _mark_triggered(self, tag: str) -> None:
+        """记录已触发事件：只认事件卡里的 tag（卡外 tag 忽略，不误记）。"""
+        for index, event in enumerate(self.pending_events):
+            if event["tag"] == tag:
+                self.triggered_events.append(tag)
+                self.pending_events.pop(index)
+                return
+
+    async def next_line(self, agent_text: str, step: int) -> str | dict[str, Any]:
+        user = f"（对方刚说）：{(agent_text or '').strip() or '（对方没接话）'}"
+        if step <= 1 and not self.history:
+            # 第一轮用开场定调 1 句（无则 persona 推导），不调模型。
+            self.history.append({"role": "user", "content": user})
+            self.history.append({"role": "assistant", "content": self.opening_line})
+            return self.opening_line
+        user = f"{user}\n{self._render_pending_events()}"
+        messages = [{"role": "system", "content": self.system}, *self.history[-14:],
+                    {"role": "user", "content": user}]
+        request = BrainRequest(
+            messages=messages,
+            params=TurnParams(
+                temperature=self.temperature, max_tokens=self.max_tokens,
+                history_turns=0, presence_penalty=0.0,
+            ),
+        )
+        raw = await self.brain.generate(request)
+        line: str | None = None
+        interrupt = False
+        tag: str | None = None
+        parsed = _parse_json_object(raw)
+        if parsed is not None:
+            text = parsed.get("text")
+            if isinstance(text, str) and text.strip():
+                line = text.strip()
+                interrupt = bool(parsed.get("interrupt_prev_turn"))
+                candidate = str(parsed.get("triggered_event") or "").strip()
+                tag = candidate or None
+        if line is None:
+            # 优雅降级：模型没按 JSON 输出 → 整段当普通对手台词，不误记触发。
+            line = (raw or "").strip()
+        if tag:
+            self._mark_triggered(tag)
+        self.history.append({"role": "user", "content": user})
+        self.history.append({"role": "assistant", "content": line})
+        if interrupt:
+            payload: dict[str, Any] = {"text": line, "interrupt_prev_turn": True}
+            if tag:
+                payload["triggered_event"] = tag
+            return payload
+        return line
+
+
 # ── 记录器（2.4）：包在主脑外，不改生产代码 ─────────────────────────────────
 
 class RecordingBrain:

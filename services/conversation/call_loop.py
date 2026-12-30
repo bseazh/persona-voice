@@ -15,12 +15,15 @@ from __future__ import annotations
 import time
 from typing import Any, Awaitable, Callable
 
-from services.conversation.rules import FAREWELL_PHRASES, TurnPolicyEngine
+from services.conversation.rules import FAREWELL_PHRASES, INTERRUPTED_TAG, TurnPolicyEngine
 from services.conversation.turn import advance_turn
 from services.task.schemas import HangupReason
 
 # 一通模拟电话的轮数上限（SPEC N3：满 16 轮结束）。
 MAX_TEXT_CALL_TURNS = 16
+
+# 合成打断截断的断点标点（``_truncate_interrupted_reply`` 在句前半段找断点用）。
+_TRUNCATE_BREAK_PUNCT = "，,、；;。！!？?"
 
 # 结束原因的机器可读取值（写进 calls.json 与 summary）。
 END_SUPPLIER_HANGUP = "supplier_hangup"
@@ -70,11 +73,51 @@ def diff_ledger(before: dict[str, tuple[str, str, str]], ledger) -> list[dict[st
     return changes
 
 
+def _truncate_interrupted_reply(text: str) -> str:
+    """合成打断：把上一轮 agent 回复截成前半句并追加打断标记（截断逻辑只此一份）。
+
+    - 已带「（被打断」标记的原样返回（不重复截断、不重复追加标记，幂等）；
+    - 极短回复（<4 字）截不出非空前半句：整句保留、只追加标记；
+    - 正常长度在句前半段（len//2，保底 2 字）最后一个标点处断开，保留前半句；
+      没有合适标点就从中间截。断点保证保留 ≥2 字且严格短于原文。
+    - 标记用现网唯一的 ``INTERRUPTED_TAG``：与 ``format_turn_text_with_interruption``
+      / ``mark_interrupted_history`` / ``advance_turn`` 的「（被打断」历史派生幂等相容，
+      不产生双重标记。
+    """
+    clean = (text or "").strip()
+    if not clean or "（被打断" in clean:
+        return clean
+    if len(clean) < 4:
+        return f"{clean}{INTERRUPTED_TAG}"
+    half = max(2, len(clean) // 2)
+    keep = 0
+    for idx in range(half):
+        if clean[idx] in _TRUNCATE_BREAK_PUNCT and idx + 1 >= 2:
+            keep = idx + 1
+    cut = keep if keep >= 2 else half
+    return f"{clean[:cut]}{INTERRUPTED_TAG}"
+
+
+def _rewrite_last_agent_text(core, transform) -> str | None:
+    """把 ``core.turns`` 里最近一条 agent 记录原地替换为 ``transform(text)``。
+
+    返回替换后的文本；历史里没有 agent 记录时返回 None（合成打断仍计数，
+    只是无可截断的历史）。"""
+    for idx in range(len(core.turns) - 1, -1, -1):
+        role, text = core.turns[idx]
+        if role != "agent":
+            continue
+        transformed = transform(text)
+        core.turns[idx] = ("agent", transformed)
+        return transformed
+    return None
+
+
 async def run_text_call(
     core,
     *,
     brain,
-    supplier_fn: Callable[[str, int], Awaitable[str | None]],
+    supplier_fn: Callable[[str, int], Awaitable["str | dict[str, Any] | None"]],
     supplier_hangup: Callable[[str], bool] | None = None,
     max_turns: int = MAX_TEXT_CALL_TURNS,
     time_budget_seconds: float | None = None,
@@ -92,7 +135,13 @@ async def run_text_call(
     调用方把 run_text_call 返回的 record 里 pending_trigger 记下来即可复盘。
 
     brain 满足 ``AgentBResponder`` 协议（reply(core, directive, snapshot)）；
-    supplier_fn 每轮给出对方下一句话（None = 对方直接挂断）；
+    supplier_fn 每轮给出对方下一句话（None = 对方直接挂断）；返回值兼容
+    纯 ``str``（现网行为，一字不变）与合成打断协议 dict：
+    ``{"text": "...", "interrupt_prev_turn": True}`` —— 对手抢话，把上一轮
+    agent 回复截成前半句并追加打断标记（``_truncate_interrupted_reply``）、
+    递增连续打断计数（``advance_turn`` 的「（被打断」历史派生照常接得住），
+    抢话文本照常进下一轮。结束结果带 ``interrupt_count`` / ``interrupt_steps``
+    供打断归因。
     supplier_hangup 判定对方这句话是不是「挂了」类意图（命中即对方挂断）。
     turn_observer 每轮结束被调用一次，收到该轮的完整记录（含账本 diff）。
     """
@@ -135,6 +184,7 @@ async def run_text_call(
     interruption_streak = 0
     last_agent_text = opening
     records: list[dict[str, Any]] = []
+    interrupt_steps: list[int] = []
     end_reason: str | None = None
 
     for step in range(1, max_turns + 1):
@@ -145,10 +195,21 @@ async def run_text_call(
                 end_reason = END_TIME_BUDGET
                 break
 
-        supplier_text = await supplier_fn(last_agent_text, step)
-        if supplier_text is None:
+        supplier_reply = await supplier_fn(last_agent_text, step)
+        if supplier_reply is None:
             end_reason = END_SUPPLIER_HANGUP
             break
+        supplier_text: Any = supplier_reply
+        if isinstance(supplier_reply, dict):
+            # 合成打断协议（云蝠基准 5.2）：对手抢话 → 截断上一轮 agent 回复、
+            # 递增连续打断计数，抢话文本照常进下一轮；纯 str 返回不进这个分支。
+            supplier_text = str(supplier_reply.get("text") or "")
+            if supplier_reply.get("interrupt_prev_turn"):
+                truncated = _rewrite_last_agent_text(core, _truncate_interrupted_reply)
+                if truncated is not None:
+                    last_agent_text = truncated
+                interruption_streak += 1
+                interrupt_steps.append(step)
         snapshot = goal_snapshot(core.ledger)
         if supplier_hangup is not None and supplier_hangup(supplier_text):
             # 对方挂断：这句话仍进逐字稿（走同一句入口，含护栏），但不再叫主脑。
@@ -238,4 +299,6 @@ async def run_text_call(
         "turns": records,
         "end_reason": end_reason or END_MAX_TURNS,
         "duration_seconds": round(time.monotonic() - started, 1),
+        "interrupt_count": len(interrupt_steps),
+        "interrupt_steps": interrupt_steps,
     }
