@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="730" viewBox="0 0 1560 730" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#646a73"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1560" height="730" fill="#ffffff"/>
+
+  <text x="780" y="42" text-anchor="middle" font-size="24" font-weight="600" fill="#1f2329">三条通用口播规则：坏案例 &#8594; 病因 &#8594; 新规则锚点 &#8594; 改后表现</text>
+  <text x="780" y="68" text-anchor="middle" font-size="13" fill="#646a73">坏案例引文出自计划文件与 Wave 4 调参日志（V2 dev 台词本）；改后表现均对照 data/sim-calls/20261231-replay/after/*/calls.json 核实。</text>
+
+  <!-- 列标题 -->
+  <g font-size="14" font-weight="600" fill="#646a73" text-anchor="middle">
+    <text x="255" y="106">坏案例原话（出处）</text>
+    <text x="620" y="106">病因</text>
+    <text x="870" y="106">新规则锚点词</text>
+    <text x="1265" y="106">改后表现（v2 回放核实）</text>
+  </g>
+
+  <!-- ================= B1 ================= -->
+  <rect x="40" y="120" width="430" height="186" rx="8" fill="#fdf1f0" stroke="#d9534f" stroke-width="1.5"/>
+  <circle cx="64" cy="146" r="14" fill="#d9534f"/>
+  <text x="64" y="151" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">B1</text>
+  <text x="66" y="186" font-size="15" font-weight="600" fill="#b42318">「深圳觅拓，做机器人仿真和AI模型训练」</text>
+  <text x="66" y="218" font-size="12" fill="#8f959e">出处：10 号 loop-budget 第 14 轮（V2 dev）</text>
+  <text x="66" y="240" font-size="12" fill="#8f959e">把第 4 轮答过的自我介绍几乎同句重念</text>
+
+  <line x1="474" y1="213" x2="504" y2="213" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="510" y="120" width="220" height="186" rx="8" fill="#ffffff" stroke="#dee0e3"/>
+  <text x="620" y="207" text-anchor="middle" font-size="14" fill="#1f2329">同句 / 同义复读</text>
+  <text x="620" y="231" text-anchor="middle" font-size="14" fill="#1f2329">重复问已答过的事</text>
+
+  <line x1="734" y1="213" x2="764" y2="213" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="785" y="190" width="170" height="46" rx="10" fill="#5cb85c"/>
+  <text x="870" y="220" text-anchor="middle" font-size="17" font-weight="600" fill="#ffffff">一句话带过</text>
+
+  <line x1="974" y1="213" x2="1004" y2="213" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="1010" y="120" width="510" height="186" rx="8" fill="#f2fbf5" stroke="#5cb85c" stroke-width="1.5"/>
+  <text x="1030" y="176" font-size="13" fill="#067647">改后回放 09 号第 12 轮：对方再问公司全称与用途</text>
+  <text x="1030" y="210" font-size="15" font-weight="600" fill="#1f2329">只答一句「深圳觅拓，做机器人仿真和AI模型训练的。」</text>
+  <text x="1030" y="240" font-size="12" fill="#8f959e">一句话带过后继续推进对话；引文已对照 calls.json 核实</text>
+
+  <!-- ================= B2 ================= -->
+  <rect x="40" y="320" width="430" height="186" rx="8" fill="#fdf1f0" stroke="#d9534f" stroke-width="1.5"/>
+  <circle cx="64" cy="346" r="14" fill="#d9534f"/>
+  <text x="64" y="351" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">B2</text>
+  <text x="66" y="386" font-size="15" font-weight="600" fill="#b42318">「（通话结束）」</text>
+  <text x="66" y="414" font-size="15" font-weight="600" fill="#b42318">「（系统静默，等待微信添加动作）」</text>
+  <text x="66" y="446" font-size="12" fill="#8f959e">出处：10 号 loop-budget 第 10–13 轮（V2 dev）</text>
+
+  <line x1="474" y1="413" x2="504" y2="413" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="510" y="320" width="220" height="186" rx="8" fill="#ffffff" stroke="#dee0e3"/>
+  <text x="620" y="420" text-anchor="middle" font-size="14" fill="#1f2329">舞台说明 / 系统叙事漏出</text>
+
+  <line x1="734" y1="413" x2="764" y2="413" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="775" y="390" width="190" height="46" rx="10" fill="#5cb85c"/>
+  <text x="870" y="420" text-anchor="middle" font-size="17" font-weight="600" fill="#ffffff">嘴里能念出来</text>
+
+  <line x1="974" y1="413" x2="1004" y2="413" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="1010" y="320" width="510" height="186" rx="8" fill="#f2fbf5" stroke="#5cb85c" stroke-width="1.5"/>
+  <text x="1030" y="376" font-size="13" fill="#067647">改后回放：15 份台词本舞台说明合计仅 1 轮</text>
+  <text x="1030" y="410" font-size="15" font-weight="600" fill="#1f2329">唯一一轮在 10 号挂断后独白段：主脑「（静默等待）」</text>
+  <text x="1030" y="440" font-size="12" fill="#8f959e">属剧本设计的对方挂断后独白段单点，非正常对话路径（照实画）</text>
+
+  <!-- ================= B3 ================= -->
+  <rect x="40" y="520" width="430" height="186" rx="8" fill="#fdf1f0" stroke="#d9534f" stroke-width="1.5"/>
+  <circle cx="64" cy="546" r="14" fill="#d9534f"/>
+  <text x="64" y="551" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">B3</text>
+  <text x="66" y="586" font-size="15" font-weight="600" fill="#b42318">AI 回复只有一个「。」</text>
+  <text x="66" y="618" font-size="12" fill="#8f959e">出处：09 号 loop-mishear-ai 第 10–11 轮（V2 dev）</text>
+  <text x="66" y="640" font-size="12" fill="#8f959e">整轮回复只剩标点，无话可说</text>
+
+  <line x1="474" y1="613" x2="504" y2="613" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="510" y="520" width="220" height="186" rx="8" fill="#ffffff" stroke="#dee0e3"/>
+  <text x="620" y="620" text-anchor="middle" font-size="14" fill="#1f2329">空回复只剩标点</text>
+
+  <line x1="734" y1="613" x2="764" y2="613" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="785" y="590" width="170" height="46" rx="10" fill="#5cb85c"/>
+  <text x="870" y="620" text-anchor="middle" font-size="17" font-weight="600" fill="#ffffff">一句完整的话</text>
+
+  <line x1="974" y1="613" x2="1004" y2="613" stroke="#646a73" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="1010" y="520" width="510" height="186" rx="8" fill="#f2fbf5" stroke="#5cb85c" stroke-width="1.5"/>
+  <text x="1030" y="578" font-size="13" fill="#067647">改后回放 09 号：只剩标点＝0（对照 calls.json 核实）</text>
+  <text x="1030" y="612" font-size="12" fill="#8f959e">规则要求：每轮一句完整的话，没话可说就轻应一声「嗯 / 好」</text>
+</svg>

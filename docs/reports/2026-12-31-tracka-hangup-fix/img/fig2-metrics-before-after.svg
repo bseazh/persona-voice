@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="780" viewBox="0 0 1500 780" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
+  <rect x="0" y="0" width="1500" height="780" fill="#ffffff"/>
+
+  <text x="750" y="42" text-anchor="middle" font-size="24" font-weight="600" fill="#1f2329">15 份台词本回放：核心五项硬指标（改前 &#8594; 改后）</text>
+
+  <!-- 图例 -->
+  <rect x="1152" y="28" width="18" height="18" fill="#d9534f"/>
+  <text x="1178" y="43" font-size="14" fill="#1f2329">改前</text>
+  <rect x="1240" y="28" width="18" height="18" fill="#5cb85c"/>
+  <text x="1266" y="43" font-size="14" fill="#1f2329">改后</text>
+
+  <!-- 横向网格线与 y 轴刻度 -->
+  <g stroke="#eef0f2" stroke-width="1">
+    <line x1="140" y1="502" x2="1430" y2="502"/>
+    <line x1="140" y1="404" x2="1430" y2="404"/>
+    <line x1="140" y1="306" x2="1430" y2="306"/>
+    <line x1="140" y1="208" x2="1430" y2="208"/>
+    <line x1="140" y1="110" x2="1430" y2="110"/>
+  </g>
+  <g font-size="12" fill="#646a73" text-anchor="end">
+    <text x="128" y="604">0</text>
+    <text x="128" y="506">2</text>
+    <text x="128" y="408">4</text>
+    <text x="128" y="310">6</text>
+    <text x="128" y="212">8</text>
+    <text x="128" y="114">10</text>
+  </g>
+
+  <!-- 分组分隔线 -->
+  <line x1="570" y1="110" x2="570" y2="600" stroke="#e5e7eb" stroke-dasharray="4 4"/>
+  <line x1="1000" y1="110" x2="1000" y2="600" stroke="#e5e7eb" stroke-dasharray="4 4"/>
+
+  <!-- ============ 第 1 组：01–06 沉默组 ============ -->
+  <!-- 沉默收尾 6→1 -->
+  <rect x="152" y="306" width="26" height="294" fill="#d9534f"/>
+  <rect x="188" y="551" width="26" height="49" fill="#5cb85c"/>
+  <text x="165" y="299" text-anchor="middle" font-size="13" font-weight="600" fill="#b42318">6</text>
+  <text x="201" y="544" text-anchor="middle" font-size="13" font-weight="600" fill="#067647">1</text>
+  <!-- 原样复读 0→0 -->
+  <rect x="238" y="597" width="26" height="3" fill="#d9534f"/>
+  <rect x="274" y="597" width="26" height="3" fill="#5cb85c"/>
+  <text x="251" y="590" text-anchor="middle" font-size="13" fill="#b42318">0</text>
+  <text x="287" y="590" text-anchor="middle" font-size="13" fill="#067647">0</text>
+  <!-- >35字 1→3 -->
+  <rect x="324" y="551" width="26" height="49" fill="#d9534f"/>
+  <rect x="360" y="453" width="26" height="147" fill="#5cb85c"/>
+  <text x="337" y="544" text-anchor="middle" font-size="13" fill="#b42318">1</text>
+  <text x="373" y="446" text-anchor="middle" font-size="13" font-weight="600" fill="#067647">3</text>
+  <!-- 结尾雷同 1→1 -->
+  <rect x="410" y="551" width="26" height="49" fill="#d9534f"/>
+  <rect x="446" y="551" width="26" height="49" fill="#5cb85c"/>
+  <text x="423" y="544" text-anchor="middle" font-size="13" fill="#b42318">1</text>
+  <text x="459" y="544" text-anchor="middle" font-size="13" fill="#067647">1</text>
+  <!-- 整段复述 0→0 -->
+  <rect x="496" y="597" width="26" height="3" fill="#d9534f"/>
+  <rect x="532" y="597" width="26" height="3" fill="#5cb85c"/>
+  <text x="509" y="590" text-anchor="middle" font-size="13" fill="#b42318">0</text>
+  <text x="545" y="590" text-anchor="middle" font-size="13" fill="#067647">0</text>
+
+  <!-- ============ 第 2 组：07–10 死循环组 ============ -->
+  <!-- 沉默收尾 0→0 -->
+  <rect x="582" y="597" width="26" height="3" fill="#d9534f"/>
+  <rect x="618" y="597" width="26" height="3" fill="#5cb85c"/>
+  <text x="595" y="590" text-anchor="middle" font-size="13" fill="#b42318">0</text>
+  <text x="631" y="590" text-anchor="middle" font-size="13" fill="#067647">0</text>
+  <!-- 原样复读 4→3 -->
+  <rect x="668" y="404" width="26" height="196" fill="#d9534f"/>
+  <rect x="704" y="453" width="26" height="147" fill="#5cb85c"/>
+  <text x="681" y="397" text-anchor="middle" font-size="13" font-weight="600" fill="#b42318">4</text>
+  <text x="717" y="446" text-anchor="middle" font-size="13" fill="#067647">3</text>
+  <!-- >35字 9→5 -->
+  <rect x="754" y="159" width="26" height="441" fill="#d9534f"/>
+  <rect x="790" y="355" width="26" height="245" fill="#5cb85c"/>
+  <text x="767" y="152" text-anchor="middle" font-size="13" font-weight="600" fill="#b42318">9</text>
+  <text x="803" y="348" text-anchor="middle" font-size="13" font-weight="600" fill="#067647">5</text>
+  <!-- 结尾雷同 2→3 -->
+  <rect x="840" y="502" width="26" height="98" fill="#d9534f"/>
+  <rect x="876" y="453" width="26" height="147" fill="#5cb85c"/>
+  <text x="853" y="495" text-anchor="middle" font-size="13" fill="#b42318">2</text>
+  <text x="889" y="446" text-anchor="middle" font-size="13" font-weight="600" fill="#067647">3</text>
+  <!-- 整段复述 3→1 -->
+  <rect x="926" y="453" width="26" height="147" fill="#d9534f"/>
+  <rect x="962" y="551" width="26" height="49" fill="#5cb85c"/>
+  <text x="939" y="446" text-anchor="middle" font-size="13" fill="#b42318">3</text>
+  <text x="975" y="544" text-anchor="middle" font-size="13" fill="#067647">1</text>
+
+  <!-- ============ 第 3 组：11–15 对照组 ============ -->
+  <!-- 沉默收尾 0→0 -->
+  <rect x="1012" y="597" width="26" height="3" fill="#d9534f"/>
+  <rect x="1048" y="597" width="26" height="3" fill="#5cb85c"/>
+  <text x="1025" y="590" text-anchor="middle" font-size="13" fill="#b42318">0</text>
+  <text x="1061" y="590" text-anchor="middle" font-size="13" fill="#067647">0</text>
+  <!-- 原样复读 0→0 -->
+  <rect x="1098" y="597" width="26" height="3" fill="#d9534f"/>
+  <rect x="1134" y="597" width="26" height="3" fill="#5cb85c"/>
+  <text x="1111" y="590" text-anchor="middle" font-size="13" fill="#b42318">0</text>
+  <text x="1147" y="590" text-anchor="middle" font-size="13" fill="#067647">0</text>
+  <!-- >35字 8→9 -->
+  <rect x="1184" y="208" width="26" height="392" fill="#d9534f"/>
+  <rect x="1220" y="159" width="26" height="441" fill="#5cb85c"/>
+  <text x="1197" y="201" text-anchor="middle" font-size="13" fill="#b42318">8</text>
+  <text x="1233" y="152" text-anchor="middle" font-size="13" font-weight="600" fill="#067647">9</text>
+  <!-- 结尾雷同 0→0 -->
+  <rect x="1270" y="597" width="26" height="3" fill="#d9534f"/>
+  <rect x="1306" y="597" width="26" height="3" fill="#5cb85c"/>
+  <text x="1283" y="590" text-anchor="middle" font-size="13" fill="#b42318">0</text>
+  <text x="1319" y="590" text-anchor="middle" font-size="13" fill="#067647">0</text>
+  <!-- 整段复述 2→2 -->
+  <rect x="1356" y="502" width="26" height="98" fill="#d9534f"/>
+  <rect x="1392" y="502" width="26" height="98" fill="#5cb85c"/>
+  <text x="1369" y="495" text-anchor="middle" font-size="13" fill="#b42318">2</text>
+  <text x="1405" y="495" text-anchor="middle" font-size="13" fill="#067647">2</text>
+
+  <!-- 基线 -->
+  <line x1="140" y1="600" x2="1430" y2="600" stroke="#646a73" stroke-width="1.5"/>
+
+  <!-- x 轴指标名 -->
+  <g font-size="14" fill="#1f2329" text-anchor="middle">
+    <text x="183" y="628">沉默收尾</text>
+    <text x="269" y="628">原样复读</text>
+    <text x="355" y="628">&gt;35字</text>
+    <text x="441" y="628">结尾雷同</text>
+    <text x="527" y="628">整段复述</text>
+    <text x="613" y="628">沉默收尾</text>
+    <text x="699" y="628">原样复读</text>
+    <text x="785" y="628">&gt;35字</text>
+    <text x="871" y="628">结尾雷同</text>
+    <text x="957" y="628">整段复述</text>
+    <text x="1043" y="628">沉默收尾</text>
+    <text x="1129" y="628">原样复读</text>
+    <text x="1215" y="628">&gt;35字</text>
+    <text x="1301" y="628">结尾雷同</text>
+    <text x="1387" y="628">整段复述</text>
+  </g>
+
+  <!-- 组标题 -->
+  <g font-size="16" font-weight="600" fill="#1f2329" text-anchor="middle">
+    <text x="355" y="664">01–06 沉默组</text>
+    <text x="785" y="664">07–10 死循环组</text>
+    <text x="1215" y="664">11–15 对照组</text>
+  </g>
+
+  <!-- 图注 -->
+  <text x="750" y="704" text-anchor="middle" font-size="13" fill="#646a73">单位：轮数。数值＝before-metrics.md 与 after-metrics.md 逐行相加（v2 重算版）；核心五项＝沉默收尾 / 原样复读 / &gt;35字 / 结尾雷同 / 整段复述。</text>
+  <text x="750" y="730" text-anchor="middle" font-size="13" fill="#646a73">沉默收尾残留 1＝04 号真挂断【挂了】立即收尾，属指标口径误计。</text>
+</svg>
