@@ -285,11 +285,12 @@ function PhoneConsoleInner() {
         setProfilesError(data.error || "加载模板失败，请稍后重试");
         return;
       }
-      setProfiles(data.profiles);
+      const profileOptions: ProfileOption[] = data.profiles;
+      setProfiles(profileOptions);
       const preferredProfile =
-        data.profiles.find(
-          (p) => p.profile_id === pickDefaultProfileId(data.profiles),
-        ) ?? data.profiles[0];
+        profileOptions.find(
+          (p) => p.profile_id === pickDefaultProfileId(profileOptions),
+        ) ?? profileOptions[0];
       applySpec(preferredProfile.spec);
     } catch {
       setProfilesError("网络请求失败，无法读取后端模板");
