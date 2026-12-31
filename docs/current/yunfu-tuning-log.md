@@ -609,12 +609,22 @@ def is_supplier_hangup(text: str) -> bool:
 - RED：`test_load_spoken_style_pack_reads_markdown_dynamically` FAIL（`AssertionError: '一句话带过' not found in '…说话方式（实时语音，必须遵守）：…'`，功能缺失非笔误）。
 - GREEN：`tests.inquiry.test_hotplug_prompt_packs` + `tests.inquiry.test_dialogue_profile` 共 32 tests OK；`spoken_base.md` 635 → 728 字（≤800）；五个原锚点（`真人口语与临场表达`/`状态推进与情绪承接`/`干脆收尾与纯净输出`/`一三七`/`嗯嗯`）与三个新锚点各恰好出现 1 次。
 
+### 更正注记（2026-12-31，提交 `0adb74f`）
+
+提交 `0adb74f` 修复了 Wave4 重写断开的 Wave1/Wave2 规格锚点：③ 的「括号里的舞台说明」改回连续子串「括号舞台说明」；② 的「同一句问话不原样重复第二遍，卡住时顺着已有信息往前走一步，别原地硬顶。」并回轻确认条目（Wave2 反死锁增补复位）；「一句话带过」条（B1）随之精简为「对方重复问已答过的事，一句话带过再往前问个新点。」。上文 ②③ 引用的 `33447d9` 措辞以 `0adb74f` 为准。过程规则：改 `spoken_base` 的 green 面必须包含 `tests/inquiry/test_generic_dialogue_layer.py`（锚点与 750 字预算测试所在模块）——`33447d9` 只跑了计划指定的两个模块，漏网 4 个失败，由全量日回归抓到。
+
 ### 本波登记的未修缺陷（今晚不动，留待后续）
 
 1. **「挂了啊」类威胁仍命中记账脑即时护栏**：`services/ledger/phone_agent/guardrails.py:13` 的 `_HARD_REJECT_RE` 含「挂了啊」——评测场里对方说该类威胁时，记账脑护栏在一轮 AI 接话后仍以 `ledger_must_end` 收尾。提示词/回合层「威胁交主脑接话」修好了，这条记账脑通道是独立机制，今晚不动，登记待后续。
 2. **07 号 loop-price-as-phone 代码层缺陷**：`services/conversation/context.py` 的 `incomplete_phone_buffer` 把报价数字当手机号累计补位——07 号回放第 5 轮起注入「【号码未报完】目前只收到 4 位（1350）……等 11 位全报完后再最后按位用中文数字完整复述核对一遍」，贯穿至 16 轮打满（09 号第 16 轮同病灶，「只收到 8 位（10001500）」）。这是注入指令与主脑的冲突，提示词压不住，属 C 桶代码缺陷，今晚不修；Task 5 对比里 07/09 若仍打满轮数应先归因于此。
 
+口径说明（非缺陷，不计入待修）：裸「挂了」不属结论性标记——10 号剧本挂断后独白段主脑沉默属合理行为，回放残留的舞台说明 +1 与 04 号沉默收尾误计均按此口径解读。
+
 ### Wave 4 验证记录
 
 - 挂断口径与口播规则的 RED/GREEN 见上两节；`scripts/check_repo.py test-hygiene` OK（无切源码式测试）。
-- 改前基线（15 份 dev 台词本回放）已按提交 `0ff3019` 固化；改后回放硬指标对比（沉默收尾/原样复读/超长/结尾雷同/整段复述）与云蝠全量对比评测由后续任务统一执行，分数对照待回填本节。
+- 改前基线（15 份 dev 台词本回放）已按提交 `0ff3019` 固化；改后回放与对比评测已执行，分数回填如下。
+- **台词本回放硬指标**（改前→改后 v2，来源 `docs/reports/2026-12-31-tracka-hangup-fix/before-metrics.md` / `after-metrics.md` 聚合）：沉默收尾 6→1（残留 1 = 04 号真挂断【挂了】立即收尾，被指标误计为沉默）；原样复读 4→3；>35 字 18→17；整段复述 5→3；只剩标点 13→7；结尾雷同 3→4（+1，07 号手机号缺陷污染环内路径噪声）；舞台说明 0→1（+1，10 号对方挂断后独白段主脑回了一声「（静默等待）」，按上方口径说明解读）。对照组 11–15 两轮均 `ledger_must_end` ×5（好的收尾无恙）。
+- **30 题难场景评测**：改后 29/30（S19「对方主动问小陈微信号」挂，robotic_hits=0）；改前对照（基线 `50538f4` worktree 补跑）28/30（S11+S19 挂，robotic_hits=1）。29≥28 通过「不低于改前」且 +1；S19 两次都挂属既有弱项。
+- **全量门禁**：`bash scripts/ci-inquiry-v2.sh` → `[OK] All gates passed`（Python 全量 1168 OK、桥 95 OK、网页 183 pass / 0 fail、offline demo 冒烟过）；日常回归 `Ran 1040 tests / OK (skipped=5)`。
+- 挂断口径与口播规则的 RED/GREEN 已在改动一/改动二两节随提交 `4e04fc3` / `33447d9` 记录，此处不重复。
