@@ -30,7 +30,7 @@ class TestSimReplayMetrics(unittest.TestCase):
     def test_verbatim_repeat_counts_identical_ai_turns(self) -> None:
         turns = [("ai", "你好"), ("supplier", "几台?"), ("ai", "低配2台"), ("supplier", "预算?"),
                  ("ai", "低配2台"), ("supplier", "租多久?"), ("ai", "低配2台。")]
-        self.assertEqual(count_verbatim_repeats(turns), 2)  # 第 2、3 次出现「低配2台」算复读；「低配2台。」带句号不算相同
+        self.assertEqual(count_verbatim_repeats(turns), 2)  # 第 2、3 次出现「低配2台」算复读——「低配2台。」带句号去标点后算同一句，故第 2、3 次出现均计复读
 
     def test_tail_repeat_counts_consecutive_same_6char_tail(self) -> None:
         turns = [("ai", "开场"), ("supplier", "x"), ("ai", "周四四点半，我等您"), ("supplier", "y"), ("ai", "名额留好了，我等您")]

@@ -628,3 +628,7 @@ def is_supplier_hangup(text: str) -> bool:
 - **30 题难场景评测**：改后 29/30（S19「对方主动问小陈微信号」挂，robotic_hits=0）；改前对照（基线 `50538f4` worktree 补跑）28/30（S11+S19 挂，robotic_hits=1）。29≥28 通过「不低于改前」且 +1；S19 两次都挂属既有弱项。
 - **全量门禁**：`bash scripts/ci-inquiry-v2.sh` → `[OK] All gates passed`（Python 全量 1168 OK、桥 95 OK、网页 183 pass / 0 fail、offline demo 冒烟过）；日常回归 `Ran 1040 tests / OK (skipped=5)`。
 - 挂断口径与口播规则的 RED/GREEN 已在改动一/改动二两节随提交 `4e04fc3` / `33447d9` 记录，此处不重复。
+
+### 更正（终审发现，2026-12-31）：三条口播规则的实际生效范围
+
+终审核实：`spoken_base.md`（含三条锚点 `一句话带过`/`嘴里能念出来`/`一句完整的话`）**今日的实际激活面只有两处**——(a) **Track B 基准场提示词**（`simulated_call.py:480`，`build_generic_role_system` 拼 `SPOKEN_STYLE_CORE`）；(b) **无生产调用方的热插拔路径** `prompt_builder.build_chat_brain_prompt_from_markdown`（仅 `tests/inquiry/test_hotplug_prompt_packs.py` 引用）；另有 `services/agent/agent.py:18` 一处未使用的 `SPOKEN_STYLE` 导入。**Track A 台词本回放、30 题难场景评测与真机都从 `build_chat_brain_prompt` → `workstation_rental_dual` 档案 guidelines 取提示词，不含这三条锚点**。因此上方「Wave 4 验证记录」里的回放环组改善应改挂 Task 1 挂断口径修复 + 采样噪声（09 号复读计数 v1→v2 3→1 随单字措辞漂移自证噪声量级）；30 题 28→29 的前后两跑提示词逐位相同，+1 属噪声，不是规则效应；**明早真机电话验证不了这三条规则**。证明路径二选一：跑 Track B dev 切片改前/改后对照（规则在该提示词里确实生效），或由用户决策是否把 `spoken_base` 接入真机/Track A 提示词链路。本节不改写上文原始记录，以此更正块为准。
