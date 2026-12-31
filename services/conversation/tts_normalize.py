@@ -24,6 +24,15 @@ _PHONE_CONTEXT_SEG_RE = re.compile(
 )
 _NON_PHONE_UNIT_RE = re.compile(r"^\s*(?:元|块|人民币|RMB|台|个|月|年|天|小时|分钟|秒|G|GB|T|TB)", re.IGNORECASE)
 
+# 屏蔽手机号（主脑会写 138****5678）→ 可见段逐位念、星号绝不进 TTS（2026-12-31）。
+_MASKED_MOBILE_RE = re.compile(r"(?<![A-Za-z0-9])(1[3-9]\d)\*{2,4}(\d{3,4})(?![0-9])")
+
+# 型号编号：字母开头段-数字（D-1200 / S7-1200 / BKT-D-1200）→ 数字逐位念（2026-12-31）。
+# 纯数字开头（日期 2024-12-31）与裸数量（1200mm）不匹配，留给 TTS 自然读数。
+_MODEL_CODE_HYPHEN_RE = re.compile(
+    r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]{0,5})\s*-\s*(\d{2,6})(?![0-9])"
+)
+
 # Fixed GPU & workstation model vocabulary → digit-by-digit spoken form.
 _MODEL_SPOKEN: dict[str, str] = {
     "5090": "五零九零",
@@ -94,6 +103,17 @@ def normalize_for_tts(text: str) -> str:
         return match.group(1) + match.group(2).translate(_DIGIT_ZH)
 
     out = _PHONE_CONTEXT_SEG_RE.sub(_sub_phone_seg, out)
+
+    out = _MASKED_MOBILE_RE.sub(
+        lambda m: m.group(1).translate(_DIGIT_ZH) + "，" + m.group(2).translate(_DIGIT_ZH),
+        out,
+    )
+
+    # 型号编号的数字逐位念：放在手机号/价格规则之后，字母段原样留给 TTS 拼读。
+    out = _MODEL_CODE_HYPHEN_RE.sub(
+        lambda m: m.group(1) + m.group(2).translate(_DIGIT_ZH),
+        out,
+    )
 
     def _sub_model(match: re.Match[str]) -> str:
         brand_prefix = match.group(1)

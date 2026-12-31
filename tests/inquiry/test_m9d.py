@@ -318,6 +318,28 @@ class M9DTtsNormalizeTests(unittest.TestCase):
         self.assertEqual(normalize_for_tts("137 块钱"), "137 块钱")
         self.assertEqual(normalize_for_tts("137台机器"), "137台机器")
 
+    def test_model_number_digits_read_digit_by_digit(self):
+        """2026-12-31 早验（蜘蛛手）：D-1200/S7-1200 是型号编号，数字要逐位念，不是一千二百。"""
+        self.assertEqual(
+            normalize_for_tts("勃肯特D-1200蜘蛛手支架"),
+            "勃肯特D一二零零蜘蛛手支架",
+        )
+        self.assertEqual(
+            normalize_for_tts("对标西门子S7-1200"),
+            "对标西门子S7一二零零",
+        )
+        # 数量语境不受影响：1200mm 仍是自然数读法，交给 TTS 自己念「一千二百」。
+        self.assertEqual(normalize_for_tts("臂展1200mm，节拍200次"), "臂展1200mm，节拍200次")
+        # 日期安全：纯数字-数字-数字 不动。
+        self.assertEqual(normalize_for_tts("2024-12-31 交付"), "2024-12-31 交付")
+
+    def test_masked_mobile_digits_read_without_star_noise(self):
+        """2026-12-31：主脑会写屏蔽号 138****5678，TTS 不能把星号念出来。"""
+        out = normalize_for_tts("尾号138****5678，我让同事加您")
+        self.assertNotIn("*", out)
+        self.assertIn("一三八", out)
+        self.assertIn("五六七八", out)
+
 
 class M9DPromptRulesTests(unittest.TestCase):
 
