@@ -158,42 +158,50 @@ def _opening_fallback_greeting(fallback_identity: str, fallback_objective: str) 
 def _smooth_empty_opening_slots(text: str, variables: dict[str, str]) -> str:
     """引用变量为空时，按中文语序把会念破的悬空小句整体摘掉或换自然的问法。
 
-    只处理已知变量（supplier_short/supplier_name、caller_surname、contact_name、
-    buyer_identity）；变量非空时原样保留，交给后续替换。
+    处理已知变量（supplier_short/supplier_name、caller_surname、contact_name、
+    buyer_identity）以及**未知变量名**（手写模板错名/新变量——2026-12-31 起按空值
+    平滑，绝不把「请问是{错名}吗」念成「请问是吗？」）；变量非空时原样保留，
+    交给后续替换。
     """
 
     def _is_empty(name: str) -> bool:
         return not (variables.get(name) or "").strip()
 
     # 「请问是{supplier_short}吗？」空简称 → 整句换成「请问方便沟通吗？」（避免「请问是吗？」）。
+    # 2026-12-31：占位符名泛化为任意标识符——未知名已在 render_opening_text 预置为空值。
     def _supplier_question(match: re.Match) -> str:
         return "请问方便沟通吗？" if _is_empty(match.group(1)) else match.group(0)
 
     text = re.sub(
-        r"请问是\s*\{+(supplier_short|supplier_name)\}+\s*吗[？?]?",
+        r"请问是\s*\{+\s*([A-Za-z_]\w*)\s*\}+\s*吗[？?]?",
         _supplier_question,
         text,
     )
 
     # 「我是{caller_surname}先生」空姓氏 → 摘掉整个自我称呼（句首则换成「您好，」）。
     # 称谓后缀可省略：人工模板可能只写「我是{caller_surname}，」，空值同样摘干净（避免「我是，」）。
-    if _is_empty("caller_surname"):
-        def _caller_title(match: re.Match) -> str:
-            return "您好，" if match.start() == 0 else ""
+    def _caller_title(match: re.Match) -> str:
+        if not _is_empty(match.group(1)):
+            return match.group(0)
+        return "您好，" if match.start() == 0 else ""
 
-        text = re.sub(
-            r"我是\s*\{+caller_surname\}+\s*(?:先生|女士|经理|总)?[，,。]?",
-            _caller_title,
-            text,
-        )
+    text = re.sub(
+        r"我是\s*\{+\s*([A-Za-z_]\w*)\s*\}+\s*(?:先生|女士|经理|总)?[，,。]?",
+        _caller_title,
+        text,
+    )
 
     # 「找/联系/请问{contact_name}」空联系人 → 连动词一起干净摘掉（避免「想找咨询」）。
-    if _is_empty("contact_name"):
-        text = re.sub(r"(找|联系|请问)\s*\{+contact_name\}+", "", text)
+    def _find_contact(match: re.Match) -> str:
+        return "" if _is_empty(match.group(2)) else match.group(0)
+
+    text = re.sub(r"(找|联系|请问)\s*\{+\s*([A-Za-z_]\w*)\s*\}+", _find_contact, text)
 
     # 「我是{buyer_identity}，」空身份 → 摘掉（避免「我是，想咨询」）。
-    if _is_empty("buyer_identity"):
-        text = re.sub(r"我是\s*\{+buyer_identity\}+\s*[，。,.]?", "", text)
+    def _buyer_identity(match: re.Match) -> str:
+        return "" if _is_empty(match.group(1)) else match.group(0)
+
+    text = re.sub(r"我是\s*\{+\s*([A-Za-z_]\w*)\s*\}+\s*[，。,.]?", _buyer_identity, text)
 
     return text
 
@@ -207,8 +215,9 @@ def render_opening_text(
 ) -> str:
     """开场模板 → 开场白文本。真机、文字模拟、网页试听三处共用的唯一渲染入口。
 
-    规则：已知变量非空则替换（单双花括号等价）；为空则按中文语序平滑，绝不漏出
-    {...}；叠标点折叠、句首标点剥除；结果为空或过短时回兜底问好句。
+    规则：已知变量非空则替换（单双花括号等价）；为空或**未知名**（手写模板错名/
+    新变量）则按中文语序平滑，绝不漏出 {...}；叠标点折叠、句首标点剥除；结果为空
+    或过短时回兜底问好句。
     """
     values = {
         key: (value or "").strip()
@@ -218,6 +227,10 @@ def render_opening_text(
     text = (template or "").strip()
     if not text:
         return _opening_fallback_greeting(fallback_identity, fallback_objective)
+
+    # 0) 未知占位符名按空值预置（手写模板错名/新变量与空值走同一套平滑，2026-12-31）。
+    for unknown_name in set(re.findall(r"\{+\s*([A-Za-z_]\w*)\s*\}+", text)):
+        values.setdefault(unknown_name, "")
 
     # 1) 先做空值平滑（此时占位符还在原位，才能按小句摘除）。
     text = _smooth_empty_opening_slots(text, values)

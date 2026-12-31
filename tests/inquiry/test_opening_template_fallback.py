@@ -72,3 +72,27 @@ class TestOpeningTemplateFallback(unittest.TestCase):
         self.assertNotIn("}", out)
         self.assertIn("您好", out)
         self.assertIn("想问报价", out)
+
+    def test_unknown_placeholder_in_identity_question_smooths_like_empty(self):
+        """2026-12-31：未知占位符名（手写模板错名/新变量）按空值平滑，绝不漏出「请问是吗？」。"""
+        out = render_opening_text("你好，请问是{mystery}吗？", {})
+        self.assertNotIn("{", out)
+        self.assertNotIn("}", out)
+        self.assertNotIn("请问是吗", out)
+        self.assertTrue(len(out) >= 6)
+
+    def test_unknown_placeholder_in_self_intro_and_find_clause_smooths(self):
+        out = render_opening_text("我是{name}，想找{target}聊一下。", {})
+        self.assertNotIn("{", out)
+        self.assertNotIn("}", out)
+        self.assertNotIn("我是，", out)
+        self.assertNotIn("找聊", out)
+        self.assertTrue(len(out) >= 4)
+
+    def test_known_nonempty_values_still_render_verbatim(self):
+        out = render_opening_text(
+            "你好，请问是{mystery}吗？我是{buyer_identity}。",
+            {"buyer_identity": "觅拓采购"},
+        )
+        self.assertIn("我是觅拓采购", out)
+        self.assertNotIn("请问是吗", out)
