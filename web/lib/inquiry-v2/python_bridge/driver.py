@@ -934,6 +934,7 @@ def _cmd_profiles(_payload: dict[str, Any]) -> dict[str, Any]:
 
     labels = {
         "plc_replacement": "国产 PLC 替代询价（对标西门子 S7-1200 G2）",
+        "spider_robot_bracket": "蜘蛛手支架 · 勃肯特 D-1200 来图定制询价",
         "workstation_rental_dual": "工作站租赁 · 低配/高配双档询价",
         "workstation_rental": "工作站租赁 · 通用询价",
     }

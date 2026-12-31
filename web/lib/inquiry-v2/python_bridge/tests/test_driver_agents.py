@@ -90,6 +90,18 @@ class TestDriverAgents(unittest.TestCase):
             self.assertEqual(code_del2, 0, out_del2)
             self.assertFalse(out_del2.get("deleted"))
 
+    def test_profiles_lists_spider_bracket_with_friendly_label(self) -> None:
+        """2026-12-31 早验：蜘蛛手支架模板要在拨号页显示友好标签，不是截断的需求长句。"""
+        code, out = _run_driver_cli("profiles", {})
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.get("ok"))
+        by_id = {p["profile_id"]: p for p in out.get("profiles", [])}
+        self.assertIn("spider_robot_bracket", by_id)
+        self.assertEqual(
+            by_id["spider_robot_bracket"]["label"],
+            "蜘蛛手支架 · 勃肯特 D-1200 来图定制询价",
+        )
+
     def test_save_and_publish_enforce_opening_template_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = str(Path(tmpdir) / "agents_publish_gate.db")

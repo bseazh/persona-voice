@@ -15,6 +15,7 @@ import {
   classifyHangupReason,
   describeWhitelistNumber,
   lineTypeBadge,
+  pickDefaultProfileId,
   resolveInitialPhoneStep,
   type HangupReasonView,
   type HangupTone,
@@ -285,7 +286,11 @@ function PhoneConsoleInner() {
         return;
       }
       setProfiles(data.profiles);
-      applySpec(data.profiles[0].spec);
+      const preferredProfile =
+        data.profiles.find(
+          (p) => p.profile_id === pickDefaultProfileId(data.profiles),
+        ) ?? data.profiles[0];
+      applySpec(preferredProfile.spec);
     } catch {
       setProfilesError("网络请求失败，无法读取后端模板");
     } finally {

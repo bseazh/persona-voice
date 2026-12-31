@@ -494,7 +494,7 @@
 - `web/lib/phone.ts`
 - `web/lib/qwen-asr.ts`
 
-## 4. 测试文件清单（138 个文件，共 1453 条用例）
+## 4. 测试文件清单（138 个文件，共 1454 条用例）
 
 | 测试文件 | 用例数 | 引用的源码 |
 |---|---|---|
@@ -601,7 +601,7 @@
 | `tests/test_web_test_room_configuration.py` | 10 | `services/agent/agent.py`、`services/agent/room_kind.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_agent_compile_bridge.py` | 7 | `services/task/agent_store.py`、`web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver.py` | 37 | `web/lib/inquiry-v2/python_bridge/driver.py` |
-| `web/lib/inquiry-v2/python_bridge/tests/test_driver_agents.py` | 4 | `web/lib/inquiry-v2/python_bridge/driver.py` |
+| `web/lib/inquiry-v2/python_bridge/tests/test_driver_agents.py` | 5 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_crm.py` | 4 | `services/delivery/crm_store.py`、`web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_eval_qa.py` | 6 | `web/lib/inquiry-v2/python_bridge/driver.py` |
 | `web/lib/inquiry-v2/python_bridge/tests/test_driver_s3.py` | 2 | `web/lib/inquiry-v2/python_bridge/driver.py` |

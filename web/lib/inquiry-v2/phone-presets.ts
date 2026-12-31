@@ -515,3 +515,15 @@ export function buildBadCaseAgentHref(input: {
   const base = `/consult-v2/agents/${encodeURIComponent(agentId)}`;
   return scriptId ? `${base}?script_id=${encodeURIComponent(scriptId)}` : base;
 }
+
+/**
+ * 拨号页默认模板：蜘蛛手支架档案置顶（2026-12-31 早验场景），缺省回退第一份模板。
+ */
+export function pickDefaultProfileId<T extends { profile_id: string }>(
+  profiles: readonly T[],
+  preferred = "spider_robot_bracket",
+): string {
+  return profiles.some((p) => p.profile_id === preferred)
+    ? preferred
+    : (profiles[0]?.profile_id ?? "");
+}
